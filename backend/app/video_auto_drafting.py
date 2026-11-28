@@ -454,6 +454,7 @@ class Work:
         self.doc: str | None = None
         self.lines: list[str] = []
         self.publish_title = ""
+        self.publish_body = ""
         self.notes: dict[str, list[str]] = {"unused": [], "removed": [], "suggest": []}
         self.quality: dict[str, Any] | None = None
         self.dropped: tuple[str, str] | None = None
@@ -475,6 +476,7 @@ class Work:
             s["text"] for s in (body.get("draft") or {}).get("sentences") or []
         ]
         self.publish_title = (body.get("draft") or {}).get("publish_title") or ""
+        self.publish_body = (body.get("draft") or {}).get("publish_body") or ""
 
     def view(self) -> dict[str, Any]:
         return {
@@ -482,8 +484,16 @@ class Work:
             "platform": self.version["platform"],
             "angle": self.version["angle"],
             "publish_title": self.publish_title,
+            "publish_body": self.publish_body,
             "lines": self.lines,
         }
+
+    def text_at(self, index: int) -> str:
+        if index == bw.TITLE_LINE:
+            return self.publish_title
+        if index == bw.BODY_LINE:
+            return bw.HASHTAG.sub("", self.publish_body).strip()[:400]
+        return self.lines[index] if 0 <= index < len(self.lines) else ""
 
     def drop(self, reason: str, message: str) -> None:
         self.dropped = (reason, message)
@@ -630,7 +640,11 @@ def review(
     except ApiError:
         answer, usage = None, None
     stats.add("review_calls", usage)
-    verdicts = bw.parse_reviews(answer, {w.version["key"]: w.lines for w in works})
+    verdicts = bw.parse_reviews(
+        answer,
+        {w.version["key"]: w.lines for w in works},
+        {w.version["key"]: (w.publish_title, w.text_at(bw.BODY_LINE)) for w in works},
+    )
     card = WritingFacts.model_validate(facts)
     return {
         key: bw.with_code_checks(
@@ -662,12 +676,15 @@ def recheck(
             {
                 "key": w.version["key"],
                 "lines": [{"line": i, "text": t} for i, t in enumerate(w.lines)],
+                "publish_title": w.publish_title,
                 "check_lines": [
-                    {"line": i, "text": w.lines[i]}
+                    {"line": i, "text": w.text_at(i)}
                     for i in (
-                        w.recheck if w.recheck is not None else range(len(w.lines))
+                        w.recheck
+                        if w.recheck is not None
+                        else [bw.TITLE_LINE, *range(len(w.lines))]
                     )
-                    if i < len(w.lines)
+                    if w.text_at(i)
                 ],
             }
             for w in works
@@ -746,6 +763,16 @@ def repair(
             {
                 "key": work.version["key"],
                 "lines": [{"line": i, "text": t} for i, t in enumerate(work.lines)],
+                **(
+                    {"publish_title": work.publish_title}
+                    if bw.TITLE_LINE in marked
+                    else {}
+                ),
+                **(
+                    {"publish_body": work.publish_body}
+                    if bw.BODY_LINE in marked
+                    else {}
+                ),
                 "fix": [{"line": i, "reason": r} for i, r in sorted(marked.items())],
             }
             for work, marked in jobs
@@ -766,7 +793,19 @@ def repair(
             if isinstance(r, dict) and r.get("key") == work.version["key"]
         ]
         lines, touched = bw.apply_fixes(work.lines, {"fixes": mine}, set(marked))
-        if not lines or lines == work.lines or not work.doc:
+        title, body_text = work.publish_title, work.publish_body
+        for row in mine:
+            new = str(row.get("text") or "").strip()
+            if row.get("line") == bw.TITLE_LINE and bw.TITLE_LINE in marked and new:
+                title, touched = new[:80], [*touched, bw.TITLE_LINE]
+            if row.get("line") == bw.BODY_LINE and bw.BODY_LINE in marked and new:
+                body_text, touched = new[:2000], [*touched, bw.BODY_LINE]
+        unchanged = (lines, title, body_text) == (
+            work.lines,
+            work.publish_title,
+            work.publish_body,
+        )
+        if not lines or unchanged or not work.doc:
             continue
         body = documents(run, [work.doc])[work.doc]
         draft = body.get("draft") or {}
@@ -782,6 +821,8 @@ def repair(
                     or work.version["angle"].get("name")
                     or "爆款文案",
                     sentences=[{"text": line, "fact_ids": []} for line in lines],  # type: ignore[misc]
+                    publish_title=title,
+                    publish_body=body_text,
                 ),
             )
         except ApiError:

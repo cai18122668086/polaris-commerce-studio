@@ -95,11 +95,12 @@ Ask = Callable[[str, dict[str, Any], int], Any]
 
 
 def enabled(settings: Any, user_id: str | None) -> bool:
-    """新流程只对开关打开且在灰度名单里的用户生效；开关关时名单无效。"""
-    if not getattr(settings, "video_writing_brief_v2", False):
-        return False
-    users = getattr(settings, "video_writing_brief_v2_users", None) or []
-    return bool(user_id) and user_id in users
+    """新流程只对开关打开且在灰度名单里的用户生效；开关关时名单无效。
+
+    与文案库入库（W4）共用同一个判断。"""
+    from .video_writing_flags import brief_v2_enabled
+
+    return brief_v2_enabled(settings, user_id)
 
 
 # ------------------------------------------------------------- inputs ----

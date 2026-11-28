@@ -68,7 +68,10 @@ def owner(app: Any, client: Any, root: str, project: str, monkeypatch: Any) -> s
 
 def switch(app: Any, on: bool, users: list[str]) -> None:
     app.state.settings = app.state.settings.model_copy(
-        update={"video_writing_brief_v2": on, "video_writing_brief_v2_users": users}
+        update={
+            "video_writing_brief_v2": on,
+            "video_writing_brief_v2_users": ",".join(users),
+        }
     )
 
 
@@ -91,15 +94,13 @@ def test_switch_reads_a_comma_separated_list(monkeypatch: Any) -> None:
     monkeypatch.setenv("POLARIS_VIDEO_WRITING_BRIEF_V2_USERS", " usr_a, usr_b ,,")
     settings = Settings()
     assert settings.video_writing_brief_v2 is True
-    assert settings.video_writing_brief_v2_users == ["usr_a", "usr_b"]
-    assert briefing.enabled(settings, "usr_a")
+    assert briefing.enabled(settings, "usr_a") and briefing.enabled(settings, "usr_b")
     assert not briefing.enabled(settings, "usr_c")
     assert not briefing.enabled(settings, None)
     off = settings.model_copy(update={"video_writing_brief_v2": False})
     assert not briefing.enabled(off, "usr_a")  # 开关关时名单无效
-    assert Settings().model_copy(
-        update={"video_writing_brief_v2": True}
-    ).video_writing_brief_v2_users == ["usr_a", "usr_b"]
+    nobody = settings.model_copy(update={"video_writing_brief_v2_users": ""})
+    assert not briefing.enabled(nobody, "usr_a")
 
 
 @pytest.mark.parametrize("state", ["off", "off-but-listed", "on-not-listed"])

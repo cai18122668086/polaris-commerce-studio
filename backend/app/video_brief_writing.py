@@ -539,6 +539,25 @@ def parse_json(content: Any) -> Any:
     return json.loads(content)
 
 
+def with_tags(body: str, basis: dict[str, Any]) -> str:
+    """正文漏了话题标签时，用简报里的品类、地点、体裁补 3 个（都是用户自己的信息）。"""
+    if HASHTAG.search(body) or not body.strip():
+        return body
+    brief = basis.get("brief") or {}
+    words = [
+        brief.get("category"),
+        brief.get("locality"),
+        (basis.get("angle") or {}).get("genre"),
+        "同城好店",
+    ]
+    tags = []
+    for word in words:
+        word = re.sub(r"[\s#，,。！？!?、；;：:]+", "", str(word or ""))[:12]
+        if len(word) >= 2 and word not in tags:
+            tags.append(word)
+    return body.rstrip() + "\n" + " ".join(f"#{t}" for t in tags[:4])
+
+
 def build_draft(
     output: BriefOutput, basis: dict[str, Any]
 ) -> tuple[WritingBriefDraft, list[str]]:
@@ -547,7 +566,7 @@ def build_draft(
     draft = WritingBriefDraft(
         title=str(angle.get("name") or "爆款文案")[:80],
         publish_title=output.publish_title.strip()[:80],
-        publish_body=output.publish_body.strip()[:2000],
+        publish_body=with_tags(output.publish_body.strip()[:1960], basis),
         sentences=[SpokenDraftLine(text=line[:1500]) for line in lines[:100]]
         or [SpokenDraftLine(text="（空）")],
         missing_facts=[str(m)[:200] for m in output.missing[:20]],

@@ -15,6 +15,7 @@ import json
 import re
 import threading
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -26,6 +27,7 @@ from pydantic import Field, StringConstraints, model_validator
 from sqlalchemy import select, update
 
 from . import video_writing_brief as briefing
+from . import video_writing_screening as screening
 from .auth import SessionDependency, WorkspaceContext, require_workspace_write
 from .errors import ApiError
 from .models import utc_now
@@ -538,7 +540,8 @@ def step_extract(
                     "expected_revision": run.revision(project),
                     "items": [
                         {
-                            "search_task_id": state["search_task_id"],
+                            "search_task_id": p.get("search_task_id")
+                            or state["search_task_id"],
                             "platform_id": p["platform_id"],
                         }
                         for p in batch
@@ -551,13 +554,24 @@ def step_extract(
             if done.status != "completed":
                 continue
             reference = run.plain(save_benchmark_reference, UUID(done.id))
+            note = done.result.get("source") == "note_text"
             chosen.append(
                 {
                     "platform_id": pick_row["platform_id"],
                     "reason": pick_row["reason"],
                     "extraction_id": done.id,
                     "reference_id": reference["id"],
-                    "no_speech_note": done.result.get("source") == "note_text",
+                    "no_speech_note": note,
+                    # new flow: the screening verdict, and a note without
+                    # speech only helps with the title and body
+                    **(
+                        {
+                            "fit": pick_row["fit"],
+                            "role": "copy_ref" if note else "skeleton",
+                        }
+                        if pick_row.get("fit") or pick_row.get("search_task_id")
+                        else {}
+                    ),
                 }
             )
         run.save(benchmarks=chosen)
@@ -568,39 +582,49 @@ def step_extract(
         )
 
 
+def analyse_benchmark(
+    run: Run | Lane, inputs: dict[str, Any], state: dict[str, Any], item: dict[str, Any]
+) -> dict[str, Any]:
+    from .video_writing_contracts import SaveWritingResult, WritingTaskRequest
+    from .video_writing_routes import create_task, save_result
+
+    if item.get("analysis_id"):
+        return item
+    project = inputs["project_id"]
+    item = {k: v for k, v in item.items() if k != "analysis_failed"}
+    task = run.call(
+        create_task,
+        WritingTaskRequest(
+            request_id=rid(
+                run.id, "analysis", item["reference_id"], state.get("retry", 0)
+            ),
+            project_id=UUID(project),
+            expected_revision=run.revision(project),
+            kind="ref_analysis",
+            reference_document_id=UUID(item["reference_id"]),
+        ),
+    )
+    done = run.wait([str(task.id)], timeout=600)[0]
+    if done.status == "completed" and not done.result.get("validation_error"):
+        saved = run.plain(
+            save_result,
+            SaveWritingResult(request_id=UUID(done.id), task_id=UUID(done.id)),
+        )
+        return {**item, "analysis_id": saved["id"]}
+    return {**item, "analysis_failed": True}
+
+
 def step_analyse(
     run: Run | Lane, inputs: dict[str, Any], state: dict[str, Any]
 ) -> None:
-    from .video_writing_contracts import SaveWritingResult, WritingTaskRequest
-    from .video_writing_routes import create_task, save_result
+    from .video_writing_contracts import WritingTaskRequest
+    from .video_writing_routes import create_task
 
     project = inputs["project_id"]
     benchmarks = state["benchmarks"]
 
     def analyse(item: dict[str, Any]) -> dict[str, Any]:
-        if item.get("analysis_id"):
-            return item
-        item = {k: v for k, v in item.items() if k != "analysis_failed"}
-        task = run.call(
-            create_task,
-            WritingTaskRequest(
-                request_id=rid(
-                    run.id, "analysis", item["reference_id"], state.get("retry", 0)
-                ),
-                project_id=UUID(project),
-                expected_revision=run.revision(project),
-                kind="ref_analysis",
-                reference_document_id=UUID(item["reference_id"]),
-            ),
-        )
-        done = run.wait([str(task.id)], timeout=600)[0]
-        if done.status == "completed" and not done.result.get("validation_error"):
-            saved = run.plain(
-                save_result,
-                SaveWritingResult(request_id=UUID(done.id), task_id=UUID(done.id)),
-            )
-            return {**item, "analysis_id": saved["id"]}
-        return {**item, "analysis_failed": True}
+        return analyse_benchmark(run, inputs, state, item)
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         benchmarks = list(pool.map(analyse, benchmarks))
@@ -753,11 +777,212 @@ def brief_inputs(inputs: dict[str, Any], brief: dict[str, Any]) -> dict[str, Any
 
 def lane_steps_v2() -> list[tuple[str, Any]]:
     return [
-        ("search", step_search),
-        ("screen", step_pick),
-        ("extract", step_extract),
-        ("analyse", step_analyse),
+        ("search", step_search_v2),
+        ("screen", step_screen),
+        ("extract", step_extract_v2),
+        ("analyse", step_analyse_v2),
     ]
+
+
+def generic_skeleton(lane: Run | Lane, state: dict[str, Any]) -> None:
+    """No benchmark fits: say so and write from the built-in structures (no
+    error, no forced copying of an unsuitable video)."""
+    lane.save(
+        generic_skeleton=True,
+        main_reference_id="",
+        screening={
+            **(state.get("screening") or {}),
+            "kept": 0,
+            "fallback": "generic_skeleton",
+        },
+    )
+
+
+def step_search_v2(lane: Lane, inputs: dict[str, Any]) -> None:
+    """Every search word of the brief for this platform, side by side; the
+    results are merged in the screening step."""
+    from .video_benchmark_routes import BenchmarkSearchRequest, submit_search
+
+    if links_in(inputs["query"]):
+        step_search(lane, inputs)
+        lane.save(screening={"queries": [], "searched": 0, "search_task_ids": []})
+        return
+    project = inputs["project_id"]
+    words = list(
+        ((inputs.get("brief") or {}).get("search_queries") or {}).get(
+            inputs["platform"]
+        )
+        or [inputs.get("query") or ""]
+    )
+    words = [w for w in words if w][:3]
+
+    def search(pair: tuple[int, str]) -> VideoAssistanceRecord:
+        n, word = pair
+        body = BenchmarkSearchRequest(
+            request_id=rid(lane.id, "search", n),
+            project_id=UUID(project),
+            expected_revision=lane.revision(project),
+            keyword=word[:120],
+            platform=inputs["platform"],
+        )
+        page = lane.call(submit_search, body)
+        return lane.wait([str(page.id)], timeout=180)[0]
+
+    with ThreadPoolExecutor(max_workers=max(1, len(words))) as pool:
+        rows = list(pool.map(search, enumerate(words)))
+    done = [r for r in rows if r.status == "completed"]
+    if not done:
+        raise Stop(
+            "VIDEO_AUTO_NO_CANDIDATES",
+            "这次没搜到视频，可以点「继续」再试一次，或直接贴视频链接。",
+        )
+    merged = screening.merge(
+        [(r.id, (r.result or {}).get("items") or []) for r in done]
+    )
+    lane.save(
+        search_task_id=done[0].id,
+        mode="search",
+        candidate_count=len(merged),
+        screening={
+            "queries": words,
+            "searched": len(rows),
+            "search_task_ids": [r.id for r in done],
+            "candidates": len(merged),
+            "judged": 0,
+            "dropped": {},
+            "kept": 0,
+            "fallback": None,
+        },
+    )
+
+
+def step_screen(lane: Lane, inputs: dict[str, Any], state: dict[str, Any]) -> None:
+    """Rules first (free), then one call judging each candidate's audience,
+    speaker and genre; the code, not the model, decides who stays."""
+    if state.get("mode") == "links":
+        step_pick(lane, inputs, state)
+        return
+    brief = inputs["brief"]
+    info = dict(state.get("screening") or {})
+    pages = [
+        (task_id, (lane.task(task_id).result or {}).get("items") or [])
+        for task_id in info.get("search_task_ids") or [state["search_task_id"]]
+    ]
+    merged = screening.merge(pages)
+    words = screening.terms(lane.app.state.settings)
+    pool, dropped = screening.prefilter(merged, brief["audience"], words)
+    judged_pool = pool[: screening.JUDGE_LIMIT]
+    kept: list[dict[str, Any]] = []
+    judged = 0
+    if judged_pool:
+        try:
+            answer = lane.ask(
+                screening.JUDGE_SYSTEM,
+                screening.judge_payload(brief, judged_pool),
+                2500,
+                counter="judge_calls",
+            )
+            kept, more, judged = screening.judge(brief, judged_pool, answer)
+            dropped.update(more)
+        except Exception:  # noqa: BLE001 - fall back to the rules alone
+            judged = 0
+        if not judged:
+            kept = screening.by_likes(judged_pool)
+    info = screening.add_dropped(
+        {**info, "candidates": len(merged), "judged": judged}, dropped
+    )
+    ranked = [screening.ranked_entry(i) for i in kept[: screening.MAX_RANKED]]
+    lane.save(ranked=ranked, screening=info)
+    if not ranked:
+        generic_skeleton(lane, {**state, "screening": info})
+
+
+def step_extract_v2(lane: Lane, inputs: dict[str, Any], state: dict[str, Any]) -> None:
+    if state.get("generic_skeleton"):
+        return
+    try:
+        step_extract(lane, inputs, state)
+    except Stop as stop:
+        if stop.code != "VIDEO_AUTO_NO_TRANSCRIPT":
+            raise
+        info = screening.add_dropped(
+            dict(state.get("screening") or {}),
+            Counter(no_speech=len(state.get("ranked") or [])),
+        )
+        generic_skeleton(lane, {**state, "screening": info})
+
+
+def analysis_body(lane: Lane, analysis_id: str) -> dict[str, Any]:
+    from .video_writing_models import VideoWritingDocument
+
+    with lane.factory() as session:
+        doc = session.get(VideoWritingDocument, analysis_id)
+        return dict(doc.body) if doc is not None else {}
+
+
+def step_analyse_v2(lane: Lane, inputs: dict[str, Any], state: dict[str, Any]) -> None:
+    """Analyse, then check each analysis against the brief (no extra call): one
+    whose audience does not match is kept but marked and not written from,
+    and the next candidate is transcribed in its place."""
+    if state.get("generic_skeleton"):
+        return
+    brief = inputs["brief"]
+    rejected = 0
+    for _ in range(MAX_TRIES):
+        state = lane.state()
+
+        def one(bench: dict[str, Any], seen: dict[str, Any] = state) -> dict[str, Any]:
+            if bench.get("rejected"):
+                return bench
+            return analyse_benchmark(lane, inputs, seen, bench)
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            benchmarks = list(pool.map(one, state.get("benchmarks") or []))
+        fresh = 0
+        for bench in benchmarks:
+            if bench.get("analysis_id") and not bench.get("rejected"):
+                reason = screening.analysis_mismatch(
+                    brief, analysis_body(lane, bench["analysis_id"])
+                )
+                if reason:
+                    bench["rejected"] = reason
+                    fresh += 1
+        rejected += fresh
+        lane.save(benchmarks=benchmarks)
+        good = [b for b in benchmarks if not b.get("rejected")]
+        untried = [
+            r
+            for r in state.get("ranked") or []
+            if r["platform_id"] not in state.get("tried", [])
+        ]
+        if not fresh or not untried or len(good) >= TARGET_BENCHMARKS:
+            break
+        try:  # transcribe replacements for the rejected ones
+            step_extract(lane, inputs, {**state, "benchmarks": good})
+        except Stop:
+            break
+        added = lane.state().get("benchmarks") or []
+        lane.save(benchmarks=[b for b in benchmarks if b.get("rejected")] + added)
+    state = lane.state()
+    info = dict(state.get("screening") or {})
+    if rejected:
+        info = screening.add_dropped(info, Counter(audience_mismatch=rejected))
+    ready = [
+        b
+        for b in state.get("benchmarks") or []
+        if b.get("analysis_id") and not b.get("rejected")
+    ]
+    lane.save(screening={**info, "kept": len(ready)})
+    if not ready:
+        if any(b.get("rejected") for b in state.get("benchmarks") or []):
+            generic_skeleton(lane, {**state, "screening": {**info, "kept": 0}})
+            return
+        raise Stop(
+            "VIDEO_AUTO_ANALYSIS_FAILED",
+            "这次拆解没有通过检查，可以点「继续」再试一次。",
+        )
+    # Ranked order decides the main benchmark (no comparison call here).
+    lane.save(main_reference_id=ready[0]["reference_id"])
 
 
 def after_lanes_v2() -> list[tuple[str, Any]]:
@@ -1012,7 +1237,9 @@ def run_lane(lane: Lane, inputs: dict[str, Any], steps: list[tuple[str, Any]]) -
             continue
         lane.save(stage=name)
         if name == "search":
-            step_search(lane, lane_inputs)
+            # the old flow always searched with step_search; the new flow's
+            # search step is its own
+            (func if lane_inputs.get("brief") else step_search)(lane, lane_inputs)
         else:
             func(lane, lane_inputs, lane.state())
 

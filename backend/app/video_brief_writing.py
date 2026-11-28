@@ -178,6 +178,9 @@ def number_claims(text: str) -> set[tuple[str, str]]:
         value = cn_number(number)
         if value in {"1", ""}:  # 一款 / 一套: a measure word; 两三天: rough
             continue
+        unit = {"块": "元", "平米": "平方米", "平": "平方米", "㎡": "平方米"}.get(
+            unit, unit
+        )
         claims.add((value, unit.lower()))
     return claims
 

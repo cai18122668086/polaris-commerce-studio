@@ -290,11 +290,12 @@ def brief_draft_rules(
     ]
     if words:
         low, high = words
-        middle = (low + high) // 2
-        lines = round(middle / 20)
+        # Models undershoot by 15–20%: aim at the upper part of the band.
+        aim = low + (high - low) * 3 // 4
+        lines = round(aim / 19)
         rules.append(
-            f"口播稿总字数（不算标点）必须在{low}到{high}字之间，写到{middle}字左右最稳："
-            f"写{lines - 1}到{lines + 1}句，每句18到22个字。"
+            f"口播稿总字数（不算标点）必须在{low}到{high}字之间，目标写到{aim}字左右："
+            f"写{lines}到{lines + 1}句，每句18到24个字，宁可多写一句也别写短。"
             "写完自己数一遍，不够就把这个角度讲细，超了就删次要的句子；不要重复卖点凑字。"
         )
     else:

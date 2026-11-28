@@ -197,7 +197,8 @@ export function templateNeeds(
   const parts = ["需要人物口播视频（竖屏 9:16）"];
   if (card.required_images) parts.push(`需要至少 ${card.required_images} 张产品图，在第 3 步添加`);
   else parts.push(images ? "支持配图，可在第 3 步添加" : "以口播和文字呈现，不需要配图");
-  if (card.engine === "bihuo-full-suite" && card.id && mgTemplates?.includes(card.id)) parts.push("支持 MG 动效");
+  const suite = card.engine === "bihuo-full-suite" || card.engine === "apple-minimal-suite";
+  if (suite && card.id && mgTemplates?.includes(card.id)) parts.push("支持 MG 动效");
   return parts.join(" · ");
 }
 

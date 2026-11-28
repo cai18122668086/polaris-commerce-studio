@@ -59,6 +59,9 @@ test("summary and template needs in plain words", () => {
   assert.equal(durationLabel(95000), "1分35秒");
   // C11：只有后端 MG 白名单里的模板才写「支持 MG 动效」；白名单没读到时不声称支持。
   assert.match(templateNeeds({ id: "bihuo-36-v1", capabilities: ["images", "music"], engine: "bihuo-full-suite" }, ["bihuo-36-v1"]), /支持配图.*支持 MG 动效/);
+  // E3：苹果极简也开放 MG；动效原库模板不写。
+  assert.match(templateNeeds({ id: "apple-minimal-v1", capabilities: [], engine: "apple-minimal-suite" }, ["apple-minimal-v1"]), /支持 MG 动效/);
+  assert.doesNotMatch(templateNeeds({ id: "rotation-cards-v1", capabilities: ["images"], engine: "motion-original" }, ["apple-minimal-v1"]), /MG/);
   assert.doesNotMatch(templateNeeds({ id: "bihuo-14-v1", capabilities: ["images"], engine: "bihuo-full-suite" }, ["bihuo-36-v1"]), /MG/);
   assert.doesNotMatch(templateNeeds({ id: "bihuo-36-v1", capabilities: ["images"], engine: "bihuo-full-suite" }), /MG/);
   assert.match(templateNeeds({ capabilities: ["music"], material_mode: "speech" }), /不需要配图/);

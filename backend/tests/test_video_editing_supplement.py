@@ -1184,14 +1184,18 @@ def test_opening_sentence_never_gets_supplements():
     assert 0 not in pick_stock_sentences(analysis)
 
 
-def test_mg_only_on_presenter_templates(tmp_path):
+def test_mg_open_on_all_suite_templates_not_motion_originals(tmp_path):
+    # E3 (11-29): every suite template + apple-minimal; time avoidance decides.
     from app.mg.catalog import MG_TEMPLATES, prompt_catalog, template_supported
     from app.mg.overlay import apply_supplement_mg
 
-    assert len(MG_TEMPLATES) >= 3 and "quote_card" not in prompt_catalog()
-    assert template_supported("bihuo-36-v1") and not template_supported("bihuo-04-v1")
+    assert len(MG_TEMPLATES) == 26 and "quote_card" not in prompt_catalog()
+    assert template_supported("bihuo-36-v1") and template_supported("bihuo-04-v1")
     receipt = apply_supplement_mg(
-        {"template_id": "bihuo-04-v1", "supplement_mg": {"cues": [{"component": "x"}]}},
+        {
+            "template_id": "rotation-cards-v1",
+            "supplement_mg": {"cues": [{"component": "x"}]},
+        },
         tmp_path,
         tmp_path / "final.mp4",
     )

@@ -65,6 +65,10 @@ export interface SourcesResponse {
   mg_styles: { key: SupplementStyle; label: string }[];
   mg_templates?: string[];
   mg_unsupported_reason?: string;
+  /** E3：人物始终在小窗里的模板（可以选，但成片通常不会出现 MG）。 */
+  mg_windowed_templates?: string[];
+  mg_windowed_note?: string;
+  mg_timing_note?: string;
   mg_components: { key: string; label: string; use: string }[];
 }
 
@@ -143,17 +147,26 @@ export function splitSentences(text: string): string[] {
   return rows.slice(0, 40);
 }
 
-export const MG_UNSUPPORTED = "此模板画面已有信息卡，暂不支持 MG";
+export const MG_UNSUPPORTED = "动效原库模板自带整套动效，暂不叠加 MG";
+/** 路线 A 决定 8：时间上避让（与后端 mg/catalog.py MG_TIMING_NOTE 一致）。 */
+export const MG_TIMING_NOTE = "MG 只出现在人物铺满画面、没有模板信息卡的时段；可用时段少时会自动少放或不放。";
+/** 「换到支持动效的模板」最多列几个。 */
+export const MG_CHOICE_LIMIT = 6;
 
-/** 当前模板库里能用 MG 的模板（中文名），按后端白名单顺序；隐藏的模板不列出。 */
-export function mgTemplateChoices(mgTemplates: string[] | undefined, nameOf: (id: string) => string | undefined): { id: string; name: string }[] {
+/** 当前模板库里能用 MG 的模板（中文名），按后端顺序；隐藏的、人物始终在小窗里的模板不列出。 */
+export function mgTemplateChoices(mgTemplates: string[] | undefined, nameOf: (id: string) => string | undefined, windowed: string[] = []): { id: string; name: string }[] {
   return (mgTemplates ?? []).flatMap(id => {
-    const name = nameOf(id);
+    const name = windowed.includes(id) ? undefined : nameOf(id);
     return name ? [{ id, name }] : [];
-  });
+  }).slice(0, MG_CHOICE_LIMIT);
 }
 
-/** MG 只在后端白名单模板上开放（人物铺满画面、背景层没有信息卡）。 */
+/** 这条视频的模板人物一直在小窗里：可以选 MG，但成片通常不会出现。 */
+export function mgWindowed(item: SupplementWorkItem, windowed?: string[]): boolean {
+  return !!item.template_id && !!windowed?.includes(item.template_id);
+}
+
+/** MG 对全部成套模板与苹果极简开放（按时间避让）；动效原库模板不叠加。 */
 export function mgSupported(item: SupplementWorkItem, mgTemplates?: string[]): boolean {
   if (item.supports_mg === false) return false;
   return !mgTemplates || !item.template_id || mgTemplates.includes(item.template_id);
@@ -164,7 +177,7 @@ export function sourceBlocker(key: SupplementSourceKey, items: SupplementWorkIte
   if (states && (!state || !state.available)) return state?.reason || "暂未开通";
   if (key === "mg") {
     if (items.length && items.every(item => !mgSupported(item, mgTemplates))) {
-      return mgNames?.length ? `当前模板暂不支持动效，可用：${mgNames.join("、")}` : MG_UNSUPPORTED;
+      return mgNames?.length ? `${MG_UNSUPPORTED}，可换成：${mgNames.slice(0, 3).join("、")}等` : MG_UNSUPPORTED;
     }
     return null;
   }

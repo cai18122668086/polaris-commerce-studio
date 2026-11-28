@@ -73,15 +73,21 @@ test("unavailable sources and unsupported templates are explained, not hidden", 
   assert.equal(m.sourceBlocker("stock", items, states), "暂未开通");
   assert.equal(m.sourceBlocker("mine", items, states), null);
   const apple = items.map(item => ({ ...item, supports_mg: false, supports_images: false }));
-  assert.match(m.sourceBlocker("mg", apple, states), /暂不支持 MG/);
-  const cards = items.map(item => ({ ...item, template_id: "bihuo-04-v1" }));
-  assert.equal(m.sourceBlocker("mg", cards, states, ["bihuo-36-v1"]), "此模板画面已有信息卡，暂不支持 MG");
+  assert.match(m.sourceBlocker("mg", apple, states), /暂不叠加 MG/);
+  // E3：动效原库模板（不在后端开放列表里）才置灰，说明改为新口径。
+  const cards = items.map(item => ({ ...item, template_id: "rotation-cards-v1" }));
+  assert.equal(m.sourceBlocker("mg", cards, states, ["bihuo-36-v1"]), "动效原库模板自带整套动效，暂不叠加 MG");
   assert.equal(m.sourceBlocker("mg", [{ ...cards[0], template_id: "bihuo-36-v1" }], states, ["bihuo-36-v1"]), null);
-  // C11：置灰说明列出可用模板中文名；隐藏的模板不列。
-  assert.equal(m.sourceBlocker("mg", cards, states, ["bihuo-36-v1"], ["居中字幕"]), "当前模板暂不支持动效，可用：居中字幕");
-  const names = { "bihuo-08-v1": "暗夜网格", "bihuo-36-v1": "居中字幕" };
+  assert.equal(m.sourceBlocker("mg", cards, states, ["bihuo-36-v1"], ["居中字幕", "a", "b", "c"]), "动效原库模板自带整套动效，暂不叠加 MG，可换成：居中字幕、a、b等");
+  const names = { "bihuo-08-v1": "暗夜网格", "bihuo-36-v1": "居中字幕", "bihuo-04-v1": "应用窗口" };
   assert.deepEqual(m.mgTemplateChoices(["bihuo-08-v1", "bihuo-47-v1", "bihuo-36-v1"], id => names[id]), [{ id: "bihuo-08-v1", name: "暗夜网格" }, { id: "bihuo-36-v1", name: "居中字幕" }]);
+  // 人物始终在小窗里的模板不推荐；最多列 MG_CHOICE_LIMIT 个。
+  assert.deepEqual(m.mgTemplateChoices(["bihuo-04-v1", "bihuo-36-v1"], id => names[id], ["bihuo-04-v1"]), [{ id: "bihuo-36-v1", name: "居中字幕" }]);
+  assert.equal(m.mgTemplateChoices(Array.from({ length: 20 }, (_, i) => `t${i}`), id => id).length, m.MG_CHOICE_LIMIT);
   assert.deepEqual(m.mgTemplateChoices(undefined, () => "x"), []);
+  assert.equal(m.mgWindowed({ ...items[0], template_id: "bihuo-04-v1" }, ["bihuo-04-v1"]), true);
+  assert.equal(m.mgWindowed({ ...items[0], template_id: "bihuo-36-v1" }, ["bihuo-04-v1"]), false);
+  assert.equal(m.mgWindowed(items[0], undefined), false);
   assert.match(m.sourceBlocker("mine", apple, states), /没有配图位置/);
   const noScript = items.map(item => ({ ...item, script_text: " " }));
   assert.match(m.sourceBlocker("ai_image", noScript, states), /需要口播稿/);
@@ -116,6 +122,11 @@ test("panel copy avoids internal terms and new colours avoid blue/purple", () =>
 test("MG is a whole-batch setting and the panel says so", () => {
   const panel = readFileSync("components/video-studio/supplement-materials-panel.tsx", "utf8");
   assert.match(panel, /MG 动效按整批设置：本批全部/);
+  // E3：时间避让新口径；旧的「画面已有信息卡」说法不再出现。
+  assert.match(m.MG_TIMING_NOTE, /人物铺满画面、没有模板信息卡的时段/);
+  assert.match(panel, /mg_timing_note \?\? MG_TIMING_NOTE/);
+  assert.match(panel, /人物一直在小窗里/);
+  assert.doesNotMatch(panel, /模板画面已有信息卡/);
   let v = m.toggleSource(m.setMode(m.DEFAULT_SUPPLEMENT, "custom"), "mg", true);
   assert.deepEqual(m.supplementForWorkItem(v, "w1").supplement, m.supplementForWorkItem(v, "w2").supplement);
 });

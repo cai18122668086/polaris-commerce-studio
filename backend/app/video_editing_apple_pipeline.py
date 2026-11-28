@@ -597,6 +597,7 @@ def render_suite(
     # hold a database transaction through preparation, inference and encoding.
     session.rollback()
     compiler = None
+    mg_resolved: list[dict] = []
     selected_fonts = None
     source_reframe: dict | None = None
     render_module = "app.apple_minimal.render"
@@ -646,6 +647,8 @@ def render_suite(
             )
 
         def compiler(resolved: dict, **kwargs: Any) -> dict:
+            # E3: the timed plan sections, for MG card-time avoidance only.
+            mg_resolved[:] = [resolved]
             from .bihuo_suite.title_fit import fitted_compiler
             from .bihuo_suite.video_materials import compile_request as compile_media
 
@@ -694,16 +697,24 @@ def render_suite(
     session.rollback()
     if source_reframe is not None and isinstance(config.get("config"), dict):
         config["config"]["source_reframe"] = source_reframe
-    if frozen.get("engine") == "bihuo-full-suite" and (
+    if frozen.get("engine") in ("bihuo-full-suite", ENGINE) and (
         frozen.get("supplement") or {}
     ).get("mg"):
         # W4: MG cues from the actual transcript, overlaid after the suite render.
+        # E3 (11-29): also apple-minimal, through a wrapper outside the frozen
+        # apple bundle files so the template identity stays unchanged.
         from .mg.plan import supplement_mg_payload
 
         if mg := supplement_mg_payload(
             settings, frozen["supplement"]["mg"], transcript
         ):
+            if mg_resolved:
+                from .mg.windows import card_plan
+
+                mg["card_plan"] = card_plan(mg_resolved[-1])
             config["supplement_mg"] = mg
+            if frozen.get("engine") == ENGINE:
+                render_module = "app.mg.apple_render"
     config_path = root / "suite-input.json"
     atomic_json(config_path, config)
     atomic_json(root / "suite-plan.json", plan)
@@ -771,6 +782,18 @@ def render_suite(
         "visual_review": "unreviewed",
         "listening_review": "unreviewed",
     }
+    if receipt.get("supplement_mg"):
+        from .mg.windows import note as mg_note
+
+        mg_receipt = receipt["supplement_mg"]
+        validation["supplement_mg"] = {
+            "status": mg_receipt.get("status"),
+            "requested": mg_receipt.get("requested"),
+            "applied": len(mg_receipt.get("applied") or []),
+            "timing": (mg_receipt.get("timing") or {}).get("status"),
+            "free_ms": (mg_receipt.get("timing") or {}).get("free_ms"),
+            "note": mg_note(mg_receipt),
+        }
     from .video_editing_suite_actions import SUITE_FAMILIES
 
     bihuo_mix = (

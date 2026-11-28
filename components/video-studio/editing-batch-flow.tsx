@@ -271,7 +271,7 @@ export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, 
       id: item.id, project_id: candidate?.projectId ?? uploadProjectId, title: item.publish_title || candidate?.title || `视频 ${item.position + 1}`,
       script_text: item.script_text, template_id: card?.id ?? null,
       supports_images: !!card && ((card.capabilities ?? []).includes("images") || card.material_mode === "images"),
-      supports_mg: card?.engine === "bihuo-full-suite",
+      supports_mg: card?.engine === "bihuo-full-suite" || card?.engine === "apple-minimal-suite",
     };
   }), [itemsBatch, chosenIds, templateOf, batchCandidates, selected, uploadProjectId]);
 

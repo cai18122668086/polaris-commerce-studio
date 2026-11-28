@@ -11,6 +11,8 @@ import cv2
 from .config import Settings
 from .video_editing_pipeline import run
 from .video_editing_screen_clicks import detect_screen_clicks
+from .video_editing_sfx_rights import VERSION as RIGHTS_VERSION
+from .video_editing_sfx_rights import playable
 from .video_editing_sound_palettes import select_sound
 from .video_editing_suite_actions import (
     SUITE_FAMILIES,
@@ -62,6 +64,7 @@ def enhance_suite_sound(
             )
     occurrences: Counter[str] = Counter()
     events = []
+    muted: list[dict] = []
     selections = []
     previous_ms = -1000
     previous_sound = ""
@@ -103,12 +106,25 @@ def enhance_suite_sound(
         if selection is None:
             continue
         occurrences[action] += 1
-        asset_id, source_at, length, peak = selection
+        played = playable(selection)
+        if played is None:
+            muted.append({"at_ms": at, "action": action, "asset_id": selection[0]})
+            previous_ms, previous_sound = at, selection[0]
+            continue
+        asset_id, source_at, length, peak = played
         selections.append((at, (asset_id, source_at, length, peak + 5.5)))
-        events.append({"at_ms": at, "action": action, "asset_id": selection[0]})
+        events.append(
+            {
+                "at_ms": at,
+                "action": action,
+                "asset_id": asset_id,
+                **({"replaces": selection[0]} if asset_id != selection[0] else {}),
+            }
+        )
         previous_ms, previous_sound = at, selection[0]
+    rights = {"version": RIGHTS_VERSION, "muted": muted}
     if not events:
-        return base, {"family": family, "events": []}
+        return base, {"family": family, "events": [], "rights": rights}
     root.mkdir(parents=True, exist_ok=True)
     track = root / "sound-effects.wav"
     write_cue_track(track, duration_ms, selections, settings, guard)
@@ -148,4 +164,4 @@ def enhance_suite_sound(
         guard,
         "suite_audio",
     )
-    return final, {"family": family, "events": events}
+    return final, {"family": family, "events": events, "rights": rights}

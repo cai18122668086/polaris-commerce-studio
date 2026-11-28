@@ -266,6 +266,14 @@ def test_v2_counters_replace_derived_writing_calls() -> None:
         run["model_calls"] == 2 + 1 + 2 + 3 + 1 + 1
     )  # analyses, brief, judge, drafting
     assert run["band"] == [130, 170]
+    # W2 口径：字数去标点，标题重合 = 二元组交集 / 较短一方
+    assert we.spoken_chars_v2("评论区打出家具，我把开头思路发你。") == 15
+    assert we.overlap_v2("欧式家具怎么选", "欧式家具怎么选不踩坑") == 1.0
+    assert out_summary_calls(data) == round(5 / 2, 2)
+
+
+def out_summary_calls(data: dict[str, Any]) -> float:
+    return we.evaluate(data, [])["summary"]["write_calls_per_delivered"]
 
 
 def test_overlap_and_merge(tmp_path: Path) -> None:

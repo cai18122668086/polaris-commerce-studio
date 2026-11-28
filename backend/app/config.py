@@ -1,9 +1,9 @@
 import re
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, SecretStr, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from .video_credit_prices import DEFAULT_PRICES as DEFAULT_VIDEO_CREDIT_PRICES
 
@@ -156,6 +156,20 @@ class Settings(BaseSettings):
     video_editing_plan_model: str = "gpt-6.1-sol"
     video_writing_workflow_enabled: bool = False
     video_writing_library_dir: Path = Path(".data/motion-library/3b4d100ebf6c/writing")
+    # 第三轮爆款文案（简报 → 筛对标 → 按角度写）：开关 + 灰度名单（逗号分隔的
+    # user id）。开关关时名单无效，自动写稿与 b2199c02 完全一致。
+    video_writing_brief_v2: bool = False
+    video_writing_brief_v2_users: Annotated[list[str], NoDecode] = Field(
+        default_factory=list
+    )
+
+    @field_validator("video_writing_brief_v2_users", mode="before")
+    @classmethod
+    def split_brief_v2_users(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [item.strip() for item in value.split(",") if item.strip()]
+        return value
+
     # W4 补充素材（v3）。免费素材库 key 只从服务器文件读（不进仓库/日志）；
     # 文件不存在或为空时该来源自动关闭，界面显示「暂未开通」。
     video_stock_pexels_key_file: Path | None = None

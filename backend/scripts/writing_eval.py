@@ -369,6 +369,19 @@ def spoken_chars(text: str) -> int:
     return len(re.sub(r"\s", "", text or ""))
 
 
+def spoken_chars_v2(text: str) -> int:
+    """W2 口径（brief 稿）：去掉标点和空白（\\w 去下划线）后的字数。"""
+    return len(re.sub(r"[\W_]", "", text or ""))
+
+
+def overlap_v2(a: str, b: str) -> float:
+    """W2 口径：字符二元组交集 / 较短一方的二元组数。"""
+    ga, gb = grams(a, 2), grams(b, 2)
+    if not ga or not gb:
+        return 0.0
+    return len(ga & gb) / min(len(ga), len(gb))
+
+
 def grams(text: str, n: int = 3) -> set[str]:
     clean = re.sub(r"[^一-鿿A-Za-z0-9]", "", text or "")
     return {clean[i : i + n] for i in range(max(0, len(clean) - n + 1))}
@@ -600,7 +613,7 @@ def evaluate_run(
                 flags[rule["rule"]] = sorted(set(flags[rule["rule"]]) | set(found))
         flags = {k: v for k, v in flags.items() if v}
         quality = draft.get("quality") or {}
-        chars = spoken_chars(script)
+        chars = spoken_chars_v2(script) if brief else spoken_chars(script)
         draft_rows.append(
             {
                 "key": draft.get("key"),
@@ -611,7 +624,10 @@ def evaluate_run(
                 "script": script,
                 "chars": chars,
                 "seconds": round(chars / CHARS_PER_SECOND),
-                "in_band": (band[0] <= chars <= band[1]) if band else None,
+                "in_band": (band[0] <= chars <= band[1])
+                if band
+                else (True if brief and duration == 0 else None),
+                "dropped_reason": draft.get("dropped_reason"),
                 "flags": flags,
                 "skeleton_flags": bench_flags.get(str(draft.get("reference_id")), []),
                 "quality_invented": len(quality.get("invented") or []),
@@ -623,14 +639,16 @@ def evaluate_run(
             }
         )
     pairs = []
+    measure = overlap_v2 if brief else overlap
+    limits = (0.5, 0.6) if brief else (0.45, 0.5)
     for i, a in enumerate(draft_rows):
         for b in draft_rows[i + 1 :]:
             pairs.append(
                 {
                     "a": a["key"],
                     "b": b["key"],
-                    "title": round(overlap(a["title"], b["title"]), 2),
-                    "head": round(overlap(a["head"], b["head"]), 2),
+                    "title": round(measure(a["title"], b["title"]), 2),
+                    "head": round(measure(a["head"], b["head"]), 2),
                     "script": round(overlap(a["script"], b["script"], 3), 2),
                 }
             )
@@ -674,12 +692,17 @@ def evaluate_run(
         else None,
         "count_requested": count_requested,
         "delivered": len(delivered),
+        "dropped": dict(
+            Counter(
+                str(d.get("dropped_reason")) for d in drafts if d.get("dropped_reason")
+            )
+        ),
         "benchmarks": bench_rows,
         "drafts": draft_rows,
         "similar_pairs": [
             p
             for p in pairs
-            if p["title"] >= 0.45 or p["head"] >= 0.5 or p["script"] >= 0.3
+            if p["title"] >= limits[0] or p["head"] >= limits[1] or p["script"] >= 0.3
         ],
         "max_title_overlap": max((p["title"] for p in pairs), default=0.0),
         "max_script_overlap": max((p["script"] for p in pairs), default=0.0),

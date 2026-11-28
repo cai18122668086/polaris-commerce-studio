@@ -3831,6 +3831,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/video-studio/workspaces/{workspace_id}/work-items/{item_id}/editing-effects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Editing Effects
+         * @description Which segments of the current cut have motion, and which can go off.
+         */
+        get: operations["editing_effects_api_v1_video_studio_workspaces__workspace_id__work_items__item_id__editing_effects_get"];
+        put?: never;
+        /**
+         * Rerender Effects
+         * @description 逐段开关动效: render the same frozen plan again with the chosen segments
+         *     as plain picture (subtitles and speech stay). No new planning and no
+         *     planning fee; the render is charged like a revision render (failed renders
+         *     are not). The work keeps its current video until the new one is ready;
+         *     the old cut goes to 「上一版」. Idempotent per request id.
+         */
+        post: operations["rerender_effects_api_v1_video_studio_workspaces__workspace_id__work_items__item_id__editing_effects_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/video-studio/workspaces/{workspace_id}/work-items/{item_id}/editing-redo": {
         parameters: {
             query?: never;
@@ -7667,12 +7695,49 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** EditingEffectSegment */
+        EditingEffectSegment: {
+            /** Beat Id */
+            beat_id: string;
+            /** Can Toggle */
+            can_toggle: boolean;
+            /** Index */
+            index: number;
+            /** On */
+            on: boolean;
+            /** Text */
+            text: string;
+        };
         /** EditingEffectTarget */
         EditingEffectTarget: {
             /** Beat Id */
             beat_id: string;
             /** Choices */
             choices: components["schemas"]["EditingEffectChoice"][];
+        };
+        /** EditingEffectsSubmit */
+        EditingEffectsSubmit: {
+            /** Off Beat Ids */
+            off_beat_ids?: string[];
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+        };
+        /**
+         * EditingEffectsView
+         * @description The current cut's motion per segment, from its frozen plan.
+         */
+        EditingEffectsView: {
+            /** Available */
+            available: boolean;
+            /** Reason */
+            reason?: string | null;
+            /** Render Task Id */
+            render_task_id?: string | null;
+            /** Segments */
+            segments?: components["schemas"]["EditingEffectSegment"][];
         };
         /** EditingEvent */
         EditingEvent: {
@@ -7880,6 +7945,11 @@ export interface components {
             can_retry: boolean;
             /** Duration Ms */
             duration_ms?: number | null;
+            /**
+             * Effects Available
+             * @default false
+             */
+            effects_available: boolean;
             /** Error */
             error?: string | null;
             /** Estimate Minutes */
@@ -7890,8 +7960,15 @@ export interface components {
             history?: components["schemas"]["EditingHistoryView"][];
             /** Item Id */
             item_id: string;
+            /** Needs Images */
+            needs_images?: number | null;
             /** Phase */
             phase?: string | null;
+            /**
+             * Platform Retried
+             * @default false
+             */
+            platform_retried: boolean;
             /** Position */
             position: number;
             /** Poster Url */
@@ -7902,8 +7979,25 @@ export interface components {
             queue_ahead?: number | null;
             /** Queue Position */
             queue_position?: number | null;
+            /**
+             * Redo Count
+             * @default 0
+             */
+            redo_count: number;
+            /**
+             * Redo Free
+             * @default false
+             */
+            redo_free: boolean;
             /** Render Task Id */
             render_task_id?: string | null;
+            /** Repair Notes */
+            repair_notes?: string[];
+            /**
+             * Simplified
+             * @default false
+             */
+            simplified: boolean;
             /** Source Duration Ms */
             source_duration_ms?: number | null;
             /** Template Id */
@@ -8482,11 +8576,13 @@ export interface components {
         };
         /**
          * EditingRedo
-         * @description 换模板重剪: edit finished (or failed) items again with another template.
+         * @description 换一版: edit finished (or failed) items again, with the same template
+         *     (``template_id`` left out) or another one (the former 换模板重剪).
          *
          *     Its own endpoint, never the submit one: submit skips items that already have
          *     a run, which is what keeps a repeat click from paying twice. ``request_id``
          *     makes a repeated redo a no-op; an item already being re-edited is left alone.
+         *     The first 换一版 of a finished item is free; the backend decides that.
          */
         EditingRedo: {
             /** Item Ids */
@@ -8503,7 +8599,7 @@ export interface components {
              */
             request_id: string;
             /** Template Id */
-            template_id: string;
+            template_id?: string | null;
         };
         /** EditingSourceFrame */
         EditingSourceFrame: {
@@ -11146,6 +11242,8 @@ export interface components {
             name: string;
             /** Pending Original Group Ids */
             pending_original_group_ids: string[];
+            /** Required Images */
+            required_images?: number | null;
             /** Sampled Group Count */
             sampled_group_count: number;
             /** Signature Group Ids */
@@ -20605,6 +20703,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkItemResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    editing_effects_api_v1_video_studio_workspaces__workspace_id__work_items__item_id__editing_effects_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditingEffectsView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rerender_effects_api_v1_video_studio_workspaces__workspace_id__work_items__item_id__editing_effects_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditingEffectsSubmit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditingBatchResponse"];
                 };
             };
             /** @description Validation Error */

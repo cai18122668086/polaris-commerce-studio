@@ -81,6 +81,10 @@ export type EditingItemState = {
   error?: string | null;
   can_retry?: boolean;
   waiting_for_source?: boolean;
+  /** R4：本轮编排第一次没成功，平台已自动免费重试 */
+  platform_retried?: boolean;
+  /** R4：模板要求的产品图张数（这条不够时才有）：显示「需要补图」，不当作失败 */
+  needs_images?: number | null;
 };
 
 const STEPS: { phase: ItemPhase; label: string }[] = [
@@ -111,6 +115,7 @@ export function itemStatus(state: EditingItemState): { label: string; detail: st
     };
   }
   if (phase === "done") return { label: "已完成", detail: "可以播放、下载，或去成片", done: 4, tone: "ok" };
+  if (phase === "failed" && state.needs_images) return { label: "需要补图", detail: state.error || `这个模板需要至少 ${state.needs_images} 张产品图，可以补图后重试，或换个模板。`, done: 1, tone: "wait" };
   if (phase === "failed") return { label: "未完成", detail: state.error || "这条没有剪成功，可以单独重试", done: 0, tone: "bad" };
   const index = STEPS.findIndex(step => step.phase === phase);
   const name = STEPS[index]?.label ?? "处理中";
@@ -118,7 +123,9 @@ export function itemStatus(state: EditingItemState): { label: string; detail: st
   if (ahead !== null) return { label: `等待${name}`, detail: queueLine(state.estimate_minutes), done: Math.max(0, index), tone: "work" };
   const what = index === 2 ? "按口播内容安排字幕、花字和动效" : index === 3 ? "渲染完成后自动导出高清" : "";
   const left = state.estimate_minutes ? `还需${minutesRange(state.estimate_minutes)}` : "";
-  return { label: `${name}中`, detail: [what, left].filter(Boolean).join("，"), done: Math.max(0, index), tone: "work" };
+  // The first planning failed and the platform is redoing it at its own cost.
+  const retried = state.platform_retried && index <= 2 ? "第一次编排没成功，正在免费重新编排" : "";
+  return { label: `${name}中`, detail: [retried || what, left].filter(Boolean).join("，"), done: Math.max(0, index), tone: "work" };
 }
 
 export const PROGRESS_LABELS = STEPS.map(step => step.label);
@@ -181,14 +188,15 @@ export function generationSummary(durations: (number | null | undefined)[], perI
 
 /** 模板对素材的要求，用一句话告诉商家。 */
 export function templateNeeds(
-  card: { id?: string; capabilities?: string[] | null; material_mode?: string | null; engine?: string | null },
+  card: { id?: string; capabilities?: string[] | null; material_mode?: string | null; engine?: string | null; required_images?: number | null },
   /** 后端 MG 白名单（/sources 的 mg_templates）；没读到时不声称支持。 */
   mgTemplates?: string[],
 ): string {
   const caps = card.capabilities ?? [];
   const images = caps.includes("images") || card.material_mode === "images";
   const parts = ["需要人物口播视频（竖屏 9:16）"];
-  parts.push(images ? "支持配图，可在第 3 步添加" : "以口播和文字呈现，不需要配图");
+  if (card.required_images) parts.push(`需要至少 ${card.required_images} 张产品图，在第 3 步添加`);
+  else parts.push(images ? "支持配图，可在第 3 步添加" : "以口播和文字呈现，不需要配图");
   if (card.engine === "bihuo-full-suite" && card.id && mgTemplates?.includes(card.id)) parts.push("支持 MG 动效");
   return parts.join(" · ");
 }

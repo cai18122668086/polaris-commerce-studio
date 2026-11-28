@@ -82,6 +82,26 @@ LABELS = {
 }
 
 
+# Platform-funded plannings (R4/E2), marked server side on the planning row's
+# checkpoint (``billing``), never taken from a request body:
+# * ``platform_retry``: the automatic retry after a planning failed for a
+#   provider or internal reason. The user pays no planning; the render of the
+#   video it produces is an ordinary render (charged as usual).
+# * ``free_redo``: the first 换一版 of a finished work item. Neither the
+#   planning nor its preview render is charged.
+WAIVED_ACTIONS: dict[str, frozenset[str]] = {
+    "platform_retry": frozenset({"editing_planning"}),
+    "free_redo": frozenset({"editing_planning", "editing_render"}),
+}
+
+
+def planning_waives(checkpoint: dict[str, Any] | None, action: str) -> bool:
+    """Whether the platform carries ``action`` for this planning row."""
+
+    billing = (checkpoint or {}).get("billing")
+    return isinstance(billing, str) and action in WAIVED_ACTIONS.get(billing, ())
+
+
 def price_for(settings: Settings, action: str) -> int | None:
     """Configured positive price, or None (unpriced actions stay free)."""
 

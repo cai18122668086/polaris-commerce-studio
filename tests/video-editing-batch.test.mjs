@@ -95,3 +95,21 @@ test("B4: go to finishing as soon as one item is done, saying where the rest go"
   assert.equal(batchFinished([row("rendering")]).canFinish, false);
   assert.equal(finishAction(batchFinished([row("done"), row("failed")])).note, "1 条未完成，可在上面单独重试");
 });
+
+test("R4: while the platform re-plans for free, the item says so (not a failure)", () => {
+  const retried = itemStatus({ item_id: "a", position: 0, phase: "preparing", platform_retried: true });
+  assert.equal(retried.tone, "work");
+  assert.match(retried.detail, /免费重新编排/);
+  const rendering = itemStatus({ item_id: "a", position: 0, phase: "rendering", platform_retried: true });
+  assert.doesNotMatch(rendering.detail, /重新编排/);
+});
+
+test("R4: a template short of product images reads as 需要补图, not a failure", () => {
+  const short = itemStatus({ item_id: "a", position: 0, phase: "failed", needs_images: 3, error: "产品讲解需要至少 3 张产品图（这条现在 0 张），可以补图后重试，或换个模板。" });
+  assert.equal(short.label, "需要补图");
+  assert.equal(short.tone, "wait");
+  assert.match(short.detail, /至少 3 张产品图/);
+  assert.equal(itemStatus({ item_id: "a", position: 0, phase: "failed", error: "x" }).tone, "bad");
+  assert.match(templateNeeds({ id: "product-explainer-v1", material_mode: "images", required_images: 3 }), /需要至少 3 张产品图/);
+  assert.match(templateNeeds({ id: "knowledge-talk-v1", material_mode: "speech" }), /不需要配图/);
+});

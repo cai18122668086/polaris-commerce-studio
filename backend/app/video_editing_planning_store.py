@@ -281,17 +281,22 @@ def hold_planning(
     """Hold the paid model call and, for auto preview, the preview render."""
     if row.mode != "generate":
         return
-    video_credits.hold(
-        session,
-        settings,
-        row.workspace_id,
-        "editing_planning",
-        "video_planning",
-        row.id,
-    )
     # Column defaults are applied on insert; a new row still has None here.
     checkpoint, result = row.checkpoint or {}, row.result or {}
-    if checkpoint.get("auto_preview") and not result.get("preview_task_id"):
+    if not video_credits.planning_waives(checkpoint, "editing_planning"):
+        video_credits.hold(
+            session,
+            settings,
+            row.workspace_id,
+            "editing_planning",
+            "video_planning",
+            row.id,
+        )
+    if (
+        checkpoint.get("auto_preview")
+        and not result.get("preview_task_id")
+        and not video_credits.planning_waives(checkpoint, "editing_render")
+    ):
         video_credits.hold(
             session,
             settings,
@@ -342,7 +347,15 @@ def create_planning_task(
     base: EditingTaskRecord,
     body: EditingPlanningTaskCreate,
     settings: Settings,
+    billing: str | None = None,
 ) -> EditingPlanningTaskRecord:
+    """Create (or find, by request id) a planning task.
+
+    ``billing`` is set only by server code (``platform_retry`` / ``free_redo``,
+    see ``video_credit_billing.WAIVED_ACTIONS``); it is stored on the row's
+    checkpoint and decides which holds are skipped, here and for the preview.
+    """
+    assert billing is None or billing in video_credits.WAIVED_ACTIONS, billing
     fingerprint = content_digest(
         {
             "base_task_id": base.id,
@@ -603,7 +616,10 @@ def create_planning_task(
         mode=body.mode,
         model=model,
         snapshot=snapshot,
-        checkpoint={"auto_preview": True} if body.auto_preview else {},
+        checkpoint={
+            **({"auto_preview": True} if body.auto_preview else {}),
+            **({"billing": billing} if billing and body.mode == "generate" else {}),
+        },
     )
     session.add(row)
     try:

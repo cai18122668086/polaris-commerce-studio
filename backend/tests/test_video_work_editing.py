@@ -410,20 +410,25 @@ def test_a_broken_plan_is_retried_afresh_not_revalidated(video, tmp_path, monkey
         video, tmp_path, monkeypatch, count=1
     )
     submit(client, ws, batch)
-    poll(client, ws, batch)
-    run_planning(factory, settings, semantic, "prepare")
-    poll(client, ws, batch)
-    with factory() as session:
-        run = session.scalars(select(VideoWorkEditingRunRecord)).one()
-        generated = session.get(EditingPlanningTaskRecord, run.generate_task_id)
-        generated.status, generated.error_code = (
-            "failed",
-            "EDITING_PLAN_CONTRACT_INVALID",
-        )
-        session.commit()
-        item_id, first_generate = run.item_id, run.generate_task_id
+    # R4/E2: the platform retries a broken plan once on its own, so it takes
+    # two broken answers before the user sees the failure.
+    for _ in range(2):
+        poll(client, ws, batch)
+        run_planning(factory, settings, semantic, "prepare")
+        poll(client, ws, batch)
+        with factory() as session:
+            run = session.scalars(select(VideoWorkEditingRunRecord)).one()
+            generated = session.get(EditingPlanningTaskRecord, run.generate_task_id)
+            generated.status, generated.error_code = (
+                "failed",
+                "EDITING_PLAN_CONTRACT_INVALID",
+            )
+            session.commit()
+            item_id, first_generate = run.item_id, run.generate_task_id
+        poll(client, ws, batch)  # 1st: the platform's retry starts; 2nd: failed
     view = poll(client, ws, batch)
-    assert "重新编排" in view["editing"][0]["error"]
+    assert "重试" in view["editing"][0]["error"]
+    assert "按次计费" not in view["editing"][0]["error"]
     retried = client.post(base(ws) + f"/work-items/{item_id}/editing-retry").json()
     assert retried["editing"][0]["phase"] in {"transcribing", "preparing"}
     poll(client, ws, batch)
@@ -431,7 +436,7 @@ def test_a_broken_plan_is_retried_afresh_not_revalidated(video, tmp_path, monkey
     poll(client, ws, batch)
     with factory() as session:
         run = session.get(VideoWorkEditingRunRecord, item_id)
-        assert run.attempt == 2 and run.generate_task_id not in (None, first_generate)
+        assert run.attempt == 3 and run.generate_task_id not in (None, first_generate)
 
 
 def test_a_failing_queue_estimate_never_breaks_submit_or_the_batch_view(
@@ -598,7 +603,8 @@ def test_repeated_redo_clicks_build_one_round_and_pay_once(
     batch_too = redo(client, ws, f"/work-batches/{batch['id']}/editing-redo").json()
     assert first["attempt"] == again["attempt"] == other_tab["attempt"] == 2
     assert batch_too["editing"][0]["attempt"] == 2
-    assert len(other_tab["history"]) == 1 and checks == [1]
+    # R4/E2: the first 换一版 of a finished item is free: no credit check.
+    assert len(other_tab["history"]) == 1 and checks == []
     paid = generates(factory)
     drive_to_render(client, ws, batch, factory, settings, semantic)
     for _ in range(3):
@@ -630,7 +636,7 @@ def test_batch_redo_takes_every_finished_item_and_checks_credits_once(
     view = redo(client, ws, f"/work-batches/{batch['id']}/editing-redo").json()
     assert [row["attempt"] for row in view["editing"]] == [2, 2]
     assert {row["template_id"] for row in view["editing"]} == {OTHER_TEMPLATE}
-    assert checks == [2]
+    assert checks == []  # both items' first 换一版 is free (R4/E2)
     view = drive_to_render(client, ws, batch, factory, settings, semantic)
     finish_renders(factory)
     assert phases(poll(client, ws, batch)) == ["done", "done"]
@@ -646,6 +652,10 @@ def test_redo_is_refused_whole_when_credits_cannot_cover_it(
     def short(session, settings_, workspace_id, count):
         raise ApiError(402, "BUDGET_LIMIT_EXCEEDED", f"{count} 条剪辑需要积分")
 
+    with factory() as session:  # past their free 换一版 (R4/E2)
+        for run in session.scalars(select(VideoWorkEditingRunRecord)):
+            run.options = {**run.options, "redo_count": 1}
+        session.commit()
     monkeypatch.setattr(editing, "check_batch_credits", short)
     refused = redo(client, ws, f"/work-batches/{batch['id']}/editing-redo")
     assert refused.status_code == 402
@@ -690,20 +700,22 @@ def test_a_failed_redo_keeps_the_finished_work_and_its_video(
         item.stage, item.status = "done", "succeeded"  # covered and finished
         session.commit()
     redo(client, ws, f"/work-items/{item_id}/editing-redo")
-    poll(client, ws, batch)
-    run_planning(factory, settings, semantic, "prepare")
-    poll(client, ws, batch)
-    with factory() as session:
-        run = session.get(VideoWorkEditingRunRecord, item_id)
-        generated = session.get(EditingPlanningTaskRecord, run.generate_task_id)
-        generated.status, generated.error_code = (
-            "failed",
-            "EDITING_PLAN_CONTRACT_INVALID",
-        )
-        session.commit()
+    for _ in range(2):  # the platform's own retry fails as well
+        poll(client, ws, batch)
+        run_planning(factory, settings, semantic, "prepare")
+        poll(client, ws, batch)
+        with factory() as session:
+            run = session.get(VideoWorkEditingRunRecord, item_id)
+            generated = session.get(EditingPlanningTaskRecord, run.generate_task_id)
+            generated.status, generated.error_code = (
+                "failed",
+                "EDITING_PLAN_CONTRACT_INVALID",
+            )
+            session.commit()
+        poll(client, ws, batch)  # 1st: the platform's retry starts; 2nd: failed
     view = poll(client, ws, batch)
     row, item = view["editing"][0], view["batch"]["items"][0]
-    assert row["phase"] == "failed" and row["can_retry"] and row["attempt"] == 2
+    assert row["phase"] == "failed" and row["can_retry"] and row["attempt"] == 3
     assert (item["stage"], item["status"], item["error"]) == ("done", "succeeded", None)
     assert item["editing_task_id"] == old["render_task_id"]
     # Retrying the re-edit still leaves the finished work alone.

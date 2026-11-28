@@ -131,3 +131,8 @@
 :global(.theme-plaster) .templatePreviewDialog .sampleTabs button{color:#8f8d84;border-radius:999px}
 :global(.theme-plaster) .templatePreviewDialog .sampleTabs button[aria-pressed=true]{background:#ffffff;color:#3c3a36;box-shadow:0 1px 4px rgb(30 27 22 / 0.067)}
 /* plaster:end */
+.cardNeed{font-size:10px;line-height:1.5;color:#858c97}
+.card[data-short] .cover{opacity:.45}
+.card[data-short] .cardNeed{color:#2f3540}
+.card .needLink{display:block;width:auto!important;min-height:0;margin:0 11px 11px;padding:0!important;border:0!important;border-radius:0!important;background:none!important;color:#2f3540!important;font-size:11px;text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+:global(.theme-ember) .card[data-short] .cardNeed,:global(.theme-ember) .card .needLink{color:inherit!important}

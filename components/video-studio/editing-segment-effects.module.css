@@ -1,0 +1,24 @@
+.toggle{display:inline-flex;align-items:center;gap:6px;justify-self:start;min-height:30px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-size:12px;cursor:pointer}
+.toggle:disabled{opacity:.5;cursor:default}
+.panel{display:grid;gap:8px;margin-top:4px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--soft);min-width:0}
+.panel header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.panel header b{font-size:13px;font-weight:600}
+.close{padding:0;border:0;background:none;color:var(--muted);font:inherit;font-size:12px;cursor:pointer}
+.fine{margin:0;font-size:12px;line-height:1.6;color:var(--muted)}
+.error{margin:0;font-size:12px;color:var(--accent)}
+.list{display:grid;gap:0;margin:0;padding:0;list-style:none;max-height:280px;overflow:auto;border-top:1px solid var(--line)}
+.list li{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:12px}
+.list li[data-on=false] .text{color:var(--muted)}
+.index{font-variant-numeric:tabular-nums;color:var(--muted);text-align:right}
+.text{min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.5;color:var(--ink)}
+.plain{font-size:11px;color:var(--muted)}
+.switch{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--ink);cursor:pointer;white-space:nowrap}
+.switch input{appearance:none;width:28px;height:16px;margin:0;border:1px solid var(--line);border-radius:8px;background:var(--paper);position:relative;cursor:pointer;transition:background .15s}
+.switch input::after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:var(--muted);transition:transform .15s}
+.switch input:checked{background:var(--ink);border-color:var(--ink)}
+.switch input:checked::after{transform:translateX(12px);background:var(--paper)}
+.switch input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.actions{display:grid;gap:6px}
+.actions small{font-size:11px;line-height:1.6;color:var(--muted)}
+.primary{justify-self:start;min-height:32px;padding:0 14px;border:1px solid var(--ink);border-radius:8px;background:var(--ink);color:var(--paper);font:inherit;font-size:12px;cursor:pointer}
+.primary:disabled{opacity:.4;cursor:default}

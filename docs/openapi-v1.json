@@ -6308,6 +6308,40 @@
         "title": "EditingEffectChoice",
         "type": "object"
       },
+      "EditingEffectSegment": {
+        "additionalProperties": false,
+        "properties": {
+          "beat_id": {
+            "title": "Beat Id",
+            "type": "string"
+          },
+          "can_toggle": {
+            "title": "Can Toggle",
+            "type": "boolean"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "on": {
+            "title": "On",
+            "type": "boolean"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "beat_id",
+          "index",
+          "text",
+          "on",
+          "can_toggle"
+        ],
+        "title": "EditingEffectSegment",
+        "type": "object"
+      },
       "EditingEffectTarget": {
         "additionalProperties": false,
         "properties": {
@@ -6328,6 +6362,73 @@
           "choices"
         ],
         "title": "EditingEffectTarget",
+        "type": "object"
+      },
+      "EditingEffectsSubmit": {
+        "additionalProperties": false,
+        "properties": {
+          "off_beat_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 120,
+            "title": "Off Beat Ids",
+            "type": "array"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "title": "EditingEffectsSubmit",
+        "type": "object"
+      },
+      "EditingEffectsView": {
+        "additionalProperties": false,
+        "description": "The current cut's motion per segment, from its frozen plan.",
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "render_task_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Render Task Id"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/EditingEffectSegment"
+            },
+            "title": "Segments",
+            "type": "array"
+          }
+        },
+        "required": [
+          "available"
+        ],
+        "title": "EditingEffectsView",
         "type": "object"
       },
       "EditingEvent": {
@@ -6877,6 +6978,11 @@
             ],
             "title": "Duration Ms"
           },
+          "effects_available": {
+            "default": false,
+            "title": "Effects Available",
+            "type": "boolean"
+          },
           "error": {
             "anyOf": [
               {
@@ -6921,6 +7027,17 @@
             "title": "Item Id",
             "type": "string"
           },
+          "needs_images": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Needs Images"
+          },
           "phase": {
             "anyOf": [
               {
@@ -6931,6 +7048,11 @@
               }
             ],
             "title": "Phase"
+          },
+          "platform_retried": {
+            "default": false,
+            "title": "Platform Retried",
+            "type": "boolean"
           },
           "position": {
             "title": "Position",
@@ -6980,6 +7102,16 @@
             ],
             "title": "Queue Position"
           },
+          "redo_count": {
+            "default": 0,
+            "title": "Redo Count",
+            "type": "integer"
+          },
+          "redo_free": {
+            "default": false,
+            "title": "Redo Free",
+            "type": "boolean"
+          },
           "render_task_id": {
             "anyOf": [
               {
@@ -6990,6 +7122,18 @@
               }
             ],
             "title": "Render Task Id"
+          },
+          "repair_notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Repair Notes",
+            "type": "array"
+          },
+          "simplified": {
+            "default": false,
+            "title": "Simplified",
+            "type": "boolean"
           },
           "source_duration_ms": {
             "anyOf": [
@@ -8665,7 +8809,7 @@
       },
       "EditingRedo": {
         "additionalProperties": false,
-        "description": "换模板重剪: edit finished (or failed) items again with another template.\n\nIts own endpoint, never the submit one: submit skips items that already have\na run, which is what keeps a repeat click from paying twice. ``request_id``\nmakes a repeated redo a no-op; an item already being re-edited is left alone.",
+        "description": "换一版: edit finished (or failed) items again, with the same template\n(``template_id`` left out) or another one (the former 换模板重剪).\n\nIts own endpoint, never the submit one: submit skips items that already have\na run, which is what keeps a repeat click from paying twice. ``request_id``\nmakes a repeated redo a no-op; an item already being re-edited is left alone.\nThe first 换一版 of a finished item is free; the backend decides that.",
         "properties": {
           "item_ids": {
             "anyOf": [
@@ -8699,15 +8843,21 @@
             "type": "string"
           },
           "template_id": {
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Template Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
           }
         },
         "required": [
-          "request_id",
-          "template_id"
+          "request_id"
         ],
         "title": "EditingRedo",
         "type": "object"
@@ -16222,6 +16372,17 @@
             },
             "title": "Pending Original Group Ids",
             "type": "array"
+          },
+          "required_images": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Images"
           },
           "sampled_group_count": {
             "title": "Sampled Group Count",
@@ -35084,6 +35245,128 @@
           }
         ],
         "summary": "Adopt Editing",
+        "tags": [
+          "video-work"
+        ]
+      }
+    },
+    "/api/v1/video-studio/workspaces/{workspace_id}/work-items/{item_id}/editing-effects": {
+      "get": {
+        "description": "Which segments of the current cut have motion, and which can go off.",
+        "operationId": "editing_effects_api_v1_video_studio_workspaces__workspace_id__work_items__item_id__editing_effects_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditingEffectsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Editing Effects",
+        "tags": [
+          "video-work"
+        ]
+      },
+      "post": {
+        "description": "逐段开关动效: render the same frozen plan again with the chosen segments\nas plain picture (subtitles and speech stay). No new planning and no\nplanning fee; the render is charged like a revision render (failed renders\nare not). The work keeps its current video until the new one is ready;\nthe old cut goes to 「上一版」. Idempotent per request id.",
+        "operationId": "rerender_effects_api_v1_video_studio_workspaces__workspace_id__work_items__item_id__editing_effects_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditingEffectsSubmit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditingBatchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Rerender Effects",
         "tags": [
           "video-work"
         ]

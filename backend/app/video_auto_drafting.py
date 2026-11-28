@@ -659,7 +659,7 @@ def review(
 
 def recheck(
     run: Run, state: dict[str, Any], works: list[Work], stats: Stats
-) -> dict[str, bool]:
+) -> dict[str, tuple[bool, list[int]]]:
     """只复查被改过的句子（重写的稿整条复查）。"""
     if not works:
         return {}
@@ -696,11 +696,57 @@ def recheck(
         answer, usage = None, None
     stats.add("review_calls", usage)
     rows = answer.get("reviews") if isinstance(answer, dict) else None
-    verdict: dict[str, bool] = {}
+    verdict: dict[str, tuple[bool, list[int]]] = {}
     for raw in rows if isinstance(rows, list) else []:
         if isinstance(raw, dict) and raw.get("key"):
-            verdict[str(raw["key"])] = raw.get("ok") is not False and not raw.get("bad")
+            bad: list[int] = []
+            for row in raw.get("bad") or []:
+                try:
+                    bad.append(
+                        int(str(row.get("line"))) if isinstance(row, dict) else -99
+                    )
+                except ValueError:
+                    bad.append(-99)
+            ok = raw.get("ok") is not False and not bad
+            verdict[str(raw["key"])] = (ok, bad)
     return verdict
+
+
+def cut(run: Run, state: dict[str, Any], work: Work, bad: list[int]) -> bool:
+    """复查仍点名的句子直接删掉（删字不会多出事实），剩下的够长就交付。
+
+    No model call. A named title/body, or too little left, means no.
+    """
+    from .video_auto_writing import rid
+    from .video_writing_contracts import ReviseWritingDraft
+    from .video_writing_routes import revise_draft
+
+    if not work.doc or any(i < 0 or i >= len(work.lines) for i in bad):
+        return False
+    kept = [t for i, t in enumerate(work.lines) if i not in set(bad)]
+    words = work.version.get("words") or [0, 0]
+    if len(kept) < 4 or bw.spoken_chars("".join(kept)) < int(words[0]) * 0.7:
+        return False
+    body = documents(run, [work.doc])[work.doc]
+    try:
+        revised = run.plain(
+            revise_draft,
+            UUID(work.doc),
+            ReviseWritingDraft(
+                request_id=rid(
+                    run.id, "cut", work.version["key"], state.get("retry", 0)
+                ),
+                title=(body.get("draft") or {}).get("title") or "爆款文案",
+                sentences=[{"text": t, "fact_ids": []} for t in kept],  # type: ignore[misc]
+            ),
+        )
+    except ApiError:
+        return False
+    work.doc = str(revised["id"])
+    work.load(revised["body"])
+    note = f"去掉了{len(set(bad))}句你没写过的内容"
+    work.notes = {**work.notes, "removed": [*work.notes.get("removed", []), note]}
+    return True
 
 
 def quality_of(verdict: dict[str, Any] | None) -> dict[str, Any]:
@@ -975,7 +1021,10 @@ def step_write_brief(run: Run, inputs: dict[str, Any], state: dict[str, Any]) ->
     changed = [*fixed, *(w for _, w, _ in jobs if w.doc)]
     verdict = recheck(run, state, changed, stats) if changed else {}
     for work in changed:
-        if verdict.get(work.version["key"], True):
+        ok, bad = verdict.get(work.version["key"], (True, []))
+        if not ok and bad and cut(run, state, work, bad):
+            ok = True
+        if ok:
             work.passed = True
             work.quality = {
                 **quality_of(None),

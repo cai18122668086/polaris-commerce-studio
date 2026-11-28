@@ -63,6 +63,7 @@ from .video_writing_contracts import (
     WritingTaskRequest,
     WritingVersionSources,
 )
+from .video_writing_flags import brief_v2_enabled
 from .video_writing_models import VideoWritingAdoption, VideoWritingDocument
 from .video_writing_provenance import matching_writing_origin, script_digest
 from .video_writing_provider import (
@@ -628,7 +629,9 @@ def store_result(
     """Save a checked result; a draft also lands in the script library once.
 
     The manual flow's key is its task (one task = one version); the auto
-    flow passes 「run id + version」.
+    flow passes 「run id + version」. For users on the new writing flow
+    (``POLARIS_VIDEO_WRITING_BRIEF_V2``) nothing is put into the library here:
+    the user ticks the drafts to keep (``POST /script-library/batch``).
     """
     require_workspace_write(workspace)
     enabled(request)
@@ -713,9 +716,14 @@ def store_result(
         **parents,
     )
     result = document_response(row)
-    # Brief-mode drafts are kept in the run; the user ticks which go to the
-    # library (第三轮). Every other draft is ingested as before.
-    if kind == "draft" and task.inputs.get("draft_mode") != "brief":
+    # 开关开时不自动入库（W4）；brief 模式的稿只在开关开时才会写，同样不入库。
+    if (
+        kind == "draft"
+        and task.inputs.get("draft_mode") != "brief"
+        and not brief_v2_enabled(
+            request.app.state.settings, workspace.principal.user_id
+        )
+    ):
         entry = library.ingest_draft(
             session,
             workspace,

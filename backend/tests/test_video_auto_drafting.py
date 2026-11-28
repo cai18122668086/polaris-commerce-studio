@@ -769,3 +769,30 @@ def test_old_writer_keeps_library_entry_id_only_when_there_is_one(
         assert entry["library_entry_id"] == "entry-1"
     else:
         assert "library_entry_id" not in entry
+
+
+def test_an_invented_title_is_caught_and_only_the_title_is_rewritten(brief_run):
+    """标题也过编造检查：「老顾客都先看」这类标题被点名，只改标题，口播不动。"""
+    app, client, root, model, go = brief_run
+    model.review["v2"] = {
+        "speaker_ok": True,
+        "audience_ok": True,
+        "on_goal": True,
+        "readable": True,
+        "repetition": 1,
+        "invented": [{"line": -1, "text": "老顾客都先看", "reason": "顾客评价"}],
+        "problems": [],
+    }
+    model.fixes = {-1: "真皮怎么分好坏，摸一下就知道"}
+    row = go()
+    d = row.result["drafts"][1]
+    assert d["document_id"] and d["dropped_reason"] is None and d["attempts"] == 2
+    assert ("repair", [("v2", [-1])]) in model.calls
+    with app.state.session_factory() as session:
+        doc = session.get(VideoWritingDocument, d["document_id"])
+        parent = session.get(
+            VideoWritingDocument, doc.body["revision"]["parent_document_id"]
+        )
+    assert doc.body["draft"]["publish_title"] == "真皮怎么分好坏，摸一下就知道"
+    assert parent.body["draft"]["publish_title"] == "真皮好坏，摸一下就知道"
+    assert doc.body["draft"]["sentences"] == parent.body["draft"]["sentences"]

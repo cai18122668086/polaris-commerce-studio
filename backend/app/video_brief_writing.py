@@ -354,7 +354,8 @@ def check_brief(
         raise BriefIssue(
             "numeric",
             said,
-            f"「{said}」用户没写过，删掉这些数字、年限和数量，不要换个说法再写",
+            f"「{said}」用户没写过：删掉这些具体数字、年限和数量；"
+            "真要说多少，用「几天」「不少」这类不带数字的说法",
         )
     for match in UNBACKED.finditer(everything):
         if match.group(0).lower() not in declared_text.lower():
@@ -381,7 +382,14 @@ def check_brief(
                     "length",
                     str(chars),
                     f"口播稿现在约{chars}字（不算标点），要在{low}到{high}字之间，"
-                    + ("讲细一点" if chars < low else "删掉重复和次要的句子")
+                    + (
+                        f"还差约{(low + high) // 2 - chars}字：围绕这个角度再加"
+                        f"{max(1, round(((low + high) // 2 - chars) / 20))}句具体的话"
+                        "（场景、做法、怎么来店），不要重复卖点"
+                        if chars < low
+                        else f"多了约{chars - (low + high) // 2}字："
+                        "删掉重复和次要的句子"
+                    )
                     + "，一行一句",
                 )
         term, count = repetition(text, facts)
@@ -740,10 +748,14 @@ def review_item(key: str, entry: dict[str, Any]) -> dict[str, Any]:
         "platform": PLATFORM_NAME.get(entry.get("platform") or "douyin", "抖音"),
         "angle": (entry.get("angle") or {}).get("name") or "",
         "publish_title": entry.get("publish_title") or "",
+        "publish_body": HASHTAG.sub("", entry.get("publish_body") or "").strip()[:400],
         "lines": [
             {"line": i, "text": t} for i, t in enumerate(entry.get("lines") or [])
         ],
     }
+
+
+TITLE_LINE, BODY_LINE = -1, -2  # 质检里标题、发布正文的「行号」
 
 
 def brief_for_review(brief: dict[str, Any]) -> dict[str, Any]:
@@ -755,24 +767,37 @@ def brief_for_review(brief: dict[str, Any]) -> dict[str, Any]:
 
 
 def parse_reviews(
-    answer: Any, lines_by_key: dict[str, list[str]]
+    answer: Any,
+    lines_by_key: dict[str, list[str]],
+    publish_by_key: dict[str, tuple[str, str]] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """Each draft's verdict; a draft the reviewer skipped gets no verdict."""
+    """Each draft's verdict; a draft the reviewer skipped gets no verdict.
+
+    Line -1 is the publish title and -2 the publish body (编造也查标题和正文).
+    """
     rows = answer.get("reviews") if isinstance(answer, dict) else None
     verdicts: dict[str, dict[str, Any]] = {}
     for raw in rows if isinstance(rows, list) else []:
         if not isinstance(raw, dict) or raw.get("key") not in lines_by_key:
             continue
         lines = lines_by_key[raw["key"]]
+        title, body = (publish_by_key or {}).get(raw["key"], ("", ""))
+        extra = {TITLE_LINE: title, BODY_LINE: body}
 
-        def where(row: Any, lines: list[str] = lines) -> int | None:
+        def text_at(index: int, lines: list[str] = lines, extra: dict = extra) -> str:
+            return lines[index] if index >= 0 else str(extra.get(index) or "")
+
+        def where(
+            row: Any, lines: list[str] = lines, extra: dict = extra
+        ) -> int | None:
             if not isinstance(row, dict):
                 return None
+            raw_line = row.get("line")
             try:
-                index = int(row.get("line") or -1)
+                index = int(raw_line) if raw_line is not None else -99
             except (TypeError, ValueError):
-                index = -1
-            if 0 <= index < len(lines):
+                index = -99
+            if 0 <= index < len(lines) or (index in extra and extra[index]):
                 return index
             said = str(row.get("text") or "").strip(EDGE)
             if said:
@@ -788,7 +813,7 @@ def parse_reviews(
                 invented.append(
                     {
                         "line": index,
-                        "text": lines[index],
+                        "text": text_at(index),
                         "reason": str(row.get("reason") or "")[:80],
                     }
                 )
@@ -861,7 +886,10 @@ def flagged_lines(verdict: dict[str, Any]) -> dict[int, str]:
     """句子级修复要改的句子：编号 → 原因（人话，给模型）。"""
     marked: dict[int, str] = {}
     for row in verdict["invented"]:
-        marked[row["line"]] = "这句说了用户没写过的内容：" + (row.get("reason") or "")
+        where = {TITLE_LINE: "标题", BODY_LINE: "发布正文"}.get(row["line"], "这句")
+        marked[row["line"]] = f"{where}说了用户没写过的内容：" + (
+            row.get("reason") or ""
+        )
     for row in verdict["problems"]:
         marked.setdefault(row["line"], row.get("reason") or "这句要改")
     return marked

@@ -521,6 +521,10 @@ class SuiteContext:
     mixed_body: bool
     independent_features: bool
     code_captions: bool  # request asked for keywords only (new prompt)
+    # Render-capacity probe: (plan, transcript) -> [(rule, location, detail)].
+    probe: Callable[[dict[str, Any], Transcript], list[tuple[str, str, str]]] | None = (
+        None
+    )
 
 
 def _location(loc: tuple[Any, ...]) -> str:
@@ -986,6 +990,92 @@ def _auto_keywords(
         repairs.append(Repair("suite.caption_keywords", "captions", "按原词补齐重点词"))
 
 
+def _drop_unrenderable(
+    work: dict[str, Any], issues: list[tuple[str, str, str]], repairs: list[Repair]
+) -> None:
+    drops: dict[str, set[int]] = {}
+    for rule, location, detail in issues:
+        name, _, index = location.partition(".")
+        if name == "conclusion":
+            work["conclusion"] = None
+            work["quote_start_token_id"] = None
+        elif index.isdigit():
+            drops.setdefault(name, set()).add(int(index))
+        repairs.append(Repair(rule, location, "画面放不下，丢掉这一项", detail))
+    for name, indexes in drops.items():
+        work[name] = [
+            row for i, row in enumerate(work.get(name) or []) if i not in indexes
+        ]
+
+
+def apple_capacity_probe(
+    fonts: dict[str, str],
+) -> Callable[[dict[str, Any], Transcript], list[tuple[str, str, str]]]:
+    """Measure Apple text cards with the renderer's own wrap rule and fonts.
+
+    The planning contract counts characters; the renderer measures glyph
+    width and honours recorded line breaks (multi-line scripts carry "\n"
+    inside tokens).  A card that would raise at render time is reported here
+    so planning drops it instead of failing the whole video after paying.
+    Mirrors apple_minimal.information T02 / T03 / T04 (read-only import).
+    """
+    from .apple_minimal import information
+
+    # Same mapping as apple_minimal.recipes.compile_recipe info_fonts.
+    paths = {
+        "title": fonts["main"],
+        "body": fonts["caption"],
+        "card": fonts["caption_bold"],
+        "header": fonts["caption_bold"],
+    }
+    widths = [736, 320, 320]  # T04 card boxes: r - x - 76
+
+    def probe(
+        plan: dict[str, Any], transcript: Transcript
+    ) -> list[tuple[str, str, str]]:
+        positions = {t.id: i for i, t in enumerate(transcript.tokens)}
+
+        def text(row: Any) -> str | None:
+            got = _span_pos(row, positions)
+            return None if got is None else _text(transcript, *got)
+
+        issues: list[tuple[str, str, str]] = []
+        for i, row in enumerate(plan.get("points") or []):
+            try:
+                information._wrap(text(row) or "", paths["body"], 42, 600)
+            except ValueError as error:
+                issues.append(("suite.point", f"points.{i}", str(error)[:120]))
+        for i, row in enumerate(plan.get("features") or []):
+            try:
+                information._wrap(text(row) or "", paths["card"], 45, widths[min(i, 2)])
+            except ValueError as error:
+                issues.append(("suite.feature", f"features.{i}", str(error)[:120]))
+        conclusion = plan.get("conclusion")
+        if isinstance(conclusion, dict):
+            try:
+                lines = sum(
+                    len(
+                        information._wrap(
+                            text(conclusion.get(key)) or "", paths["title"], 93, 812
+                        )
+                    )
+                    for key in ("first", "second")
+                )
+            except ValueError:
+                lines = 99
+            if lines > 3:
+                issues.append(
+                    (
+                        "suite.conclusion",
+                        "conclusion",
+                        f"结论需要 {lines} 行，模板最多 3 行",
+                    )
+                )
+        return issues
+
+    return probe
+
+
 def _classify_suite(error: Exception) -> Violation:
     message = str(error)
     if isinstance(error, ValidationError):
@@ -1005,6 +1095,7 @@ def accept_suite_raw(raw: Any, ctx: SuiteContext) -> Acceptance:
             Violation("suite.response_not_json", "plan", "返回一个 JSON 对象")
         )
         return result
+    plan: Any = None
     try:
         # A valid answer takes exactly the unchanged strict path (no repairs).
         direct, adaptations = ctx.normalize(
@@ -1022,6 +1113,9 @@ def accept_suite_raw(raw: Any, ctx: SuiteContext) -> Acceptance:
     except (ValueError, KeyError, TypeError):
         pass
     else:
+        if ctx.probe is not None and ctx.probe(plan, ctx.transcript):
+            plan = None  # a decoration does not fit the renderer: repair below
+    if plan is not None:
         result.raw, result.plan = direct, plan
         result.notes.update(
             adaptations=adaptations,
@@ -1086,6 +1180,10 @@ def accept_suite_raw(raw: Any, ctx: SuiteContext) -> Acceptance:
                 require_semantic_captions=True,
                 allow_mixed_body=ctx.mixed_body,
             )
+            issues = ctx.probe(plan, ctx.transcript) if ctx.probe else []
+            if issues:
+                _drop_unrenderable(work, issues, result.repairs)
+                continue
             result.raw, result.plan = work, plan
             return result
         except (ValueError, KeyError, TypeError) as error:

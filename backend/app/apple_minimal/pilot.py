@@ -533,7 +533,9 @@ def render(cfg: dict[str, Any], out: Path) -> Path:
     enc.stdin.close()
     error = enc.stderr.read().decode()
     code = enc.wait()
-    decode.terminate()
+    if decode.stdout is not None:
+        decode.stdout.close()  # unread frames would block terminate()
+    decode.kill()
     decode.wait()
     if code:
         raise RuntimeError(error)

@@ -807,6 +807,21 @@ def dedupe(works: list[Work]) -> list[tuple[Work, Work]]:
     return pairs
 
 
+def save_entry(run: Run, entry: dict[str, Any]) -> None:
+    """Put one draft into ``result.drafts`` (by key) without touching the others."""
+    from .models import utc_now
+
+    with run.lock, run.factory() as session:
+        row = session.get(VideoAssistanceRecord, run.id)
+        assert row is not None
+        drafts = [
+            d for d in row.result.get("drafts") or [] if d.get("key") != entry["key"]
+        ]
+        row.result = {**row.result, "drafts": [*drafts, entry]}
+        row.updated_at = utc_now()
+        session.commit()
+
+
 # ----------------------------------------------------------------- step ----
 
 
@@ -832,6 +847,8 @@ def step_write_brief(run: Run, inputs: dict[str, Any], state: dict[str, Any]) ->
             run, inputs, state, work, stats, rewrite=True
         ):
             work.drop(*failed_message(work))
+        # Each finished draft is kept at once, so a restart never writes it again.
+        save_entry(run, work.entry())
 
     with ThreadPoolExecutor(max_workers=width) as pool:
         list(pool.map(first, works))

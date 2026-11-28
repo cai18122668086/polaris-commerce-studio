@@ -897,7 +897,9 @@ def persist_editing_task(
     try:
         # A planning preview is billed on its planning row (one preview each);
         # a revision preview is billed on its own task.
-        if planning is not None:
+        if planning is not None and not video_credits.planning_waives(
+            planning.checkpoint, "editing_render"
+        ):
             video_credits.hold(
                 session,
                 settings,
@@ -1322,7 +1324,11 @@ def retry_task(
             EditingPlanningTaskRecord.result["preview_task_id"].as_string() == row.id
         )
     )
-    if planning_id or "carried_revision" in row.checkpoint:
+    waived = planning_id is not None and video_credits.planning_waives(
+        (session.get(EditingPlanningTaskRecord, planning_id) or row).checkpoint,
+        "editing_render",
+    )
+    if (planning_id or "carried_revision" in row.checkpoint) and not waived:
         video_credits.hold(
             session,
             request.app.state.settings,

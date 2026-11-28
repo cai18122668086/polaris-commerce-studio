@@ -79,9 +79,29 @@ router = APIRouter(
 
 EDITING_PARALLEL = 2
 # A saved answer that is empty or broke the template contract would fail the same
-# way again: retrying these plans afresh (a new paid planning, said so in the UI).
+# way again: retrying these plans afresh (a new planning, not a re-check).
 FRESH_PLAN_CODES = frozenset(
     {"EDITING_PLAN_EMPTY_RESPONSE", "EDITING_PLAN_CONTRACT_INVALID"}
+)
+# R4/E2 计费口径: a planning that finally failed for the provider's or our own
+# reason (after E1's in-task repair, feedback answer and fallback layout) is
+# never charged (its hold is released) and the platform retries it once on its
+# own: a fresh prepare + planning with ``billing=platform_retry`` (no planning
+# hold; the render of the video it makes is an ordinary render). Only when that
+# retry fails too is the item marked failed. User-side or configuration stops
+# (no credits, cancelled, planning switched off, changed inputs) never retry.
+PLATFORM_RETRY_CODES = frozenset(
+    {
+        "EDITING_PLAN_CONTRACT_INVALID",
+        "EDITING_PLAN_EMPTY_RESPONSE",
+        "EDITING_PLANNING_INTERNAL_ERROR",
+        "EDITING_PLAN_TIME_LIMIT_EXCEEDED",
+        "EDITING_PLAN_LEASE_EXPIRED",
+        "VIDEO_ASSISTANCE_FAILED",
+        "VIDEO_ASSISTANCE_UNAVAILABLE",
+        "VIDEO_ASSISTANCE_OUTCOME_UNKNOWN",
+        "VIDEO_ASSISTANCE_REJECTED",
+    }
 )
 # One item through recognition, planning, render and export on the shared
 # worker, measured on dev (8 cores, worker concurrency 1): about 6 minutes.
@@ -112,20 +132,20 @@ FAILURE_COPY = {
     "EDITING_TEMPLATE_GROUPS_INSUFFICIENT": (
         "这条口播配这个模板可用的动效太少，换一个模板试试。"
     ),
-    "EDITING_PLAN_EMPTY_RESPONSE": "画面编排这次没有返回内容，重试会重新编排一次。",
-    "EDITING_PLAN_CONTRACT_INVALID": (
-        "这次的画面编排没有通过检查，重试会重新编排一次（按次计费）。"
-    ),
+    "EDITING_PLAN_EMPTY_RESPONSE": "画面编排这次没有返回内容，可以重试或换一版。",
+    "EDITING_PLAN_CONTRACT_INVALID": "这次的画面编排没有通过检查，可以重试或换一版。",
     "EDITING_TRANSCRIPT_REVIEW_REQUIRED": (
         "识别出的字幕和口播稿差别较大，请到「精修这一条」里校对字幕后再剪。"
     ),
     "BUDGET_LIMIT_EXCEEDED": "积分不足，充值后点重试。",
     "EDITING_PLANNING_DISABLED": "自动剪辑暂未开放，请稍后再试。",
 }
+# Said after the automatic retry failed too (failed plannings are never charged).
+RETRIED_COPY = "平台已自动重试过一次，这两次编排都没有扣积分。"
 STEP_COPY = {
     "transcribing": "口播识别没有完成，可以重试。",
     "preparing": "素材检查没有通过，可以换模板或重试。",
-    "planning": "画面编排没有完成，可以重试。",
+    "planning": "画面编排没有完成，可以重试或换一版。",
     "rendering": "视频生成中断，可以免费重试，不会重复扣编排费。",
 }
 
@@ -150,15 +170,17 @@ class EditingBatchSubmit(StrictVideoModel):
 
 
 class EditingRedo(StrictVideoModel):
-    """换模板重剪: edit finished (or failed) items again with another template.
+    """换一版: edit finished (or failed) items again, with the same template
+    (``template_id`` left out) or another one (the former 换模板重剪).
 
     Its own endpoint, never the submit one: submit skips items that already have
     a run, which is what keeps a repeat click from paying twice. ``request_id``
     makes a repeated redo a no-op; an item already being re-edited is left alone.
+    The first 换一版 of a finished item is free; the backend decides that.
     """
 
     request_id: UUID
-    template_id: str = Field(min_length=1, max_length=64)
+    template_id: str | None = Field(default=None, min_length=1, max_length=64)
     music: MusicChoice = "template"
     # Batch redo only: these items (default: every finished or failed item).
     item_ids: list[str] | None = Field(default=None, max_length=20)
@@ -198,6 +220,17 @@ class EditingItemView(StrictVideoModel):
     duration_ms: int | None = None
     # Not editable yet: the talking video is not finished (or failed).
     waiting_for_source: bool = False
+    # R4/E2: the next 换一版 of this item is free (the backend decides; the
+    # page only shows 「这次免费」 or the planning + render price).
+    redo_free: bool = False
+    # 换一版 already made from a finished video (the first one is free).
+    redo_count: int = 0
+    # The platform retried this round's planning once on its own (free).
+    platform_retried: bool = False
+    # E1: the cut uses the simplified layout (person + subtitles + title).
+    simplified: bool = False
+    # E1: what was repaired automatically, in plain words for the user.
+    repair_notes: list[str] = Field(default_factory=list)
 
 
 class EditingBatchResponse(StrictVideoModel):
@@ -362,9 +395,81 @@ def _fail(
     message = FAILURE_COPY.get(code or "") or STEP_COPY.get(
         step, "这条没有剪成功，可以重试。"
     )
+    if step == "planning" and _retried_round(run):
+        message = f"{message}{RETRIED_COPY}"
     run.phase, run.error_code, run.error = "failed", code, message
     session.commit()
     _mirror(session, run, item, stage="editing", status="failed", error=message)
+
+
+def _retried_round(run: VideoWorkEditingRunRecord) -> bool:
+    """This round (since the user's last submit/retry/换一版) was retried once."""
+    retry = (run.options or {}).get("platform_retry") or {}
+    return retry.get("attempt") == run.attempt
+
+
+def _billing(run: VideoWorkEditingRunRecord) -> str | None:
+    """Who pays this attempt's planning: the platform (retry, first 换一版) or
+    the user (``None``). Decided only here, from the run's own record."""
+    options = run.options or {}
+    # The first 换一版 waives planning and render, also on its automatic retry.
+    if options.get("free_redo_attempt") == run.attempt:
+        return "free_redo"
+    if _retried_round(run):
+        return "platform_retry"
+    return None
+
+
+def _planning_failure_code(
+    settings: Settings, row: EditingPlanningTaskRecord
+) -> str | None:
+    """The failure code as the page sees it (an empty saved answer reads as
+    EDITING_PLAN_EMPTY_RESPONSE)."""
+    return planning_response(row, settings).get("error_code") or row.error_code
+
+
+def redo_is_free(run: VideoWorkEditingRunRecord) -> bool:
+    """换一版 is free once per work item: the first one made from a finished
+    video. A free 换一版 that failed stays free for the next try."""
+    options = run.options or {}
+    if run.phase == "done":
+        return int(options.get("redo_count") or 0) == 0
+    return run.phase == "failed" and options.get("free_redo_attempt") == run.attempt
+
+
+def _platform_retry(
+    session: Session,
+    run: VideoWorkEditingRunRecord,
+    item: VideoWorkItemRecord,
+    code: str | None,
+) -> None:
+    """Start the one automatic, platform-paid retry of this round's planning.
+
+    A new attempt from the free check on (the finished recognition is kept);
+    the deterministic request ids of the new attempt make it idempotent.
+    """
+    options = dict(run.options or {})
+    options["platform_retry"] = {
+        "attempt": run.attempt + 1,
+        "after_attempt": run.attempt,
+        "failed_code": code,
+        "failed_planning_task_id": run.generate_task_id,
+        "at": utc_now().isoformat(),
+    }
+    if options.get("free_redo_attempt") == run.attempt:
+        options["free_redo_attempt"] = run.attempt + 1  # Still the free 换一版.
+    run.options = options
+    run.attempt += 1
+    run.prepare_task_id = run.generate_task_id = run.render_task_id = None
+    run.phase = "transcribing"
+    session.commit()
+    logger.info(
+        "editing_platform_retry item=%s attempt=%s failed_code=%s",
+        run.item_id,
+        run.attempt,
+        code,
+    )
+    _mirror(session, run, item, stage="editing", status="running", error=None)
 
 
 def _by_request(
@@ -487,10 +592,13 @@ def _step(
                 mode="generate",
                 prepared_task_id=UUID(prepared.id),
                 auto_preview=bool(view["auto_preview_available"]),
+                # 换一版 (or its retry) must plan afresh even with the same
+                # template, never join the finished plan it replaces.
+                replan=bool((run.options or {}).get("history")) or _retried_round(run),
             )
             try:
                 generated = create_planning_task(
-                    session, workspace, base, body, settings
+                    session, workspace, base, body, settings, billing=_billing(run)
                 )
             except ApiError as error:
                 session.rollback()
@@ -507,13 +615,17 @@ def _step(
     if run.phase == "planning":
         generated = session.get(EditingPlanningTaskRecord, run.generate_task_id)
         if generated is None or generated.status in {"failed", "cancelled"}:
-            _fail(
-                session,
-                run,
-                item,
-                generated.error_code if generated else None,
-                run.phase,
+            code = (
+                _planning_failure_code(settings, generated)
+                if generated is not None and generated.status == "failed"
+                else (generated.error_code if generated else None)
             )
+            # The failed planning's hold is released by the worker/sweep; the
+            # platform carries one more try before the user sees a failure.
+            if code in PLATFORM_RETRY_CODES and not _retried_round(run):
+                _platform_retry(session, run, item, code)
+                return
+            _fail(session, run, item, code, run.phase)
             return
         if generated.status != "completed":
             return
@@ -751,6 +863,27 @@ def _history_views(
     return views
 
 
+def plan_recovery_view(result: dict[str, Any] | None) -> tuple[bool, list[str]]:
+    """E1's repair record on the planning result, for the user: whether the
+    simplified layout was used and what was repaired (plain words, deduped).
+    Older plans carry neither field."""
+    result = result or {}
+    recovery = result.get("plan_recovery") or {}
+    simplified = bool(result.get("fallback_layout")) or (
+        isinstance(recovery, dict) and bool(recovery.get("simplified"))
+    )
+    notes: list[str] = []
+    for repair in result.get("repairs") or []:
+        message = repair.get("message") if isinstance(repair, dict) else None
+        if isinstance(message, str) and message.strip() and message not in notes:
+            notes.append(message.strip())
+    if not notes and isinstance(recovery, dict):
+        for message in recovery.get("user_notes") or []:
+            if isinstance(message, str) and message.strip() and message not in notes:
+                notes.append(message.strip())
+    return simplified, notes[:6]
+
+
 def editing_view(session: Session, batch: VideoWorkBatchRecord) -> EditingBatchResponse:
     items = batch_items(session, batch.id)
     runs = {
@@ -775,6 +908,16 @@ def editing_view(session: Session, batch: VideoWorkBatchRecord) -> EditingBatchR
         view.attempt = run.attempt
         view.error, view.can_retry = run.error, run.phase == "failed"
         view.render_task_id = run.render_task_id
+        view.redo_free = redo_is_free(run)
+        view.redo_count = int((run.options or {}).get("redo_count") or 0)
+        view.platform_retried = _retried_round(run)
+        planned = (
+            session.get(EditingPlanningTaskRecord, run.generate_task_id)
+            if run.generate_task_id
+            else None
+        )
+        if planned is not None:
+            view.simplified, view.repair_notes = plan_recovery_view(planned.result)
         view.history = _history_views(session, base, run)
         duration = _source_duration_ms(session, item, run)
         view.source_duration_ms = duration
@@ -1068,7 +1211,13 @@ def retry_editing(
             else None
         )
         keep = transcript is not None and transcript.status == "completed"
-        check_batch_credits(session, settings, workspace.workspace_id, 1)
+        options = dict(run.options or {})
+        if options.get("free_redo_attempt") == run.attempt:
+            # Retrying a free 换一版 that failed: still free.
+            options["free_redo_attempt"] = run.attempt + 1
+            run.options = options
+        else:
+            check_batch_credits(session, settings, workspace.workspace_id, 1)
         run.attempt += 1
         run.prepare_task_id = run.generate_task_id = run.render_task_id = None
         run.phase = "transcribing" if keep else "queued"
@@ -1116,10 +1265,13 @@ def _redo(
     item_ids: list[str] | None,
     body: EditingRedo,
 ) -> EditingBatchResponse:
-    """Archive each chosen finished/failed run and queue it again with the new
-    template. The finished recognition is reused; planning and render are new
-    (planning is paid again when prices are on). Idempotent per request id."""
-    require_active_planning_template(body.template_id, settings)
+    """Archive each chosen finished/failed run and queue it again (换一版), with
+    the new template or its own. The finished recognition is reused; planning
+    and render are new. The first 换一版 of a finished item is free (no hold on
+    its planning or render), later ones are charged as a normal edit.
+    Idempotent per request id."""
+    if body.template_id is not None:
+        require_active_planning_template(body.template_id, settings)
     items = {item.id: item for item in batch_items(session, batch.id)}
     if item_ids is not None and not set(item_ids) <= set(items):
         raise ApiError(404, "VIDEO_WORK_ITEM_NOT_FOUND", "批次里没有这条作品。")
@@ -1137,9 +1289,14 @@ def _redo(
     # The credit check commits, so it runs before the rows are locked; the
     # locked re-read can only find fewer items (another request took them).
     wanted = redoable(_locked_runs(session, batch.id, item_ids))
+    free = {run.item_id for run in wanted if redo_is_free(run)}
+    if body.template_id is None:
+        for template_id in {run.template_id for run in wanted}:
+            require_active_planning_template(template_id, settings)
     session.rollback()
-    if wanted:
-        check_batch_credits(session, settings, workspace.workspace_id, len(wanted))
+    charged = [run for run in wanted if run.item_id not in free]
+    if charged:
+        check_batch_credits(session, settings, workspace.workspace_id, len(charged))
     chosen = (
         redoable(_locked_runs(session, batch.id, [run.item_id for run in wanted]))
         if wanted
@@ -1162,6 +1319,12 @@ def _redo(
             },
         ]
         options["music"] = body.music
+        if run.phase == "done":
+            options["redo_count"] = int(options.get("redo_count") or 0) + 1
+        if run.item_id in free and redo_is_free(run):
+            options["free_redo_attempt"] = run.attempt + 1
+        else:
+            options.pop("free_redo_attempt", None)
         transcript = (
             session.get(EditingTaskRecord, run.transcript_task_id)
             if run.transcript_task_id
@@ -1171,7 +1334,7 @@ def _redo(
             run.transcript_task_id = None
         run.options = options
         run.request_id = str(body.request_id)
-        run.template_id = body.template_id
+        run.template_id = body.template_id or run.template_id
         run.attempt += 1
         run.prepare_task_id = run.generate_task_id = run.render_task_id = None
         run.phase, run.error, run.error_code = "queued", None, None

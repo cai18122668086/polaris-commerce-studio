@@ -68,7 +68,19 @@ PEER_BENCHMARK = [
     "私域",
     "爆款视频的开头",
     "带来十几个",
+    "手把手",
+    "实操",
+    "外贸",
 ]
+TERMS_FILE = (
+    Path(__file__).resolve().parents[1]
+    / "app"
+    / "data"
+    / "video_writing_screening_terms.json"
+)
+if TERMS_FILE.exists():  # 与线上预筛同一份词表，再加评测自己的几个
+    _terms = json.loads(TERMS_FILE.read_text(encoding="utf-8"))
+    PEER_BENCHMARK = list(dict.fromkeys([*PEER_BENCHMARK, *_terms.get("peer", [])]))
 GAME = [
     "洛克王国",
     "迷你世界",
@@ -532,7 +544,7 @@ def evaluate_run(
     bench_flags: dict[str, list[str]] = {}
     for _, platform, lane in lanes(run):
         for bench in lane.get("benchmarks") or []:
-            if not bench.get("analysis_id") or bench.get("rejected"):
+            if not bench.get("analysis_id"):
                 continue
             item = items.get(str(bench.get("platform_id")), {})
             text = " ".join(
@@ -557,6 +569,8 @@ def evaluate_run(
                 name = SAME_RULE.get(rule["rule"], rule["rule"])
                 if hits(text, rule["terms"]) and name not in marks:
                     marks.append(name)
+            if bench.get("rejected"):
+                marks = [f"rejected:{bench['rejected']}", *marks]
             bench_flags[str(bench.get("reference_id"))] = marks
             bench_rows.append(
                 {
@@ -691,6 +705,7 @@ def evaluate_run(
         if extract_seconds
         else None,
         "count_requested": count_requested,
+        "count_planned": int(brief.get("count_planned") or count_requested),
         "delivered": len(delivered),
         "dropped": dict(
             Counter(
@@ -742,8 +757,14 @@ def summarise(rows: list[dict[str, Any]]) -> dict[str, Any]:
     failed = sum(r["write_tasks_failed"] for r in rows)
     delivered = sum(r["delivered"] for r in rows)
     requested = sum(r["count_requested"] for r in rows)
+    planned = sum(r.get("count_planned", r["count_requested"]) for r in rows)
     drafts = [d for r in rows for d in r["drafts"]]
-    benches = [b for r in rows for b in r["benchmarks"]]
+    benches = [
+        b
+        for r in rows
+        for b in r["benchmarks"]
+        if not any(f.startswith("rejected:") for f in b["flags"])
+    ]
     in_band = [d["in_band"] for d in drafts if d["in_band"] is not None]
     write_calls = sum(
         r["calls_by_step"].get("fact_draft", 0)
@@ -766,6 +787,8 @@ def summarise(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "requested": requested,
         "delivered": delivered,
         "delivery_rate": round(delivered / requested, 4) if requested else None,
+        "planned": planned,
+        "delivery_rate_planned": round(delivered / planned, 4) if planned else None,
         "write_calls_per_delivered": round(write_calls / delivered, 2)
         if delivered
         else None,
@@ -880,6 +903,7 @@ def report(out: dict[str, Any]) -> str:
             f" · 搜索 {r['searches']}（候选 {r['candidates']}）"
             f" · 转写 新 {r['transcripts_new']} 缓存 {r['transcripts_cached']}",
             f"  交付 {r['delivered']}/{r['count_requested']}"
+            f"（简报规划 {r.get('count_planned', r['count_requested'])}）"
             f" · 不同角度 {r['distinct_angles']} · 不同首句 {r['distinct_heads']}",
         ]
         for b in r["benchmarks"]:

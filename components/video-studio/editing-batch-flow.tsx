@@ -481,7 +481,6 @@ export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, 
             {status.detail && <p className={status.tone === "bad" ? styles.error : styles.fine}>{status.detail}</p>}
             {row.phase === "done" && row.simplified && <p className={styles.fine}>这条用了简化版式（人物 + 字幕 + 标题）。想要更丰富的画面，可以点「换一版」。</p>}
             {row.phase === "done" && (row.repair_notes?.length ?? 0) > 0 && <details className={styles.repairs}><summary>自动调整了 {row.repair_notes?.length} 处</summary><ul>{row.repair_notes?.map(note => <li key={note}>{note}</li>)}</ul></details>}
-            {row.phase === "done" && row.effects_available && <EditingSegmentEffects workspaceId={workspaceId} itemId={row.item_id} renderTaskId={row.render_task_id ?? ""} renderCredits={renderCredits} disabled={busy} onStarted={result => { setView(result); setBatch(result.batch); setNotice("已开始按新设置重新生成。新成片出来前，当前成片照常可用；旧版保留在「上一版」里。"); }} />}
             <div className={styles.actions}>
               {row.final_url && <a href={mediaUrl(row.final_url)} download><Download size={13} />下载</a>}
               {row.can_retry && <button type="button" disabled={busy} onClick={() => void retry(row.item_id)}><RotateCcw size={13} />重试这一条</button>}
@@ -492,6 +491,8 @@ export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, 
               <History size={12} />{old.final_url ? <a href={mediaUrl(old.final_url)} target="_blank" rel="noreferrer">第 {old.attempt} 版 · {nameOf(old.template_id) || "原模板"}</a> : <span>第 {old.attempt} 版 · {nameOf(old.template_id) || "原模板"}（未剪完）</span>}
             </li>)}</ul>}
           </div>
+          {/* 逐段开关动效占整张卡片的宽度，段落原话不被挤成一列 */}
+          {row.phase === "done" && row.effects_available && <div className={styles.effectsRow}><EditingSegmentEffects workspaceId={workspaceId} itemId={row.item_id} renderTaskId={row.render_task_id ?? ""} renderCredits={renderCredits} disabled={busy} onStarted={result => { setView(result); setBatch(result.batch); setNotice("已开始按新设置重新生成。新成片出来前，当前成片照常可用；旧版保留在「上一版」里。"); }} /></div>}
         </article>;
       })}</div>
       {progress.canFinish && batch && <div className={styles.next}>

@@ -237,9 +237,12 @@ def fake_provider(answer: Any) -> Any:
         calls.append(kwargs["json"])
         if isinstance(answer, Exception):
             raise answer
+        content = answer
+        if callable(answer):  # answer by what was asked
+            content = answer(json.loads(kwargs["json"]["messages"][1]["content"]))
         return {
             "choices": [
-                {"message": {"content": json.dumps(answer, ensure_ascii=False)}}
+                {"message": {"content": json.dumps(content, ensure_ascii=False)}}
             ],
             "usage": {"prompt_tokens": 900, "completion_tokens": 300},
         }
@@ -247,7 +250,14 @@ def fake_provider(answer: Any) -> Any:
     return SimpleNamespace(request=request, calls=calls)
 
 
-def start_v2(app_client, monkeypatch, answer: Any, **extra: Any):
+def start_v2(
+    app_client,
+    monkeypatch,
+    answer: Any,
+    lane_steps: list[tuple[str, Any]] | None = None,
+    after: list[tuple[str, Any]] | None = None,
+    **extra: Any,
+):
     app, client, root, project = app_client
     user = owner(app, client, root, project, monkeypatch)
     monkeypatch.undo()
@@ -271,10 +281,13 @@ def start_v2(app_client, monkeypatch, answer: Any, **extra: Any):
 
         return run
 
-    lane = [(n, lane_step(n)) for n in ("search", "screen", "extract", "analyse")]
+    lane = lane_steps or [
+        (n, lane_step(n)) for n in ("search", "screen", "extract", "analyse")
+    ]
     monkeypatch.setattr(auto, "step_search", lane[0][1])
     monkeypatch.setattr(auto, "lane_steps_v2", lambda: lane)
-    monkeypatch.setattr(auto, "after_lanes_v2", lambda: [("write", lane_step("write"))])
+    writes = after or [("write", lane_step("write"))]
+    monkeypatch.setattr(auto, "after_lanes_v2", lambda: writes)
     sent = body(
         project,
         platform="douyin",
@@ -316,11 +329,8 @@ def test_switch_on_writes_the_brief_first(app_client, monkeypatch):
         ("a2", "三句话介绍我的店", "xiaohongshu"),
         ("a3", "名师设计值在哪", "douyin"),
     ]
-    assert brief["search_queries"]["douyin"] == [
-        "欧式家具 展厅",
-        "家具店探店",
-        "家具店怎么拍",
-    ]
+    # 「家具店怎么拍」是同行信号词，受众是顾客时不拿去搜
+    assert brief["search_queries"]["douyin"] == ["欧式家具 展厅", "家具店探店"]
     assert brief["search_queries"]["xiaohongshu"][0] == "欧式家具店"
     assert len(brief["search_queries"]["xiaohongshu"]) == 2
     assert brief["fallback"] is False

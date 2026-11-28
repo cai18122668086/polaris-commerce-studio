@@ -453,9 +453,10 @@ def search_queries(
     if typed and not links_in(typed):
         words.append(typed[:20])
     given = (raw or {}).get(platform) if isinstance(raw, dict) else None
+    peer_words = [] if goal == "peer_share" else peer_terms()
     for word in given if isinstance(given, list) else []:
         word = text_of(word, 20)
-        if word and word not in words:
+        if word and word not in words and not any(t in word for t in peer_words):
             words.append(word)
     defaults = {
         "store_visit": ["探店", "实拍"],
@@ -471,6 +472,12 @@ def search_queries(
         if word and word not in words:
             words.append(word)
     return words[:3]
+
+
+def peer_terms() -> list[str]:
+    from .video_writing_screening import terms
+
+    return terms()["peer"]
 
 
 def default_summary(

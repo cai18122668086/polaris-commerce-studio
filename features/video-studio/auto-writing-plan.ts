@@ -110,7 +110,7 @@ export function requestPlatforms(request: { platform?: string; platforms?: strin
 }
 
 export type LaneView = LaneInput & { platform: AutoPlatform | null };
-type LaneInput = { search_task_id?: string; benchmarks?: { reference_id: string; analysis_id?: string; platform_id: string; reason: string }[]; main_reference_id?: string; comparison?: unknown; status?: string; message?: string; stage?: string; ranked?: { platform_id: string; reason: string }[] };
+type LaneInput = { search_task_id?: string; benchmarks?: { reference_id: string; analysis_id?: string; platform_id: string; reason: string; fit?: { reason?: string }; rejected?: string }[]; main_reference_id?: string; comparison?: unknown; status?: string; message?: string; stage?: string; ranked?: { platform_id: string; reason: string }[] };
 
 /** 对标线：两个平台分开找时各一条（result.lanes），否则就是 result 本身（以前的结构）。 */
 export function lanesOf(result: LaneInput & { lanes?: Record<string, LaneInput> }): LaneView[] {

@@ -530,7 +530,7 @@ function ScriptLibraryDialog({ api, chosen, room, onAdd, onClose }: { api: Retur
           <span className={styles.libraryOrder}>{order >= 0 ? order + 1 : ""}</span>
           <span className={styles.libraryText}><b>{entry.display_title}</b><small>{entry.script_chars} 字 · 约 {durationLabel(entry.script_seconds)}{entry.platform === "douyin" ? " · 抖音" : entry.platform === "xiaohongshu" ? " · 小红书" : ""}{already ? " · 已加入" : ""}</small><p>{entry.script}</p></span>
         </label></li>;
-      })}</ul> : <Empty icon={<BookOpenText size={26} />} title={applied ? "没有找到匹配的文案" : "文案库还是空的"} description={applied ? "换个关键词试试。" : "在爆款文案里写好的稿会自动存进文案库。"} />}
+      })}</ul> : <Empty icon={<BookOpenText size={26} />} title={applied ? "没有找到匹配的文案" : "文案库还是空的"} description={applied ? "换个关键词试试。" : "在爆款文案里写好的文案存进文案库后，会出现在这里。"} />}
     </div>
     <footer className={baseStyles.dialogFooter}><small className={styles.muted}>{total ? `共 ${total} 条 · ` : ""}已选 {picked.length} 条{room < MAX_SCRIPTS ? `，还能加 ${room} 条` : ""}</small><button type="button" className={baseStyles.outlineButton} onClick={onClose}>取消</button><button type="button" className={baseStyles.primaryButton} disabled={!picked.length} onClick={() => onAdd(picked)}>加入 {picked.length || ""} 条</button></footer>
   </Dialog>;

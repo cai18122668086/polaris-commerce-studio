@@ -183,7 +183,7 @@
 .compactCopy { flex: 1 1 auto; min-width: 0; display: grid; gap: 4px; }
 .heroCompact h1 { margin: 0; font-size: 22px; line-height: 1.3; font-weight: 400; letter-spacing: -.01em; color: #1a1a19; }
 .heroCompact h1 em { font-style: normal; margin-left: .15em; }
-.compactCopy p { margin: 0; font-size: 13px; line-height: 1.6; color: #5d5c59; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.compactCopy p { margin: 0; font-size: 13px; line-height: 1.6; color: #5d5c59; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 72em; }
 .compactFacts { display: flex; gap: 22px; margin: 0; flex: none; }
 .compactFacts dt { font-size: 12px; color: #73726e; }
 .compactFacts dd { margin: 2px 0 0; font-size: 15px; font-variant-numeric: tabular-nums; color: #1a1a19; }

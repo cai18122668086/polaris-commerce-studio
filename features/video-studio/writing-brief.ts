@@ -112,6 +112,16 @@ export function readFacts(source: unknown, factsTextFallback = ""): ShopFacts {
 
 export const shopMemoryKey = (workspaceId: string) => `polaris.writing.shop.${workspaceId}`;
 
+/** 进度页每个平台一行：「看了 63 条 · 选中 3 条」；还没有筛选数据时返回空串（不显示）。 */
+export function laneProgressLine(lane: { screening?: Screening | null; benchmarks?: { rejected?: string }[]; status?: string; message?: string; generic_skeleton?: boolean }): string {
+  if (lane.status === "failed") return lane.message || "没找到可用的爆款";
+  const s = lane.screening;
+  if (!s || !s.candidates) return "";
+  const picked = lane.benchmarks?.length ? lane.benchmarks.filter(b => !b.rejected).length : s.kept ?? 0;
+  if (lane.generic_skeleton || s.fallback === "generic_skeleton") return `看了 ${s.candidates} 条 · 没有合适的，按通用结构写`;
+  return `看了 ${s.candidates} 条 · 选中 ${picked} 条`;
+}
+
 export const isGoal = (v: unknown): v is Goal => GOALS.some(g => g.key === v);
 export const isSpeaker = (v: unknown): v is Speaker => SPEAKERS.some(s => s.key === v);
 export const isDuration = (v: unknown): v is DurationValue => v === 30 || v === 45 || v === 60 || v === 0;
@@ -135,6 +145,7 @@ const DROP_GROUPS: [string, string[]][] = [
   ["面向同行", ["peer", "audience_mismatch", "speaker_mismatch"]],
   ["无关内容", ["game", "off_category"]],
   ["没有口播", ["no_speech"]],
+  ["太长", ["too_long"]],
 ];
 
 /** 合并几个平台的筛选记录。 */
@@ -149,7 +160,7 @@ export function mergeScreening(list: (Screening | undefined | null)[]): Screenin
   };
 }
 
-/** 「看了 52 条，排除 31 条（面向同行 9、无关内容 16、没有口播 6）」。 */
+/** 「看了 52 条，排除 31 条（面向同行 9、无关内容 16、没有口播 6、太长 2）」；只有没归类的原因才叫「其他」。 */
 export function screeningLine(s: Screening | null): string {
   if (!s || !s.candidates) return "";
   const dropped = s.dropped || {};

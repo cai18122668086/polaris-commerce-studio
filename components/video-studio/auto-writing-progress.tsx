@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Check, LoaderCircle } from "lucide-react";
 import type { AutoRun } from "@/features/video-studio/use-auto-writing";
 import { AUTO_PLATFORM_LABEL, lanesOf, type LaneView } from "@/features/video-studio/auto-writing-plan";
-import { USER_STEPS, mergeScreening, screeningLine, userStep, type Screening } from "@/features/video-studio/writing-brief";
+import { USER_STEPS, laneProgressLine, mergeScreening, screeningLine, userStep, type Screening } from "@/features/video-studio/writing-brief";
 import { BenchmarkCover } from "./benchmark-cover";
 import css from "./auto-writing.module.css";
 
@@ -53,9 +53,9 @@ export function AutoWritingProgress({ run, picks, onEdit }: { run: AutoRun; pick
     })}</ol>
     {r.brief?.summary && <BriefLine summary={r.brief.summary} onEdit={onEdit} />}
     {queries && <p className={css.factLine}><span>用了这些搜索词</span>{queries}</p>}
-    {lanes.length > 1 && <ul className={css.laneStatus} aria-label="各平台进度">{lanes.map(lane => lane.platform && <li key={lane.platform} data-failed={lane.status === "failed" || undefined}>
+    {lanes.length > 1 && lanes.some(lane => laneProgressLine(lane)) && <ul className={css.laneStatus} aria-label="各平台进度">{lanes.map(lane => lane.platform && laneProgressLine(lane) && <li key={lane.platform} data-failed={lane.status === "failed" || undefined}>
       <b>{AUTO_PLATFORM_LABEL[lane.platform]}</b>
-      <span>{lane.status === "failed" ? `没找到可用的爆款：${lane.message || "换个说法再试"}` : lane.status === "completed" ? "爆款已找好" : USER_STEPS[Math.min(3, userStep(lane.stage))]}</span>
+      <span>{laneProgressLine(lane)}</span>
     </li>)}</ul>}
     {(picks.length > 0 || generic || screeningLine(screening)) && <div className={css.picks}>
       <div className={css.picksHead}><b>选中的爆款</b>{screeningLine(screening) && <small>{screeningLine(screening)}</small>}</div>

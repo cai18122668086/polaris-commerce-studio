@@ -9,7 +9,7 @@ import ts from "typescript";
 import {
   EMPTY_FACTS, THIN_MAX_COUNT, effectivePlan, entryIdsInOrder, factCount, factsPayload, factsText, isBriefRun, isDelivered, isThin, likesLabel,
   mergeScreening, presetGoal, readFacts, screeningLine, scriptLines, selectState, selectableKeys, shortfallLines, splitBody, storePlan,
-  toggleAll, toggleKey, unsavedCount, userStep, draftSubline, groupTitle,
+  toggleAll, toggleKey, unsavedCount, userStep, draftSubline, groupTitle, laneProgressLine,
 } from "../features/video-studio/writing-brief.ts";
 
 const require = createRequire(import.meta.url);
@@ -113,10 +113,17 @@ test("对标筛选摘要：合并两个平台，按「面向同行 / 无关内�
     { queries: ["欧式家具 展厅"], candidates: 30, dropped: { peer: 6, game: 3, no_speech: 4 }, kept: 2, fallback: null },
     { queries: ["欧式家具店"], candidates: 22, dropped: { peer: 2, audience_mismatch: 1, off_category: 13, no_speech: 2, too_long: 1 }, kept: 2, fallback: null },
   ]);
-  assert.equal(screeningLine(s), "看了 52 条，排除 32 条（面向同行 9、无关内容 16、没有口播 6、其他 1）");
+  assert.equal(screeningLine(s), "看了 52 条，排除 32 条（面向同行 9、无关内容 16、没有口播 6、太长 1）");
+  assert.equal(screeningLine({ candidates: 5, dropped: { peer: 1, mystery: 2 } }), "看了 5 条，排除 3 条（面向同行 1、其他 2）");
   assert.equal(screeningLine(mergeScreening([{ candidates: 12, dropped: {} }])), "看了 12 条");
   assert.equal(screeningLine(null), "");
   assert.equal(mergeScreening([{ candidates: 1, fallback: "generic_skeleton" }]).fallback, "generic_skeleton");
+  // 进度页每个平台一行实际进度；没数据不显示
+  assert.equal(laneProgressLine({ screening: { candidates: 63, kept: 3 }, benchmarks: [{}, {}, { rejected: "no_speech" }, {}] }), "看了 63 条 · 选中 3 条");
+  assert.equal(laneProgressLine({ screening: { candidates: 63, kept: 2 } }), "看了 63 条 · 选中 2 条");
+  assert.equal(laneProgressLine({ stage: "search" }), "");
+  assert.equal(laneProgressLine({ status: "failed", message: "没找到候选" }), "没找到候选");
+  assert.match(laneProgressLine({ screening: { candidates: 20, kept: 0, fallback: "generic_skeleton" } }), /按通用结构写/);
 });
 
 test("阅读区：口播稿一句一行、正文拆出话题标签、赞数、列表副文字、分组标题", () => {

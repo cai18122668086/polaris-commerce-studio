@@ -477,3 +477,9 @@ def test_a_body_without_hashtags_gets_tags_from_the_brief():
     bw.check_brief(d, basis(), FACTS)
     kept = bw.with_tags("已有 #欧式家具 #真皮 #家具店", basis())
     assert kept == "已有 #欧式家具 #真皮 #家具店"
+
+
+def test_clock_times_are_numbers_but_counted_points_are_talk():
+    """「9点多」是用户没写过的营业时间；「三点建议」只是在数要说的话。"""
+    assert issue([*GOOD[:-1], "晚上9点多来，主页有位置。"]) == "numeric"
+    check([*GOOD[:-1], "最后说三点，来之前先量好尺寸，主页有位置。"], strict=False)

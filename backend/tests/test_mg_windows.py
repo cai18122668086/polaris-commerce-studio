@@ -398,3 +398,12 @@ def test_close_up_presenter_leaves_room_on_the_chest():
     assert (
         y >= face[3] + overlay.MARGIN and y + 300 * scale <= caption[1] - overlay.MARGIN
     )
+
+
+def test_note_explains_no_room_separately():
+    receipt = {
+        "status": "nothing_to_apply",
+        "warnings": ["feature_card:no_space"],
+        "timing": {"status": "ok"},
+    }
+    assert "不挡人脸和字幕" in windows.note(receipt)

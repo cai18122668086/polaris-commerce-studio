@@ -11293,7 +11293,7 @@ export interface components {
             quality: "720P" | "1080P";
             /**
              * Speed
-             * @default 1
+             * @default 1.1
              */
             speed: number;
             /**

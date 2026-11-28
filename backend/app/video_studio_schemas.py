@@ -17,12 +17,17 @@ class StrictVideoModel(BaseModel):
         return value
 
 
+# 数字人默认 1.1 倍语速（第三轮：供应商默认语速偏慢）。只影响文字驱动的配音；
+# 用户显式选的语速、音频驱动都不受影响，存过的项目保持当时存的值。
+DEFAULT_SPEED = 1.1
+
+
 class VideoDraft(StrictVideoModel):
     name: str = Field(default="未命名视频", max_length=80)
     text: str = Field(default="", max_length=3000)
     avatarId: str = Field(default="female-020", max_length=80)
     voiceId: str = Field(default="", max_length=80)
-    speed: float = Field(default=1, ge=0.5, le=1.5)
+    speed: float = Field(default=DEFAULT_SPEED, ge=0.5, le=1.5)
     emotion: Literal[
         "自然", "愉快", "温柔", "专业", "平静", "悲伤", "愤怒", "害怕", "厌恶", "惊讶"
     ] = "自然"

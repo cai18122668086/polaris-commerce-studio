@@ -60,7 +60,7 @@ type SavedCopy = { id: string; title: string; text: string; date: string };
 type DemoWork = { id: string; draft: Draft; date: string; projectId: string; content: VideoContent };
 type Modal = "avatar" | "voice" | "avatar-clone" | "voice-clone" | "generate" | "preview" | "help" | "history" | "avatar-preview" | "h3-template" | "real-preview" | "proofread" | null;
 
-const EMPTY_DRAFT: Draft = { name: "未命名视频", text: "", avatarId: "", voiceId: "", speed: 1, emotion: "自然", language: "auto", quality: "1080P", drive: "text" };
+const EMPTY_DRAFT: Draft = { name: "未命名视频", text: "", avatarId: "", voiceId: "", speed: 1.1, emotion: "自然", language: "auto", quality: "1080P", drive: "text" };
 const imageOf = (avatar: Avatar | undefined) => avatar?.cover_url || undefined;
 const EMPTY_AVATAR: Avatar = { id: "", name: "请选择数字人", tag: "", gender: "未知", source: "quanyu_public", cover_url: "", ready: false };
 const hrefOf = (screen: StudioScreen) => screen === "home" ? "/video-studio" : `/video-studio/${screen}`;

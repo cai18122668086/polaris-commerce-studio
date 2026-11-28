@@ -214,6 +214,16 @@ def response(
         ),
         None,
     )
+    supplement_mg = next(
+        (
+            item.validation.get("supplement_mg")
+            for item in artifacts
+            if (row.status, item.role)
+            in {("awaiting_review", "staged_final"), ("completed", "final")}
+            and item.validation.get("supplement_mg")
+        ),
+        None,
+    )
     transcript = next((item for item in artifacts if item.role == "transcript"), None)
     visible = [item for item in artifacts if artifact_visible(row, item)]
     saved_review = row.checkpoint.get("manual_review")
@@ -257,6 +267,7 @@ def response(
         "library_release": row.library_release,
         "queue_position": queue_position(session, row),
         "options": row.options,
+        **({"supplement_mg": supplement_mg} if supplement_mg else {}),
         "carried_revision": row.checkpoint.get("carried_revision"),
         "motion_counts": counts,
         "layout_findings": row.checkpoint.get("layout_findings")

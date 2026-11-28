@@ -8,8 +8,10 @@ import { creditPhrase, whenPriced } from "@/features/video-studio/credit-notes";
 import {
   aiCost,
   licenceLine,
+  MG_TIMING_NOTE,
   mgSupported,
   mgTemplateChoices,
+  mgWindowed,
   setMgStyle,
   setMode,
   setPending,
@@ -84,7 +86,7 @@ export function SupplementMaterialsPanel({ workspaceId, value, onChange, workIte
   }, [workspaceId]);
   const active = workItems.find(item => item.id === activeId) ?? workItems[0];
   const mgChoices = useMemo(
-    () => mgTemplateChoices(sources?.mg_templates, id => (isTemplateListed(id) ? templateDisplayName(id) : undefined)),
+    () => mgTemplateChoices(sources?.mg_templates, id => (isTemplateListed(id) ? templateDisplayName(id) : undefined), sources?.mg_windowed_templates),
     [sources],
   );
   const blockers = useMemo(() => Object.fromEntries(
@@ -638,6 +640,7 @@ const PREVIEWS = [
 function MgSection({ value, update, sources, items, choices }: { value: SupplementMaterialsValue; update: SectionProps["update"]; sources?: SourcesResponse; items: SupplementWorkItem[]; choices: string[] }) {
   const style = value.sources.mg?.style ?? "paper";
   const unsupported = items.filter(item => !mgSupported(item, sources?.mg_templates)).length;
+  const windowed = items.filter(item => mgSupported(item, sources?.mg_templates) && mgWindowed(item, sources?.mg_windowed_templates)).length;
   return (
     <section className={styles.section} aria-label="MG 动效">
       <div className={styles.sectionHead}>
@@ -645,7 +648,9 @@ function MgSection({ value, update, sources, items, choices }: { value: Suppleme
         <span className={styles.note}>没有素材的段落用动效补；全屏动效每段不超过 2.5 秒</span>
       </div>
       {items.length > 1 && <p className={styles.note}>MG 动效按整批设置：本批全部 {items.length} 条视频都会使用，风格相同。</p>}
-      {unsupported > 0 && <p className={styles.note}>{unsupported} 条视频的模板画面已有信息卡，暂不支持 MG，这几条不会加。{choices.length > 0 && `支持动效的模板：${choices.join("、")}。`}</p>}
+      <p className={styles.note}>{sources?.mg_timing_note ?? MG_TIMING_NOTE}</p>
+      {unsupported > 0 && <p className={styles.note}>{unsupported} 条视频用的是动效原库模板，模板自带整套动效，这几条不会加 MG。{choices.length > 0 && `想加可换成：${choices.slice(0, 3).join("、")}等。`}</p>}
+      {windowed > 0 && <p className={styles.note}>{windowed} 条视频的模板人物一直在小窗里、画面始终有信息区，通常不会加 MG。</p>}
       <div className={styles.segment} role="radiogroup" aria-label="动效风格">
         {(sources?.mg_styles.map(row => row.key) ?? (["paper", "ink", "ember"] as SupplementStyle[])).map(key => (
           <button key={key} type="button" role="radio" aria-checked={style === key} onClick={() => update(current => setMgStyle(current, key))}>

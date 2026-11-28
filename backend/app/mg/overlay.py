@@ -7,6 +7,9 @@ identical MG; each render writes a new output directory, so it is applied
 exactly once per render.
 
 Placement per cue:
+* time avoidance first (``windows.py``, mg-windows/1): a cue only runs
+  while the presenter fills the frame and no template card is on screen,
+  clipped into that free time; short free time reduces the number of cues;
 * skipped where the template shows supplement material (``material`` role);
 * cards avoid the presenter face (YuNet on the final frames), the caption
   box and the template's own overlay cards (``layers-timeline.jsonl``);
@@ -32,12 +35,15 @@ from typing import Any
 from .brand import LIMIT, check_image
 from .catalog import CATALOG_VERSION, COMPONENTS, STYLES, box_size, cue_window
 
-VERSION = "mg-overlay/1"
+VERSION = "mg-overlay/2"
 SAFE_TOP, SAFE_BOTTOM, MARGIN = 200, 240, 24
 SCALES = (1.0, 0.9, 0.8, 0.72, 0.68)
 EDGE = 48
 IGNORED_ROLES = ("background", "presenter", "stage", "raw")
 CAPTION_ROLES = ("caption", "subtitle")
+# Runtimes without a layer timeline: keep cards out of the lower frame, where
+# every suite template draws its captions (and tickers).
+UNMEASURED_LOWER = (0, 1180, 1080, 1920)
 Box = tuple[int, int, int, int]
 
 
@@ -87,8 +93,27 @@ def load_timeline(output: Path) -> list[dict[str, Any]]:
             for line in stream:
                 rows.append(json.loads(line))
     except (OSError, ValueError):
-        return []
+        return _apple_timeline(output)
     return rows
+
+
+def _apple_timeline(output: Path) -> list[dict[str, Any]]:
+    """Apple-minimal per-frame role boxes in the layer-timeline row shape."""
+    try:
+        frames = json.loads((output / "frame-measurements.json").read_text("utf-8"))
+        return [
+            {
+                "n": row["frame"],
+                "roles": {
+                    name: {"bbox": list(box), "peak": 1.0}
+                    for name, box in (row.get("roleBounds") or {}).items()
+                    if box
+                },
+            }
+            for row in frames
+        ]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
 
 
 def overlaps(a: Box, b: Box, margin: int = 0) -> bool:
@@ -107,7 +132,8 @@ def occupancy(
     boxes: list[Box] = []
     presenter: list[Box] = []
     material_frames = sampled = 0
-    if not timeline:
+    if not timeline or not any(row.get("roles") for row in timeline[:50]):
+        # Some suite runtimes record frames without roles: layout unknown.
         return {"boxes": [], "presenter": [], "material": False, "known": False}
     for n in range(first, last + 1, 3):
         index = min(len(timeline) - 1, round(n * scale))
@@ -179,6 +205,52 @@ def faces(
     return found
 
 
+def face_widths(
+    ffmpeg: str, final: Path, info: dict[str, Any], step_s: float
+) -> list[float] | None:
+    """Largest face width / frame width every ``step_s`` on the final frames."""
+    try:
+        from PIL import Image
+
+        from ..bihuo_suite.subject import FaceDetector, model_available
+
+        if not model_available():
+            return None
+        size = (info["width"], info["height"])
+        detector = FaceDetector(size)
+    except Exception:  # noqa: BLE001 — no detector → unmeasured
+        return None
+    widths = []
+    count = max(1, int(info["duration_ms"] / 1000 / step_s))
+    for index in range(count):
+        raw = subprocess.run(
+            [
+                ffmpeg,
+                "-v",
+                "error",
+                "-ss",
+                f"{(index + 0.5) * step_s:.3f}",
+                "-i",
+                str(final),
+                "-frames:v",
+                "1",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgb24",
+                "-",
+            ],
+            capture_output=True,
+            timeout=60,
+        ).stdout
+        if len(raw) != size[0] * size[1] * 3:
+            widths.append(0.0)
+            continue
+        hit = detector.detect(Image.frombytes("RGB", size, raw))
+        widths.append((hit[0][2] - hit[0][0]) / size[0] if hit else 0.0)
+    return widths
+
+
 def place(
     component: str,
     blocked: list[Box],
@@ -212,10 +284,16 @@ def schedule(
     timeline: list[dict[str, Any]],
     final: Path,
     ffmpeg: str,
+    slots: list[tuple[int, int]] | None = None,
+    limit: int | None = None,
 ) -> tuple[list[dict[str, Any]], list[str]]:
+    """Placed cues; ``slots`` = free time (ms), ``limit`` = cue budget."""
+    from .windows import fit
+
     fps, size = info["fps"], (info["width"], info["height"])
     scale = len(timeline) / info["frames"] if timeline and info["frames"] else 1.0
-    planned, warnings = [], []
+    planned: list[dict[str, Any]] = []
+    warnings: list[str] = []
     previous_end = -1
     for cue in sorted(cues, key=lambda row: row["start_ms"]):
         component = cue["component"]
@@ -225,6 +303,15 @@ def schedule(
         if window is None:
             warnings.append(f"{component}:too_short")
             continue
+        if limit is not None and len(planned) >= limit:
+            warnings.append(f"{component}:budget")
+            continue
+        if slots is not None:
+            fitted = fit(window, (cue["start_ms"], cue["end_ms"]), slots)
+            if fitted is None:
+                warnings.append(f"{component}:card_time")
+                continue
+            window = fitted
         first = round(window[0] / 1000 * fps)
         last = min(info["frames"] - 1, round(window[1] / 1000 * fps) - 1)
         if first <= previous_end or last - first < 20:
@@ -235,6 +322,8 @@ def schedule(
             warnings.append(f"{component}:material_present")
             continue
         blocked: list[Box] = list(busy["boxes"])
+        if not busy["known"]:
+            blocked.append(UNMEASURED_LOWER)
         if not COMPONENTS[component].get("fullscreen"):
             found = faces(
                 ffmpeg, final, [first / fps, (first + last) / 2 / fps, last / fps], size
@@ -341,6 +430,7 @@ def apply_supplement_mg(
     if not request:
         return None
     from .catalog import template_supported
+    from .windows import timing as free_time
 
     if not template_supported(payload.get("template_id")):
         return {
@@ -375,8 +465,32 @@ def apply_supplement_mg(
             "height": info["height"],
             "base_sha256": _sha(final),
         }
+
+        def by_faces() -> list[bool] | None:
+            from .windows import FACE_STEP_S, face_fill
+
+            widths = face_widths(ffmpeg, final, info, FACE_STEP_S)
+            return face_fill(widths) if widths else None
+
+        receipt["timing"] = times = free_time(
+            payload.get("template_id"),
+            payload.get("config") or {},
+            output,
+            info["duration_ms"],
+            recorded=request.get("card_plan"),
+            fallback=by_faces,
+        )
+        if times["status"] != "ok":
+            receipt["status"] = "no_free_time"
+            return receipt
         planned, warnings = schedule(
-            request.get("cues") or [], info, load_timeline(output), final, ffmpeg
+            request.get("cues") or [],
+            info,
+            load_timeline(output),
+            final,
+            ffmpeg,
+            slots=[(start, end) for start, end in times["slots"]],
+            limit=times["budget"],
         )
         receipt["warnings"] += warnings
         if not planned:

@@ -11,22 +11,21 @@ import re
 from typing import Any
 
 from .text import is_quote, plain
+from .windows import PRESENTER_WINDOW_TEMPLATES, TEMPLATE_POLICIES
 
 CATALOG_VERSION = "mg-catalog/2"
 
-# 只在「人物铺满画面、背景层没有模板信息卡」的成套模板上开放 MG（总控 11-28 验收）：
-# 其它模板把卡片画在背景层，图层时间线看不到，MG 会压到信息卡上。
-MG_TEMPLATES = frozenset(
-    {
-        "bihuo-08-v1",
-        "bihuo-13-v1",
-        "bihuo-15-v1",
-        "bihuo-32-v1",
-        "bihuo-36-v1",
-        "bihuo-47-v1",
-    }
+# 路线 A 决定 8（11-29）：全部成套模板 + 苹果极简开放 MG，改为「时间上避让」——
+# 每个模板在 windows.TEMPLATE_POLICIES 声明信息卡时段的取法，MG 只排在人物铺满
+# 画面、没有模板信息卡的时段（windows.py）。动效原库模板自带整套动效，不叠加。
+MG_TEMPLATES = frozenset(TEMPLATE_POLICIES)
+# 人物始终在小窗里的模板：可以选 MG，但成片通常不会出现（界面提前说明）。
+MG_WINDOWED_TEMPLATES = PRESENTER_WINDOW_TEMPLATES
+MG_UNSUPPORTED_REASON = "动效原库模板自带整套动效，暂不叠加 MG"
+MG_WINDOWED_NOTE = "这个模板的人物一直在小窗里，通常不会加 MG"
+MG_TIMING_NOTE = (
+    "MG 只出现在人物铺满画面、没有模板信息卡的时段；可用时段少时会自动少放或不放。"
 )
-MG_UNSUPPORTED_REASON = "此模板画面已有信息卡，暂不支持 MG"
 # 卡片只放短标题/关键词：整句说明会和同一时刻的字幕重复。
 DROPPED_FIELDS = frozenset({"desc", "label", "note"})
 PROMPT_EXCLUDED = frozenset({"quote_card"})  # 金句卡就是整句，必然和字幕重复

@@ -216,7 +216,15 @@ def pick_stock_sentences(
 
 @router.get("/sources")
 async def sources(request: Request, workspace: VideoWorkspace) -> dict[str, Any]:
-    from .mg.catalog import COMPONENTS, MG_TEMPLATES, MG_UNSUPPORTED_REASON, STYLES
+    from .mg.catalog import (
+        COMPONENTS,
+        MG_TEMPLATES,
+        MG_TIMING_NOTE,
+        MG_UNSUPPORTED_REASON,
+        MG_WINDOWED_NOTE,
+        MG_WINDOWED_TEMPLATES,
+        STYLES,
+    )
     from .video_editing_stock_sources import probe_fallbacks
     from .video_editing_supplement_images import available as ai_available
 
@@ -260,6 +268,10 @@ async def sources(request: Request, workspace: VideoWorkspace) -> dict[str, Any]
         "stock_providers": stock,
         "mg_templates": sorted(MG_TEMPLATES),
         "mg_unsupported_reason": MG_UNSUPPORTED_REASON,
+        # E3: time avoidance — MG only where the presenter fills the frame.
+        "mg_windowed_templates": sorted(MG_WINDOWED_TEMPLATES),
+        "mg_windowed_note": MG_WINDOWED_NOTE,
+        "mg_timing_note": MG_TIMING_NOTE,
         "mg_styles": [
             {"key": key, "label": value["label"]} for key, value in STYLES.items()
         ],

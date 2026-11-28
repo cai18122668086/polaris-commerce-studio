@@ -295,21 +295,48 @@ def test_assistance_migration_preserves_projects_and_compiles_postgres(assistanc
 
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
+    from sqlalchemy import text
+    from sqlalchemy.schema import AddConstraint
 
+    from app.database import Base
     from app.video_assistance_models import VideoAssistanceRecord
 
     client, _, _, root, pid = assistance
-    path = (
-        Path(__file__).resolve().parents[1]
-        / "migrations/versions/20261105_0037_video_assistance.py"
-    )
-    spec = importlib.util.spec_from_file_location("video_assistance_migration", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    versions = Path(__file__).resolve().parents[1] / "migrations/versions"
+
+    def migration(name):
+        spec = importlib.util.spec_from_file_location(name, versions / f"{name}.py")
+        loaded = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(loaded)
+        return loaded
+
+    module = migration("20261105_0037_video_assistance")
+    # Later migrations that change this table, in order, so the rebuilt table
+    # matches the current model (0063: the auto-writing run lease columns).
+    later = [migration("20261129_0063_assistance_task_lease")]
+    table = VideoAssistanceRecord.__table__
+    # Writing documents point at this table; PostgreSQL only drops it with
+    # their foreign keys (CASCADE drops the constraints, not the tables), so
+    # they are put back once the table is rebuilt.
+    dependents = [
+        fk.constraint
+        for other in Base.metadata.sorted_tables
+        for fk in other.foreign_keys
+        if fk.column.table is table
+    ]
     with client.app.state.engine.begin() as connection:
-        VideoAssistanceRecord.__table__.drop(connection)
+        postgres = connection.dialect.name == "postgresql"
+        if postgres:
+            connection.execute(text(f"DROP TABLE {table.name} CASCADE"))
+        else:
+            table.drop(connection)
         with Operations.context(MigrationContext.configure(connection)):
             module.upgrade()
+            for step in later:
+                step.upgrade()
+        if postgres:
+            for constraint in dependents:
+                connection.execute(AddConstraint(constraint))
     assert client.get(root + "/projects/" + pid).status_code == 200
     assert client.post(root + "/assistance-tasks", json=body(pid)).status_code == 200
     output = StringIO()

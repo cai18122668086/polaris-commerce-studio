@@ -146,7 +146,8 @@ def cn_number(word: str) -> str:
     if word.isdigit():
         return str(int(word))
     if all(c in CN_DIGIT for c in word):
-        return "".join(str(CN_DIGIT[c]) for c in word)
+        # 「两三」「三四」 are rough amounts in speech, not a number claimed.
+        return "" if len(word) > 1 else str(CN_DIGIT[word])
     match = re.fullmatch(r"([一二两三四五六七八九])?十([一二三四五六七八九])?", word)
     if match:
         tens = CN_DIGIT[match.group(1)] if match.group(1) else 1
@@ -175,7 +176,7 @@ def number_claims(text: str) -> set[tuple[str, str]]:
     claims = set()
     for number, unit in BRIEF_NUMERIC.findall(text):
         value = cn_number(number)
-        if value == "1":  # 一款 / 一套 / 一次: a measure word, not a claim
+        if value in {"1", ""}:  # 一款 / 一套: a measure word; 两三天: rough
             continue
         claims.add((value, unit.lower()))
     return claims
@@ -374,7 +375,8 @@ def check_brief(
         chars = spoken_chars(text)
         if band:
             low, high = int(band[0]), int(band[1])
-            if chars < low * 0.92 or chars > high * 1.08:
+            # 5% grace: a near miss is not worth another call (评测按严格区间统计).
+            if chars < low * 0.95 or chars > high * 1.05:
                 raise BriefIssue(
                     "length",
                     str(chars),

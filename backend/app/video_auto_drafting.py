@@ -712,15 +712,22 @@ def quality_message(verdict: dict[str, Any]) -> str:
 
 
 def repair(
-    run: Run, state: dict[str, Any], work: Work, marked: dict[int, str], stats: Stats
-) -> bool:
-    """句子级修复：只改被点名的句子；改完的稿走同一套硬规则另存一版。"""
+    run: Run,
+    state: dict[str, Any],
+    jobs: list[tuple[Work, dict[int, str]]],
+    stats: Stats,
+) -> list[Work]:
+    """句子级修复：一次调用修这一批里被点名的句子，每条只改点名的那几句。
+
+    改完的稿走同一套硬规则另存一版（逐句修改的路由）；返回修成了的稿。
+    """
     from .video_auto_writing import rid
     from .video_writing_contracts import ReviseWritingDraft
     from .video_writing_routes import revise_draft
 
-    if work.calls >= MAX_CALLS or not work.doc:
-        return False
+    jobs = [(w, m) for w, m in jobs if w.doc and w.calls < MAX_CALLS]
+    if not jobs:
+        return []
     brief = state["brief"]
     facts = documents(run, [state["facts_document_id"]])[state["facts_document_id"]]
     payload = {
@@ -730,46 +737,61 @@ def repair(
             for f in facts.get("facts") or []
             if f.get("status") == "user_declared"
         ],
-        "lines": [{"line": i, "text": t} for i, t in enumerate(work.lines)],
-        "fix": [{"line": i, "reason": r} for i, r in sorted(marked.items())],
+        "drafts": [
+            {
+                "key": work.version["key"],
+                "lines": [{"line": i, "text": t} for i, t in enumerate(work.lines)],
+                "fix": [{"line": i, "reason": r} for i, r in sorted(marked.items())],
+            }
+            for work, marked in jobs
+        ],
     }
     try:
-        answer, usage = call_json(run, REPAIR_RULES, payload, 1200)
+        answer, usage = call_json(run, REPAIR_RULES, payload, 500 + 400 * len(jobs))
     except ApiError:
         answer, usage = None, None
-    work.calls += 1
     stats.add("fix_calls", usage)
-    lines, touched = bw.apply_fixes(work.lines, answer, set(marked))
-    if not lines or lines == work.lines:
-        return False
-    body = documents(run, [work.doc])[work.doc]
-    draft = body.get("draft") or {}
-    try:
-        revised = run.plain(
-            revise_draft,
-            UUID(work.doc),
-            ReviseWritingDraft(
-                request_id=rid(
-                    run.id, "repair", work.version["key"], state.get("retry", 0)
+    rows = answer.get("fixes") if isinstance(answer, dict) else None
+    repaired: list[Work] = []
+    for work, marked in jobs:
+        work.calls += 1
+        mine = [
+            r
+            for r in (rows if isinstance(rows, list) else [])
+            if isinstance(r, dict) and r.get("key") == work.version["key"]
+        ]
+        lines, touched = bw.apply_fixes(work.lines, {"fixes": mine}, set(marked))
+        if not lines or lines == work.lines or not work.doc:
+            continue
+        body = documents(run, [work.doc])[work.doc]
+        draft = body.get("draft") or {}
+        try:
+            revised = run.plain(
+                revise_draft,
+                UUID(work.doc),
+                ReviseWritingDraft(
+                    request_id=rid(
+                        run.id, "repair", work.version["key"], state.get("retry", 0)
+                    ),
+                    title=draft.get("title")
+                    or work.version["angle"].get("name")
+                    or "爆款文案",
+                    sentences=[{"text": line, "fact_ids": []} for line in lines],  # type: ignore[misc]
                 ),
-                title=draft.get("title")
-                or work.version["angle"].get("name")
-                or "爆款文案",
-                sentences=[{"text": line, "fact_ids": []} for line in lines],  # type: ignore[misc]
-            ),
-        )
-    except ApiError:
-        return False
-    work.doc = str(revised["id"])
-    work.load(revised["body"])
-    work.recheck = touched
-    removed = "去掉或改写了几句你没写过的内容"
-    if removed not in work.notes.get("removed", []):
-        work.notes = {
-            **work.notes,
-            "removed": [*work.notes.get("removed", []), removed],
-        }
-    return True
+            )
+        except ApiError:
+            continue
+        work.doc = str(revised["id"])
+        work.load(revised["body"])
+        work.recheck = touched
+        removed = "去掉或改写了几句你没写过的内容"
+        if removed not in work.notes.get("removed", []):
+            work.notes = {
+                **work.notes,
+                "removed": [*work.notes.get("removed", []), removed],
+            }
+        repaired.append(work)
+    return repaired
 
 
 def dedupe(works: list[Work]) -> list[tuple[Work, Work]]:
@@ -853,13 +875,6 @@ def step_write_brief(run: Run, inputs: dict[str, Any], state: dict[str, Any]) ->
 
     def second(job: tuple[str, Work, Any]) -> None:
         kind, work, extra = job
-        if kind == "fix":
-            if not repair(run, state, work, extra, stats) and work.doc:
-                work.drop(
-                    "quality",
-                    "这条提到了你没写过的内容，改了一次仍不过，没有保留。",
-                )
-            return
         avoid = [
             text
             for other in works
@@ -882,10 +897,14 @@ def step_write_brief(run: Run, inputs: dict[str, Any], state: dict[str, Any]) ->
         else:
             work.drop("quality", str(extra))
 
-    jobs = [("fix", w, m) for w, m in fixes] + [("rewrite", w, r) for w, r in rewrites]
+    fixed = repair(run, state, fixes, stats)
+    for work, _ in fixes:
+        if work.doc and work not in fixed:
+            work.drop("quality", "这条提到了你没写过的内容，改了一次仍不过，没有保留。")
+    jobs = [("rewrite", w, r) for w, r in rewrites]
     with ThreadPoolExecutor(max_workers=width) as pool:
         list(pool.map(second, jobs))
-    changed = [w for _, w, _ in jobs if w.doc]
+    changed = [*fixed, *(w for _, w, _ in jobs if w.doc)]
     verdict = recheck(run, state, changed, stats) if changed else {}
     for work in changed:
         if verdict.get(work.version["key"], True):

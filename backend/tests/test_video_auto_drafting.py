@@ -205,15 +205,25 @@ class Model:
                     for d in payload["drafts"]
                 ]
             }
-        elif "只改fix里点名" in system:
-            self.calls.append(("repair", [f["line"] for f in payload["fix"]]))
+        elif "只改它自己fix里点名" in system:
+            self.calls.append(
+                (
+                    "repair",
+                    [
+                        (d["key"], [f["line"] for f in d["fix"]])
+                        for d in payload["drafts"]
+                    ],
+                )
+            )
             content = {
                 "fixes": [
                     {
+                        "key": d["key"],
                         "line": f["line"],
                         "text": self.fixes.get(f["line"], "我们只说店里真有的东西。"),
                     }
-                    for f in payload["fix"]
+                    for d in payload["drafts"]
+                    for f in d["fix"]
                 ]
             }
         elif "提炼出2到3个" in system:
@@ -387,7 +397,10 @@ def test_review_names_a_line_and_only_that_line_is_rewritten(brief_run):
     row = go()
     d = row.result["drafts"][2]
     assert d["document_id"] and d["attempts"] == 2 and d["dropped_reason"] is None
-    assert ("repair", [4]) in model.calls and ("recheck", ["v3"]) in model.calls
+    assert ("repair", [("v3", [4])]) in model.calls and (
+        "recheck",
+        ["v3"],
+    ) in model.calls
     with app.state.session_factory() as session:
         doc = session.get(VideoWritingDocument, d["document_id"])
         lines = [s["text"] for s in doc.body["draft"]["sentences"]]

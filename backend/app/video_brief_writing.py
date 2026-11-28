@@ -379,8 +379,8 @@ def check_brief(
         chars = spoken_chars(text)
         if band:
             low, high = int(band[0]), int(band[1])
-            # 5% grace: a near miss is not worth another call (评测按严格区间统计).
-            if chars < low * 0.95 or chars > high * 1.05:
+            # 2% grace only: a near miss is not worth another call.
+            if chars < low * 0.98 or chars > high * 1.02:
                 raise BriefIssue(
                     "length",
                     str(chars),

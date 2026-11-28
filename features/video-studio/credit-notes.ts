@@ -67,3 +67,22 @@ export function costNote(actions: PricedAction[], prices: PriceTable, account?: 
 export function billableLabel(action: string, credits: number | null | undefined): string {
   return isPriced(credits) ? `${action} · ${fmt(credits)} 积分` : `${action} · ${FREE_TRIAL_SHORT}`;
 }
+
+/** 「换一版」：每条作品第一次免费（后端判定，页面只显示）。 */
+export const FREE_ONCE_TEXT = "这次免费";
+
+/**
+ * 「换一版」按钮旁的一句：后端说这次免费 →「这次免费」；否则有价格 →「这次 N 积分」，
+ * 价格为空 →「灰度测试期间不扣积分」。credits 是一条的编排 + 出片价。
+ */
+export function redoNote(free: boolean, credits: number | null | undefined): string {
+  if (free) return FREE_ONCE_TEXT;
+  return isPriced(credits) ? `这次 ${fmt(credits)} 积分` : FREE_TRIAL_TEXT;
+}
+
+/** 整批「换一版」的合计：「2 条这次免费，1 条共 20 积分」「3 条都免费」。 */
+export function redoBatchNote(freeCount: number, chargedCount: number, credits: number | null | undefined): string {
+  if (!chargedCount) return freeCount > 1 ? `${freeCount} 条这次都免费` : FREE_ONCE_TEXT;
+  const charged = isPriced(credits) ? `${chargedCount} 条共 ${fmt(credits * chargedCount)} 积分` : `${chargedCount} 条${FREE_TRIAL_TEXT}`;
+  return freeCount ? `${freeCount} 条这次免费，${charged}` : charged;
+}

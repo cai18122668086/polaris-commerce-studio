@@ -6932,6 +6932,11 @@
             ],
             "title": "Phase"
           },
+          "platform_retried": {
+            "default": false,
+            "title": "Platform Retried",
+            "type": "boolean"
+          },
           "position": {
             "title": "Position",
             "type": "integer"
@@ -6980,6 +6985,16 @@
             ],
             "title": "Queue Position"
           },
+          "redo_count": {
+            "default": 0,
+            "title": "Redo Count",
+            "type": "integer"
+          },
+          "redo_free": {
+            "default": false,
+            "title": "Redo Free",
+            "type": "boolean"
+          },
           "render_task_id": {
             "anyOf": [
               {
@@ -6990,6 +7005,18 @@
               }
             ],
             "title": "Render Task Id"
+          },
+          "repair_notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Repair Notes",
+            "type": "array"
+          },
+          "simplified": {
+            "default": false,
+            "title": "Simplified",
+            "type": "boolean"
           },
           "source_duration_ms": {
             "anyOf": [
@@ -8665,7 +8692,7 @@
       },
       "EditingRedo": {
         "additionalProperties": false,
-        "description": "换模板重剪: edit finished (or failed) items again with another template.\n\nIts own endpoint, never the submit one: submit skips items that already have\na run, which is what keeps a repeat click from paying twice. ``request_id``\nmakes a repeated redo a no-op; an item already being re-edited is left alone.",
+        "description": "换一版: edit finished (or failed) items again, with the same template\n(``template_id`` left out) or another one (the former 换模板重剪).\n\nIts own endpoint, never the submit one: submit skips items that already have\na run, which is what keeps a repeat click from paying twice. ``request_id``\nmakes a repeated redo a no-op; an item already being re-edited is left alone.\nThe first 换一版 of a finished item is free; the backend decides that.",
         "properties": {
           "item_ids": {
             "anyOf": [
@@ -8699,15 +8726,21 @@
             "type": "string"
           },
           "template_id": {
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Template Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
           }
         },
         "required": [
-          "request_id",
-          "template_id"
+          "request_id"
         ],
         "title": "EditingRedo",
         "type": "object"

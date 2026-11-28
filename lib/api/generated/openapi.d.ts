@@ -7892,6 +7892,11 @@ export interface components {
             item_id: string;
             /** Phase */
             phase?: string | null;
+            /**
+             * Platform Retried
+             * @default false
+             */
+            platform_retried: boolean;
             /** Position */
             position: number;
             /** Poster Url */
@@ -7902,8 +7907,25 @@ export interface components {
             queue_ahead?: number | null;
             /** Queue Position */
             queue_position?: number | null;
+            /**
+             * Redo Count
+             * @default 0
+             */
+            redo_count: number;
+            /**
+             * Redo Free
+             * @default false
+             */
+            redo_free: boolean;
             /** Render Task Id */
             render_task_id?: string | null;
+            /** Repair Notes */
+            repair_notes?: string[];
+            /**
+             * Simplified
+             * @default false
+             */
+            simplified: boolean;
             /** Source Duration Ms */
             source_duration_ms?: number | null;
             /** Template Id */
@@ -8482,11 +8504,13 @@ export interface components {
         };
         /**
          * EditingRedo
-         * @description 换模板重剪: edit finished (or failed) items again with another template.
+         * @description 换一版: edit finished (or failed) items again, with the same template
+         *     (``template_id`` left out) or another one (the former 换模板重剪).
          *
          *     Its own endpoint, never the submit one: submit skips items that already have
          *     a run, which is what keeps a repeat click from paying twice. ``request_id``
          *     makes a repeated redo a no-op; an item already being re-edited is left alone.
+         *     The first 换一版 of a finished item is free; the backend decides that.
          */
         EditingRedo: {
             /** Item Ids */
@@ -8503,7 +8527,7 @@ export interface components {
              */
             request_id: string;
             /** Template Id */
-            template_id: string;
+            template_id?: string | null;
         };
         /** EditingSourceFrame */
         EditingSourceFrame: {

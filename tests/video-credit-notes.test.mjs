@@ -3,7 +3,7 @@ import test from "node:test";
 import { build } from "esbuild";
 
 const compiled = await build({ entryPoints: ["features/video-studio/credit-notes.ts"], bundle: true, write: false, format: "esm", platform: "node", logLevel: "silent" });
-const { billableLabel, costNote, creditPhrase, isPriced, pricesConfigured, whenPriced, FREE_TRIAL_TEXT, UNPRICED_TEXT } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString("base64")}`);
+const { billableLabel, costNote, creditPhrase, isPriced, pricesConfigured, redoBatchNote, redoNote, whenPriced, FREE_ONCE_TEXT, FREE_TRIAL_TEXT, UNPRICED_TEXT } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString("base64")}`);
 
 test("价格为空：统一显示「灰度测试期间不扣积分」", () => {
   assert.equal(FREE_TRIAL_TEXT, "灰度测试期间不扣积分");
@@ -55,4 +55,19 @@ test("two-step charges are shown as one total up front", () => {
 test("insufficient only when billing is enforced", () => {
   assert.equal(costNote(["voice_clone"], { voice_clone: 50 }, { available: 10, enforced: true }).insufficient, true);
   assert.equal(costNote(["voice_clone"], { voice_clone: 50 }, { available: 10, enforced: false }).insufficient, false);
+});
+
+test("换一版：后端说免费就显示「这次免费」，否则按价格或灰度口径", () => {
+  assert.equal(FREE_ONCE_TEXT, "这次免费");
+  assert.equal(redoNote(true, 20), "这次免费");
+  assert.equal(redoNote(true, null), "这次免费");
+  assert.equal(redoNote(false, 20), "这次 20 积分");
+  assert.equal(redoNote(false, 1200), "这次 1,200 积分");
+  assert.equal(redoNote(false, null), "灰度测试期间不扣积分");
+  assert.equal(redoBatchNote(3, 0, 20), "3 条这次都免费");
+  assert.equal(redoBatchNote(1, 0, 20), "这次免费");
+  assert.equal(redoBatchNote(2, 1, 20), "2 条这次免费，1 条共 20 积分");
+  assert.equal(redoBatchNote(0, 3, 20), "3 条共 60 积分");
+  assert.equal(redoBatchNote(1, 2, null), "1 条这次免费，2 条灰度测试期间不扣积分");
+  for (const text of [redoNote(false, 20), redoBatchNote(2, 1, 20)]) assert.doesNotMatch(text, /按次计费/);
 });

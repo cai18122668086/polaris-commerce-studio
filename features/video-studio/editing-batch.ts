@@ -81,6 +81,8 @@ export type EditingItemState = {
   error?: string | null;
   can_retry?: boolean;
   waiting_for_source?: boolean;
+  /** R4：本轮编排第一次没成功，平台已自动免费重试 */
+  platform_retried?: boolean;
 };
 
 const STEPS: { phase: ItemPhase; label: string }[] = [
@@ -118,7 +120,9 @@ export function itemStatus(state: EditingItemState): { label: string; detail: st
   if (ahead !== null) return { label: `等待${name}`, detail: queueLine(state.estimate_minutes), done: Math.max(0, index), tone: "work" };
   const what = index === 2 ? "按口播内容安排字幕、花字和动效" : index === 3 ? "渲染完成后自动导出高清" : "";
   const left = state.estimate_minutes ? `还需${minutesRange(state.estimate_minutes)}` : "";
-  return { label: `${name}中`, detail: [what, left].filter(Boolean).join("，"), done: Math.max(0, index), tone: "work" };
+  // The first planning failed and the platform is redoing it at its own cost.
+  const retried = state.platform_retried && index <= 2 ? "第一次编排没成功，正在免费重新编排" : "";
+  return { label: `${name}中`, detail: [retried || what, left].filter(Boolean).join("，"), done: Math.max(0, index), tone: "work" };
 }
 
 export const PROGRESS_LABELS = STEPS.map(step => step.label);

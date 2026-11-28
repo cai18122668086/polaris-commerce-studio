@@ -95,3 +95,11 @@ test("B4: go to finishing as soon as one item is done, saying where the rest go"
   assert.equal(batchFinished([row("rendering")]).canFinish, false);
   assert.equal(finishAction(batchFinished([row("done"), row("failed")])).note, "1 条未完成，可在上面单独重试");
 });
+
+test("R4: while the platform re-plans for free, the item says so (not a failure)", () => {
+  const retried = itemStatus({ item_id: "a", position: 0, phase: "preparing", platform_retried: true });
+  assert.equal(retried.tone, "work");
+  assert.match(retried.detail, /免费重新编排/);
+  const rendering = itemStatus({ item_id: "a", position: 0, phase: "rendering", platform_retried: true });
+  assert.doesNotMatch(rendering.detail, /重新编排/);
+});

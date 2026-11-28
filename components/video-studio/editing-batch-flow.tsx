@@ -10,7 +10,7 @@ import { mediaUrl } from "@/lib/api/base-url";
 import { uploadWithProgress } from "@/lib/api/upload";
 import type { components } from "@/lib/api/generated/openapi";
 import type { GenerationJob } from "@/features/video-studio/library";
-import { FREE_TRIAL_TEXT, isPriced, whenPriced, type CostNote } from "@/features/video-studio/credit-notes";
+import { FREE_TRIAL_TEXT, isPriced, redoBatchNote, redoNote, whenPriced, type CostNote } from "@/features/video-studio/credit-notes";
 import { editingHref, finishHref } from "@/features/video-studio/flow-params";
 import { editingMessage, isTemplateListed } from "@/features/video-studio/editing-presentation";
 import { templateAppearance } from "@/features/video-studio/template-appearance";
@@ -71,7 +71,7 @@ export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  /** B5 换模板重剪：正在确认的对象（一条或整批）和选的新模板 */
+  /** 换一版（合并了 B5 换模板重剪）：正在确认的对象（一条或整批）和模板（空 = 保持原模板） */
   const [redoTarget, setRedoTarget] = useState<{ itemId: string } | { batch: true } | null>(null);
   const [redoTemplate, setRedoTemplate] = useState("");
   const redoRequest = useRef<{ key: string; id: string }>(undefined);
@@ -323,26 +323,27 @@ export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, 
     } finally { setBusy(false); }
   };
   const redoItems = (view?.editing ?? []).filter(row => row.phase === "done" || row.phase === "failed");
-  const redoCount = redoTarget ? ("batch" in redoTarget ? redoItems.length : 1) : 0;
-  const openRedo = (target: { itemId: string } | { batch: true }, current?: string | null) => {
+  const redoRows = redoTarget ? ("batch" in redoTarget ? redoItems : redoItems.filter(row => row.item_id === redoTarget.itemId)) : [];
+  const redoCount = redoRows.length;
+  const redoFree = redoRows.filter(row => row.redo_free).length;
+  const openRedo = (target: { itemId: string } | { batch: true }) => {
     setRedoTarget(target);
-    // Default to a different template than the one used: the point is to change it.
-    setRedoTemplate(templates.find(card => card.id !== current && isTemplateListed(card.id))?.id ?? "");
+    setRedoTemplate(""); // 默认保持原模板，只重新编排
   };
   const redo = async () => {
-    if (!redoTarget || !redoTemplate || !batch) return;
+    if (!redoTarget || !batch) return;
     setBusy(true); setError("");
     // One request id per (target, template): a double click or a lost response never builds a second round.
     const key = JSON.stringify([redoTarget, redoTemplate]);
     if (redoRequest.current?.key !== key) redoRequest.current = { key, id: crypto.randomUUID() };
-    const body = { request_id: redoRequest.current.id, template_id: redoTemplate, music: "template" as const };
+    const body = { request_id: redoRequest.current.id, ...(redoTemplate ? { template_id: redoTemplate } : {}), music: "template" as const };
     try {
       const result = unwrapApiResponse("batch" in redoTarget
         ? await apiClient.POST(`${root}/work-batches/{batch_id}/editing-redo`, { params: { path: { workspace_id: workspaceId, batch_id: batch.id } }, signal: AbortSignal.timeout(30000), body })
         : await apiClient.POST(`${root}/work-items/{item_id}/editing-redo`, { params: { path: { workspace_id: workspaceId, item_id: redoTarget.itemId } }, signal: AbortSignal.timeout(20000), body }));
       setView(result); setBatch(result.batch); setRedoTarget(null);
-      setNotice("已开始重剪，旧成片保留在「上一版」里。剪完后到成片页可以重新生成封面。");
-    } catch (caught) { setError(editingMessage(caught, "重剪还在确认中，不会重复扣费；稍后刷新查看。")); }
+      setNotice("已开始换一版。新成片出来前，当前成片照常可用；剪完后旧版保留在「上一版」里，成片页可以重新生成封面。");
+    } catch (caught) { setError(editingMessage(caught, "换一版还在确认中，不会重复扣费；稍后刷新查看。")); }
     finally { setBusy(false); }
   };
   const retry = async (itemId: string) => {
@@ -429,7 +430,7 @@ export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, 
           <div><dt>积分</dt><dd>{count ? summary.credits ?? FREE_TRIAL_TEXT : "—"}</dd></div>
           <div><dt>耗时</dt><dd>{count ? summary.time : "—"}</dd></div>
         </dl>
-        <p className={styles.fine}>预览确认已合并到生成里：每条剪完自动导出高清，不满意可以在结果里「精修这一条」或「换模板重剪」。{whenPriced(cost?.credits, "重复点击不会重复扣费。")}</p>
+        <p className={styles.fine}>预览确认已合并到生成里：每条剪完自动导出高清，不满意可以在结果里点「换一版」（每条第一次免费）或「精修这一条」。编排没成功会自动免费重试一次，失败不扣积分。{whenPriced(cost?.credits, "重复点击不会重复扣费。")}</p>
         {cost?.insufficient && <p role="alert" className={styles.error}>积分不足，充值后再生成。</p>}
         <button type="button" className={styles.primary} disabled={busy || !count || missingTemplate || supplement.pending > 0 || !!cost?.insufficient} onClick={() => void generate()}>
           {busy ? "正在提交…" : supplement.pending > 0 ? "素材还在准备…" : count ? `开始剪辑 ${count} 条` : "先选视频"}
@@ -443,15 +444,16 @@ export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, 
 
     {started && view && <section id="editing-batch-results" className={styles.step} aria-label="剪辑结果">
       <header className={styles.resultsHead}><div><h2>剪辑结果</h2><p>{progress.finished ? `完成 ${progress.done} 条${progress.failed ? `，${progress.failed} 条未完成可重试` : ""}` : `进行中 ${progress.active} 条 · 已完成 ${progress.done} 条。剪辑服务全站按顺序处理，每人最多同时处理 ${view.parallel_limit} 条，其余自动排队；可以关掉页面，回来刷新即可。`}</p></div>
-        {redoItems.length > 1 && !redoTarget && <button type="button" className={styles.secondary} disabled={busy} onClick={() => openRedo({ batch: true }, redoItems[0]?.template_id)}><Shuffle size={13} />整批换模板重剪</button>}
+        {redoItems.length > 1 && !redoTarget && <button type="button" className={styles.secondary} disabled={busy} onClick={() => openRedo({ batch: true })}><Shuffle size={13} />整批换一版</button>}
       </header>
-      {redoTarget && <div className={styles.redo} role="dialog" aria-label="换模板重剪">
-        <b>{"batch" in redoTarget ? `整批换模板重剪（${redoCount} 条）` : "这一条换模板重剪"}</b>
-        <label><span>新模板</span><select aria-label="重剪用的模板" value={redoTemplate} onChange={event => setRedoTemplate(event.target.value)}>
-          {templates.filter(card => isTemplateListed(card.id)).map(card => <option key={card.id} value={card.id}>{templateAppearance(card).collection} · {templateAppearance(card).name}</option>)}
+      {redoTarget && <div className={styles.redo} role="dialog" aria-label="换一版">
+        <div className={styles.redoHead}><b>{"batch" in redoTarget ? `整批换一版（${redoCount} 条）` : "这一条换一版"}</b><span className={styles.redoCost} data-free={redoFree === redoCount && redoCount > 0}>{"batch" in redoTarget ? redoBatchNote(redoFree, redoCount - redoFree, cost?.credits) : redoNote(!!redoRows[0]?.redo_free, cost?.credits)}</span></div>
+        <label><span>模板</span><select aria-label="换一版用的模板" value={redoTemplate} onChange={event => setRedoTemplate(event.target.value)}>
+          <option value="">{"batch" in redoTarget ? "保持各条原来的模板" : `保持原模板${nameOf(redoRows[0]?.template_id) ? `（${nameOf(redoRows[0]?.template_id)}）` : ""}`}</option>
+          {templates.filter(card => isTemplateListed(card.id)).map(card => <option key={card.id} value={card.id}>换成 {templateAppearance(card).collection} · {templateAppearance(card).name}</option>)}
         </select></label>
-        <p className={styles.fine}>会用同一条口播按新模板重新编排、生成一次（口播识别结果直接复用）。{isPriced(cost?.credits) ? `每条 ${cost?.credits} 积分，共 ${(cost?.credits ?? 0) * redoCount} 积分。` : `${FREE_TRIAL_TEXT}。`}旧成片会保留在「上一版」里，可以随时查看、下载；剪完后成片页会提示重新生成封面。</p>
-        <div className={styles.redoActions}><button type="button" className={styles.primary} disabled={busy || !redoTemplate} onClick={() => void redo()}>{busy ? "正在提交…" : `确认重剪${redoCount > 1 ? ` ${redoCount} 条` : ""}`}</button><button type="button" className={styles.secondary} disabled={busy} onClick={() => setRedoTarget(null)}>取消</button></div>
+        <p className={styles.fine}>用同一条口播重新编排、生成一版，口播识别结果直接复用。每条作品第一次换一版免费，之后按一次剪辑计{isPriced(cost?.credits) ? `（${cost?.credits} 积分），失败不扣` : `；${FREE_TRIAL_TEXT}`}。新成片出来前，当前成片照常可用；剪完后旧版保留在「上一版」里，可以随时查看、下载。</p>
+        <div className={styles.redoActions}><button type="button" className={styles.primary} disabled={busy || !redoCount} onClick={() => void redo()}>{busy ? "正在提交…" : `确认换一版${redoCount > 1 ? ` ${redoCount} 条` : ""}`}</button><button type="button" className={styles.secondary} disabled={busy} onClick={() => setRedoTarget(null)}>取消</button></div>
       </div>}
       <div className={styles.results}>{view.editing.map(row => {
         const item = items.find(entry => entry.id === row.item_id);
@@ -464,10 +466,12 @@ export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, 
             <p className={styles.state}>{status.label}</p>
             {row.phase && row.phase !== "done" && row.phase !== "failed" && <ol className={styles.progress} aria-label="进度">{PROGRESS_LABELS.map((label, index) => <li key={label} data-done={index < status.done} data-current={index === status.done && status.tone === "work"}>{label}</li>)}</ol>}
             {status.detail && <p className={status.tone === "bad" ? styles.error : styles.fine}>{status.detail}</p>}
+            {row.phase === "done" && row.simplified && <p className={styles.fine}>这条用了简化版式（人物 + 字幕 + 标题）。想要更丰富的画面，可以点「换一版」。</p>}
+            {row.phase === "done" && (row.repair_notes?.length ?? 0) > 0 && <details className={styles.repairs}><summary>自动调整了 {row.repair_notes?.length} 处</summary><ul>{row.repair_notes?.map(note => <li key={note}>{note}</li>)}</ul></details>}
             <div className={styles.actions}>
               {row.final_url && <a href={mediaUrl(row.final_url)} download><Download size={13} />下载</a>}
               {row.can_retry && <button type="button" disabled={busy} onClick={() => void retry(row.item_id)}><RotateCcw size={13} />重试这一条</button>}
-              {(row.phase === "done" || row.phase === "failed") && <button type="button" disabled={busy} onClick={() => openRedo({ itemId: row.item_id }, row.template_id)}><Shuffle size={13} />换模板重剪</button>}
+              {(row.phase === "done" || row.phase === "failed") && <button type="button" disabled={busy} onClick={() => openRedo({ itemId: row.item_id })}><Shuffle size={13} />换一版<small className={styles.actionCost}>{redoNote(!!row.redo_free, cost?.credits)}</small></button>}
               {row.render_task_id && row.project_id && (row.phase === "done" || row.phase === "failed") && <a href={`/video-studio/editing?project=${encodeURIComponent(row.project_id)}&mode=refine&item=${encodeURIComponent(row.item_id)}${batch ? `&batch=${encodeURIComponent(batch.id)}` : ""}#editing-task-${row.render_task_id}`}>精修这一条</a>}
             </div>
             {(row.history?.length ?? 0) > 0 && <ul className={styles.history} aria-label="上一版">{row.history?.map(old => <li key={old.attempt}>

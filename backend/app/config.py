@@ -154,6 +154,16 @@ class Settings(BaseSettings):
     video_editing_alignment_model_dir: Path = Path(".data/asr-alignment")
     video_editing_planning_enabled: bool = False
     video_editing_plan_model: str = "gpt-6.1-sol"
+    # E1（剪辑路线 A）：编排专用模型路由（ooapi 文本 key）。地址与 key 都配置时
+    # 编排请求走这里；文案仍走 video_script_*；
+    # 原 fallback（video_script_fallback_*）保留为第二路。
+    video_editing_plan_base_url: str = ""
+    video_editing_plan_api_key: SecretStr = SecretStr("")
+    video_editing_plan_api_key_file: Path | None = None
+    # 单次编排调用的等待上限（期间后台续租约）。
+    video_editing_plan_read_timeout_seconds: float = Field(default=300, ge=30, le=900)
+    # 硬违规时把具体违规反馈给模型重答一次（同一次编排，第二次模型调用）。
+    video_editing_plan_feedback_retry: bool = True
     video_writing_workflow_enabled: bool = False
     # 第三轮爆款文案（简报 v2）灰度：开关为真且用户在名单里（逗号分隔 user id）
     # 才走新流程；开关关时名单无效，行为与 b2199c02 一致。

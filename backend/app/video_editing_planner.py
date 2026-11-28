@@ -1261,18 +1261,16 @@ def generate(
         atomic_json(root / "semantic-request.json", body)
         if guard:
             guard()
-        gateway_options = (
-            {"read_timeout": min(210, settings.video_editing_lease_seconds - 5)}
-            if template
-            and (
-                template["id"] in FIRST_MOTION_GROUPS
-                or (runtime or {}).get("template_style")
+        from .video_editing_plan_recovery import lease_heartbeat
+
+        with lease_heartbeat(guard):
+            data = provider.request(
+                "planner",
+                "POST",
+                "/v1/chat/completions",
+                json=body,
+                read_timeout=settings.video_editing_plan_read_timeout_seconds,
             )
-            else {}
-        )
-        data = provider.request(
-            "planner", "POST", "/v1/chat/completions", json=body, **gateway_options
-        )
         choices = data.get("choices")
         message = (
             choices[0].get("message")
@@ -1299,7 +1297,18 @@ def generate(
         atomic_json(response_path, response)
     if guard:
         guard()
-    content = require_planning_content(response)
+    compact = bool(
+        template
+        and template["id"] in FIRST_MOTION_GROUPS
+        and not (runtime or {}).get("template_style", {}).get("composition_contract")
+    )
+    raw_content = response.get("content")
+    if compact or (runtime or {}).get("tutorial_context") is not None:
+        # The compact group format and shared tutorial capture keep their own
+        # strict acceptance; only the full-library format has graded repairs.
+        content = require_planning_content(response)
+    else:
+        content = raw_content if isinstance(raw_content, str) else ""
     tutorial = None
     if (runtime or {}).get("tutorial_context") is not None:
         from .video_editing_tutorial_plan import accept_output
@@ -1316,11 +1325,56 @@ def generate(
         atomic_json(root / "tutorial-plan.json", tutorial)
     native_asset_repairs: list[dict[str, Any]] = []
     native_window_repairs: list[dict[str, Any]] = []
-    if (
-        template
-        and template["id"] in FIRST_MOTION_GROUPS
-        and not (runtime or {}).get("template_style", {}).get("composition_contract")
-    ):
+    recovery: dict[str, Any] | None = None
+    if not compact:
+        from .video_editing_plan_recovery import (
+            NativeContext,
+            feedback_request,
+            paid_call,
+            recover_native,
+        )
+
+        def retry_call(violations: list, previous: Any) -> dict[str, Any] | None:
+            if (
+                not settings.video_editing_plan_feedback_retry
+                or (runtime or {}).get("tutorial_context") is not None
+            ):
+                return None
+            return paid_call(
+                root,
+                "semantic-retry",
+                feedback_request(
+                    read_json(root / "semantic-request.json")
+                    if (root / "semantic-request.json").is_file()
+                    else body,
+                    previous,
+                    violations,
+                ),
+                provider,
+                gateway=planner_endpoint(settings),
+                read_timeout=settings.video_editing_plan_read_timeout_seconds,
+                guard=guard,
+            )
+
+        effective, recovery = recover_native(
+            content,
+            NativeContext(
+                transcript=transcript,
+                settings=settings,
+                template=template,
+                runtime=runtime,
+                cards=asset_cards or [],
+                choice_snapshot=choice_snapshot,
+            ),
+            retry_call=retry_call,
+            first_usage=response.get("usage"),
+        )
+        recovery.pop("_adaptations", None)
+        recovery["effective_content"] = json.dumps(effective, ensure_ascii=False)
+        atomic_json(root / "plan-recovery.json", recovery)
+        content = recovery["effective_content"]
+    if compact:
+        assert template is not None
         plan = expand_group_plan(
             content,
             transcript,
@@ -1377,6 +1431,11 @@ def generate(
         )
     plan_path = root / "semantic-plan.json"
     atomic_json(plan_path, plan.model_dump(mode="json"))
+    recovery_receipt = (
+        {"plan_recovery_sha256": sha256(root / "plan-recovery.json")}
+        if recovery is not None
+        else {}
+    )
     atomic_json(
         root / "semantic-validated.json",
         {
@@ -1392,6 +1451,7 @@ def generate(
             "validation": "contract_only",
             "semantic_review": "unreviewed",
             "visual_review": "unreviewed",
+            **recovery_receipt,
             **(
                 {"semantic_adaptation": relation_adaptation}
                 if relation_adaptation

@@ -201,7 +201,12 @@ def _verify(
         or data["receipt"]["response_sha256"] != files["response"]
         or data["receipt"]["plan_sha256"] != files["semantic_plan"]
         or data["receipt"]["validation"] != "contract_only"
-        or data["response"].get("provider_envelope_valid") is not True
+        or (
+            data["response"].get("provider_envelope_valid") is not True
+            # E1: an empty first answer may be recovered by the feedback retry
+            # or the fallback layout; the recovery receipt then carries the plan.
+            and not data["receipt"].get("plan_recovery_sha256")
+        )
         or not row.snapshot.get("gateway")
         or intent["gateway"] != row.snapshot["gateway"]
         or data["response"]["gateway"] != row.snapshot["gateway"]
@@ -310,6 +315,17 @@ def _verify(
         raw_content = json.loads(content)
         raw_content.pop("tutorial_steps", None)
         content = json.dumps(raw_content, ensure_ascii=False)
+    if data["receipt"].get("plan_recovery_sha256"):
+        # E1 graded repairs / feedback retry / fallback: replay the accepted
+        # effective response recorded (and hashed) in the planning receipt.
+        recovery_path = root / "provider/plan-recovery.json"
+        if (
+            not recovery_path.is_file()
+            or hashlib.sha256(recovery_path.read_bytes()).hexdigest()
+            != data["receipt"]["plan_recovery_sha256"]
+        ):
+            raise ValueError("Plan recovery receipt differs from the captured plan")
+        content = json.loads(recovery_path.read_text("utf-8"))["effective_content"]
     native_asset_repairs: list[dict[str, Any]] = []
     native_window_repairs: list[dict[str, Any]] = []
     if template and compact:

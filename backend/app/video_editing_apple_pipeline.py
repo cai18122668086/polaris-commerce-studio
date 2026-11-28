@@ -38,7 +38,6 @@ from .video_editing_transcript_store import read_transcript_artifact
 from .video_planner_policy import (
     json_planning_options,
     normalize_suite_output,
-    require_planning_content,
 )
 
 TEMPLATE_ID = "apple-minimal-v1"
@@ -273,6 +272,10 @@ def plan_suite(
             "\n本期没有静态配图。正文用真实口播词点组织points，materials留空。"
             "如有教程录屏，只通过tutorial_steps绑定，不占用配图槽。"
         )
+    from .video_editing_plan_recovery import keywords_only_request
+
+    # E1: full-script captions are cut by code; the model only picks keywords.
+    body = keywords_only_request(body, transcript)
     if prepared_request is None or "thinking" in prepared_request:
         body = {**body, **json_planning_options(model)}
     if prepared_request is not None:
@@ -330,13 +333,16 @@ def plan_suite(
             ) from None
         atomic_json(folder / "semantic-request.json", body)
         guard()
-        data = provider.request(
-            "planner",
-            "POST",
-            "/v1/chat/completions",
-            json=body,
-            read_timeout=min(210, settings.video_editing_lease_seconds - 5),
-        )
+        from .video_editing_plan_recovery import lease_heartbeat
+
+        with lease_heartbeat(guard):
+            data = provider.request(
+                "planner",
+                "POST",
+                "/v1/chat/completions",
+                json=body,
+                read_timeout=settings.video_editing_plan_read_timeout_seconds,
+            )
         choices = data.get("choices")
         message = (
             choices[0].get("message")
@@ -364,9 +370,26 @@ def plan_suite(
             409, "EDITING_PLAN_RESPONSE_MISMATCH", "已保存响应与本次规划不一致。"
         )
     guard()
-    raw = json.loads(require_planning_content(response))
+    from .video_editing_plan_recovery import (
+        CAPTION_REQUEST_MARK,
+        SuiteContext,
+        feedback_request,
+        paid_call,
+        recover_suite,
+    )
+
     tutorial = None
-    if snapshot.get("tutorial_context") is not None:
+    tutorial_state: dict[str, Any] = {}
+
+    def preprocess(raw: Any) -> Any:
+        # Shared tutorial steps are accepted once, from the first usable answer.
+        nonlocal tutorial
+        if snapshot.get("tutorial_context") is None or not isinstance(raw, dict):
+            return raw
+        if tutorial_state.get("done"):
+            raw = dict(raw)
+            raw.pop("tutorial_steps", None)
+            return raw
         from .video_editing_tutorial_plan import accept_output
 
         raw, tutorial = accept_output(
@@ -377,20 +400,43 @@ def plan_suite(
             {"response_sha256": sha256(response_path)},
         )
         atomic_json(folder / "tutorial-plan.json", tutorial)
-    raw, adaptations = normalize_suite_output(
-        raw,
-        transcript,
-        features_follow_materials=snapshot.get("engine")
-        not in {"bihuo-full-suite", EDITORIAL_ENGINE},
+        tutorial_state["done"] = True
+        return raw
+
+    engine = snapshot.get("engine", ENGINE)
+    ctx = SuiteContext(
+        transcript=transcript,
+        cards=snapshot["asset_cards"],
+        engine=engine,
+        verify=verify_plan,
+        normalize=normalize_suite_output,
+        mixed_body=engine in {"bihuo-full-suite", EDITORIAL_ENGINE},
+        independent_features=engine == "bihuo-full-suite",
+        code_captions=CAPTION_REQUEST_MARK in str(body["messages"][0].get("content")),
     )
-    plan = verify_plan(
-        raw,
-        transcript,
-        snapshot["asset_cards"],
-        require_semantic_captions=True,
-        allow_mixed_body=snapshot.get("engine")
-        in {"bihuo-full-suite", EDITORIAL_ENGINE},
+
+    def retry_call(violations: list, content: Any) -> dict | None:
+        if not settings.video_editing_plan_feedback_retry:
+            return None
+        return paid_call(
+            folder,
+            "semantic-retry",
+            feedback_request(body, content, violations),
+            provider,
+            gateway=planner_endpoint(settings),
+            read_timeout=settings.video_editing_plan_read_timeout_seconds,
+            guard=guard,
+        )
+
+    plan, recovery = recover_suite(
+        response.get("content"),
+        ctx,
+        retry_call=retry_call,
+        first_usage=response.get("usage"),
+        preprocess=preprocess,
     )
+    adaptations = recovery.pop("_adaptations", None) or []
+    atomic_json(folder / "plan-recovery.json", recovery)
     path = folder / "suite-plan.json"
     atomic_json(path, plan)
     if adaptations:
@@ -425,6 +471,9 @@ def plan_suite(
         suite_plan=plan,
         suite_plan_sha256=sha256(path),
         native_render_state="not_compiled",
+        repairs=recovery["repairs"],
+        fallback_layout=recovery["fallback_layout"],
+        plan_recovery=recovery,
     )
     if tutorial:
         result["tutorial_plan_sha256"] = tutorial["sha256"]

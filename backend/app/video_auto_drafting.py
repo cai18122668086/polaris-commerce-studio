@@ -725,7 +725,8 @@ def cut(run: Run, state: dict[str, Any], work: Work, bad: list[int]) -> bool:
         return False
     kept = [t for i, t in enumerate(work.lines) if i not in set(bad)]
     words = work.version.get("words") or [0, 0]
-    if len(kept) < 4 or bw.spoken_chars("".join(kept)) < int(words[0]) * 0.7:
+    # Only when what is left still fits the chosen length (时长落档).
+    if len(kept) < 4 or bw.spoken_chars("".join(kept)) < int(words[0]) * 0.98:
         return False
     body = documents(run, [work.doc])[work.doc]
     try:

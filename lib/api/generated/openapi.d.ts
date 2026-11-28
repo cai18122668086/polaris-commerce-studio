@@ -5885,12 +5885,20 @@ export interface components {
              * @default 3
              */
             count: number;
+            /** Duration */
+            duration?: (30 | 45 | 60 | 0) | null;
             /** Expected Revision */
             expected_revision: number;
-            /** Facts Text */
+            facts?: components["schemas"]["StructuredFacts"] | null;
+            /**
+             * Facts Text
+             * @default
+             */
             facts_text: string;
             /** Forbidden Terms */
             forbidden_terms?: string[];
+            /** Goal */
+            goal?: ("store_visit" | "product" | "promo" | "expertise" | "peer_share") | null;
             /**
              * Platform
              * @default douyin
@@ -5904,7 +5912,10 @@ export interface components {
              * Format: uuid
              */
             project_id: string;
-            /** Query */
+            /**
+             * Query
+             * @default
+             */
             query: string;
             /**
              * Request Id
@@ -5913,6 +5924,8 @@ export interface components {
             request_id: string;
             /** Restricted Claims */
             restricted_claims?: ("price" | "net_quantity" | "health_effect")[];
+            /** Speaker */
+            speaker?: ("merchant_self" | "visitor" | "narrator") | null;
         };
         /** AvatarResponse */
         AvatarResponse: {
@@ -10992,6 +11005,28 @@ export interface components {
             fact_ids?: string[];
             /** Text */
             text: string;
+        };
+        /**
+         * StructuredFacts
+         * @description 新表单的分栏事实（每栏可空）；旧页面只发 ``facts_text``。
+         */
+        StructuredFacts: {
+            /** Cta */
+            cta?: ("visit" | "dm" | "link") | null;
+            /** Extra */
+            extra?: string | null;
+            /** Highlights */
+            highlights?: string | null;
+            /** Location */
+            location?: string | null;
+            /** Numbers */
+            numbers?: string | null;
+            /** Offering */
+            offering?: string | null;
+            /** Promo */
+            promo?: string | null;
+            /** Store Name */
+            store_name?: string | null;
         };
         /** SupportCreate */
         SupportCreate: {

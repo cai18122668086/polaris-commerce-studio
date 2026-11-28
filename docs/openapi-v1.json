@@ -1609,14 +1609,41 @@
             "title": "Count",
             "type": "integer"
           },
+          "duration": {
+            "anyOf": [
+              {
+                "enum": [
+                  30,
+                  45,
+                  60,
+                  0
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration"
+          },
           "expected_revision": {
             "minimum": 1.0,
             "title": "Expected Revision",
             "type": "integer"
           },
+          "facts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StructuredFacts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "facts_text": {
+            "default": "",
             "maxLength": 3000,
-            "minLength": 4,
             "title": "Facts Text",
             "type": "string"
           },
@@ -1627,6 +1654,24 @@
             "maxItems": 50,
             "title": "Forbidden Terms",
             "type": "array"
+          },
+          "goal": {
+            "anyOf": [
+              {
+                "enum": [
+                  "store_visit",
+                  "product",
+                  "promo",
+                  "expertise",
+                  "peer_share"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal"
           },
           "platform": {
             "default": "douyin",
@@ -1655,8 +1700,8 @@
             "type": "string"
           },
           "query": {
+            "default": "",
             "maxLength": 4000,
-            "minLength": 1,
             "title": "Query",
             "type": "string"
           },
@@ -1676,14 +1721,28 @@
             },
             "title": "Restricted Claims",
             "type": "array"
+          },
+          "speaker": {
+            "anyOf": [
+              {
+                "enum": [
+                  "merchant_self",
+                  "visitor",
+                  "narrator"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speaker"
           }
         },
         "required": [
           "request_id",
           "project_id",
-          "expected_revision",
-          "query",
-          "facts_text"
+          "expected_revision"
         ],
         "title": "AutoWritingRequest",
         "type": "object"
@@ -15747,6 +15806,114 @@
           "analysis_section_id"
         ],
         "title": "StructureDraftLine",
+        "type": "object"
+      },
+      "StructuredFacts": {
+        "additionalProperties": false,
+        "description": "新表单的分栏事实（每栏可空）；旧页面只发 ``facts_text``。",
+        "properties": {
+          "cta": {
+            "anyOf": [
+              {
+                "enum": [
+                  "visit",
+                  "dm",
+                  "link"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cta"
+          },
+          "extra": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extra"
+          },
+          "highlights": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Highlights"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "numbers": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numbers"
+          },
+          "offering": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offering"
+          },
+          "promo": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Promo"
+          },
+          "store_name": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Name"
+          }
+        },
+        "title": "StructuredFacts",
         "type": "object"
       },
       "SupportCreate": {

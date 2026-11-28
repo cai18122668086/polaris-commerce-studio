@@ -53,6 +53,7 @@ from .video_editing_question_card import (
     question_card_entry_frame,
 )
 from .video_editing_render_edits import music_gain_offset
+from .video_editing_sfx_rights import native_allowed
 from .video_editing_story_panels import TRIPTYCH, TRIPTYCH_ENTRY
 from .video_editing_subtitle_sound_clock import (
     SUBTITLE_ENTRY_SYNC,
@@ -320,6 +321,17 @@ def compile_sound(
                     "beat_id": cue.beat_id,
                     "asset_id": cue.asset_id,
                     "event_path": cue.event_path,
+                }
+            )
+            continue
+        if not native_allowed(cue.asset_id):
+            # E3 (decision 5): sounds without a publishable licence stay silent.
+            removed_cues.append(
+                {
+                    "beat_id": cue.beat_id,
+                    "asset_id": cue.asset_id,
+                    "event_path": cue.event_path,
+                    "reason": "license",
                 }
             )
             continue

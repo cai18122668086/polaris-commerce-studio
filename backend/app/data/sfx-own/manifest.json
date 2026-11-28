@@ -1,0 +1,98 @@
+{
+  "schema": "tengli.own-sfx/1",
+  "license": "CC0-1.0",
+  "origin": "synthesised by backend/scripts/generate_own_sfx.py (no samples)",
+  "generator_sha256": "ede8385b6dedc22bb30ca05c78a649db92feb7dae81976ca8555c5240f36345c",
+  "assets": [
+    {
+      "id": "own-click",
+      "path": "own-click.wav",
+      "sha256": "00c60976a9c9503fb3860d84fd2a2c8ae6617b3687afbdb5734b7f7ae4a3381f",
+      "duration_seconds": 0.06,
+      "kind": "sfx",
+      "category": "click",
+      "label": "点击"
+    },
+    {
+      "id": "own-tick",
+      "path": "own-tick.wav",
+      "sha256": "5db656840fe2ce0bee7528a4983a93deefe7635df0c9922391ef70a3db53fce5",
+      "duration_seconds": 0.08,
+      "kind": "sfx",
+      "category": "tick",
+      "label": "滴答提示"
+    },
+    {
+      "id": "own-pop",
+      "path": "own-pop.wav",
+      "sha256": "32f5428f9306331c3b141b8230c1f19778d8f190a6eccfd9dc52901dd9c22c06",
+      "duration_seconds": 0.12,
+      "kind": "sfx",
+      "category": "bounce",
+      "label": "啵（轻气泡）"
+    },
+    {
+      "id": "own-ding",
+      "path": "own-ding.wav",
+      "sha256": "71388957713048f58772ea83d90d51ada07c0c5a036d5a999b7cab1a08289160",
+      "duration_seconds": 0.7,
+      "kind": "sfx",
+      "category": "notification",
+      "label": "叮"
+    },
+    {
+      "id": "own-chime",
+      "path": "own-chime.wav",
+      "sha256": "fe9c125e345ecd92681ed030fab7a202f670d7a21d149ce05fdb1427c7cb0b26",
+      "duration_seconds": 0.5,
+      "kind": "sfx",
+      "category": "confirm",
+      "label": "上扬三音（确认/收束）"
+    },
+    {
+      "id": "own-whoosh",
+      "path": "own-whoosh.wav",
+      "sha256": "9da7289441b37b67bd7371d7f1d67327e86f0230ac6424659584de83e06ac9bf",
+      "duration_seconds": 0.38,
+      "kind": "sfx",
+      "category": "whoosh",
+      "label": "嗖"
+    },
+    {
+      "id": "own-swipe",
+      "path": "own-swipe.wav",
+      "sha256": "51efdbdb32204713e347e7f1f8a4b568616e47241737fec5a9c3b4ecd30cd777",
+      "duration_seconds": 0.26,
+      "kind": "sfx",
+      "category": "whoosh",
+      "label": "唰（短）"
+    },
+    {
+      "id": "own-thump",
+      "path": "own-thump.wav",
+      "sha256": "cdd311c4f6c4b3b37d7e9399d8bd0599f7aafaa726776fbc20315ea4ca2ec2b0",
+      "duration_seconds": 0.24,
+      "kind": "sfx",
+      "category": "impact",
+      "label": "落地闷响"
+    },
+    {
+      "id": "own-hit",
+      "path": "own-hit.wav",
+      "sha256": "40a67ec470c4b19840d3af65c4a1151a67a9589fc3b90611865adbd8829b5371",
+      "duration_seconds": 0.42,
+      "kind": "sfx",
+      "category": "impact",
+      "label": "开场重击"
+    },
+    {
+      "id": "own-typing",
+      "path": "own-typing.wav",
+      "sha256": "5e65037c2e945e10e08a14d785f8659a0028eaae3f749c0ba13673afe113b5f8",
+      "duration_seconds": 0.3,
+      "kind": "sfx",
+      "category": "typing",
+      "label": "打字"
+    }
+  ]
+}

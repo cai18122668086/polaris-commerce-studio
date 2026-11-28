@@ -1,0 +1,57 @@
+{
+  "schema": "tengli.sfx-library-cc0/1",
+  "audited": "2026-11-29 (E3, route A decision 5)",
+  "library": "motion library c10429057a86 (asset-manifest.json)",
+  "evidence": [
+    "Library asset-manifest rights: origin official Kenney repository, license CC0-1.0, evidence_path assets/kenney-match3/README.md (README itself is not part of the deployed library copy)",
+    "Owner bundle 04_剪辑音效库 inventory group 03_CC0补充_3条 (same three files, Kenney tile-land / tile-match / tile-swap)",
+    "kenney.nl asset pages state: CC0 licensed (Creative Commons CC0), checked 2026-11-29"
+  ],
+  "assets": [
+    {
+      "id": "sfx-9048ee833a92969a",
+      "name": "Kenney tile-land",
+      "path": "assets/sfx/tile-land.ogg",
+      "sha256": "9048ee833a92969a26d1bc7c0d2d9b5c923b3e744d8a87915da75f4c1c95f36c",
+      "bytes": 5720,
+      "duration_seconds": 0.141406,
+      "candidate_category": "impact",
+      "rights": {
+        "origin": "official Kenney repository",
+        "license": "CC0-1.0",
+        "redistribution": "permitted by source README asset statement",
+        "evidence_path": "assets/kenney-match3/README.md"
+      }
+    },
+    {
+      "id": "sfx-d13852fa1f425fda",
+      "name": "Kenney tile-match",
+      "path": "assets/sfx/tile-match.ogg",
+      "sha256": "d13852fa1f425fdaaf03cb1b17aecc572a8081f8be2a1ee5f105756c9fdae5d5",
+      "bytes": 6785,
+      "duration_seconds": 0.197664,
+      "candidate_category": "notification",
+      "rights": {
+        "origin": "official Kenney repository",
+        "license": "CC0-1.0",
+        "redistribution": "permitted by source README asset statement",
+        "evidence_path": "assets/kenney-match3/README.md"
+      }
+    },
+    {
+      "id": "sfx-22bd40757a519c3e",
+      "name": "Kenney tile-swap",
+      "path": "assets/sfx/tile-swap.ogg",
+      "sha256": "22bd40757a519c3e561c2143da775c36328e46273c7cab02d6f22982395fb5e5",
+      "bytes": 6669,
+      "duration_seconds": 0.1161,
+      "candidate_category": "click",
+      "rights": {
+        "origin": "official Kenney repository",
+        "license": "CC0-1.0",
+        "redistribution": "permitted by source README asset statement",
+        "evidence_path": "assets/kenney-match3/README.md"
+      }
+    }
+  ]
+}

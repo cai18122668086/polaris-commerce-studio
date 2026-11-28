@@ -8682,6 +8682,27 @@ export interface components {
             style: "paper" | "ink" | "ember";
         };
         /**
+         * EditingSupplementMgSummary
+         * @description E3: what the MG post-process did to this cut (merchant note included).
+         */
+        EditingSupplementMgSummary: {
+            /**
+             * Applied
+             * @default 0
+             */
+            applied: number;
+            /** Free Ms */
+            free_ms?: number | null;
+            /** Note */
+            note?: string | null;
+            /** Requested */
+            requested?: number | null;
+            /** Status */
+            status?: string | null;
+            /** Timing */
+            timing?: string | null;
+        };
+        /**
          * EditingSupplementOptions
          * @description Frozen supplement choices (C5). Absent = no MG; old requests unchanged.
          */
@@ -8749,6 +8770,7 @@ export interface components {
              * @enum {string}
              */
             status: "queued" | "running" | "awaiting_review" | "completed" | "failed" | "cancelled";
+            supplement_mg?: components["schemas"]["EditingSupplementMgSummary"] | null;
             /** Template Id */
             template_id?: string | null;
             /** Template Name */

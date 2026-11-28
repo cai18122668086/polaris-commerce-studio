@@ -9103,6 +9103,74 @@
         "title": "EditingSupplementMg",
         "type": "object"
       },
+      "EditingSupplementMgSummary": {
+        "additionalProperties": false,
+        "description": "E3: what the MG post-process did to this cut (merchant note included).",
+        "properties": {
+          "applied": {
+            "default": 0,
+            "title": "Applied",
+            "type": "integer"
+          },
+          "free_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Free Ms"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "requested": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "timing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timing"
+          }
+        },
+        "title": "EditingSupplementMgSummary",
+        "type": "object"
+      },
       "EditingSupplementOptions": {
         "additionalProperties": false,
         "description": "Frozen supplement choices (C5). Absent = no MG; old requests unchanged.",
@@ -9333,6 +9401,16 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "supplement_mg": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EditingSupplementMgSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "template_id": {
             "anyOf": [

@@ -1,6 +1,6 @@
 {
   "schema": "tengli.bihuo-runtime-bundle/1",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "runtime": "runtime.py",
   "files": {
     "__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -8,8 +8,6 @@
     "data/layer-fit-candidates-v2.json": "e37352a89a7fdd4f672b883a1b5fa46ab7cbb5d09f39abf5a4b917936e01d6e0",
     "data/source-preparation.json": "293d0f55b4ce9dc6059dca1025147d82cbe0d064c4f94db59a15f80c893466f5",
     "data/warm-cover-lower-composite.png": "b4631d5134fd91146e34c593ad66e426c763b54c1777a52089e050f5924c27b6",
-    "fonts/arial.ttf": "b3658eadae55e682b5f69eb64c439c1ecc8f196c0bb8d4756d145d13bc86476a",
-    "fonts/msyhbd.ttc": "4508821b3dffe01f0ef5e5326a3e60df705a44633858811f67b6982dce3f6ee6",
     "qingbai_engine.py": "98cc2778a383c8157c7e2d005bcbf1438a4bdeec65998293a10b9542488ca775",
     "README.md": "0b3ac728aeec939345ac215cdfe38cb85e8e9be1d5545ce7fbe947d76be3b0c7",
     "runtime.py": "ce1b1a964ad308a2823e72a18ffc4138de97f0136194be4d77801affda93afc5",
@@ -21,12 +19,14 @@
     "vendor/qingbai_primitives.py": "60fc83ee8a2e5622fa5ec4be3982f14080b12c28ac005e50be4c358f3d2fbec5",
     "vendor/subtitle_engine/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "vendor/subtitle_engine/core.py": "2a032c21501dfb3e2e7e8f70d8ebcc9c325bf402f4997fdacd3fade70eb04a6f",
-    "vendor/subtitle_engine/split_title.py": "43e0989a8ba2ab3730d8fd681d42cfe49d9b5faff718f852b95dde0c7c996237"
+    "vendor/subtitle_engine/split_title.py": "43e0989a8ba2ab3730d8fd681d42cfe49d9b5faff718f852b95dde0c7c996237",
+    "fonts/62383707c086-思源黑体_CN_Bold--62383707c086.otf": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+    "fonts/4659bc0c58c5-LiberationSans-Regular--4659bc0c58c5.ttf": "4659bc0c58c5028dd488ec928d41d9265db43d9b669fc14ca8b0832daca7b144"
   },
   "fonts": {
-    "body": "fonts/msyhbd.ttc",
-    "title": "fonts/msyhbd.ttc",
-    "english": "fonts/arial.ttf"
+    "body": "fonts/62383707c086-思源黑体_CN_Bold--62383707c086.otf",
+    "title": "fonts/62383707c086-思源黑体_CN_Bold--62383707c086.otf",
+    "english": "fonts/4659bc0c58c5-LiberationSans-Regular--4659bc0c58c5.ttf"
   },
   "template_id": "fk-1112-qingbai-bilingual"
 }

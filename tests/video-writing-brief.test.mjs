@@ -102,7 +102,7 @@ test("少交如实说明：规划少了几条 + 被丢的原因（同类合并�
   assert.deepEqual(shortfallLines({ count_requested: 10, count_planned: 10 }, drafts), ["另有 1 条和已有的太像，没有保留"]);
   const two = [...drafts, { key: "x", document_id: null, dropped_reason: "duplicate" }, { key: "y", document_id: null, dropped_reason: "quality", dropped_message: "这条提到了你没写过的服务细节，没有保留" }];
   assert.deepEqual(shortfallLines({ count_requested: 10, count_planned: 8 }, two), [
-    "你要了 10 条，能写出不同角度的只有 8 条，没有硬凑", "另有 2 条和已有的太像，没有保留", "另有 1 条提到了你没写过的服务细节，没有保留",
+    "你要了 10 条，能写出不同角度的只有 8 条，没有硬凑", "另有 2 条和已有的太像，没有保留", "另有 1 条：提到了你没写过的服务细节，没有保留",
   ]);
   assert.match(shortfallLines({ count_requested: 6, count_planned: 5, thin_facts: true }, [])[0], /信息偏少.*5 条 30 秒短稿/);
   assert.deepEqual(shortfallLines(undefined, drafts.filter(d => d.document_id)), []);

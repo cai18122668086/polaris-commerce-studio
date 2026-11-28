@@ -199,7 +199,7 @@ export function ScriptLibraryPage({ workspaceId, notify, copyText, onUseScripts,
   const filters = { q: lib.query.trim(), platform: lib.platform, source: lib.source };
   return <div className={css.page} data-selecting={selected.length > 0 || undefined}>
     <PageHero eyebrow="文案库" title="写好的文案，" accent="都在这里"
-      description="在「爆款文案」里挑好的文案存进来：标题、发布正文和口播稿一起保存。可以挑一条或几条直接去做口播，不要的可以一次删掉。"
+      description="爆款文案写好的文案存进文案库后都在这里：标题、发布正文和口播稿一起保存。可以挑一条或几条直接去做口播，不要的可以一次删掉。"
       facts={[{ label: "已存文案", value: lib.page ? total : "—" }]}
       actions={<button type="button" className={studio.primaryButton} onClick={onWrite}><Plus size={16} />写爆款文案</button>} motif="library" compact={total > 0} />
     <div className={css.toolbar}>
@@ -223,7 +223,7 @@ export function ScriptLibraryPage({ workspaceId, notify, copyText, onUseScripts,
     {view === "list" && <>
       {lib.page && !items.length && !lib.loading && (filtered
         ? <Empty icon={<Search size={25} />} title="没有找到匹配的文案" description="换一个关键词、平台或来源试试。" />
-        : <Empty icon={<BookOpenText size={27} />} title="文案库还是空的" description="去「爆款文案」写几条，挑好的存进来。" action={<button type="button" className={studio.primaryButton} onClick={onWrite}>写爆款文案</button>} />)}
+        : <Empty icon={<BookOpenText size={27} />} title="文案库还是空的" description="去「爆款文案」写几条，存进文案库后会出现在这里。" action={<button type="button" className={studio.primaryButton} onClick={onWrite}>写爆款文案</button>} />)}
       {items.length > 0 && <ul className={css.list} aria-busy={lib.loading || undefined}>
         {items.map(item => <Row key={item.id} item={item} checked={selected.includes(item.id)} onToggle={() => setSelected(ids => toggle(ids, item.id))} onOpen={() => setOpen(item)} />)}
       </ul>}
@@ -236,7 +236,7 @@ export function ScriptLibraryPage({ workspaceId, notify, copyText, onUseScripts,
     {view === "runs" && <div className={css.groups}>
       {groupsFailed && <p className={css.error} role="alert">批次暂时读不到。<button type="button" className={css.link} onClick={refresh}>重新读取</button></p>}
       {!groups && !groupsFailed && <p className={css.note}>正在读取…</p>}
-      {groups && !groups.length && <Empty icon={<BookOpenText size={27} />} title="文案库还是空的" description="去「爆款文案」写几条，挑好的存进来。" />}
+      {groups && !groups.length && <Empty icon={<BookOpenText size={27} />} title="文案库还是空的" description="去「爆款文案」写几条，存进文案库后会出现在这里。" />}
       {groups?.map((group, i) => <GroupSection key={group.run_id || "earlier"} workspaceId={workspaceId} group={group} filters={filters} version={version} defaultOpen={i === 0}
         selected={selected} setSelected={setSelected} onOpen={setOpen} />)}
     </div>}

@@ -14,7 +14,7 @@ const NOTE_GROUPS: [keyof DraftNotes, string][] = [["unused", "没用上你写�
  * 阅读区：一条文案的标题 / 发布正文 / 口播稿，三块用不同的容器分开（标题无底色、正文浅底面板、
  * 口播稿左侧细线、一句一行、不设内部滚动）。结果页和文案库详情共用；编辑时三块换成输入框。
  */
-export function ScriptReader({ parts, head, edit, onChange, onCopy, notes, reference, legacy, hideScript }: {
+export function ScriptReader({ parts, head, edit, onChange, onCopy, notes, reference, legacy, hideScript, hidePlatform }: {
   parts: ReaderParts;
   /** 标题上方一行：平台 · 角度 · 时长，右侧翻页。 */
   head?: ReactNode;
@@ -26,6 +26,8 @@ export function ScriptReader({ parts, head, edit, onChange, onCopy, notes, refer
   /** 改版前只有口播稿的条目：标题和正文换成一句说明 + 这里传入的操作。 */
   legacy?: ReactNode;
   hideScript?: boolean;
+  /** 上方 head 已经写了平台时，标题字数那行不再重复。 */
+  hidePlatform?: boolean;
 }) {
   const platform = parts.platform;
   const limit = platform ? TITLE_LIMIT[platform] : null;
@@ -45,12 +47,12 @@ export function ScriptReader({ parts, head, edit, onChange, onCopy, notes, refer
           ? <input className={css.titleInput} aria-label="标题" value={edit.publish_title} maxLength={80} placeholder="写一个发布用的标题" onChange={event => onChange({ ...edit, publish_title: event.target.value })} />
           : <h3>{parts.publish_title || <span className={css.placeholder}>还没有标题</span>}</h3>}
         <div className={css.titleMeta}>
-          <small data-warn={warning ? true : undefined}>{platform ? `${LIBRARY_PLATFORM_LABEL[platform]} · ` : ""}{titleLength(title.trim())}{limit ? `/${limit}` : ""} 字{warning && edit ? ` · ${warning}` : ""}</small>
+          <small data-warn={warning ? true : undefined} aria-label="标题字数">{platform && !hidePlatform ? `${LIBRARY_PLATFORM_LABEL[platform]} · ` : ""}{titleLength(title.trim())}{limit ? `/${limit}` : ""} 字{warning && edit ? ` · ${warning}` : ""}</small>
           {!edit && copy(parts.publish_title, "标题")}
         </div>
       </section>
       <section className={css.body} aria-label="发布正文">
-        <header><span>发布正文</span>{!edit && copy(parts.publish_body, "发布正文")}</header>
+        <header className={edit ? undefined : css.floatHead}><span>发布正文</span>{!edit && copy(parts.publish_body, "发布正文")}</header>
         {edit && onChange
           ? <textarea className={css.field} aria-label="发布正文" rows={5} maxLength={2000} value={edit.publish_body} placeholder="正文和 #话题 标签" onChange={event => onChange({ ...edit, publish_body: event.target.value })} />
           : parts.publish_body.trim() ? <>

@@ -189,7 +189,7 @@ export function AutoWritingForm({ workspaceId, initial, productFacts, busy, onSt
 
     <div className={css.actions}>
       {onCancel && <button type="button" className={studio.outlineButton} onClick={onCancel}>取消</button>}
-      <small>{estimateText(count ?? FORM_DEFAULT_COUNT, platforms)}，可以离开这个页面。写好后由你挑选存进文案库。{credit}。</small>
+      <small>{estimateText(count ?? FORM_DEFAULT_COUNT, platforms)}，可以离开这个页面。每条都有标题、发布正文和口播稿。{credit}。</small>
       <button type="submit" className={studio.primaryButton} disabled={busy || !ready}>{busy ? "提交中…" : `让 AI 写 ${count ?? "几"} 条`}<ArrowRight size={15} /></button>
     </div>
   </form>;

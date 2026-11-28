@@ -182,10 +182,12 @@ export function shortfallLines(brief: Pick<Brief, "count_requested" | "count_pla
   const counts = new Map<string, number>();
   for (const d of dropped) {
     const reason = d.dropped_reason || "failed";
-    const text = d.dropped_message?.trim() || DROP_TEXT[reason] || DROP_TEXT.failed;
+    // 后端给了人话就用「另有 N 条：原因」，否则用固定说法「另有 N 条和已有的太像，没有保留」。
+    const own = d.dropped_message?.trim().replace(/^这条[，,]?/, "").replace(/[。.]$/, "");
+    const text = own ? `：${own}` : DROP_TEXT[reason] || DROP_TEXT.failed;
     counts.set(text, (counts.get(text) || 0) + 1);
   }
-  for (const [text, n] of counts) out.push(`另有 ${n} 条${text.replace(/^这条/, "")}`);
+  for (const [text, n] of counts) out.push(`另有 ${n} 条${text}`);
   return out;
 }
 

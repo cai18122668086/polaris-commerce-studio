@@ -197,6 +197,9 @@ export function AutoWritingResults({ flow, run, copyText, notify, onUseScripts, 
   const generic = lanes.some(lane => lane.generic_skeleton || lane.screening?.fallback === "generic_skeleton");
   const shortfall = shortfallLines(brief, drafts);
   const refLine = [kept ? `参考了 ${kept} 条爆款` : "", screeningLine(screening)].filter(Boolean).join(" · ");
+  const droppedTotal = Object.values(screening?.dropped || {}).reduce((n, v) => n + (Number(v) || 0), 0);
+  const refShort = [kept ? `参考了 ${kept} 条` : "", droppedTotal ? `排除 ${droppedTotal} 条` : ""].filter(Boolean).join(" · ") || refLine;
+  const [shortfallOpen, setShortfallOpen] = useState(false);
   const parts = draft ? partsOf(draft) : null;
   const isStored = (d: AutoDraft) => !!d.document_id && stored.has(d.document_id);
 
@@ -208,7 +211,7 @@ export function AutoWritingResults({ flow, run, copyText, notify, onUseScripts, 
             ? "这个方向没找到合适的爆款可参考，这几条是按通用结构写的。可以换个搜索词再找，或在「高级」里贴你觉得好的视频链接。"
             : `${refLine}。有一个平台没找到合适的爆款，那几条按通用结构写。`}</span>
             {kept > 0 && <button type="button" className={css.textButton} onClick={() => setDrawer(true)}>看对标和拆解</button>}</p>
-        : refLine && <p className={css.refLine}><span>{refLine}</span><button type="button" className={css.textButton} onClick={() => setDrawer(true)}>看对标和拆解</button></p>}
+        : refLine && <p className={css.refLine}><span><span className={css.refLong}>{refLine}</span><span className={css.refShort}>{refShort}</span></span><button type="button" className={css.textButton} onClick={() => setDrawer(true)}>看对标和拆解</button></p>}
     </div>
 
     <div className={css.split2}>
@@ -219,7 +222,7 @@ export function AutoWritingResults({ flow, run, copyText, notify, onUseScripts, 
             <input type="checkbox" checked={state === "all"} ref={node => { if (node) node.indeterminate = state === "some"; }} onChange={() => setSelected(list => toggleAll(list, keys))} />全选
           </label>}
         </header>
-        {shortfall.map((line, i) => <p key={i} className={css.shortfall}>{line}</p>)}
+        {shortfall.length > 0 && <p className={css.shortfall} data-open={shortfallOpen || undefined} onClick={() => setShortfallOpen(true)}>{shortfall.join("；")}。</p>}
         {!delivered.length && <p className={css.muted}>这次一条也没写成。可以补充店铺信息后重新生成，或者换个方向。</p>}
         {groups.map(group => <div key={group.platform} className={css.listGroup}>
           {(groups.length > 1 || order.length > 1) && <h4>{AUTO_PLATFORM_LABEL[group.platform]} · {group.drafts.length} 条</h4>}
@@ -242,7 +245,7 @@ export function AutoWritingResults({ flow, run, copyText, notify, onUseScripts, 
       </section>
 
       {draft && parts && <section className={css.readerPane} aria-label="文案详情">
-        <ScriptReader parts={parts} onCopy={copyText} edit={editing} onChange={setEditing}
+        <ScriptReader parts={parts} onCopy={copyText} edit={editing} onChange={setEditing} hidePlatform
           notes={draft.notes} reference={referenceOf(draft)}
           head={<>
             <button type="button" className={css.back} onClick={() => { setDetail(false); setEditing(null); }}><ArrowLeft size={14} />返回</button>
@@ -269,8 +272,8 @@ export function AutoWritingResults({ flow, run, copyText, notify, onUseScripts, 
 
     {delivered.length > 0 && <div className={css.bar} role="region" aria-label="已选文案">
       <span>已选 <b>{selected.length}</b> 条</span>
-      <button type="button" className={studio.outlineButton} disabled={!selected.length || !!busy} onClick={() => void storeOnly()}>{busy === "store" ? "正在存入…" : <>存入<span className={css.wide}>文案库</span></>}</button>
-      <button type="button" className={studio.primaryButton} disabled={!selected.length || !!busy} onClick={() => void storeAndTalk()}>{busy === "talk" ? "正在存入…" : <><span className={css.wide}>存入并</span>去做口播</>}<ArrowRight size={15} /></button>
+      <button type="button" className={studio.outlineButton} disabled={!selected.length || !!busy} onClick={() => void storeOnly()}><span>{busy === "store" ? "正在存入…" : <>存入<span className={css.wide}>文案库</span></>}</span></button>
+      <button type="button" className={studio.primaryButton} disabled={!selected.length || !!busy} onClick={() => void storeAndTalk()}><span>{busy === "talk" ? "正在存入…" : <><span className={css.wide}>存入并</span>去做口播</>}</span><ArrowRight size={15} /></button>
     </div>}
     {drawer && <TeardownDrawer flow={flow} lanes={lanes} onClose={() => setDrawer(false)} />}
   </div>;

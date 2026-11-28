@@ -124,6 +124,18 @@ def has_transparent_pixels(path: str) -> bool:
         return False
 
 
+def signature_image_minimum(
+    template_id: str, signature_group_ids: list[str]
+) -> int | None:
+    """Fewest distinct product images that make the template's signature
+    picture possible (``style_blockers`` refuses the template only when every
+    signature group lacks its images). ``None``: no image precondition."""
+    specs = dict(_IMAGE_GROUPS.get(template_id, ()))
+    if not signature_group_ids or not all(g in specs for g in signature_group_ids):
+        return None
+    return min(specs[group] for group in signature_group_ids)
+
+
 def template_image_requirements(
     template: dict | None,
     cards: list[dict],

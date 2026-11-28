@@ -56,6 +56,17 @@ class TemplateCatalogCard(StrictVideoModel):
     example: TemplateExample | None = None
     signature_group_ids: list[str]
     style_preview: "TemplateStylePreview | None" = None
+    # R4: the signature picture needs at least this many distinct product
+    # images (from the template's own image rules); absent when it needs none.
+    required_images: int | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+
+def _required_images(template_id: str, signature_group_ids: list[str]) -> int | None:
+    from .video_editing_template_materials import signature_image_minimum
+
+    return signature_image_minimum(template_id, signature_group_ids)
 
 
 class TemplateStylePreview(StrictVideoModel):
@@ -229,6 +240,9 @@ def template_catalog(settings: Settings, workspace_id: str) -> list[dict]:
                     "name": profile["name"],
                     "featured": tid in FEATURED,
                     "signature_group_ids": profile["signature_group_ids"],
+                    "required_images": _required_images(
+                        tid, profile["signature_group_ids"]
+                    ),
                     "style_preview": preview,
                     "group_ids": groups,
                     "sampled_group_count": count,

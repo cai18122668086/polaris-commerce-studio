@@ -24,10 +24,14 @@ function Poster({ card }: { card: TemplateCard }) {
     : <div className={styles.coverText}><small>{collection}</small><strong>{name}</strong><span>预览完整效果</span></div>;
 }
 
-export function EditingTemplateGallery({ workspaceId, projectId, selected, onSelect, onRestore, sampleRevision, fallbackId }: {
+export function EditingTemplateGallery({ workspaceId, projectId, selected, onSelect, onRestore, sampleRevision, fallbackId, imageCount, onNeedImages }: {
   workspaceId: string; projectId: string; selected: string; onSelect: (card: TemplateCard) => void; onRestore: (card: TemplateCard) => void; sampleRevision: string;
   /** 本机没有记住模板时，沿用该项目上次编排的模板 */
   fallbackId?: string;
+  /** 批量剪辑：每条视频已选的产品图张数（取最少的一条）；不传时不做图片数量提示 */
+  imageCount?: number;
+  /** 「去补充素材」 */
+  onNeedImages?: () => void;
 }) {
   const [cards, setCards] = useState<TemplateCard[]>([]);
   const [samples, setSamples] = useState<Sample[]>([]);
@@ -109,14 +113,18 @@ export function EditingTemplateGallery({ workspaceId, projectId, selected, onSel
     const active = (inLibrary ? draft : selected) === card.id;
     const playable = !!(card.example?.url || card.style_preview?.url);
     const appearance = templateAppearance(card);
-    return <article key={card.id} className={`${styles.card} ${active ? styles.selected : ""}`} data-template-card={card.id}>
+    // 模板规则要求的产品图张数（后端 required_images）；当前素材不够时置灰，但仍可选。
+    const needImages = card.required_images ?? 0;
+    const shortOnImages = imageCount !== undefined && needImages > imageCount;
+    return <article key={card.id} className={`${styles.card} ${active ? styles.selected : ""}`} data-template-card={card.id} data-short={shortOnImages || undefined}>
       <div className={styles.cover}>
         <button type="button" className={styles.posterSelect} aria-pressed={active} aria-label={`选择模板 · ${appearance.name}`} onClick={() => inLibrary ? setDraft(card.id) : choose(card)}><Poster card={card} /></button>
         {active && <span className={styles.selectionBadge} aria-hidden="true"><Check size={14} /></span>}
         <button type="button" className={styles.favorite} aria-label={`${favorites.includes(card.id) ? "取消收藏" : "收藏模板"} · ${appearance.name}`} aria-pressed={favorites.includes(card.id)} onClick={() => favorite(card.id)}><Heart size={15} fill={favorites.includes(card.id) ? "currentColor" : "none"} /></button>
         {playable && <button type="button" className={styles.play} aria-label={`预览模板 · ${appearance.name}`} onClick={() => openPreview(card)}><Play size={13} fill="currentColor" /><span>预览</span></button>}
       </div>
-      <button type="button" className={styles.chooseCard} title={appearance.name} onClick={() => inLibrary ? setDraft(card.id) : choose(card)}><small>{appearance.collection}{active && <span>已选</span>}</small><b>{appearance.name}</b><span className={styles.cardDetail}>{appearance.detail}</span></button>
+      <button type="button" className={styles.chooseCard} title={appearance.name} onClick={() => inLibrary ? setDraft(card.id) : choose(card)}><small>{appearance.collection}{active && <span>已选</span>}</small><b>{appearance.name}</b><span className={styles.cardDetail}>{appearance.detail}</span>{needImages > 0 && <span className={styles.cardNeed}>需要至少 {needImages} 张产品图</span>}</button>
+      {shortOnImages && onNeedImages && <button type="button" className={styles.needLink} onClick={onNeedImages}>去补充素材</button>}
     </article>;
   };
   const previewCard = preview?.card;

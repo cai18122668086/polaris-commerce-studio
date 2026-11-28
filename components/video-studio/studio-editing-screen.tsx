@@ -61,7 +61,7 @@ export function StudioEditingScreen({ workspaceId, persisted, jobs, attempt, upd
       ? <PageHero compact eyebrow="智能剪辑" title="智能剪辑" description="每条自动识别口播、编排字幕花字和动效，剪完直接导出高清，再去成片。" motif="edit" />
       : <PageHero eyebrow="智能剪辑" title="一批口播，剪成" accent="一批成片" description="选好视频和模板，可选补充素材；每条自动识别口播、编排字幕花字和动效，剪完直接导出高清，再去成片。" motif="edit" />;
     return <>{hero}
-      <EditingBatchFlow key={`${workspaceId}:${flow.batch ?? ""}`} workspaceId={workspaceId} batchId={flow.batch ?? null} jobs={jobs} uploadProjectId={projectId} ensureUploadProject={ensureUploadProject} cost={cost} /></>;
+      <EditingBatchFlow key={`${workspaceId}:${flow.batch ?? ""}`} workspaceId={workspaceId} batchId={flow.batch ?? null} jobs={jobs} uploadProjectId={projectId} ensureUploadProject={ensureUploadProject} cost={cost} renderCredits={renderCredits} /></>;
   }
   return <><PageHero eyebrow="精修这一条" title="单条精修：" accent="字幕、画面逐段调整" description="校对字幕、调整本版画面或重新编排；确认高清后，这条作品会更新为最新版本。" facts={[{ label: "剪辑项目", value: persisted.projects.length }]} motif="edit" />
     {flow.batch && <p className={flowStyles.back}><a href={editingHref(flow.batch)}>← 回到这一批的剪辑结果</a></p>}

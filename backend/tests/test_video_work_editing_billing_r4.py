@@ -350,3 +350,219 @@ def test_the_batch_view_carries_the_repairs_of_the_shown_plan(
     row = poll(client, ws, batch)["editing"][0]
     assert row["repair_notes"] == ["要点卡顺序不对，去掉了 1 张"]
     assert row["simplified"] is False
+
+
+# ------------------------------------------------- 模板的产品图前置条件 (R4/E2)
+
+
+def test_image_precondition_is_read_from_the_template_rules():
+    from app.video_editing_template_catalog import _required_images
+    from app.video_editing_template_styles import STYLES
+
+    product = STYLES["product-explainer-v1"]["signature_group_ids"]
+    assert _required_images("product-explainer-v1", product) == 3
+    talk = STYLES["knowledge-talk-v1"]["signature_group_ids"]
+    assert _required_images("knowledge-talk-v1", talk) is None
+
+
+def test_missing_product_images_read_as_plain_words():
+    snapshot = {
+        "planning_runtime": {
+            "template_style": {"name": "产品讲解", "signature_group_ids": ["A", "B"]},
+            "project_image_requirements": [
+                {
+                    "group_id": "A",
+                    "required_distinct_images": 3,
+                    "selected_distinct_images": 0,
+                },
+                {
+                    "group_id": "B",
+                    "required_distinct_images": 3,
+                    "selected_distinct_images": 0,
+                },
+                {
+                    "group_id": "C",
+                    "required_distinct_images": 9,
+                    "selected_distinct_images": 0,
+                },
+            ],
+        }
+    }
+    missing = editing.missing_images(snapshot)
+    assert missing == {"name": "产品讲解", "required": 3, "selected": 0}
+    text = editing.images_copy(missing)
+    assert text.startswith("产品讲解需要至少 3 张产品图")
+    assert "换个模板" in text and "失败" not in text
+    assert editing.missing_images({}) is None
+
+
+# ------------------------------------------------------------- 逐段开关动效
+
+
+def add_native_plan(factory):
+    """The finished cut's frozen native plan (the test world fakes the gateway
+    candidate, so the plan row the render points at is written here)."""
+    from app.video_editing_task_models import (
+        EditingArtifactRecord,
+        EditingNativePlanRecord,
+        EditingTaskRecord,
+    )
+
+    with factory() as session:
+        run = session.scalars(select(VideoWorkEditingRunRecord)).one()
+        render = session.get(EditingTaskRecord, run.render_task_id)
+        base_task = session.get(EditingTaskRecord, run.transcript_task_id)
+        transcript = session.scalars(
+            select(EditingArtifactRecord).where(
+                EditingArtifactRecord.task_id == base_task.id,
+                EditingArtifactRecord.role == "transcript",
+            )
+        ).one()
+        beats = [("b1", "LYO01"), ("b2", "Z-M00"), ("b3", "YYO08")]
+        session.add(
+            EditingNativePlanRecord(
+                id=render.options["native_plan_id"],
+                workspace_id=render.workspace_id,
+                owner_user_id=render.owner_user_id,
+                project_id=render.project_id,
+                source_id=render.source_id,
+                base_task_id=base_task.id,
+                base_transcript_artifact_id=transcript.id,
+                base_transcript_sha256=transcript.sha256,
+                library_release="r",
+                request_id=str(uuid4()),
+                request_hash="h" * 64,
+                origin="tengli_gateway",
+                semantic={
+                    "beats": [{"id": bid, "group_id": gid} for bid, gid in beats]
+                },
+                semantic_sha256="s" * 64,
+                recipes={
+                    "entries": {"b1": {}, "b3": {}},
+                    "design": {"caption_font_id": "font-d1961be1161ea1be"},
+                },
+                recipes_sha256="r" * 64,
+                choice_snapshot={"notes": [], "sha256": "c" * 64},
+                details={
+                    "beats": [
+                        {"text": "第一句"},
+                        {"text": "第二句"},
+                        {"text": "第三句"},
+                    ],
+                    "source_subtitles": "none",
+                },
+            )
+        )
+        session.commit()
+        return run.item_id, render.id
+
+
+def effects(client, ws, item_id):
+    response = client.get(base(ws) + f"/work-items/{item_id}/editing-effects")
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def video_editing_holds(factory):
+    video_credits.sweep(factory)
+    with factory() as session:
+        return [
+            (row.charge_action, row.status)
+            for row in session.scalars(
+                select(CreditReservationRecord)
+                .where(CreditReservationRecord.owner_type == "video_editing")
+                .order_by(CreditReservationRecord.created_at)
+            )
+        ]
+
+
+def test_switching_segment_motion_off_renders_again_without_planning(
+    video, tmp_path, monkeypatch, pricing
+):
+    world = funded_finished(video, tmp_path, monkeypatch)
+    client, ws, settings, factory, semantic, batch = world
+    # The world fakes recognition through this call; the re-render is real.
+    from app import video_editing_task_routes as task_routes
+
+    monkeypatch.setattr(
+        editing, "persist_editing_task", task_routes.persist_editing_task
+    )
+    item_id, old_render = add_native_plan(factory)
+    view = effects(client, ws, item_id)
+    assert view["available"] and view["render_task_id"] == old_render
+    assert [(s["beat_id"], s["on"], s["can_toggle"]) for s in view["segments"]] == [
+        ("b1", True, True),
+        ("b2", False, False),
+        ("b3", True, True),
+    ]
+    assert view["segments"][0]["text"] == "第一句"
+    plannings = generates(factory)
+    before = ledger(factory, ws)[0]
+    request_id = str(uuid4())
+    path = base(ws) + f"/work-items/{item_id}/editing-effects"
+    bad = client.post(path, json={"request_id": str(uuid4()), "off_beat_ids": ["b2"]})
+    assert bad.status_code == 422
+    sent = client.post(path, json={"request_id": request_id, "off_beat_ids": ["b1"]})
+    assert sent.status_code == 200, sent.text
+    row, item = sent.json()["editing"][0], sent.json()["batch"]["items"][0]
+    assert row["phase"] == "rendering" and row["render_task_id"] != old_render
+    # The finished work keeps its video until the new one is ready.
+    assert item["editing_task_id"] == old_render
+    assert [old["attempt"] for old in row["history"]] == [1]
+    again = client.post(path, json={"request_id": request_id, "off_beat_ids": ["b1"]})
+    assert again.json()["editing"][0]["render_task_id"] == row["render_task_id"]
+    with factory() as session:
+        from app.video_editing_task_models import EditingTaskRecord
+
+        task = session.get(EditingTaskRecord, row["render_task_id"])
+        assert task.options["native_edits"]["source_only_beat_ids"] == ["b1"]
+        assert task.options["native_plan_id"]
+    assert generates(factory) == plannings  # no new planning, no planning fee
+    if pricing == "priced":
+        assert video_editing_holds(factory) == [("editing_render", "active")]
+    finish_renders(factory)
+    view = poll(client, ws, batch)
+    row, item = view["editing"][0], view["batch"]["items"][0]
+    assert row["phase"] == "done" and item["editing_task_id"] == row["render_task_id"]
+    assert [s["on"] for s in effects(client, ws, item_id)["segments"]] == [
+        False,
+        False,
+        True,
+    ]
+    assert generates(factory) == plannings
+    if pricing == "priced":
+        assert video_editing_holds(factory) == [("editing_render", "settled")]
+        assert ledger(factory, ws)[0] == (before[0] - PRICES["editing_render"], 0)
+    else:
+        assert video_editing_holds(factory) == []
+    # Same setting again: nothing to render.
+    same = client.post(path, json={"request_id": str(uuid4()), "off_beat_ids": ["b1"]})
+    assert same.json()["editing"][0]["render_task_id"] == row["render_task_id"]
+
+
+def test_whole_suite_templates_hide_the_segment_switches(video, tmp_path, monkeypatch):
+    client, ws, settings, factory, semantic, batch = finished_batch(
+        video, tmp_path, monkeypatch
+    )
+    with factory() as session:
+        from app.video_editing_task_models import EditingTaskRecord
+
+        run = session.scalars(select(VideoWorkEditingRunRecord)).one()
+        task = session.get(EditingTaskRecord, run.render_task_id)
+        task.options = {"mode": "suite_plan", "suite_plan_id": str(uuid4())}
+        session.commit()
+        item_id = run.item_id
+    view = effects(client, ws, item_id)
+    assert not view["available"] and "整套版式" in view["reason"]
+    assert view["segments"] == []
+    refused = client.post(
+        base(ws) + f"/work-items/{item_id}/editing-effects",
+        json={"request_id": str(uuid4()), "off_beat_ids": []},
+    )
+    assert refused.status_code == 409
+    # Not finished (e.g. being re-edited): nothing to switch.
+    with factory() as session:
+        session.get(VideoWorkEditingRunRecord, item_id).phase = "rendering"
+        session.commit()
+    view = effects(client, ws, item_id)
+    assert not view["available"] and "剪完后" in view["reason"]

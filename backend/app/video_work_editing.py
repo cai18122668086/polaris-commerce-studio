@@ -231,6 +231,12 @@ class EditingItemView(StrictVideoModel):
     simplified: bool = False
     # E1: what was repaired automatically, in plain words for the user.
     repair_notes: list[str] = Field(default_factory=list)
+    # The template needs this many product images and the item has fewer
+    # (not a broken edit: add images or switch template).
+    needs_images: int | None = None
+    # 逐段开关动效 is possible for this finished cut (frozen native plan);
+    # whole-suite templates cannot switch single segments.
+    effects_available: bool = False
 
 
 class EditingBatchResponse(StrictVideoModel):
@@ -428,6 +434,35 @@ def _planning_failure_code(
     return planning_response(row, settings).get("error_code") or row.error_code
 
 
+def missing_images(snapshot: dict[str, Any]) -> dict[str, Any] | None:
+    """The template's signature picture lacks product images (the reason
+    ``style_blockers`` refused it), as {name, required, selected}."""
+    runtime = snapshot.get("planning_runtime") or {}
+    policy = runtime.get("template_style") or {}
+    signature = set(policy.get("signature_group_ids") or [])
+    rows = [
+        row
+        for row in runtime.get("project_image_requirements") or []
+        if row.get("group_id") in signature
+        and row.get("selected_distinct_images", 0)
+        < row.get("required_distinct_images", 0)
+    ]
+    if not rows or not signature:
+        return None
+    return {
+        "name": str(policy.get("name") or "这个模板"),
+        "required": min(int(row["required_distinct_images"]) for row in rows),
+        "selected": max(int(row["selected_distinct_images"]) for row in rows),
+    }
+
+
+def images_copy(missing: dict[str, Any]) -> str:
+    return (
+        f"{missing['name']}需要至少 {missing['required']} 张产品图"
+        f"（这条现在 {missing['selected']} 张），可以补图后重试，或换个模板。"
+    )
+
+
 def redo_is_free(run: VideoWorkEditingRunRecord) -> bool:
     """换一版 is free once per work item: the first one made from a finished
     video. A free 换一版 that failed stays free for the next try."""
@@ -572,8 +607,15 @@ def _step(
         blockers = view.get("template_style_blockers") or []
         if blockers or (view.get("available_template_group_count") or 1) < 1:
             run.phase, run.error_code = "failed", "EDITING_TEMPLATE_GROUPS_INSUFFICIENT"
+            missing = missing_images(prepared.snapshot) if blockers else None
+            if missing is not None:
+                options = dict(run.options or {})
+                options["needs_images"] = missing
+                run.options = options
             run.error = (
-                f"这个模板需要的素材还不够：{blockers[0]}"
+                images_copy(missing)
+                if missing is not None
+                else f"这个模板需要的素材还不够：{blockers[0]}"
                 if blockers and isinstance(blockers[0], str)
                 else FAILURE_COPY["EDITING_TEMPLATE_GROUPS_INSUFFICIENT"]
             )
@@ -911,6 +953,12 @@ def editing_view(session: Session, batch: VideoWorkBatchRecord) -> EditingBatchR
         view.redo_free = redo_is_free(run)
         view.redo_count = int((run.options or {}).get("redo_count") or 0)
         view.platform_retried = _retried_round(run)
+        if run.phase == "failed" and run.error_code == (
+            "EDITING_TEMPLATE_GROUPS_INSUFFICIENT"
+        ):
+            view.needs_images = ((run.options or {}).get("needs_images") or {}).get(
+                "required"
+            )
         planned = (
             session.get(EditingPlanningTaskRecord, run.generate_task_id)
             if run.generate_task_id
@@ -944,6 +992,9 @@ def editing_view(session: Session, batch: VideoWorkBatchRecord) -> EditingBatchR
         if task is not None:
             view.project_id = task.project_id
         if run.phase == "done" and task is not None:
+            view.effects_available = (task.options or {}).get(
+                "mode"
+            ) == "native_plan" and bool((task.options or {}).get("native_plan_id"))
             for artifact in session.scalars(
                 select(EditingArtifactRecord).where(
                     EditingArtifactRecord.task_id == task.id,
@@ -1387,6 +1438,250 @@ def redo_batch_editing(
     return _redo(
         session, request.app.state.settings, workspace, batch, body.item_ids, body
     )
+
+
+# ------------------------------------------------------------- 逐段开关动效 (R4/E2)
+
+SUITE_EFFECTS_REASON = (
+    "这个模板是整套版式，卡片、字幕和动效是一起排好的，暂时不能按段关动效；"
+    "可以「换一版」或换一个模板。"
+)
+
+
+class EditingEffectSegment(StrictVideoModel):
+    beat_id: str
+    index: int
+    text: str
+    # The segment's motion is on in the current cut.
+    on: bool
+    # The segment has a motion item that can be switched off (others are
+    # already plain picture).
+    can_toggle: bool
+
+
+class EditingEffectsView(StrictVideoModel):
+    """The current cut's motion per segment, from its frozen plan."""
+
+    available: bool
+    reason: str | None = None
+    render_task_id: str | None = None
+    segments: list[EditingEffectSegment] = Field(default_factory=list)
+
+
+class EditingEffectsSubmit(StrictVideoModel):
+    request_id: UUID
+    # Segments whose motion goes off (plain picture + subtitles); the others on.
+    off_beat_ids: list[str] = Field(default_factory=list, max_length=120)
+
+
+def _effects_source(
+    session: Session, run: VideoWorkEditingRunRecord | None
+) -> tuple[EditingTaskRecord | None, Any, str | None]:
+    """(current render, its native plan, why segments cannot be switched)."""
+    from .video_editing_task_models import EditingNativePlanRecord
+
+    if run is None or run.phase != "done" or not run.render_task_id:
+        return None, None, "这条剪完后才能逐段开关动效。"
+    task = session.get(EditingTaskRecord, run.render_task_id)
+    if task is None:
+        return None, None, "这条剪完后才能逐段开关动效。"
+    options = task.options or {}
+    if options.get("mode") == "suite_plan":
+        return task, None, SUITE_EFFECTS_REASON
+    plan_id = options.get("native_plan_id")
+    plan = session.get(EditingNativePlanRecord, plan_id) if plan_id else None
+    if options.get("mode") != "native_plan" or plan is None:
+        return task, None, "这条视频的剪法暂时不能逐段开关动效。"
+    return task, plan, None
+
+
+def _effects_view(
+    session: Session, run: VideoWorkEditingRunRecord | None
+) -> EditingEffectsView:
+    from .video_editing_render_edits import SOURCE_GROUP, available_render_edits
+
+    task, plan, reason = _effects_source(session, run)
+    if plan is None or task is None:
+        return EditingEffectsView(
+            available=False,
+            reason=reason,
+            render_task_id=task.id if task is not None else None,
+        )
+    editable, _ = available_render_edits(
+        plan.semantic, plan.recipes, plan.choice_snapshot
+    )
+    off = set(
+        ((task.options or {}).get("native_edits") or {}).get("source_only_beat_ids")
+        or []
+    )
+    details = plan.details.get("beats") or []
+    segments = []
+    for index, beat in enumerate(plan.semantic["beats"], start=1):
+        detail = details[index - 1] if index - 1 < len(details) else {}
+        has_motion = beat["group_id"] != SOURCE_GROUP
+        segments.append(
+            EditingEffectSegment(
+                beat_id=beat["id"],
+                index=index,
+                text=str(detail.get("text") or ""),
+                on=has_motion and beat["id"] not in off,
+                can_toggle=beat["id"] in editable,
+            )
+        )
+    toggles = any(segment.can_toggle for segment in segments)
+    return EditingEffectsView(
+        available=toggles,
+        reason=None if toggles else "这条视频没有可以单独关掉的动效。",
+        render_task_id=task.id,
+        segments=segments,
+    )
+
+
+@router.get("/work-items/{item_id}/editing-effects", response_model=EditingEffectsView)
+def editing_effects(
+    item_id: str, workspace: VideoWorkspace, session: SessionDependency
+) -> EditingEffectsView:
+    """Which segments of the current cut have motion, and which can go off."""
+    item = _own_item(session, workspace, item_id)
+    return _effects_view(session, session.get(VideoWorkEditingRunRecord, item.id))
+
+
+def check_render_credits(
+    session: Session, settings: Settings, workspace_id: str
+) -> None:
+    price = video_credits.price_for(settings, "editing_render")
+    if not price or not credit_enforcement_enabled(workspace_id):
+        return
+    if session.get(WorkspaceCreditAccountRecord, workspace_id) is None:
+        raise ApiError(409, "CREDIT_ACCOUNT_NOT_CONFIGURED", "工作区额度账户尚未配置。")
+    from .credit_memberships import refresh
+
+    account = refresh(session, workspace_id)
+    available = max(0, account.balance_credits - account.reserved_credits)
+    session.commit()
+    if available < price:
+        raise ApiError(
+            402,
+            "BUDGET_LIMIT_EXCEEDED",
+            f"重新生成需要 {price} 积分，当前可用 {available} 积分，请充值后再试。",
+            {"required_credits": price, "available_credits": available},
+        )
+
+
+@router.post(
+    "/work-items/{item_id}/editing-effects", response_model=EditingBatchResponse
+)
+def rerender_effects(
+    item_id: str,
+    body: EditingEffectsSubmit,
+    request: Request,
+    workspace: VideoWorkspace,
+    session: SessionDependency,
+) -> EditingBatchResponse:
+    """逐段开关动效: render the same frozen plan again with the chosen segments
+    as plain picture (subtitles and speech stay). No new planning and no
+    planning fee; the render is charged like a revision render (failed renders
+    are not). The work keeps its current video until the new one is ready;
+    the old cut goes to 「上一版」. Idempotent per request id."""
+    from .video_editing_contracts import NativeRenderEdits
+
+    require_workspace_write(workspace)
+    settings: Settings = request.app.state.settings
+    item = _own_item(session, workspace, item_id)
+    batch = _own_batch(session, workspace, item.batch_id)
+    run = session.get(VideoWorkEditingRunRecord, item.id)
+    if run is not None and run.request_id == str(body.request_id):
+        return editing_view(session, batch)  # A repeat of this very request.
+    view = _effects_view(session, run)
+    task, plan, _ = _effects_source(session, run)
+    if not view.available or task is None or plan is None or run is None:
+        raise ApiError(409, "EDITING_EFFECTS_UNAVAILABLE", view.reason or "")
+    wanted = sorted(set(body.off_beat_ids))
+    toggles = {segment.beat_id for segment in view.segments if segment.can_toggle}
+    if not set(wanted) <= toggles:
+        raise ApiError(
+            422, "EDITING_EFFECTS_SEGMENT_INVALID", "有的段落不能单独关动效，请刷新。"
+        )
+    current = dict((task.options or {}).get("native_edits") or {})
+    if sorted(current.get("source_only_beat_ids") or []) == wanted:
+        return editing_view(session, batch)  # Nothing changes.
+    current["source_only_beat_ids"] = wanted
+    current["sound_muted_beat_ids"] = [
+        beat for beat in current.get("sound_muted_beat_ids") or [] if beat not in wanted
+    ]
+    for key in ("highlight_edits", "image_edits", "effect_edits"):
+        current[key] = [
+            edit
+            for edit in current.get(key) or []
+            if isinstance(edit, dict) and edit.get("beat_id") not in wanted
+        ]
+    edits = {key: value for key, value in current.items() if value not in (None, [])}
+    check_render_credits(session, settings, workspace.workspace_id)
+    payload = EditingTaskCreate.model_validate(
+        {
+            "request_id": body.request_id,
+            "source_id": plan.source_id,
+            "options": {
+                "mode": "native_plan",
+                "native_plan_id": plan.id,
+                "language": "zh",
+                "source_subtitles": plan.details["source_subtitles"],
+                "caption_font_id": plan.recipes["design"]["caption_font_id"],
+                "delivery": "preview_first",
+                **(
+                    {"native_edits": NativeRenderEdits.model_validate(edits)}
+                    if edits
+                    else {}
+                ),
+                **(
+                    {"tutorial_material_ids": task.options["tutorial_material_ids"]}
+                    if task.options.get("tutorial_material_ids")
+                    else {}
+                ),
+            },
+        }
+    )
+    row, _ = persist_editing_task(payload, settings, workspace, session)
+    locked = _locked_runs(session, batch.id, [item.id])
+    if not locked or locked[0].phase != "done" or locked[0].render_task_id != task.id:
+        session.rollback()  # Another click already moved this item on.
+        return editing_view(session, batch)
+    run = locked[0]
+    video_credits.hold(
+        session,
+        settings,
+        workspace.workspace_id,
+        "editing_render",
+        "video_editing",
+        row.id,
+    )
+    options = dict(run.options or {})
+    options["history"] = [
+        *(options.get("history") or []),
+        {
+            "attempt": run.attempt,
+            "template_id": run.template_id,
+            "phase": run.phase,
+            "render_task_id": run.render_task_id,
+            "archived_at": utc_now().isoformat(),
+            "kind": "effects",
+        },
+    ]
+    options["effects_off"] = wanted
+    run.options = options
+    run.request_id = str(body.request_id)
+    run.attempt += 1
+    run.render_task_id, run.phase = row.id, "rendering"
+    run.error = run.error_code = None
+    session.commit()
+    logger.info(
+        "editing_effects_rerender item=%s render=%s off=%s",
+        item.id,
+        row.id,
+        len(wanted),
+    )
+    dispatch(session, settings, workspace, batch.id)
+    return editing_view(session, batch)
 
 
 @router.get("/editing-sources", response_model=list[EditingSourceView])

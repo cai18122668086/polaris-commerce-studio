@@ -22,6 +22,7 @@ import { DEFAULT_SUPPLEMENT, supplementForWorkItem, supplementSummary, type Supp
 import { fetchSources } from "@/features/video-studio/supplement-materials-api";
 import { SupplementMaterialsPanel } from "./supplement-materials-panel";
 import { EditingTemplateGallery, type TemplateCard } from "./editing-template-gallery";
+import { EditingSegmentEffects } from "./editing-segment-effects";
 import styles from "./editing-batch-flow.module.css";
 
 type Batch = components["schemas"]["WorkBatchResponse"];
@@ -34,7 +35,7 @@ const opts = (workspaceId: string, ms = 12000) => ({ params: { path: { workspace
 const STEP_TITLES = ["选视频", "选模板", "补充素材", "生成"] as const;
 
 /** 剪辑页：① 选视频 → ② 选模板 → ③ 补充素材 → ④ 生成，批量出片，刷新可恢复。 */
-export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, ensureUploadProject, cost }: {
+export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, ensureUploadProject, cost, renderCredits }: {
   workspaceId: string;
   /** URL 上的 ?batch=（口播批次或之前的剪辑批次） */
   batchId: string | null;
@@ -44,6 +45,8 @@ export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, 
   ensureUploadProject: () => Promise<string>;
   /** 每条：编排 + 出片的积分 */
   cost?: CostNote;
+  /** 只重新生成（逐段开关动效）一次的积分；null = 未定价 */
+  renderCredits?: number | null;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<SourceTab>(batchId ? "batch" : "library");
@@ -293,6 +296,15 @@ export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, 
   const count = plan.kind === "existing" ? plan.itemIds.length : plan.kind === "create" ? plan.items.length : 0;
   const summary = generationSummary(selected.filter(row => row.ready).slice(0, count).map(row => row.durationMs), cost?.credits, queue);
   const missingTemplate = !template;
+  // 模板的产品图前置条件（模板目录 required_images，来自后端模板规则）：每条至少要有 N 张图。
+  const imageCounts = workItems.map(item => supplementForWorkItem(supplement, item.id).material_ids.length);
+  const fewestImages = imageCounts.length ? Math.min(...imageCounts) : 0;
+  const shortOnImages = workItems.filter(item => {
+    const need = templateOf(item.id)?.required_images;
+    return !!need && supplementForWorkItem(supplement, item.id).material_ids.length < need;
+  });
+  const imagesNeeded = shortOnImages.length ? templateOf(shortOnImages[0].id) : undefined;
+  const toMaterials = () => document.getElementById("editing-step-3")?.scrollIntoView({ block: "start" });
   const generate = async () => {
     setBusy(true); setError(""); setNotice("");
     try {
@@ -403,7 +415,7 @@ export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, 
 
       <section id="editing-step-2" className={styles.step} data-locked={!selected.length}>
         <header><h2>选模板</h2><p>默认所有视频用同一个模板，也可以每条单独选。</p></header>
-        <div className={styles.gallery}><EditingTemplateGallery workspaceId={workspaceId} projectId="" selected={template?.id || ""} onSelect={setTemplate} onRestore={setTemplate} sampleRevision="" /></div>
+        <div className={styles.gallery}><EditingTemplateGallery workspaceId={workspaceId} projectId="" selected={template?.id || ""} onSelect={setTemplate} onRestore={setTemplate} sampleRevision="" imageCount={fewestImages} onNeedImages={toMaterials} /></div>
         {template && <p className={styles.needs}>{templateNeeds(template, mgTemplates)}</p>}
         {shortHint && <p className={styles.needs} role="note">{shortHint}</p>}
         {selected.length > 1 && <label className={styles.switch}><input type="checkbox" checked={perItem} onChange={event => setPerItem(event.target.checked)} />每条单独选模板</label>}
@@ -432,6 +444,7 @@ export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, 
         </dl>
         <p className={styles.fine}>预览确认已合并到生成里：每条剪完自动导出高清，不满意可以在结果里点「换一版」（每条第一次免费）或「精修这一条」。编排没成功会自动免费重试一次，失败不扣积分。{whenPriced(cost?.credits, "重复点击不会重复扣费。")}</p>
         {cost?.insufficient && <p role="alert" className={styles.error}>积分不足，充值后再生成。</p>}
+        {imagesNeeded?.required_images && <p className={styles.needs} role="note">{templateAppearance(imagesNeeded).name}需要至少 {imagesNeeded.required_images} 张产品图，{shortOnImages.length === count ? "现在还不够" : `有 ${shortOnImages.length} 条还不够`}，不够的会停在「需要补图」。<button type="button" className={styles.inlineLink} onClick={toMaterials}>去补充素材</button></p>}
         <button type="button" className={styles.primary} disabled={busy || !count || missingTemplate || supplement.pending > 0 || !!cost?.insufficient} onClick={() => void generate()}>
           {busy ? "正在提交…" : supplement.pending > 0 ? "素材还在准备…" : count ? `开始剪辑 ${count} 条` : "先选视频"}
         </button>
@@ -468,6 +481,7 @@ export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, 
             {status.detail && <p className={status.tone === "bad" ? styles.error : styles.fine}>{status.detail}</p>}
             {row.phase === "done" && row.simplified && <p className={styles.fine}>这条用了简化版式（人物 + 字幕 + 标题）。想要更丰富的画面，可以点「换一版」。</p>}
             {row.phase === "done" && (row.repair_notes?.length ?? 0) > 0 && <details className={styles.repairs}><summary>自动调整了 {row.repair_notes?.length} 处</summary><ul>{row.repair_notes?.map(note => <li key={note}>{note}</li>)}</ul></details>}
+            {row.phase === "done" && row.effects_available && <EditingSegmentEffects workspaceId={workspaceId} itemId={row.item_id} renderTaskId={row.render_task_id ?? ""} renderCredits={renderCredits} disabled={busy} onStarted={result => { setView(result); setBatch(result.batch); setNotice("已开始按新设置重新生成。新成片出来前，当前成片照常可用；旧版保留在「上一版」里。"); }} />}
             <div className={styles.actions}>
               {row.final_url && <a href={mediaUrl(row.final_url)} download><Download size={13} />下载</a>}
               {row.can_retry && <button type="button" disabled={busy} onClick={() => void retry(row.item_id)}><RotateCcw size={13} />重试这一条</button>}

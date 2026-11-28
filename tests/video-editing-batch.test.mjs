@@ -103,3 +103,13 @@ test("R4: while the platform re-plans for free, the item says so (not a failure)
   const rendering = itemStatus({ item_id: "a", position: 0, phase: "rendering", platform_retried: true });
   assert.doesNotMatch(rendering.detail, /重新编排/);
 });
+
+test("R4: a template short of product images reads as 需要补图, not a failure", () => {
+  const short = itemStatus({ item_id: "a", position: 0, phase: "failed", needs_images: 3, error: "产品讲解需要至少 3 张产品图（这条现在 0 张），可以补图后重试，或换个模板。" });
+  assert.equal(short.label, "需要补图");
+  assert.equal(short.tone, "wait");
+  assert.match(short.detail, /至少 3 张产品图/);
+  assert.equal(itemStatus({ item_id: "a", position: 0, phase: "failed", error: "x" }).tone, "bad");
+  assert.match(templateNeeds({ id: "product-explainer-v1", material_mode: "images", required_images: 3 }), /需要至少 3 张产品图/);
+  assert.match(templateNeeds({ id: "knowledge-talk-v1", material_mode: "speech" }), /不需要配图/);
+});

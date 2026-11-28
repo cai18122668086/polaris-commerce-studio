@@ -272,65 +272,75 @@ def dispatch(
     if not lock.acquire():
         return []  # Another request is dispatching this user's items right now.
     try:
-        items = batch_items(session, batch_id)
-        sync_items(session, items)
-        slots = TALKING_PARALLEL - _active_count(session, workspace.principal.user_id)
-        started: list[str] = []
-        for item in items:
-            if not waiting(item):
-                continue
-            if slots <= 0:
+        return _dispatch(lock.session, settings, workspace, batch_id, provider)
+    finally:
+        lock.release()
+
+
+def _dispatch(
+    session: Session,
+    settings: Settings,
+    workspace: WorkspaceContext,
+    batch_id: str,
+    provider: ProviderFactory,
+) -> list[str]:
+    items = batch_items(session, batch_id)
+    sync_items(session, items)
+    slots = TALKING_PARALLEL - _active_count(session, workspace.principal.user_id)
+    started: list[str] = []
+    for item in items:
+        if not waiting(item):
+            continue
+        if slots <= 0:
+            _write(session, item, status="queued")
+            continue
+        try:
+            if item.drive_mode == "text" and not item.voice_id:
+                raise ApiError(422, "VIDEO_VOICE_INVALID", "请先给这条稿选择音色。")
+            if not item.avatar_id:
+                raise ApiError(
+                    422, "VIDEO_AVATAR_NOT_FOUND", "请先给这条稿选择数字人。"
+                )
+            project = ensure_project(session, workspace, item)
+            body = GenerationRequest(
+                request_id=talking_request_id(item),
+                kind="lipsync",
+                avatar_id=item.avatar_id,
+                project_id=UUID(project.id),
+                expected_revision=project.revision,
+                audio_id=UUID(item.audio_file_id) if item.audio_file_id else None,
+            )
+            job, created = create_generation(
+                session, settings, workspace, body, provider
+            )
+        except ApiError as error:
+            session.rollback()
+            if error.status_code == 429:
+                # The user's overall video cap is full: wait for a free slot.
                 _write(session, item, status="queued")
+                slots = 0
                 continue
-            try:
-                if item.drive_mode == "text" and not item.voice_id:
-                    raise ApiError(422, "VIDEO_VOICE_INVALID", "请先给这条稿选择音色。")
-                if not item.avatar_id:
-                    raise ApiError(
-                        422, "VIDEO_AVATAR_NOT_FOUND", "请先给这条稿选择数字人。"
-                    )
-                project = ensure_project(session, workspace, item)
-                body = GenerationRequest(
-                    request_id=talking_request_id(item),
-                    kind="lipsync",
-                    avatar_id=item.avatar_id,
-                    project_id=UUID(project.id),
-                    expected_revision=project.revision,
-                    audio_id=UUID(item.audio_file_id) if item.audio_file_id else None,
-                )
-                job, created = create_generation(
-                    session, settings, workspace, body, provider
-                )
-            except ApiError as error:
-                session.rollback()
-                if error.status_code == 429:
-                    # The user's overall video cap is full: wait for a free slot.
-                    _write(session, item, status="queued")
-                    slots = 0
-                    continue
-                # Anything else is specific to this item; the others carry on.
-                logger.info("talking item %s not submitted: %s", item.id, error.code)
-                _write(
-                    session,
-                    item,
-                    status="failed",
-                    error=ERROR_COPY.get(error.code, error.message),
-                )
-                continue
+            # Anything else is specific to this item; the others carry on.
+            logger.info("talking item %s not submitted: %s", item.id, error.code)
             _write(
                 session,
                 item,
-                generation_task_id=job.id,
-                status=GENERATION_TO_ITEM.get(job.status, "running"),
-                error=None,
+                status="failed",
+                error=ERROR_COPY.get(error.code, error.message),
             )
-            if created:
-                started.append(job.id)
-            if job.status in ACTIVE_VIDEO_STATUSES:
-                slots -= 1
-        return started
-    finally:
-        lock.release()
+            continue
+        _write(
+            session,
+            item,
+            generation_task_id=job.id,
+            status=GENERATION_TO_ITEM.get(job.status, "running"),
+            error=None,
+        )
+        if created:
+            started.append(job.id)
+        if job.status in ACTIVE_VIDEO_STATUSES:
+            slots -= 1
+    return started
 
 
 def _own_batch(
@@ -436,17 +446,15 @@ def talking_status(
     workspace: VideoWorkspace,
     session: SessionDependency,
 ) -> TalkingBatchResponse:
-    """Polling view; also starts queued items whose turn has come."""
+    """Polling view: reads only, never dispatches.
+
+    Waiting items are started by the submit request, by a finished task
+    (``continue_after``) and by the sweeper (every
+    ``video_recovery_interval_seconds``), so polls cannot pile up dispatches
+    and database connections (the 11-28 ``database_pool_busy`` incident).
+    """
     batch = _own_batch(session, workspace, batch_id)
-    items = batch_items(session, batch.id)
-    if any(waiting(item) for item in items) and workspace.role != MembershipRole.VIEWER:
-        settings = request.app.state.settings
-        started = dispatch(
-            session, settings, workspace, batch.id, lambda: providers(request)
-        )
-        _schedule(request, background, settings, started)
-    else:
-        sync_items(session, items)
+    sync_items(session, batch_items(session, batch.id))
     return talking_view(session, batch)
 
 

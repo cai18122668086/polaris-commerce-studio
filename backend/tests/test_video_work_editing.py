@@ -88,6 +88,8 @@ def submit(client, ws, batch, request_id=None, **extra):
 
 
 def poll(client, ws, batch):
+    """One sweeper pass, then the page poll (the poll itself only reads)."""
+    editing.sweep_once(client.app.state.session_factory, client.app.state.settings)
     response = client.get(base(ws) + f"/work-batches/{batch['id']}/editing")
     assert response.status_code == 200, response.text
     return response.json()

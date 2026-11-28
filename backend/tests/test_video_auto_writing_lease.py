@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import select
 
 from app import video_auto_writing as auto
 from app.models import utc_now
@@ -416,3 +417,44 @@ def test_written_versions_are_kept_one_by_one_and_not_written_again():
     auto.step_write(second, inputs, {**state, "drafts": kept})
     assert "v1" not in second.written and "v2" in second.written
     assert sorted(second.written + [d["key"] for d in kept]) == ["v1", "v2", "v3"]
+
+
+def test_a_live_run_on_the_old_flow_is_never_swept(app_client, monkeypatch):
+    """Switch off (the b2199c02 flow): the run still holds and renews its lease,
+    so sweeps while it is half-way never touch it."""
+    app, client, root, project = app_client
+    assert not app.state.settings.video_writing_brief_v2
+    monkeypatch.setattr(auto, "LEASE_SECONDS", 1)
+    monkeypatch.setattr(auto, "HEARTBEAT_SECONDS", 0.2)
+    seen = []
+    hold = threading.Event()
+    search, steps = quick_steps(seen, hold)
+    monkeypatch.setattr(auto, "STEPS", steps)
+    monkeypatch.setattr(auto, "step_search", search)
+    answer = {}
+    runner = threading.Thread(
+        target=lambda: answer.update(
+            r=client.post(f"{root}/auto-writing", json=body(project))
+        )
+    )
+    runner.start()
+    deadline = time.monotonic() + 10
+    while not seen and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert seen, "the run did not start"
+    moved = []
+    for _ in range(12):  # 3 s: three times the lease, sweeping every 0.25 s
+        moved += auto.sweep_interrupted(app.state.session_factory)
+        time.sleep(0.25)
+    with app.state.session_factory() as session:
+        row = session.scalar(
+            select(VideoAssistanceRecord).where(
+                VideoAssistanceRecord.kind == "auto_writing"
+            )
+        )
+        assert row.status == "running" and row.lease_owner
+    assert moved == []
+    hold.set()
+    runner.join(20)
+    assert answer["r"].status_code == 200
+    assert stored(app, answer["r"].json()["id"]).status == "completed"

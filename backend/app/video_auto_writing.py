@@ -261,7 +261,7 @@ class Run:
             if self.token is not None:
                 query = query.where(VideoAssistanceRecord.lease_owner == self.token)
                 values["lease_until"] = now + timedelta(seconds=LEASE_SECONDS)
-            renewed = session.execute(query.values(**values)).rowcount  # type: ignore[attr-defined]
+            renewed = session.execute(query.values(**values)).rowcount
             session.commit()
         if self.token is not None and not renewed:
             self.lost.set()
@@ -985,7 +985,7 @@ def claim(factory: Any, run_id: str, token: str) -> bool:
                 lease_until=now + timedelta(seconds=LEASE_SECONDS),
                 updated_at=now,
             )
-        ).rowcount  # type: ignore[attr-defined]
+        ).rowcount
         session.commit()
     return bool(taken)
 

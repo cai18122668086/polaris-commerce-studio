@@ -5,6 +5,7 @@ import { apiClient } from "@/lib/api/client";
 import { unwrapApiResponse } from "@/lib/api/request";
 import type { useProjectSession } from "./use-project-session";
 import type { AnalysisDoc, Candidate, Comparison, DraftDoc, DraftLine, Job, Platform, ReferenceDoc } from "./use-viral-writing";
+import type { Brief, BriefDraft, DurationValue, Goal, Screening, ShopFacts, Speaker } from "./writing-brief";
 
 /**
  * 全自动爆款文案：the user gives a platform, a keyword or links and their own
@@ -13,8 +14,16 @@ import type { AnalysisDoc, Candidate, Comparison, DraftDoc, DraftLine, Job, Plat
  * "auto_writing") and the documents it produced.
  */
 
-export type AutoBenchmark = { platform_id: string; reason: string; extraction_id: string; reference_id: string; analysis_id?: string; analysis_failed?: boolean; no_speech_note?: boolean };
-export type AutoDraft = { key: string; label: string; mode: "shadow" | "structure"; reference_id: string; task_id: string; document_id: string | null; library_entry_id?: string | null; error?: unknown; platform?: "douyin" | "xiaohongshu" };
+export type BenchmarkFit = { audience_type?: string; speaker_type?: string; genre?: string; category_match?: number; has_speech_likely?: boolean; score?: number; reason?: string };
+export type AutoBenchmark = {
+  platform_id: string; reason: string; extraction_id: string; reference_id: string; analysis_id?: string; analysis_failed?: boolean; no_speech_note?: boolean;
+  /** 第三轮（简报版）：逐条判定、复核结果与用途。 */
+  fit?: BenchmarkFit; rejected?: string; role?: "skeleton" | "copy_ref";
+};
+export type AutoDraft = Omit<BriefDraft, "label" | "platform"> & {
+  key: string; label: string; mode: "shadow" | "structure" | "brief"; reference_id: string; task_id: string; document_id: string | null;
+  library_entry_id?: string | null; error?: unknown; platform?: "douyin" | "xiaohongshu";
+};
 export type AutoResult = {
   stage?: string; stage_label?: string; message?: string; started_at?: string;
   search_task_id?: string; mode?: "search" | "links"; candidate_count?: number;
@@ -26,15 +35,22 @@ export type AutoResult = {
   allocation?: Record<string, number>;
   /** 两个平台分开找对标时，每个平台一条线；只有一个平台或贴链接时没有（结果在顶层）。 */
   lanes?: Record<string, AutoLane>;
+  /** 第三轮（简报版）才有；旧 run 没有，页面走旧的展示。 */
+  brief?: Brief; screening?: Screening; generic_skeleton?: boolean;
 };
 export type AutoLane = {
   stage?: string; status?: "running" | "completed" | "failed"; error_code?: string | null; message?: string;
   search_task_id?: string; mode?: "search" | "links"; candidate_count?: number;
   ranked?: { platform_id: string; reason: string }[];
   benchmarks?: AutoBenchmark[]; main_reference_id?: string; comparison?: Comparison;
+  screening?: Screening; generic_skeleton?: boolean;
 };
 export type AutoRun = Job & { result: AutoResult; source_revision?: number };
-export type AutoStart = { platform: Platform; platforms: ("douyin" | "xiaohongshu")[]; count: number; query: string; facts_text: string; restricted_claims: ("price" | "net_quantity" | "health_effect")[]; forbidden_terms: string[] };
+export type AutoStart = {
+  platform: Platform; platforms: ("douyin" | "xiaohongshu")[]; count: number; query: string; facts_text: string; restricted_claims: ("price" | "net_quantity" | "health_effect")[]; forbidden_terms: string[];
+  /** 第三轮新增，全部可选；旧后端忽略。 */
+  goal?: Goal; speaker?: Speaker; duration?: DurationValue; facts?: Partial<ShopFacts>;
+};
 type Doc = ReferenceDoc | AnalysisDoc | DraftDoc | { id: string; kind: "facts"; created_at: string; reference_document_id: string | null; analysis_document_id: string | null; facts_document_id: string | null; assistance_task_id: string | null; body: unknown };
 type ProjectSession = ReturnType<typeof useProjectSession>["session"];
 

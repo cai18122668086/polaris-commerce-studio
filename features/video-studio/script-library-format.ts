@@ -11,6 +11,8 @@ export type LibraryEntry = {
   publish_title: string; publish_body: string; script: string; benchmark_refs: BenchmarkRef[];
   revision: number; project_id: string | null; writing_document_id: string | null;
   display_title: string; script_chars: number; script_seconds: number;
+  /** 第三轮：来自哪次生成、哪个角度、是否已用于口播（旧条目为空）。 */
+  run_id?: string | null; angle?: { id: string; name: string } | null; used_for_talking?: boolean;
 };
 export type LibraryPage = { items: LibraryEntry[]; total: number; limit: number; offset: number; missing_ids: string[] };
 export type LibraryEdit = { publish_title: string; publish_body: string; script: string };
@@ -22,7 +24,7 @@ export function needsFill(entry: Pick<LibraryEntry, "publish_title" | "publish_b
 }
 
 export const LIBRARY_PLATFORM_LABEL: Record<LibraryPlatform, string> = { douyin: "抖音", xiaohongshu: "小红书" };
-export const SOURCE_LABEL: Record<LibrarySource, string> = { auto_writing: "AI 全自动", manual: "手动", imported: "导入" };
+export const SOURCE_LABEL: Record<LibrarySource, string> = { auto_writing: "AI 写的", manual: "自己存的", imported: "导入" };
 export const TITLE_LIMIT: Record<LibraryPlatform, number> = { douyin: 30, xiaohongshu: 20 };
 /** At most this many can be chosen at once; the same cap as MAX_SCRIPTS in flow-params.ts. */
 export const MAX_SELECTED = 50;

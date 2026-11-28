@@ -56,7 +56,7 @@ test("B8：文案、补充素材、形象三处价格为空统一「灰度测试
   const m = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString("base64")}`);
   assert.equal(m.aiCost(3, null), "3 张，灰度测试期间不扣积分");
   assert.equal(m.aiCost(3, 7), "3 张 × 7 积分 = 21 积分");
-  const files = ["components/video-studio/auto-writing.tsx", "components/video-studio/avatar-cloning.tsx", "components/video-studio/avatar-create-drawer.tsx", "components/video-studio/generation-confirmation.tsx", "components/video-studio/generation-preview.tsx", "components/video-studio/supplement-materials-panel.tsx", "features/video-studio/supplement-materials.ts"];
+  const files = ["components/video-studio/auto-writing.tsx", "components/video-studio/auto-writing-form.tsx", "components/video-studio/auto-writing-legacy.tsx", "components/video-studio/avatar-cloning.tsx", "components/video-studio/avatar-create-drawer.tsx", "components/video-studio/generation-confirmation.tsx", "components/video-studio/generation-preview.tsx", "components/video-studio/supplement-materials-panel.tsx", "features/video-studio/supplement-materials.ts"];
   for (const file of files) assert.doesNotMatch(readFileSync(file, "utf8"), /按实际(用量|服务|张数)计费|（计费）|按实际服务计费/, file);
   const panel = readFileSync("components/video-studio/supplement-materials-panel.tsx", "utf8");
   assert.match(panel, /whenPriced\(credits, "，按实际生成成功的张数扣，失败不扣"\)/);
@@ -81,7 +81,7 @@ test("文案页旧版本：只有口播稿时显示「生成于旧版本」+ 补
   const normal = renderToStaticMarkup(createElement(partsModule.ScriptParts, { parts: fresh, onCopy: () => {} }));
   assert.match(normal, /夏天必备冰丝凉席/);
   assert.doesNotMatch(normal, /旧版本/);
-  const writing = readFileSync(new URL("../components/video-studio/auto-writing.tsx", import.meta.url), "utf8");
+  const writing = readFileSync(new URL("../components/video-studio/auto-writing-legacy.tsx", import.meta.url), "utf8");
   assert.match(writing, /library\.fill\(row\.id, platformOf\(d\) \|\| "douyin", crypto\.randomUUID\(\)\)/);
   assert.match(writing, /legacy=\{legacy \? <>/);
 });

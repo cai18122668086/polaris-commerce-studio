@@ -18,7 +18,7 @@ import { TeardownReport } from "./teardown-report";
 import css from "./viral-writing.module.css";
 import { scriptLibraryApi } from "@/features/video-studio/use-script-library";
 import type { LibraryEntry } from "@/features/video-studio/script-library-format";
-import { ScriptParts } from "./script-library-parts";
+import { ScriptReader } from "./script-reader";
 
 type ProjectSession = ReturnType<typeof useProjectSession>["session"];
 type Flow = ReturnType<typeof useViralWriting>;
@@ -315,7 +315,7 @@ function DraftStep({ flow, main, onRewrite, onAdopted, onUseScripts, copyText, w
           <td>{editing ? <textarea rows={2} value={line.text} maxLength={1500} onChange={event => setEditing(editing.map((row, j) => j === i ? { ...row, text: event.target.value } : row))} /> : <span className={css.line}>{marked(line.text, d.replacements.map(r => r.replacement))}</span>}</td>
         </tr>)}</tbody></table>
       {(d.publish_title || d.publish_body) && <div className={css.publishParts}>
-        <ScriptParts parts={{ publish_title: d.publish_title || "", publish_body: d.publish_body || "", script: draft.body.text, platform: libraryEntry?.platform || "" }} onCopy={copyText} hideScript />
+        <ScriptReader parts={{ publish_title: d.publish_title || "", publish_body: d.publish_body || "", script: draft.body.text, platform: libraryEntry?.platform || "" }} onCopy={copyText} hideScript />
         {libraryEntry && <small className={css.savedNote}><Check size={12} />标题、正文和口播稿已存入文案库</small>}
       </div>}
       {d.missing_facts.length > 0 && <details className={css.notes}><summary>可以补充的信息（{d.missing_facts.length}）</summary><ul className={css.plain}>{d.missing_facts.map((t, i) => <li key={i}>{t}</li>)}</ul></details>}

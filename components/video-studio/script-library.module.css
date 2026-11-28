@@ -101,3 +101,28 @@
   .bar > button:last-child { padding-inline: 12px; }
   .drawerHead, .drawerBody, .drawerFoot { padding-inline: 16px; }
 }
+
+/* 第三轮：来源筛选、按生成批次分组、批量删除 */
+.viewSwitch { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.viewSwitch button { border: 0; background: none; padding: 6px 12px; font: inherit; font-size: 13px; color: var(--muted); cursor: pointer; }
+.viewSwitch button + button { border-left: 1px solid var(--border); }
+.viewSwitch button[aria-checked="true"] { color: var(--ink); background: var(--sl-hover); }
+.groups { display: grid; gap: 4px; }
+.group { display: grid; border-bottom: 1px solid var(--border); }
+.group > .list { padding: 0 0 8px 28px; }
+.group > .note, .group > .error { padding: 0 0 14px 40px; }
+.groupHead { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 16px; align-items: center; padding: 0 12px; }
+.groupToggle { display: flex; align-items: baseline; gap: 10px; min-width: 0; padding: 14px 0; border: 0; background: none; text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
+.groupToggle b { font-size: 14.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.groupToggle small { font-size: 12px; color: var(--muted); }
+.chevron { flex: none; align-self: center; color: var(--muted); transition: transform .15s; }
+.chevron[data-open] { transform: rotate(90deg); }
+.quietDanger { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 6px 4px; font: inherit; font-size: 13px; color: var(--muted); cursor: pointer; }
+.quietDanger:hover { color: var(--sl-warn); }
+@media (max-width: 720px) {
+  .viewSwitch { margin-left: 0; }
+  .group > .list { padding-left: 0; }
+  .group > .note, .group > .error { padding-left: 34px; }
+  .groupHead { padding: 0 6px; gap: 12px; }
+  .bar { flex-wrap: wrap; }
+}

@@ -1,0 +1,51 @@
+/* 阅读区：标题 / 发布正文 / 口播稿三块靠容器区分，不靠小标签。颜色只用站点变量 --ink / --muted / --border。 */
+.reader { --sr-panel: color-mix(in srgb, var(--ink) 4%, transparent); --sr-warn: #b23a0e; display: grid; gap: 24px; max-width: 680px; min-width: 0; color: var(--ink); }
+:global(html.theme-ember) .reader { --sr-warn: #f07a2b; }
+.head { display: flex; align-items: center; gap: 12px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+
+.copy { display: inline-flex; align-items: center; gap: 4px; flex: none; border: 0; background: none; padding: 2px 0; font: inherit; font-size: 12px; color: var(--muted); cursor: pointer; }
+.copy:hover { color: var(--ink); }
+.copy:disabled { opacity: .35; cursor: default; }
+.placeholder { margin: 0; color: var(--muted); font-weight: 400; font-size: 13px; }
+
+/* 标题：无底色，最大的字 */
+.title { display: grid; gap: 6px; min-width: 0; }
+.title h3 { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.45; letter-spacing: -.2px; overflow-wrap: anywhere; }
+.titleMeta { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.titleMeta small { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.titleMeta small[data-warn] { color: var(--sr-warn); }
+
+/* 发布正文：浅底面板 */
+.body { display: grid; gap: 8px; padding: 14px 16px 16px; border-radius: 10px; background: var(--sr-panel); min-width: 0; }
+.body > header, .script > header { display: flex; align-items: baseline; gap: 10px; font-size: 12px; color: var(--muted); }
+.body > header .copy, .script > header .copy { margin-left: auto; }
+.bodyText { margin: 0; font-size: 14px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 40em; }
+.tags { margin: 0; font-size: 13px; line-height: 1.7; color: var(--muted); overflow-wrap: anywhere; }
+
+/* 口播稿：左侧墨色细线，一句一行，不设内部滚动 */
+.script { display: grid; gap: 12px; min-width: 0; }
+.script > header small { font-variant-numeric: tabular-nums; }
+.lines { display: grid; gap: 10px; padding-left: 16px; border-left: 2px solid var(--ink); max-width: 38em; }
+.lines p { margin: 0; font-size: 15.5px; line-height: 1.9; overflow-wrap: anywhere; }
+
+.folds { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 24px; padding-top: 4px; }
+.fold { font-size: 13px; color: var(--muted); }
+.fold summary { cursor: pointer; list-style-position: inside; }
+.fold summary:hover { color: var(--ink); }
+.fold p { margin: 8px 0 0; line-height: 1.7; }
+.fold b { font-weight: 500; color: var(--ink); }
+.reference { margin: 0; font-size: 12.5px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.legacy { display: grid; gap: 10px; justify-items: start; padding: 14px 16px; border-radius: 10px; background: var(--sr-panel); }
+.legacy p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.7; }
+
+.titleInput, .field { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-size: 14px; line-height: 1.8; padding: 9px 12px; resize: vertical; }
+.titleInput { font-size: 17px; font-weight: 600; }
+.titleInput:focus, .field:focus { outline: none; border-color: var(--ink); }
+
+@media (max-width: 720px) {
+  .reader { gap: 20px; }
+  .title h3 { font-size: 19px; }
+  .lines { padding-left: 12px; }
+  .lines p { font-size: 15.5px; }
+}

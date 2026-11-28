@@ -84,10 +84,12 @@ test("对标线：两个平台各一条，否则就是结果本身", () => {
 test("旧版本「存入文案库」：按文稿 id 存、带平台，页面上有按钮并保留补写", () => {
   const body = storeBody({ document_id: "doc-1", platform: "xiaohongshu" }, { publish_title: " 标题 ", publish_body: "", script: " 口播稿。 " }, "req-1");
   assert.deepEqual(body, { request_id: "req-1", writing_document_id: "doc-1", source: "auto_writing", platform: "xiaohongshu", publish_title: "标题", publish_body: "", script: "口播稿。" });
-  const page = readFileSync(new URL("../components/video-studio/auto-writing.tsx", import.meta.url), "utf8");
+  // 改版前的结果展示原样搬到 auto-writing-legacy.tsx（旧 run 走这里）；表单在 auto-writing-form.tsx。
+  const page = readFileSync(new URL("../components/video-studio/auto-writing-legacy.tsx", import.meta.url), "utf8");
+  const form = readFileSync(new URL("../components/video-studio/auto-writing-form.tsx", import.meta.url), "utf8");
   assert.match(page, /\{!item && <button[^>]*onClick=\{\(\) => void store\(\)\}>\{storing \? "正在存入…" : "存入文案库"\}<\/button>\}/);
   assert.match(page, /legacy=\{legacy \? <>/); // 补写标题和正文仍在
   assert.match(page, /storeRequests\.current\.get\(d\.key\) \|\| crypto\.randomUUID\(\)/); // 同一版重复点击同一个请求
-  assert.match(page, /platform: platforms\[0\], platforms, count/); // 旧字段 platform 照发
+  assert.match(form, /platform: platforms\[0\], platforms, count/); // 旧字段 platform 照发
   assert.match(page, /\{AUTO_PLATFORM_LABEL\[group\.platform\]\} · \{group\.drafts\.length\} 条/);
 });

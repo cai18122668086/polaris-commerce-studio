@@ -277,7 +277,12 @@ def brief_plan(
                         if angle.get(k) is not None
                     },
                     "skeleton": skeleton,
-                    "alternatives": [s for s in skeletons if s is not skeleton],
+                    # rewrite order: the skeletons after this one, round the list
+                    "alternatives": [
+                        s
+                        for s in skeletons[i + 1 :] + skeletons[: i + 1]
+                        if s is not skeleton
+                    ],
                     "words": list(words) if words else None,
                     "duration": brief.get("duration", 45),
                 }

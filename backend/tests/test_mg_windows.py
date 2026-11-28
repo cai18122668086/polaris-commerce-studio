@@ -384,3 +384,17 @@ def test_mg_prepare_request_accepts_suites_and_apple_not_motion_originals():
                 "supplement": {"mg": {"style": "paper"}},
             }
         )
+
+
+def test_close_up_presenter_leaves_room_on_the_chest():
+    # Measured on dev bihuo-36 render f060c3fb (head box at 46 s) + its caption.
+    from app.bihuo_suite.subject import expand
+
+    face = expand((170, 283, 737, 1078), *overlay.FACE_PAD)
+    caption = (153, 1590, 866, 1679)
+    spot = overlay.place("feature_card", [face, caption], (1080, 1920), {"title": "x"})
+    assert spot is not None
+    x, y, scale = spot
+    assert (
+        y >= face[3] + overlay.MARGIN and y + 300 * scale <= caption[1] - overlay.MARGIN
+    )

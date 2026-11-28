@@ -39,6 +39,11 @@ VERSION = "mg-overlay/2"
 SAFE_TOP, SAFE_BOTTOM, MARGIN = 200, 240, 24
 SCALES = (1.0, 0.9, 0.8, 0.72, 0.68)
 EDGE = 48
+# Face clearance (left, top, right, bottom × detected head box). E3: MG now runs
+# only while the presenter fills the frame (close-ups); the W4 padding
+# (0.4/0.55/0.4/0.45) left no room on any dev close-up, this keeps hair, face
+# and chin clear and lets a card sit on the chest above the captions.
+FACE_PAD = (0.25, 0.4, 0.25, 0.2)
 IGNORED_ROLES = ("background", "presenter", "stage", "raw")
 CAPTION_ROLES = ("caption", "subtitle")
 # Runtimes without a layer timeline: keep cards out of the lower frame, where
@@ -201,7 +206,7 @@ def faces(
             continue
         hit = detector.detect(Image.frombytes("RGB", size, raw))
         if hit:
-            found.append(expand(hit[0], 0.4, 0.55, 0.4, 0.45))
+            found.append(expand(hit[0], *FACE_PAD))
     return found
 
 

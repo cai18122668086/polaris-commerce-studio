@@ -126,3 +126,4 @@
 :global(html.theme-ember) .primary{background:#edeae4;color:#0b0b0b}
 :global(html.theme-ember) .result[data-tone=bad]{border-color:rgb(240 122 43 / 40%)}
 .inlineLink{margin-left:6px;padding:0;border:0;background:none;color:var(--ink);font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.effectsRow{grid-column:1/-1;display:grid;min-width:0}

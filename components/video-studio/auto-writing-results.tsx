@@ -102,18 +102,19 @@ export function AutoWritingResults({ flow, run, copyText, notify, onUseScripts, 
   // 离开结果页时还有没存的稿：提示一次（同一次生成只提示一次）；关标签页时浏览器自己的确认。
   const unsaved = unsavedCount(delivered, storedIds);
   const unsavedRef = useRef(unsaved);
-  useEffect(() => { unsavedRef.current = unsaved; }, [unsaved]);
+  const notifyRef = useRef(notify);
+  useEffect(() => { unsavedRef.current = unsaved; notifyRef.current = notify; }, [unsaved, notify]);
   useEffect(() => {
     const beforeUnload = (event: BeforeUnloadEvent) => { if (unsavedRef.current > 0) event.preventDefault(); };
     window.addEventListener("beforeunload", beforeUnload);
     return () => {
       window.removeEventListener("beforeunload", beforeUnload);
-      const n = unsavedRef.current;
+      const n = unsavedRef.current, notify = notifyRef.current;
       if (!n || !notify) return;
       try { if (window.sessionStorage.getItem(leftKey(run.id))) return; window.sessionStorage.setItem(leftKey(run.id), "1"); } catch { /* 存不了就照常提示 */ }
       notify(`还有 ${n} 条文案没存进文案库，回到「爆款文案」随时可以存。`);
     };
-  }, [notify, run.id]);
+  }, [run.id]);
 
   const draftDoc = (d: AutoDraft) => flow.doc<DraftDoc>(d.document_id);
   const partsOf = (d: AutoDraft): ReaderParts => {

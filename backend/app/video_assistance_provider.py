@@ -11,7 +11,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
-from pydantic import Field
+from pydantic import Field, SecretStr
 
 from . import video_benchmark_platforms as platforms
 from .config import Settings
@@ -51,6 +51,27 @@ def planner_endpoint(settings: Settings) -> dict[str, str] | None:
             settings.video_script_base_url.rstrip("/").encode()
         ).hexdigest(),
     }
+
+
+def editing_planner_settings(settings: Settings) -> Settings:
+    """Route editing planning to its own gateway when configured (E1).
+
+    Only the planner base URL/key are swapped; writing keeps video_script_*.
+    The existing fallback route stays the second route.  Unconfigured or
+    unreadable key files leave the settings unchanged.
+    """
+    base = settings.video_editing_plan_base_url.strip().rstrip("/")
+    key = settings.video_editing_plan_api_key.get_secret_value().strip()
+    if not key and settings.video_editing_plan_api_key_file is not None:
+        try:
+            key = settings.video_editing_plan_api_key_file.read_text("utf-8").strip()
+        except OSError:
+            key = ""
+    if not base or not key:
+        return settings
+    return settings.model_copy(
+        update={"video_script_base_url": base, "video_script_api_key": SecretStr(key)}
+    )
 
 
 def planner_configured(settings: Settings) -> bool:

@@ -914,7 +914,9 @@ def test_unknown_or_invalid_result_cannot_bill_again(
     )
     url = base(ws) + "/editing-planning-tasks/" + submitted["id"]
     result = client.get(url).json()
-    assert result["status"] == "failed" and provider.calls == 1
+    # E1: invalid/empty answers get one feedback retry inside the same planning.
+    billed = 1 if not malformed else 2
+    assert result["status"] == "failed" and provider.calls == billed
     retry = client.post(url + "/retry")
     if malformed == "envelope":
         assert retry.status_code == 409
@@ -936,7 +938,7 @@ def test_unknown_or_invalid_result_cannot_bill_again(
             retry.status_code == 409
             and retry.json()["error"]["code"] == "EDITING_PLAN_ALREADY_SUBMITTED"
         )
-    assert provider.calls == 1
+    assert provider.calls == billed
 
 
 def test_late_response_is_saved_but_lost_lease_cannot_publish_then_readonly_recovery(

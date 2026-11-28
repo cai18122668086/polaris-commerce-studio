@@ -17,7 +17,11 @@ from .bihuo_suite.registry import is_template as bihuo_template
 from .config import Settings
 from .errors import ApiError
 from .motion_library import MOTION_SHA256
-from .video_assistance_provider import planner_configured, planner_endpoint
+from .video_assistance_provider import (
+    editing_planner_settings,
+    planner_configured,
+    planner_endpoint,
+)
 from .video_editing_apple_pipeline import (
     ENGINE as APPLE_ENGINE,
 )
@@ -80,7 +84,9 @@ def planning_root(settings: Settings, task_id: str) -> Path:
 
 
 def execution_available(settings: Settings) -> bool:
-    return settings.video_editing_planning_enabled and planner_configured(settings)
+    return settings.video_editing_planning_enabled and planner_configured(
+        editing_planner_settings(settings)
+    )
 
 
 def require_active_planning_template(
@@ -395,7 +401,7 @@ def create_planning_task(
         {PREFIX + str(key) for key in body.material_ids or []},
     )
     snapshot: dict[str, Any] = {
-        "gateway": planner_endpoint(settings),
+        "gateway": planner_endpoint(editing_planner_settings(settings)),
         "public_copy_only": True,
         "source_sha256": source.media_sha256,
         "choice_snapshot": choices,

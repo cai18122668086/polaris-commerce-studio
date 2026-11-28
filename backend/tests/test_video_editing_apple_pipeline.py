@@ -121,7 +121,8 @@ def test_empty_thinking_only_response_is_saved_and_retry_is_blocked(suite_fixtur
     retry = client.post(endpoint + "/retry")
     assert retry.status_code == 409
     assert retry.json()["error"]["code"] == "EDITING_PLAN_EMPTY_RESPONSE"
-    assert provider.calls == 1
+    # E1: one feedback retry inside the same planning, never a third billed call.
+    assert provider.calls == 2
 
 
 def prepare_suite(context):
@@ -259,7 +260,8 @@ def test_suite_recovery_never_repeats_a_billed_submission(suite_fixture, outcome
         worker.process(
             pending["id"], settings, client.app.state.session_factory, provider
         )
-    assert provider.calls == 1
+    # E1: a malformed answer gets one feedback retry; re-validation reuses both.
+    assert provider.calls == (1 if outcome == "lost" else 2)
 
 
 def test_changed_bundle_blocks_before_provider_call(suite_fixture, monkeypatch):

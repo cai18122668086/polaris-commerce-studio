@@ -115,9 +115,9 @@ class NativeRenderEdits(StrictVideoModel):
             raise ValueError("A replacement track requires background music to be on")
         if len(set(self.source_only_beat_ids)) != len(self.source_only_beat_ids):
             raise ValueError("Select each segment at most once")
-        if len(set(self.sound_muted_beat_ids)) != len(
+        if len(set(self.sound_muted_beat_ids)) != len(self.sound_muted_beat_ids) or set(
             self.sound_muted_beat_ids
-        ) or set(self.sound_muted_beat_ids).intersection(self.source_only_beat_ids):
+        ).intersection(self.source_only_beat_ids):
             raise ValueError(
                 "Mute each segment once; source-only segments are already silent"
             )
@@ -457,6 +457,17 @@ class EditingFilmReviewWrite(StrictVideoModel):
     expected_revision: int = Field(ge=0)
 
 
+class EditingSupplementMgSummary(StrictVideoModel):
+    """E3: what the MG post-process did to this cut (merchant note included)."""
+
+    status: str | None = None
+    requested: int | None = None
+    applied: int = 0
+    timing: str | None = None
+    free_ms: int | None = None
+    note: str | None = None
+
+
 class EditingTaskResponse(StrictVideoModel):
     template_id: str | None = Field(
         default=None, exclude_if=lambda value: value is None
@@ -499,6 +510,9 @@ class EditingTaskResponse(StrictVideoModel):
         default=None, exclude_if=lambda value: value is None
     )
     carried_revision: EditingCarriedRevision | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    supplement_mg: EditingSupplementMgSummary | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
     # 1-based place among queued editing tasks (all users), only while queued.
@@ -719,8 +733,13 @@ class EditingPlanningTaskCreate(StrictVideoModel):
     def prepared_execution(self) -> Self:
         from .bihuo_suite.registry import is_template as bihuo_template
 
+        # E3: MG is open to every suite template and apple-minimal (windows.py).
         if self.supplement is not None and (
-            self.mode != "prepare" or not bihuo_template(self.template_id)
+            self.mode != "prepare"
+            or not (
+                bihuo_template(self.template_id)
+                or self.template_id == "apple-minimal-v1"
+            )
         ):
             raise ValueError("Supplement MG requires a full-suite template preparation")
 

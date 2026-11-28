@@ -163,6 +163,7 @@ class Model:
         self.draft = {}  # angle name → list of answers, one per call
         self.review = {}  # key → verdict dict
         self.recheck_ok = {}
+        self.recheck_bad = {}
         self.fixes = {}
 
     def __call__(self, service, owner, method, path, json=None, **_):  # noqa: A002
@@ -179,7 +180,14 @@ class Model:
             self.calls.append(("recheck", [d["key"] for d in payload["drafts"]]))
             content = {
                 "reviews": [
-                    {"key": d["key"], "ok": self.recheck_ok.get(d["key"], True)}
+                    {
+                        "key": d["key"],
+                        "ok": self.recheck_ok.get(d["key"], True),
+                        "bad": [
+                            {"line": i, "reason": "仍是编的"}
+                            for i in self.recheck_bad.get(d["key"], [])
+                        ],
+                    }
                     for d in payload["drafts"]
                 ]
             }
@@ -796,3 +804,28 @@ def test_an_invented_title_is_caught_and_only_the_title_is_rewritten(brief_run):
     assert doc.body["draft"]["publish_title"] == "真皮怎么分好坏，摸一下就知道"
     assert parent.body["draft"]["publish_title"] == "真皮好坏，摸一下就知道"
     assert doc.body["draft"]["sentences"] == parent.body["draft"]["sentences"]
+
+
+def test_lines_the_recheck_still_names_are_cut_and_the_draft_delivered(brief_run):
+    """修了一次复查仍点名：直接删掉点名句（不再调模型），剩下够长就交付并说明。"""
+    app, client, root, model, go = brief_run
+    model.review["v1"] = {
+        "speaker_ok": True,
+        "audience_ok": True,
+        "on_goal": True,
+        "readable": True,
+        "repetition": 2,
+        "invented": [{"line": 2, "text": BODY[1], "reason": "编的"}],
+        "problems": [],
+    }
+    model.recheck_ok["v1"] = False
+    model.recheck_bad["v1"] = [2]
+    row = go()
+    d = row.result["drafts"][0]
+    assert d["document_id"] and d["dropped_reason"] is None
+    assert any("去掉了1句" in n for n in d["notes"]["removed"])
+    with app.state.session_factory() as session:
+        doc = session.get(VideoWritingDocument, d["document_id"])
+        lines = [s["text"] for s in doc.body["draft"]["sentences"]]
+    assert len(lines) == len(BODY)  # opening + 9 lines, one cut
+    assert row.result["drafting"]["fix_calls"] == 1  # the cut is not a model call

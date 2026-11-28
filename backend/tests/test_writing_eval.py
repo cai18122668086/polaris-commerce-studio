@@ -299,3 +299,15 @@ def test_only_single_selects_are_sent() -> None:
         psql.rows("select 1; drop table x")
     with pytest.raises(SystemExit):
         we.quoted(["x' or '1'='1"])
+
+
+def test_an_owners_invitation_is_not_visitor_narration() -> None:
+    """「来我们店，进门先摸摸真皮沙发」是店主邀请，不是访客叙述；真访客句照样点名。"""
+    script = (
+        "来我们恒志欧式家具店，进门先摸摸真皮沙发的皮面。\n"
+        "欢迎来店里坐坐，慢慢看。\n"
+        "最近朋友都在提这家店，我趁周末去看了看。"
+    )
+    left = we.without_invitations(script)
+    assert "进门先" not in left and "欢迎来店里" not in left
+    assert "朋友都在提" in left and "趁周末去" in left

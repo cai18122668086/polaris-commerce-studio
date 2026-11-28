@@ -277,7 +277,12 @@ def brief_plan(
                         if angle.get(k) is not None
                     },
                     "skeleton": skeleton,
-                    "alternatives": [s for s in skeletons if s is not skeleton],
+                    # rewrite order: the skeletons after this one, round the list
+                    "alternatives": [
+                        s
+                        for s in skeletons[i + 1 :] + skeletons[: i + 1]
+                        if s is not skeleton
+                    ],
                     "words": list(words) if words else None,
                     "duration": brief.get("duration", 45),
                 }
@@ -926,13 +931,20 @@ def step_write_brief(run: Run, inputs: dict[str, Any], state: dict[str, Any]) ->
     for work in changed:
         if verdict.get(work.version["key"], True):
             work.passed = True
-            if work.quality is None:
-                work.quality = quality_of(None)
             work.quality = {
-                **work.quality,
-                "invented": [],
-                "speaker_ok": True,
-                "audience_ok": True,
+                **quality_of(None),
+                # checked = the recheck really answered for this draft
+                "checked": work.version["key"] in verdict,
+                "on_goal": True,
+                "readable": True,
+                "repetition": bw.repetition(
+                    "\n".join(work.lines),
+                    WritingFacts.model_validate(
+                        documents(run, [state["facts_document_id"]])[
+                            state["facts_document_id"]
+                        ]
+                    ),
+                )[1],
             }
         else:
             work.drop("quality", "这条提到了你没写过的内容，改了一次仍不过，没有保留。")

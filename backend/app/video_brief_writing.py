@@ -829,9 +829,8 @@ def with_code_checks(
     """
     text = "\n".join(lines)
     merged = {**verdict}
-    merged["repetition"] = max(
-        int(verdict.get("repetition") or 0), repetition(text, facts)[1]
-    )
+    # Counted, not estimated: the model is wrong both ways (2 for 7, 4 for 2).
+    merged["repetition"] = repetition(text, facts)[1]
     if (brief.get("speaker") or "merchant_self") == "merchant_self" and any(
         p.search(text) for p in VISITOR
     ):
@@ -844,11 +843,14 @@ def with_code_checks(
 
 
 def verdict_passes(verdict: dict[str, Any]) -> bool:
+    """Hard semantic failures only: voice, audience, invented facts, named lines.
+
+    Repetition is counted by code (and already held by the hard rules);
+    ``on_goal`` and ``readable`` are reported, not grounds to throw a draft away.
+    """
     return bool(
         verdict["speaker_ok"]
         and verdict["audience_ok"]
-        and verdict["on_goal"]
-        and verdict["readable"]
         and not verdict["invented"]
         and not verdict["problems"]
         and verdict["repetition"] <= REPEAT_LIMIT

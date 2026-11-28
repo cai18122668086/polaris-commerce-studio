@@ -462,3 +462,24 @@ def test_about_counts_match_the_declared_count():
             facts,
             strict=False,
         )
+
+
+def test_a_body_without_hashtags_gets_tags_from_the_brief():
+    output = bw.BriefOutput(
+        publish_title="真皮沙发别只看颜色",
+        publish_body="在新恒开欧式家具店，想看实物的主页有位置。",
+        script=GOOD,
+    )
+    d, _ = bw.build_draft(
+        output, basis(angle={"id": "a1", "name": "老板带看", "genre": "单品特写"})
+    )
+    assert d.publish_body.endswith("#欧式真皮家具 #新恒 #单品特写 #同城好店")
+    bw.check_brief(d, basis(), FACTS)
+    kept = bw.with_tags("已有 #欧式家具 #真皮 #家具店", basis())
+    assert kept == "已有 #欧式家具 #真皮 #家具店"
+
+
+def test_clock_times_are_numbers_but_counted_points_are_talk():
+    """「9点多」是用户没写过的营业时间；「三点建议」只是在数要说的话。"""
+    assert issue([*GOOD[:-1], "晚上9点多来，主页有位置。"]) == "numeric"
+    check([*GOOD[:-1], "最后说三点，来之前先量好尺寸，主页有位置。"], strict=False)

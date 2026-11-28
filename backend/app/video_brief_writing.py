@@ -159,14 +159,15 @@ def cn_number(word: str) -> str:
 BRIEF_NUMERIC = re.compile(
     r"(\d+(?:\.\d+)?|[零一二三四五六七八九十百千万两]+)\s*(?:多|余|来)?\s*"
     r"(元|块|毫升|ml|厘米|cm|公斤|kg|克|斤|升|瓶|包|片|倍|%|％|折|"
-    r"年|岁|家|款|种|套|平米|平方米|平方|平|㎡|位|名|人|天|小时|分钟|件|次|台|张|间|层|米|个月|月|"
+    r"年|岁|家|款|种|套|平米|平方米|平方|平|㎡|位|名|人|天|小时|分钟|件|次|台|张|间|层|米|个月|月|点|"
     r"万|千)",
     re.I,
 )
 # Ideas counted in the talk (「三句话」「两个点」「第一」), not claims.
 TALK_COUNT = re.compile(
     r"[一二两三四五六七八九十几\d]+\s*(?:个)?\s*"
-    r"(?:句话|句|点|招|步|个(?:习惯|步骤|方法|办法|地方|问题|技巧|原因|要点|重点|误区|细节|建议|角度|理由))"
+    # 「三点」 counts ideas; 「9点」 (digits) is a clock time, so it stays a claim.
+    r"(?:句话|句|(?<![\d])点|招|步|个(?:习惯|步骤|方法|办法|地方|问题|技巧|原因|要点|重点|误区|细节|建议|角度|理由))"
 )
 DIGITS = re.compile(r"\d+(?:\.\d+)?")
 
@@ -539,6 +540,25 @@ def parse_json(content: Any) -> Any:
     return json.loads(content)
 
 
+def with_tags(body: str, basis: dict[str, Any]) -> str:
+    """正文漏了话题标签时，用简报里的品类、地点、体裁补 3 个（都是用户自己的信息）。"""
+    if HASHTAG.search(body) or not body.strip():
+        return body
+    brief = basis.get("brief") or {}
+    words = [
+        brief.get("category"),
+        brief.get("locality"),
+        (basis.get("angle") or {}).get("genre"),
+        "同城好店",
+    ]
+    tags = []
+    for word in words:
+        word = re.sub(r"[\s#，,。！？!?、；;：:]+", "", str(word or ""))[:12]
+        if len(word) >= 2 and word not in tags:
+            tags.append(word)
+    return body.rstrip() + "\n" + " ".join(f"#{t}" for t in tags[:4])
+
+
 def build_draft(
     output: BriefOutput, basis: dict[str, Any]
 ) -> tuple[WritingBriefDraft, list[str]]:
@@ -547,7 +567,7 @@ def build_draft(
     draft = WritingBriefDraft(
         title=str(angle.get("name") or "爆款文案")[:80],
         publish_title=output.publish_title.strip()[:80],
-        publish_body=output.publish_body.strip()[:2000],
+        publish_body=with_tags(output.publish_body.strip()[:1960], basis),
         sentences=[SpokenDraftLine(text=line[:1500]) for line in lines[:100]]
         or [SpokenDraftLine(text="（空）")],
         missing_facts=[str(m)[:200] for m in output.missing[:20]],

@@ -712,9 +712,13 @@ def test_planning_create_without_supplement_serialises_unchanged():
         ).supplement.mg.style
         == "ink"
     )
+    # E3: apple-minimal takes MG too; motion-original templates do not.
+    assert EditingPlanningTaskCreate.model_validate(
+        {**body, "template_id": "apple-minimal-v1", "supplement": {"mg": {}}}
+    ).supplement
     with pytest.raises(ValueError):
         EditingPlanningTaskCreate.model_validate(
-            {**body, "template_id": "apple-minimal-v1", "supplement": {"mg": {}}}
+            {**body, "template_id": "rotation-cards-v1", "supplement": {"mg": {}}}
         )
     with pytest.raises(ValueError):
         EditingPlanningTaskCreate.model_validate(

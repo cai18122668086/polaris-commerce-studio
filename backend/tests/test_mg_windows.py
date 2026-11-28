@@ -356,3 +356,31 @@ def test_apple_wrapper_records_mg_receipt_and_new_final_sha(tmp_path, monkeypatc
     )
     assert seen["payload"]["template_id"] == "apple-minimal-v1"
     assert seen["payload"]["config"] is cfg
+
+
+def test_mg_prepare_request_accepts_suites_and_apple_not_motion_originals():
+    from uuid import uuid4
+
+    import pytest
+    from pydantic import ValidationError
+
+    from app.video_editing_contracts import EditingPlanningTaskCreate
+
+    for template in ("bihuo-04-v1", "apple-minimal-v1"):
+        EditingPlanningTaskCreate.model_validate(
+            {
+                "request_id": str(uuid4()),
+                "mode": "prepare",
+                "template_id": template,
+                "supplement": {"mg": {"style": "paper"}},
+            }
+        )
+    with pytest.raises(ValidationError):
+        EditingPlanningTaskCreate.model_validate(
+            {
+                "request_id": str(uuid4()),
+                "mode": "prepare",
+                "template_id": "rotation-cards-v1",
+                "supplement": {"mg": {"style": "paper"}},
+            }
+        )

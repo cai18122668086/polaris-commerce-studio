@@ -115,9 +115,9 @@ class NativeRenderEdits(StrictVideoModel):
             raise ValueError("A replacement track requires background music to be on")
         if len(set(self.source_only_beat_ids)) != len(self.source_only_beat_ids):
             raise ValueError("Select each segment at most once")
-        if len(set(self.sound_muted_beat_ids)) != len(
+        if len(set(self.sound_muted_beat_ids)) != len(self.sound_muted_beat_ids) or set(
             self.sound_muted_beat_ids
-        ) or set(self.sound_muted_beat_ids).intersection(self.source_only_beat_ids):
+        ).intersection(self.source_only_beat_ids):
             raise ValueError(
                 "Mute each segment once; source-only segments are already silent"
             )
@@ -719,8 +719,13 @@ class EditingPlanningTaskCreate(StrictVideoModel):
     def prepared_execution(self) -> Self:
         from .bihuo_suite.registry import is_template as bihuo_template
 
+        # E3: MG is open to every suite template and apple-minimal (windows.py).
         if self.supplement is not None and (
-            self.mode != "prepare" or not bihuo_template(self.template_id)
+            self.mode != "prepare"
+            or not (
+                bihuo_template(self.template_id)
+                or self.template_id == "apple-minimal-v1"
+            )
         ):
             raise ValueError("Supplement MG requires a full-suite template preparation")
 

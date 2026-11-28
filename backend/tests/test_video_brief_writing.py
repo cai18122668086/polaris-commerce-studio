@@ -413,3 +413,23 @@ def test_the_real_review_of_the_failed_production_run_rejects_all_eight():
     # 「高端设计」说了 7 次，模型报 2 次：以代码计数为准
     assert verdicts["douyin-v1"]["repetition"] == 2
     assert final["douyin-v1"]["repetition"] >= 6
+
+
+def test_price_said_as_kuai_is_the_declared_yuan():
+    facts = FACTS.model_copy(
+        update={
+            "facts": [
+                *FACTS.facts,
+                FACTS.facts[0].model_copy(
+                    update={
+                        "id": "f9",
+                        "category": "product",
+                        "label": "价格",
+                        "value": "一支59元",
+                    }
+                ),
+            ]
+        }
+    )
+    lines = [*GOOD[:-1], "一支59块，周末来店里看看，主页有位置。"]
+    bw.check_brief(draft(lines), basis(), facts, strict=False)

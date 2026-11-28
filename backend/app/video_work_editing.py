@@ -408,6 +408,14 @@ def _fail(
     _mirror(session, run, item, stage="editing", status="failed", error=message)
 
 
+def _current_copy(run: VideoWorkEditingRunRecord) -> str | None:
+    """Failures saved before R4 promised a paid retry (「按次计费」); show
+    today's wording instead (failed plannings are never charged)."""
+    if run.error and "按次计费" in run.error:
+        return FAILURE_COPY.get(run.error_code or "") or STEP_COPY["planning"]
+    return run.error
+
+
 def _retried_round(run: VideoWorkEditingRunRecord) -> bool:
     """This round (since the user's last submit/retry/换一版) was retried once."""
     retry = (run.options or {}).get("platform_retry") or {}
@@ -948,7 +956,7 @@ def editing_view(session: Session, batch: VideoWorkBatchRecord) -> EditingBatchR
             continue
         view.phase, view.template_id = run.phase, run.template_id
         view.attempt = run.attempt
-        view.error, view.can_retry = run.error, run.phase == "failed"
+        view.error, view.can_retry = _current_copy(run), run.phase == "failed"
         view.render_task_id = run.render_task_id
         view.redo_free = redo_is_free(run)
         view.redo_count = int((run.options or {}).get("redo_count") or 0)

@@ -566,3 +566,19 @@ def test_whole_suite_templates_hide_the_segment_switches(video, tmp_path, monkey
         session.commit()
     view = effects(client, ws, item_id)
     assert not view["available"] and "剪完后" in view["reason"]
+
+
+def test_failures_saved_before_r4_read_with_todays_wording():
+    from types import SimpleNamespace
+
+    old = SimpleNamespace(
+        error="这次的画面编排没有通过检查，重试会重新编排一次（按次计费）。",
+        error_code="EDITING_PLAN_CONTRACT_INVALID",
+    )
+    assert (
+        editing._current_copy(old)
+        == editing.FAILURE_COPY["EDITING_PLAN_CONTRACT_INVALID"]
+    )
+    assert "按次计费" not in editing._current_copy(old)
+    kept = SimpleNamespace(error="口播识别没有完成，可以重试。", error_code=None)
+    assert editing._current_copy(kept) == kept.error

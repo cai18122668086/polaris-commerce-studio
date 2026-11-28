@@ -409,3 +409,99 @@ def test_native_extra_field_is_removed_before_validation():
     assert recovery._native_shape(raw, repairs) == []
     assert "warnings" not in raw["beats"][0]
     assert repairs[0].rule == "native.extra_field"
+
+
+def test_apple_render_error_never_hangs_on_a_blocked_decoder(tmp_path, monkeypatch):
+    """A frame error must release the decoder (which ignores SIGTERM while it
+    is blocked on a full pipe) within seconds, not hold the worker."""
+    import subprocess
+    import sys
+    import threading
+    import time
+
+    from app.apple_minimal import render as apple_render
+
+    spawned = []
+    real_popen = subprocess.Popen
+    decoder = (
+        "import signal,sys; signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        "while True: sys.stdout.buffer.write(bytes(65536))"
+    )
+    encoder = "import sys; sys.stdin.buffer.read()"
+
+    def popen(args, **kwargs):
+        script = decoder if "pipe:1" in args else encoder
+        process = real_popen([sys.executable, "-c", script], **kwargs)
+        spawned.append(process)
+        return process
+
+    def broken(_component, _frame, n, _cfg):
+        if n == 2:
+            raise ValueError("fixture frame error")
+        raise AssertionError("unexpected frame")
+
+    monkeypatch.setattr(apple_render.subprocess, "Popen", popen)
+    monkeypatch.setattr(
+        apple_render.apple_visual,
+        "render",
+        lambda component, frame, n, cfg: (
+            broken(component, frame, n, cfg)
+            if n == 2
+            else {
+                "background": __import__("PIL.Image").Image.new("RGBA", (4, 8)),
+                "presenter": __import__("PIL.Image").Image.new("RGBA", (4, 8)),
+            }
+        ),
+    )
+    monkeypatch.setattr(
+        apple_render.apple_visual, "render_subtitle", lambda *_a, **_k: {}
+    )
+    outcome = {}
+
+    def run():
+        try:
+            apple_render.render(
+                {"size": [4, 8], "fps": 25, "duration": 1, "source": "fixture"},
+                tmp_path / "out",
+            )
+        except Exception as error:  # noqa: BLE001 - recorded for the assert
+            outcome["error"] = error
+
+    started = time.monotonic()
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(timeout=5)
+    try:
+        assert not thread.is_alive(), "render hung on the blocked decoder"
+        assert time.monotonic() - started < 5
+        assert "fixture frame error" in str(outcome.get("error"))
+        assert all(process.poll() is not None for process in spawned)
+    finally:
+        for process in spawned:
+            if process.poll() is None:
+                process.kill()
+
+
+def test_render_capacity_probe_drops_a_conclusion_the_renderer_cannot_fit(
+    monkeypatch,
+):
+    from app.apple_minimal import information
+
+    # Line count = recorded line breaks + 1 (the renderer honours "\n").
+    monkeypatch.setattr(
+        information,
+        "_wrap",
+        lambda text, *_a, **_k: text.rstrip("\n").split("\n") if text else [],
+    )
+    words = [w + ("\n" if i % 2 else "") for i, w in enumerate(WORDS)]
+    tr = transcript(words)
+    raw = model_plan(tr)
+    raw["conclusion"] = {"first": span(26, 28), "second": span(29, 32)}
+    raw["quote_start_token_id"] = "w26"
+    fonts = {"main": "m", "caption": "c", "caption_bold": "b"}
+    context = ctx(tr)
+    context.probe = recovery.apple_capacity_probe(fonts)
+    result = recovery.accept_suite_raw(raw, context)
+    assert result.ok and result.plan["conclusion"] is None
+    drops = [r for r in result.repairs if r.rule == "suite.conclusion"]
+    assert drops and "模板最多 3 行" in drops[0].detail

@@ -209,6 +209,17 @@ def material_placement(plan: dict, transcript: Transcript, cards: list[dict]) ->
     }
 
 
+def apple_probe(settings: Settings) -> Any:
+    """Render-capacity probe with the template fonts; None if fonts are missing
+    (the render would then stop on its own font check, as before)."""
+    from .video_editing_plan_recovery import apple_capacity_probe
+
+    try:
+        return apple_capacity_probe(suite_fonts(settings))
+    except (ApiError, OSError, KeyError, ValueError):
+        return None
+
+
 def plan_suite(
     root: Path,
     attempt: Path,
@@ -413,6 +424,7 @@ def plan_suite(
         mixed_body=engine in {"bihuo-full-suite", EDITORIAL_ENGINE},
         independent_features=engine == "bihuo-full-suite",
         code_captions=CAPTION_REQUEST_MARK in str(body["messages"][0].get("content")),
+        probe=apple_probe(settings) if engine == ENGINE else None,
     )
 
     def retry_call(violations: list, content: Any) -> dict | None:

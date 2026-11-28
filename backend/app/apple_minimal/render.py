@@ -186,7 +186,11 @@ def render(cfg: dict[str, Any], out: str | Path) -> dict[str, Any]:
             enc.wait()
         raise
     finally:
-        dec.terminate()
+        # The decoder may be blocked writing a full pipe: SIGTERM is not handled
+        # there, so terminate()+wait() hung the worker after any frame error.
+        # Close our read end and kill it; both exit at once.
+        dec.stdout.close()
+        dec.kill()
         dec.wait()
         apple_media.clear_cache()
     final = out / "final.mp4"

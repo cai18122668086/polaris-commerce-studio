@@ -329,3 +329,30 @@ def test_unmeasured_layout_keeps_cards_out_of_the_caption_band(monkeypatch):
         planned
         and planned[0]["y"] + 300 * planned[0]["scale"] <= overlay.UNMEASURED_LOWER[1]
     )
+
+
+def test_apple_wrapper_records_mg_receipt_and_new_final_sha(tmp_path, monkeypatch):
+    from app.mg import apple_render
+
+    def fake_apple(cfg, output):
+        output.mkdir()
+        (output / "final.mp4").write_bytes(b"v")
+        (output / "render-receipt.json").write_text(json.dumps({"final_sha256": "old"}))
+
+    seen = {}
+
+    def fake_apply(payload, output, final):
+        seen["payload"] = payload
+        return {"status": "applied", "final_sha256": "new", "applied": [{}]}
+
+    monkeypatch.setattr(apple_render, "apple_render", fake_apple)
+    monkeypatch.setattr(apple_render, "apply_supplement_mg", fake_apply)
+    cfg = {"opening_end": 2.0, "supplement_mg": {"cues": []}}
+    apple_render.render(cfg, tmp_path / "out")
+    receipt = json.loads((tmp_path / "out/render-receipt.json").read_text())
+    assert (
+        receipt["final_sha256"] == "new"
+        and receipt["supplement_mg"]["status"] == "applied"
+    )
+    assert seen["payload"]["template_id"] == "apple-minimal-v1"
+    assert seen["payload"]["config"] is cfg

@@ -711,3 +711,58 @@ def test_two_benchmarks_give_skeletons_by_label_and_drafts_point_at_them(
     with app.state.session_factory() as session:
         doc = session.get(VideoWritingDocument, row.result["drafts"][0]["document_id"])
         assert doc.reference_document_id == made["refs"][1] and doc.analysis_document_id
+
+
+@pytest.mark.parametrize("library_id", ["entry-1", None])
+def test_old_writer_keeps_library_entry_id_only_when_there_is_one(
+    monkeypatch, library_id
+):
+    """开关关：旧路径照旧写 library_entry_id；开关开（不入库）时不写这个键。"""
+    from types import SimpleNamespace
+
+    from app import video_writing_routes as routes
+
+    saved = {}
+    task = SimpleNamespace(
+        id=str(uuid4()), status="completed", result={}, error_code=None
+    )
+
+    class OldRun:
+        id = "run-1"
+
+        def call(self, route, body):
+            return SimpleNamespace(id=task.id)
+
+        def wait(self, ids, timeout=0):
+            return [task]
+
+        def plain(self, route, body):
+            return {"id": "doc-1", "library_entry_id": library_id}
+
+        def revision(self, project):
+            return 1
+
+        def save(self, **values):
+            saved.update(values)
+
+    monkeypatch.setattr(routes, "create_task", lambda *a: None)
+    monkeypatch.setattr(routes, "store_result", lambda *a, **k: None)
+    state = {
+        "benchmarks": [{"reference_id": str(uuid4()), "analysis_id": str(uuid4())}],
+        "main_reference_id": None,
+        "facts_document_id": str(uuid4()),
+    }
+    state["main_reference_id"] = state["benchmarks"][0]["reference_id"]
+    inputs = {
+        "platform": "douyin",
+        "query": "q",
+        "project_id": str(uuid4()),
+        "count": 1,
+    }
+    auto.step_write(OldRun(), inputs, state)
+    (entry,) = saved["drafts"]
+    assert entry["document_id"] == "doc-1" and entry["mode"] == "structure"
+    if library_id:
+        assert entry["library_entry_id"] == "entry-1"
+    else:
+        assert "library_entry_id" not in entry

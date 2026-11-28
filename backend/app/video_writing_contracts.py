@@ -167,6 +167,32 @@ class WritingAnalysis(StrictVideoModel):
     visual_review: Literal["not_provided"] = "not_provided"
     cross_account_comparison: Literal["not_provided"] = "not_provided"
     interaction_analysis: Literal["not_provided", "public_counts"] = "not_provided"
+    # 第三轮：转写后复核用（可空，旧拆解没有）。
+    audience_type: Literal["consumer", "peer", "other"] | None = Field(
+        default=None,
+        description="这条内容说给谁听：consumer=普通消费者/顾客；"
+        "peer=同行、商家、想开店或做账号的人；other=其他",
+    )
+    speaker_type: Literal["merchant", "creator", "other"] | None = Field(
+        default=None,
+        description="谁在说：merchant=商家/店主/店员介绍自己的店或产品；"
+        "creator=博主、达人、顾客分享体验或测评；other=其他",
+    )
+    genre: (
+        Literal[
+            "门店介绍",
+            "单品特写",
+            "探店体验",
+            "选购避坑",
+            "活动促销",
+            "老板故事",
+            "顾客案例",
+            "问答",
+            "同行经验",
+            "其他",
+        ]
+        | None
+    ) = Field(default=None, description="体裁，只能选给定的一项")
 
 
 class WritingComparison(StrictVideoModel):

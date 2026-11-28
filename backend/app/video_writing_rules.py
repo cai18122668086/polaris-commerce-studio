@@ -31,6 +31,8 @@ ANALYSIS_RULES = [
     "source_claims只登记原作者自己的具体信息：身份、品牌和产品名、价格、规格、成分、个人经历、效果承诺和数据。通用的操作步骤、常识、连接词和语气句不是source_claims，仿写时可以沿用。",
     "title_formula：把这条内容的选题或标题抽象成可套用的公式，例如「X类人+痛点+低成本解决办法」。",
     "why_hot：只有reference.source_metrics提供了公开互动数据才写，每条结论都要引用具体比率或数字（如收藏/点赞、分享/点赞）并结合原文；没有数据就给空列表，不猜播放量和完播率。",
+    "audience_type / speaker_type / genre：按output_schema里的说明各选一项，"
+    "只依据原文能看出的内容；看不出来就选other（genre选「其他」）。",
 ]
 
 

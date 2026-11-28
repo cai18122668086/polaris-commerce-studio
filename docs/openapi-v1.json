@@ -18355,6 +18355,23 @@
               }
             ]
           },
+          "audience_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "consumer",
+                  "peer",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "这条内容说给谁听：consumer=普通消费者/顾客；peer=同行、商家、想开店或做账号的人；other=其他",
+            "title": "Audience Type"
+          },
           "conversion": {
             "items": {
               "$ref": "#/components/schemas/ConversionCue"
@@ -18376,6 +18393,30 @@
             "maxItems": 10,
             "title": "Expressions",
             "type": "array"
+          },
+          "genre": {
+            "anyOf": [
+              {
+                "enum": [
+                  "门店介绍",
+                  "单品特写",
+                  "探店体验",
+                  "选购避坑",
+                  "活动促销",
+                  "老板故事",
+                  "顾客案例",
+                  "问答",
+                  "同行经验",
+                  "其他"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "体裁，只能选给定的一项",
+            "title": "Genre"
           },
           "hook": {
             "anyOf": [
@@ -18456,6 +18497,23 @@
             "maxItems": 100,
             "title": "Source Claims",
             "type": "array"
+          },
+          "speaker_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "merchant",
+                  "creator",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "谁在说：merchant=商家/店主/店员介绍自己的店或产品；creator=博主、达人、顾客分享体验或测评；other=其他",
+            "title": "Speaker Type"
           },
           "title_formula": {
             "default": "",

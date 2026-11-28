@@ -155,6 +155,10 @@ class Settings(BaseSettings):
     video_editing_planning_enabled: bool = False
     video_editing_plan_model: str = "gpt-6.1-sol"
     video_writing_workflow_enabled: bool = False
+    # 第三轮爆款文案（简报 v2）灰度：开关为真且用户在名单里（逗号分隔 user id）
+    # 才走新流程；开关关时名单无效，行为与 b2199c02 一致。
+    video_writing_brief_v2: bool = False
+    video_writing_brief_v2_users: str = ""
     video_writing_library_dir: Path = Path(".data/motion-library/3b4d100ebf6c/writing")
     # 第三轮爆款文案（简报 → 筛对标 → 按角度写）：开关 + 灰度名单（逗号分隔的
     # user id）。开关关时名单无效，自动写稿与 b2199c02 完全一致。

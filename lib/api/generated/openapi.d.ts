@@ -3672,7 +3672,9 @@ export interface paths {
         };
         /**
          * Editing Status
-         * @description Poll/restore: advances the batch, never starts anything unconfirmed.
+         * @description Poll/restore: reads only. The sweeper advances the batch every
+         *     ``video_recovery_interval_seconds`` (and submit/retry right away), so
+         *     polls never hold dispatch connections (11-28 ``database_pool_busy``).
          */
         get: operations["editing_status_api_v1_video_studio_workspaces__workspace_id__work_batches__batch_id__editing_get"];
         put?: never;
@@ -3716,7 +3718,12 @@ export interface paths {
         };
         /**
          * Talking Status
-         * @description Polling view; also starts queued items whose turn has come.
+         * @description Polling view: reads only, never dispatches.
+         *
+         *     Waiting items are started by the submit request, by a finished task
+         *     (``continue_after``) and by the sweeper (every
+         *     ``video_recovery_interval_seconds``), so polls cannot pile up dispatches
+         *     and database connections (the 11-28 ``database_pool_busy`` incident).
          */
         get: operations["talking_status_api_v1_video_studio_workspaces__workspace_id__work_batches__batch_id__talking_get"];
         put?: never;

@@ -7,24 +7,36 @@ routes queue in the background runs inline here. Request ids are derived from
 the run id, so a resumed run reuses what already finished and is never charged
 twice for the same step. Only the two small helper calls (picking benchmarks,
 sorting the user's facts) are this module's own model calls.
+
+One executor per run (第三轮 F 线): the run row carries a lease
+(``lease_owner`` / ``lease_until``). Starting or resuming a run takes it with a
+conditional write, the heartbeat renews it, every checkpoint save checks it,
+and a run whose lease ran out (the API restarted mid-run) is turned into
+``awaiting_resume`` by ``WritingSweeper`` so the page shows 「继续」. This
+replaces the old per-process ``_RUNNING`` set, which other processes (and a
+restarted one) could not see.
 """
 
 from __future__ import annotations
 
 import json
+import logging
+import os
 import re
+import socket
 import threading
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Annotated, Any, Literal, Self
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import Field, StringConstraints, model_validator
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
+from sqlalchemy.orm import Session, sessionmaker
 
 from . import video_writing_brief as briefing
 from . import video_writing_screening as screening
@@ -61,8 +73,38 @@ STAGES = {
     "screen": "挑选合适的爆款",
     "check": "检查稿子",
 }
-_RUNNING: set[str] = set()
-_LOCK = threading.Lock()
+log = logging.getLogger(__name__)
+
+# The lease a running run holds; the heartbeat renews it three times per lease.
+LEASE_SECONDS = 60
+HEARTBEAT_SECONDS = 20
+INTERRUPTED_CODE = "VIDEO_AUTO_INTERRUPTED"
+INTERRUPTED_MESSAGE = "处理中断了，点「继续」从断点接着做。"
+RESUMABLE = {"failed", "awaiting_resume", "unknown"}
+PROCESS = f"{socket.gethostname()[:40]}:{os.getpid()}"
+
+
+def new_token() -> str:
+    return f"{PROCESS}:{uuid4().hex[:12]}"[:80]
+
+
+def lease_end() -> datetime:
+    return utc_now() + timedelta(seconds=LEASE_SECONDS)
+
+
+def live_lease(row: VideoAssistanceRecord) -> bool:
+    until = row.lease_until
+    if until is None:
+        return False
+    until = until if until.tzinfo else until.replace(tzinfo=UTC)
+    return until > utc_now()
+
+
+class LeaseLost(BaseException):  # noqa: N818 - not an error to report
+    """Another executor owns this run now; stop without writing anything.
+
+    A BaseException so the steps' broad ``except Exception`` cannot swallow it.
+    """
 
 
 PlatformName = Literal["douyin", "xiaohongshu"]
@@ -164,8 +206,17 @@ def rid(run_id: str, *parts: object) -> UUID:
 
 
 class Run:
-    def __init__(self, app: Any, workspace: WorkspaceContext, run_id: str) -> None:
+    def __init__(
+        self,
+        app: Any,
+        workspace: WorkspaceContext,
+        run_id: str,
+        token: str | None = None,
+    ) -> None:
         self.app, self.workspace, self.id = app, workspace, run_id
+        # The lease this executor holds (None: a test driving steps directly).
+        self.token = token
+        self.lost = threading.Event()
         self.request = SimpleNamespace(app=app)
         self.factory = app.state.session_factory
         self.service = provider(self.request)  # type: ignore[arg-type]
@@ -180,10 +231,19 @@ class Run:
             session.expunge(row)
             return row
 
+    def locked_row(self, session: Session) -> VideoAssistanceRecord:
+        """The run row, locked for this save, still ours (else ``LeaseLost``)."""
+        row = session.get(VideoAssistanceRecord, self.id, with_for_update=True)
+        assert row is not None
+        if self.token is not None and row.lease_owner != self.token:
+            self.lost.set()
+            session.rollback()
+            raise LeaseLost(self.id)
+        return row
+
     def save(self, stage: str | None = None, **values: Any) -> dict[str, Any]:
         with self.lock, self.factory() as session:
-            row = session.get(VideoAssistanceRecord, self.id)
-            assert row is not None
+            row = self.locked_row(session)
             result = {**row.result, **values}
             if stage:
                 result["stage"], result["stage_label"] = stage, STAGES[stage]
@@ -199,8 +259,7 @@ class Run:
         """Save one platform's part (``result.lanes[key]``); the run's stage is
         the stage of the lane furthest behind that is still going."""
         with self.lock, self.factory() as session:
-            row = session.get(VideoAssistanceRecord, self.id)
-            assert row is not None
+            row = self.locked_row(session)
             lanes = dict(row.result.get("lanes") or {})
             lane = {**(lanes.get(key) or {}), **values}
             if stage:
@@ -221,26 +280,49 @@ class Run:
             session.commit()
             return lane
 
+    def save_draft(self, entry: dict[str, Any]) -> None:
+        """Checkpoint one finished version at once (``result.drafts`` by key),
+        so a run interrupted while writing keeps what is already written and
+        「继续」 does not write it again."""
+        with self.lock, self.factory() as session:
+            row = self.locked_row(session)
+            drafts = [
+                d
+                for d in row.result.get("drafts") or []
+                if d.get("key") != entry["key"]
+            ]
+            row.result = {**row.result, "drafts": [*drafts, entry]}
+            row.updated_at = utc_now()
+            session.commit()
+
     def bump_funnel(self, **increments: int) -> None:
         """Add to ``result.funnel`` (calls and tokens of the brief and screening
         steps); both lanes may count at once."""
         with self.lock, self.factory() as session:
-            row = session.get(VideoAssistanceRecord, self.id)
-            assert row is not None
+            row = self.locked_row(session)
             funnel = dict(row.result.get("funnel") or {})
             for key, value in increments.items():
                 funnel[key] = int(funnel.get(key) or 0) + int(value)
             row.result = {**row.result, "funnel": funnel}
             session.commit()
 
-    def heartbeat(self) -> None:
+    def heartbeat(self) -> bool:
+        """Renew the lease; False when another executor has taken the run."""
+        now = utc_now()
         with self.factory() as session:
-            session.execute(
-                update(VideoAssistanceRecord)
-                .where(VideoAssistanceRecord.id == self.id)
-                .values(updated_at=utc_now())
+            query = update(VideoAssistanceRecord).where(
+                VideoAssistanceRecord.id == self.id
             )
+            values: dict[str, Any] = {"updated_at": now}
+            if self.token is not None:
+                query = query.where(VideoAssistanceRecord.lease_owner == self.token)
+                values["lease_until"] = now + timedelta(seconds=LEASE_SECONDS)
+            renewed = session.execute(query.values(**values)).rowcount
             session.commit()
+        if self.token is not None and not renewed:
+            self.lost.set()
+            return False
+        return True
 
     def revision(self, project_id: str) -> int:
         with self.factory() as session:
@@ -273,6 +355,8 @@ class Run:
     def wait(self, ids: list[str], timeout: float = 900) -> list[VideoAssistanceRecord]:
         started = time.monotonic()
         while True:
+            if self.lost.is_set():
+                raise LeaseLost(self.id)
             rows = [self.task(i) for i in ids]
             if all(r.status not in {"queued", "running"} for r in rows):
                 return rows
@@ -1144,6 +1228,7 @@ def step_write(run: Run, inputs: dict[str, Any], state: dict[str, Any]) -> None:
         for attempt, plan in enumerate(tries):
             entry = write_once(plan, attempt)
             if entry.get("document_id"):
+                run.save_draft(entry)  # 断点：写好一条存一条
                 break
         return entry
 
@@ -1274,17 +1359,48 @@ def run_lanes(run: Run, inputs: dict[str, Any], steps: list[tuple[str, Any]]) ->
         raise stops[0]
 
 
-def orchestrate(app: Any, workspace: WorkspaceContext, run_id: str) -> None:
-    with _LOCK:
-        if run_id in _RUNNING:
-            return
-        _RUNNING.add(run_id)
-    run = Run(app, workspace, run_id)
+def claim(factory: Any, run_id: str, token: str) -> bool:
+    """Take (or confirm) the lease of a running run: free, run out, or ours."""
+    now = utc_now()
+    with factory() as session:
+        taken = session.execute(
+            update(VideoAssistanceRecord)
+            .where(
+                VideoAssistanceRecord.id == run_id,
+                VideoAssistanceRecord.kind == KIND,
+                VideoAssistanceRecord.status == "running",
+                or_(
+                    VideoAssistanceRecord.lease_owner == token,
+                    VideoAssistanceRecord.lease_until.is_(None),
+                    VideoAssistanceRecord.lease_until < now,
+                ),
+            )
+            .values(
+                lease_owner=token,
+                lease_until=now + timedelta(seconds=LEASE_SECONDS),
+                updated_at=now,
+            )
+        ).rowcount
+        session.commit()
+    return bool(taken)
+
+
+def orchestrate(
+    app: Any, workspace: WorkspaceContext, run_id: str, token: str | None = None
+) -> None:
+    token = token or new_token()
+    if not claim(app.state.session_factory, run_id, token):
+        return  # another executor holds the run (a second 「继续」, a sweep race)
+    run = Run(app, workspace, run_id, token)
     alive = threading.Event()
 
     def beat() -> None:
-        while not alive.wait(20):
-            run.heartbeat()
+        while not alive.wait(HEARTBEAT_SECONDS):
+            try:
+                if not run.heartbeat():
+                    return
+            except Exception:  # noqa: BLE001 - the next beat tries again
+                log.warning("auto writing: heartbeat failed", exc_info=True)
 
     threading.Thread(target=beat, daemon=True).start()
     try:
@@ -1308,23 +1424,22 @@ def orchestrate(app: Any, workspace: WorkspaceContext, run_id: str) -> None:
         finish(run, "failed", stop.code, stop.message)
     except ApiError as error:
         finish(run, "failed", error.code, error.message)
+    except LeaseLost:
+        log.info("auto writing %s: lease taken over, this executor stops", run_id)
     except Exception:  # noqa: BLE001 - keep the run resumable
-        finish(
-            run,
-            "awaiting_resume",
-            "VIDEO_AUTO_INTERRUPTED",
-            "处理中断了，点「继续」从断点接着做。",
-        )
+        finish(run, "awaiting_resume", INTERRUPTED_CODE, INTERRUPTED_MESSAGE)
     finally:
         alive.set()
-        with _LOCK:
-            _RUNNING.discard(run_id)
 
 
 def finish(run: Run, status: str, code: str | None = None, message: str = "") -> None:
+    """End the run and give the lease back; a run taken over is left alone."""
     with run.factory() as session:
-        row = session.get(VideoAssistanceRecord, run.id)
+        row = session.get(VideoAssistanceRecord, run.id, with_for_update=True)
         assert row is not None
+        if run.token is not None and row.lease_owner != run.token:
+            return
+        row.lease_owner, row.lease_until = None, None
         row.status, row.error_code = status, code
         row.result = (
             {**row.result, "message": message}
@@ -1336,16 +1451,15 @@ def finish(run: Run, status: str, code: str | None = None, message: str = "") ->
 
 
 def owned(
-    workspace: WorkspaceContext, session: Any, run_id: str
+    workspace: WorkspaceContext, session: Any, run_id: str, lock: bool = False
 ) -> VideoAssistanceRecord:
-    row = session.scalar(
-        select(VideoAssistanceRecord).where(
-            VideoAssistanceRecord.id == run_id,
-            VideoAssistanceRecord.kind == KIND,
-            VideoAssistanceRecord.workspace_id == workspace.workspace_id,
-            VideoAssistanceRecord.owner_user_id == workspace.principal.user_id,
-        )
+    query = select(VideoAssistanceRecord).where(
+        VideoAssistanceRecord.id == run_id,
+        VideoAssistanceRecord.kind == KIND,
+        VideoAssistanceRecord.workspace_id == workspace.workspace_id,
+        VideoAssistanceRecord.owner_user_id == workspace.principal.user_id,
     )
+    row = session.scalar(query.with_for_update() if lock else query)
     if row is None:
         raise ApiError(404, "VIDEO_AUTO_NOT_FOUND", "未找到这次自动写稿。")
     return row
@@ -1449,6 +1563,8 @@ def start(
         kind=KIND,
         status="running",
         stage=stage,
+        lease_owner=(token := new_token()),
+        lease_until=lease_end(),
         inputs={**inputs, "revision": project.revision},
         result={
             "stage": stage,
@@ -1462,7 +1578,7 @@ def start(
     )
     session.add(row)
     session.commit()
-    background.add_task(orchestrate, request.app, workspace, row.id)
+    background.add_task(orchestrate, request.app, workspace, row.id, token)
     return response(row)
 
 
@@ -1475,12 +1591,16 @@ def resume(
     session: SessionDependency,
 ) -> AssistanceResponse:
     require_workspace_write(workspace)
-    row = owned(workspace, session, str(run_id))
+    # Locked (PostgreSQL): two 「继续」 at once are one after the other; the
+    # second sees the lease the first took and only reads the state.
+    row = owned(workspace, session, str(run_id), lock=True)
     if row.status == "completed":
         return response(row)
-    if row.status == "running" and str(run_id) in _RUNNING:
+    if row.status == "running" and live_lease(row):
         return response(row)
-    if row.status in {"failed", "awaiting_resume", "unknown"}:
+    # Running with a lease that ran out: its executor is gone (the sweeper has
+    # not got to it yet); resumed like an interrupted run.
+    if row.status in RESUMABLE or row.status == "running":
         # New request ids for steps that ended without a result; finished
         # steps (searches, transcripts, saved documents) are kept as they are.
         kept = [d for d in row.result.get("drafts") or [] if d.get("document_id")]
@@ -1497,6 +1617,90 @@ def resume(
             **({"lanes": lanes} if lanes else {}),
         }
     row.status, row.error_code = "running", None
+    token = new_token()
+    row.lease_owner, row.lease_until = token, lease_end()
+    row.updated_at = utc_now()
     session.commit()
-    background.add_task(orchestrate, request.app, workspace, row.id)
+    background.add_task(orchestrate, request.app, workspace, row.id, token)
     return response(row)
+
+
+# ---------------------------------------------------------------- sweeper ----
+
+
+def sweep_interrupted(factory: sessionmaker[Session]) -> list[str]:
+    """Runs whose executor is gone (lease ran out) → ``awaiting_resume``.
+
+    Rows from before leases existed (lease NULL) count as gone when their
+    heartbeat (``updated_at``) is older than a lease.
+    """
+    now = utc_now()
+    stale = or_(
+        VideoAssistanceRecord.lease_until < now,
+        (
+            VideoAssistanceRecord.lease_until.is_(None)
+            & (
+                VideoAssistanceRecord.updated_at
+                < now - timedelta(seconds=LEASE_SECONDS)
+            )
+        ),
+    )
+    with factory() as session:
+        ids = session.scalars(
+            select(VideoAssistanceRecord.id)
+            .where(
+                VideoAssistanceRecord.kind == KIND,
+                VideoAssistanceRecord.status == "running",
+                stale,
+            )
+            .limit(100)
+        ).all()
+    moved: list[str] = []
+    for run_id in ids:
+        with factory() as session:
+            row = session.get(VideoAssistanceRecord, run_id, with_for_update=True)
+            # Checked again under the lock: a 「继续」 may have just taken it.
+            if row is None or row.status != "running" or live_lease(row):
+                continue
+            if row.lease_until is None and row.updated_at is not None:
+                beat = row.updated_at
+                beat = beat if beat.tzinfo else beat.replace(tzinfo=UTC)
+                if beat >= now - timedelta(seconds=LEASE_SECONDS):
+                    continue
+            row.status, row.error_code = "awaiting_resume", INTERRUPTED_CODE
+            row.lease_owner, row.lease_until = None, None
+            row.result = {**row.result, "message": INTERRUPTED_MESSAGE}
+            row.updated_at = utc_now()
+            session.commit()
+            moved.append(run_id)
+    if moved:
+        log.info("auto writing: %d interrupted run(s) can be resumed", len(moved))
+    return moved
+
+
+class WritingSweeper:
+    """Runs ``sweep_interrupted`` every few seconds inside the video API."""
+
+    def __init__(self, factory: sessionmaker[Session], interval: float) -> None:
+        self.factory, self.interval = factory, interval
+        self.stopped = threading.Event()
+        self.thread: threading.Thread | None = None
+
+    def run(self) -> None:
+        while not self.stopped.is_set():
+            try:
+                sweep_interrupted(self.factory)
+            except Exception:  # noqa: BLE001 - next pass tries again
+                log.warning("auto writing sweep deferred after an error", exc_info=True)
+            self.stopped.wait(self.interval)
+
+    def start(self) -> None:
+        self.thread = threading.Thread(
+            target=self.run, daemon=True, name="video-writing-sweep"
+        )
+        self.thread.start()
+
+    def stop(self) -> None:
+        self.stopped.set()
+        if self.thread:
+            self.thread.join(timeout=5)

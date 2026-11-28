@@ -745,6 +745,9 @@ def test_old_writer_keeps_library_entry_id_only_when_there_is_one(
         def save(self, **values):
             saved.update(values)
 
+        def save_draft(self, entry):  # W4 F 线：写好一条存一条
+            saved.setdefault("checkpoints", []).append(entry["key"])
+
     monkeypatch.setattr(routes, "create_task", lambda *a: None)
     monkeypatch.setattr(routes, "store_result", lambda *a, **k: None)
     state = {

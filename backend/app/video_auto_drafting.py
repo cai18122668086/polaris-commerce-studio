@@ -816,6 +816,11 @@ def save_entry(run: Run, entry: dict[str, Any]) -> None:
     """Put one draft into ``result.drafts`` (by key) without touching the others."""
     from .models import utc_now
 
+    if isinstance(getattr(run, "token", None), str):
+        # A leased run (W4 F 线): the save checks the lease under a row lock,
+        # so an executor that lost the run never writes into it.
+        run.save_draft(entry)
+        return
     with run.lock, run.factory() as session:
         row = session.get(VideoAssistanceRecord, run.id)
         assert row is not None

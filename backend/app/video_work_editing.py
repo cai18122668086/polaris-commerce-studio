@@ -593,14 +593,15 @@ def dispatch(
 ) -> None:
     """Advance the batch's active runs, then start waiting ones while slots last.
 
-    The page poll, submit, retry and the sweeper all call this: one caller per
-    user at a time, so the slot count and each next step are decided once.
+    Submit, retry, redo and the sweeper call this (page polls only read): one
+    caller per user at a time, so the slot count and each next step are
+    decided once.
     """
     lock = DispatchLock(session, "editing", workspace.principal.user_id)
     if not lock.acquire():
         return  # Another request is advancing this user's runs right now.
     try:
-        _dispatch(session, settings, workspace, batch_id)
+        _dispatch(lock.session, settings, workspace, batch_id)
     finally:
         lock.release()
 
@@ -955,10 +956,10 @@ def editing_status(
     workspace: VideoWorkspace,
     session: SessionDependency,
 ) -> EditingBatchResponse:
-    """Poll/restore: advances the batch, never starts anything unconfirmed."""
+    """Poll/restore: reads only. The sweeper advances the batch every
+    ``video_recovery_interval_seconds`` (and submit/retry right away), so
+    polls never hold dispatch connections (11-28 ``database_pool_busy``)."""
     batch = _own_batch(session, workspace, batch_id)
-    if workspace.role.value != "viewer":
-        dispatch(session, request.app.state.settings, workspace, batch.id)
     return editing_view(session, batch)
 
 

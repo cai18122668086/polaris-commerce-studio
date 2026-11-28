@@ -163,6 +163,8 @@ class Settings(BaseSettings):
     # 这两项（逗号分隔）临时追加：面向同行的信号词 / 游戏等无关内容的词。
     video_writing_peer_terms: str = ""
     video_writing_off_topic_terms: str = ""
+    # 爆款文案中断巡检（第三轮 F 线）：租约过期的 run 改为 awaiting_resume。
+    video_writing_sweep_enabled: bool = True
     video_writing_library_dir: Path = Path(".data/motion-library/3b4d100ebf6c/writing")
     # W4 补充素材（v3）。免费素材库 key 只从服务器文件读（不进仓库/日志）；
     # 文件不存在或为空时该来源自动关闭，界面显示「暂未开通」。

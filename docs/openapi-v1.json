@@ -34290,7 +34290,7 @@
     },
     "/api/v1/video-studio/workspaces/{workspace_id}/work-batches/{batch_id}/editing": {
       "get": {
-        "description": "Poll/restore: advances the batch, never starts anything unconfirmed.",
+        "description": "Poll/restore: reads only. The sweeper advances the batch every\n``video_recovery_interval_seconds`` (and submit/retry right away), so\npolls never hold dispatch connections (11-28 ``database_pool_busy``).",
         "operationId": "editing_status_api_v1_video_studio_workspaces__workspace_id__work_batches__batch_id__editing_get",
         "parameters": [
           {
@@ -34479,7 +34479,7 @@
     },
     "/api/v1/video-studio/workspaces/{workspace_id}/work-batches/{batch_id}/talking": {
       "get": {
-        "description": "Polling view; also starts queued items whose turn has come.",
+        "description": "Polling view: reads only, never dispatches.\n\nWaiting items are started by the submit request, by a finished task\n(``continue_after``) and by the sweeper (every\n``video_recovery_interval_seconds``), so polls cannot pile up dispatches\nand database connections (the 11-28 ``database_pool_busy`` incident).",
         "operationId": "talking_status_api_v1_video_studio_workspaces__workspace_id__work_batches__batch_id__talking_get",
         "parameters": [
           {

@@ -279,6 +279,21 @@ def create_app(
             editing_sweeper = EditingSweeper(session_factory, app_settings)
             application.state.editing_sweeper = editing_sweeper
             editing_sweeper.start()
+        from .video_auto_writing import WritingSweeper
+
+        writing_sweeper = None
+        if (
+            app_settings.video_writing_sweep_enabled
+            and app_settings.video_writing_workflow_enabled
+            and app_settings.video_providers_enabled
+        ):
+            # Only the video API runs auto-writing runs: interrupted ones (lease
+            # ran out) become resumable there.
+            writing_sweeper = WritingSweeper(
+                session_factory, app_settings.video_recovery_interval_seconds
+            )
+            application.state.writing_sweeper = writing_sweeper
+            writing_sweeper.start()
         from .video_cover_routes import start_recovery as start_cover_recovery
 
         if app_settings.video_providers_enabled:
@@ -307,6 +322,8 @@ def create_app(
                 talking_sweeper.stop()
             if editing_sweeper:
                 editing_sweeper.stop()
+            if writing_sweeper:
+                writing_sweeper.stop()
             membership_task.cancel()
             with suppress(asyncio.CancelledError):
                 await membership_task

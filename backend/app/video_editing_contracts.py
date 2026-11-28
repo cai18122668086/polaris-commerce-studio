@@ -457,6 +457,17 @@ class EditingFilmReviewWrite(StrictVideoModel):
     expected_revision: int = Field(ge=0)
 
 
+class EditingSupplementMgSummary(StrictVideoModel):
+    """E3: what the MG post-process did to this cut (merchant note included)."""
+
+    status: str | None = None
+    requested: int | None = None
+    applied: int = 0
+    timing: str | None = None
+    free_ms: int | None = None
+    note: str | None = None
+
+
 class EditingTaskResponse(StrictVideoModel):
     template_id: str | None = Field(
         default=None, exclude_if=lambda value: value is None
@@ -499,6 +510,9 @@ class EditingTaskResponse(StrictVideoModel):
         default=None, exclude_if=lambda value: value is None
     )
     carried_revision: EditingCarriedRevision | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    supplement_mg: EditingSupplementMgSummary | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
     # 1-based place among queued editing tasks (all users), only while queued.

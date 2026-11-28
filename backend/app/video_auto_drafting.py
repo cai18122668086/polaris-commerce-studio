@@ -926,13 +926,20 @@ def step_write_brief(run: Run, inputs: dict[str, Any], state: dict[str, Any]) ->
     for work in changed:
         if verdict.get(work.version["key"], True):
             work.passed = True
-            if work.quality is None:
-                work.quality = quality_of(None)
             work.quality = {
-                **work.quality,
-                "invented": [],
-                "speaker_ok": True,
-                "audience_ok": True,
+                **quality_of(None),
+                # checked = the recheck really answered for this draft
+                "checked": work.version["key"] in verdict,
+                "on_goal": True,
+                "readable": True,
+                "repetition": bw.repetition(
+                    "\n".join(work.lines),
+                    WritingFacts.model_validate(
+                        documents(run, [state["facts_document_id"]])[
+                            state["facts_document_id"]
+                        ]
+                    ),
+                )[1],
             }
         else:
             work.drop("quality", "这条提到了你没写过的内容，改了一次仍不过，没有保留。")

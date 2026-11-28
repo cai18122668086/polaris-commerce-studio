@@ -407,6 +407,19 @@ def overlap(a: str, b: str, n: int = 2) -> float:
     return len(ga & gb) / len(ga | gb)
 
 
+# 店主对顾客的邀请句（「来我们店，进门先摸摸…」「欢迎来店里坐坐」）不是访客叙述。
+INVITATION = re.compile(
+    r"^(?:欢迎|有空|周末|下次|下班|你|您|大家|姐妹们|朋友们)?.{0,4}"
+    r"(?:来|到)(?:我们|我|咱|店里|店)|来我们店|来店里|到店里|欢迎来"
+)
+
+
+def without_invitations(script: str) -> str:
+    """The script minus the owner's invitations, for the visitor-voice check."""
+    parts = re.split(r"(?<=[\n。！？!?])", script or "")
+    return "".join(p for p in parts if not INVITATION.search(p.strip()))
+
+
 def hits(text: str, terms: list[str]) -> list[str]:
     return [t for t in terms if t and t in (text or "")]
 
@@ -605,8 +618,10 @@ def evaluate_run(
         flags: dict[str, list[str]] = {}
         if audience == "consumer" and (found := hits(whole, PEER_DRAFT)):
             flags["peer_teaching"] = found
+        spoken_by_visitor = without_invitations(script)
         if speaker == "merchant_self" and (
-            found := hits(script, VISITOR) + matches(script, VISITOR_PATTERNS)
+            found := hits(spoken_by_visitor, VISITOR)
+            + matches(spoken_by_visitor, VISITOR_PATTERNS)
         ):
             flags["visitor_narration"] = sorted(set(found))
         if found := hits(script, INVENTED):
@@ -617,7 +632,7 @@ def evaluate_run(
             found = [
                 t
                 for t in hits(
-                    whole if rule["rule"] != "visitor_narration" else script,
+                    whole if rule["rule"] != "visitor_narration" else spoken_by_visitor,
                     rule["terms"],
                 )
                 if t not in facts_text

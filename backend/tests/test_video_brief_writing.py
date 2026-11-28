@@ -433,3 +433,32 @@ def test_price_said_as_kuai_is_the_declared_yuan():
     )
     lines = [*GOOD[:-1], "一支59块，周末来店里看看，主页有位置。"]
     bw.check_brief(draft(lines), basis(), facts, strict=False)
+
+
+def test_about_counts_match_the_declared_count():
+    """事实「店里有300多款」：稿里说「300款」「300多款」都是用户写过的数。"""
+    facts = FACTS.model_copy(
+        update={
+            "facts": [
+                *FACTS.facts,
+                FACTS.facts[0].model_copy(
+                    update={
+                        "id": "f9",
+                        "category": "product",
+                        "label": "款式",
+                        "value": "店里有300多款",
+                    }
+                ),
+            ]
+        }
+    )
+    for said in ("300款", "300多款"):
+        lines = [*GOOD[:-1], f"店里有{said}可以挑，周末来看看，主页有位置。"]
+        bw.check_brief(draft(lines), basis(), facts, strict=False)
+    with pytest.raises(bw.BriefIssue):
+        bw.check_brief(
+            draft([*GOOD[:-1], "店里有500多款，主页有位置。"]),
+            basis(),
+            facts,
+            strict=False,
+        )

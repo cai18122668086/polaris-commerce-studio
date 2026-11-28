@@ -398,6 +398,10 @@ def note(receipt: dict[str, Any] | None) -> str | None:
         return "这个模板的人物一直在小窗里、画面始终有信息区，所以没有加 MG 动效。"
     if receipt.get("status") == "failed":
         return "MG 动效这次没有加上，成片不受影响。"
+    if receipt.get("status") == "nothing_to_apply" and any(
+        str(row).endswith(":no_space") for row in receipt.get("warnings") or []
+    ):
+        return "可放动效的时段里画面没有不挡人脸和字幕的位置，这条没有加 MG 动效。"
     if receipt.get("status") in ("nothing_to_apply", "no_free_time"):
         return "这条视频人物铺满画面、又没有模板信息卡的时段太短，没有加 MG 动效。"
     return None

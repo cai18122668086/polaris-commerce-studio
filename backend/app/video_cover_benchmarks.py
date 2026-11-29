@@ -53,6 +53,25 @@ def _owned_run(
     return run
 
 
+def _search_pages(lane: Any) -> dict[str, str]:
+    """platform_id -> the search page task it was found on, from a lane's lists."""
+    found: dict[str, str] = {}
+
+    def walk(value: Any) -> None:
+        if isinstance(value, dict):
+            pid, task = value.get("platform_id"), value.get("search_task_id")
+            if isinstance(pid, str) and isinstance(task, str) and pid not in found:
+                found[pid] = task
+            for child in value.values():
+                walk(child)
+        elif isinstance(value, list):
+            for child in value:
+                walk(child)
+
+    walk({key: value for key, value in lane.items() if key != "search_task_id"})
+    return found
+
+
 def item_benchmark_covers(
     session: Session,
     workspace_id: str,
@@ -79,13 +98,18 @@ def item_benchmark_covers(
     seen: set[tuple[str, str]] = set()
     for name in order:
         lane = lanes.get(name) or {}
+        pages = _search_pages(lane)
         for bench in lane.get("benchmarks") or []:
             if not isinstance(bench, dict):
                 continue
-            task_id = str(
-                bench.get("search_task_id") or lane.get("search_task_id") or ""
-            )
             platform_id = str(bench.get("platform_id") or "")
+            # The cover is cached under the search page the video appeared on.
+            task_id = str(
+                bench.get("search_task_id")
+                or pages.get(platform_id)
+                or lane.get("search_task_id")
+                or ""
+            )
             if not task_id or not platform_id or (task_id, platform_id) in seen:
                 continue
             seen.add((task_id, platform_id))

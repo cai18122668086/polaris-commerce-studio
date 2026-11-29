@@ -39,6 +39,12 @@ def _rows(owner="u1", ws="w1"):
                 },
                 "douyin": {
                     "search_task_id": "s-dy",
+                    "ranked": [
+                        {
+                            "platform_id": "7212506675486543142",
+                            "search_task_id": "s-dy-p2",
+                        }
+                    ],
                     "benchmarks": [
                         {
                             "platform_id": "7212506675486543142",
@@ -64,7 +70,7 @@ def _rows(owner="u1", ws="w1"):
 def test_work_item_lists_its_writing_run_benchmarks_own_platform_first():
     rows = bench.item_benchmark_covers(FakeSession(_rows()), "w1", "u1", "lib1")
     assert [(r["platform"], r["search_task_id"], r["platform_id"]) for r in rows] == [
-        ("douyin", "s-dy", "7212506675486543142"),
+        ("douyin", "s-dy-p2", "7212506675486543142"),
         ("xiaohongshu", "s-xhs", "65fb90e800000000120311e5"),
     ]
     assert rows[0]["title"] == "欧式沙发这样选" and rows[0]["reason"] == "同品类"

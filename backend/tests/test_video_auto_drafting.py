@@ -858,3 +858,17 @@ def test_lines_the_recheck_still_names_are_cut_and_the_draft_delivered(brief_run
         lines = [s["text"] for s in doc.body["draft"]["sentences"]]
     assert len(lines) == len(BODY)  # opening + 9 lines, one cut
     assert row.result["drafting"]["fix_calls"] == 1  # the cut is not a model call
+
+
+def test_a_too_long_draft_is_trimmed_and_stored(brief_run):
+    """dev a4958d83：超长稿删句后按 15% 宽限交付，入库复核用同一宽限。"""
+    app, client, root, model, go = brief_run
+    long = script("真皮怎么分好坏")
+    long["script"] = [long["script"][0], *BODY[:-1], *BODY[2:5], BODY[-1]]
+    model.draft["真皮怎么分好坏"] = [long]
+    row = go()
+    assert row.status == "completed"
+    d = row.result["drafts"][1]
+    assert d["document_id"] and d["dropped_reason"] is None
+    assert d["chars"] <= 260 * 1.15
+    assert any("控制时长" in n or "重复" in n for n in d["notes"]["removed"])

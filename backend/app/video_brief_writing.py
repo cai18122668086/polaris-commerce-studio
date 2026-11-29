@@ -888,10 +888,12 @@ def salvage(
             if chars < low * (1 - SALVAGE_GRACE):
                 return None  # too short: cutting cannot help
             trimmed = trim_to(script, high)
-            if trimmed == script:
+            if trimmed != script:
+                notes.append(f"{len(script) - len(trimmed)}句次要的话（控制时长）")
+                script = trimmed
+            elif chars > high * (1 + SALVAGE_GRACE):
                 return None
-            notes.append(f"{len(script) - len(trimmed)}句次要的话（控制时长）")
-            script = trimmed
+            # else: already inside the delivery grace, deliver as it is
         elif kind == "repetition":
             term = str(current.issue.get("text") or "")
             seen, kept = 0, []

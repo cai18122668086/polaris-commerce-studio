@@ -677,12 +677,18 @@ def store_result(
         content = parsed.model_dump(mode="json")
     elif task.inputs.get("draft_mode") == "brief":
         # 第三轮 brief 模式：按简报写的稿，用同一套硬规则复核后保存。
-        from .video_brief_writing import check_brief, sources_of
+        from .video_brief_writing import SALVAGE_GRACE, check_brief, sources_of
 
         brief_draft = WritingBriefDraft.model_validate(task.result["draft"])
         card, source, teardown = sources_of(task.inputs)
         text = check_brief(
-            brief_draft, task.inputs["brief_basis"], card, source, teardown
+            brief_draft,
+            task.inputs["brief_basis"],
+            card,
+            source,
+            teardown,
+            # 删句交付的稿按交付时的字数宽限复核（否则入库时又被 2% 拦下）
+            grace=SALVAGE_GRACE if task.result.get("salvaged") else 0.02,
         )
         content = {
             "draft": brief_draft.model_dump(mode="json"),

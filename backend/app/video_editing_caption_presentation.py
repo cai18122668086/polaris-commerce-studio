@@ -19,9 +19,28 @@ KEY = "caption_presentation"
 MAX_DISPLAY_GAP = 0.8
 
 
-def readable_caption_rows(transcript: Transcript) -> list[dict]:
+# Clause punctuation hidden by single-line templates; number-internal points,
+# percent signs and hyphens inside words stay.
+_HIDDEN_PUNCTUATION = re.compile(
+    r"(?<![0-9０-９])[.．]|[.．](?![0-9０-９])|"
+    r"[，,。！!？?；;：:、“”\"‘’'「」『』（）()《》〈〉【】\[\]…—～~·]"
+)
+
+
+def strip_caption_punctuation(text: str) -> str:
+    return _HIDDEN_PUNCTUATION.sub("", text).strip()
+
+
+def readable_caption_rows(
+    transcript: Transcript, *, max_chars: int = 12, single_line: bool = False
+) -> list[dict]:
+    """Caption pages for public templates.
+
+    ``single_line`` (combination templates): pages of at most ``max_chars``
+    characters that fit one line, shown without clause punctuation.
+    """
     try:
-        rows = measured_caption_rows(transcript, max_chars=12)
+        rows = measured_caption_rows(transcript, max_chars=max_chars)
     except CaptionFailure as error:
         if error.code != "EDITING_CAPTION_CAPACITY_REVIEW_REQUIRED":
             raise
@@ -32,7 +51,7 @@ def readable_caption_rows(transcript: Transcript) -> list[dict]:
         previous = merged[-1] if merged else None
         if (
             previous
-            and len(previous["text"] + row["text"]) <= 12
+            and len(previous["text"] + row["text"]) <= max_chars
             and len(previous["text"]) < 6
             and not re.search(r"[。！？!?；;][”’\"']?$", previous["text"])
             and row["start_seconds"] - previous["end_seconds"] <= MAX_DISPLAY_GAP
@@ -58,6 +77,10 @@ def readable_caption_rows(transcript: Transcript) -> list[dict]:
             if 0 <= gap <= MAX_DISPLAY_GAP and i + 1 < len(merged)
             else min(following, row["end_seconds"] + 0.2)
         )
+    if single_line:
+        for row in merged:
+            row["text"] = strip_caption_punctuation(row["text"])
+        merged = [row for row in merged if row["text"]]
     return merged
 
 

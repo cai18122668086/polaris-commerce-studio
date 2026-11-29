@@ -57,7 +57,7 @@ from .video_editing_caption_presentation import (
 )
 from .video_editing_captioning import write_caption_receipt
 from .video_editing_collage_scene import COLLAGE_GROUP, COLLAGE_TEMPLATE_ID
-from .video_editing_combo_templates import apply_combo_fonts
+from .video_editing_combo_templates import COMBO_CAPTION_CHARS, apply_combo_fonts
 from .video_editing_contracts import NativeRenderEdits, SemanticPlan, Transcript
 from .video_editing_cut_scenes import CUT_TEMPLATE_ID
 from .video_editing_cxbr import CXBR_CAPTION_INTENT, CXBR_PURPOSES, CXBR_TEMPLATE_ID
@@ -419,7 +419,12 @@ def compile_episode(
         and options["source_subtitles"] == "none"
     )
     if readable:
-        captions = readable_caption_rows(transcript)
+        single_line = authoring.overlay_template_id in COMBO_TEMPLATE_IDS
+        captions = readable_caption_rows(
+            transcript,
+            max_chars=COMBO_CAPTION_CHARS if single_line else 12,
+            single_line=single_line,
+        )
         episode["captions"] = [
             {key: row[key] for key in ("text", "start_seconds", "end_seconds")}
             for row in captions

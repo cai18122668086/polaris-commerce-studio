@@ -1208,13 +1208,20 @@ _TEMPLATES[KNOWLEDGE_GROUP_ID] = {
     ),
 }
 # Combination templates reuse verified member slots verbatim: knowledge first,
-# then product, then the material cut template (Z-M06).
+# then product, material cut (Z-M06), argument v2 (W-R07), live chapters (Z-M17).
 for _combo_id, (_combo_name, _, _combo_members) in COMBO_DEFINITIONS.items():
     _TEMPLATES[_combo_id] = {
         "id": _combo_id,
         "name": _combo_name,
         "slots": _group_slots(
-            _combo_members, (KNOWLEDGE_GROUP_ID, PRODUCT_GROUP_ID, CUT_TEMPLATE_ID)
+            _combo_members,
+            (
+                KNOWLEDGE_GROUP_ID,
+                PRODUCT_GROUP_ID,
+                CUT_TEMPLATE_ID,
+                UNIFIED_EXPANDED_TEMPLATE_ID,
+                LIVE_CHAPTERS_TEMPLATE_ID,
+            ),
         ),
     }
 

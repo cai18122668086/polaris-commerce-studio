@@ -29,6 +29,7 @@ from .video_editing_browser_rotation import (
     THREE_ITEM_SCENE_GROUPS,
 )
 from .video_editing_collage_scene import COLLAGE_GROUP, COLLAGE_TEMPLATE_ID
+from .video_editing_combo_templates import COMBO_DEFINITIONS
 from .video_editing_contracts import SemanticPlan
 from .video_editing_crowd_scene import CROWD_GROUP, CROWD_TEMPLATE_ID
 from .video_editing_cut_scenes import CUT_GROUPS, CUT_TEMPLATE_ID
@@ -1206,6 +1207,14 @@ _TEMPLATES[KNOWLEDGE_GROUP_ID] = {
         (UNIFIED_EXPLANATION_TEMPLATE_ID, EXPLAINER_TEMPLATE_ID, PICTURE_TEMPLATE_ID),
     ),
 }
+# Combination templates reuse the verified member slots of the two cohesive
+# editorial templates verbatim (knowledge first, then product).
+for _combo_id, (_combo_name, _, _combo_members) in COMBO_DEFINITIONS.items():
+    _TEMPLATES[_combo_id] = {
+        "id": _combo_id,
+        "name": _combo_name,
+        "slots": _group_slots(_combo_members, (KNOWLEDGE_GROUP_ID, PRODUCT_GROUP_ID)),
+    }
 
 
 def overlay_templates() -> list[dict]:
@@ -1214,6 +1223,7 @@ def overlay_templates() -> list[dict]:
         for key in (
             PRODUCT_GROUP_ID,
             KNOWLEDGE_GROUP_ID,
+            *sorted(COMBO_DEFINITIONS),
             "label-compare-v1",
             "roll-compare-v2",
             "question-story-v1",

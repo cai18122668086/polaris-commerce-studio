@@ -57,10 +57,11 @@ from .video_editing_caption_presentation import (
 )
 from .video_editing_captioning import write_caption_receipt
 from .video_editing_collage_scene import COLLAGE_GROUP, COLLAGE_TEMPLATE_ID
+from .video_editing_combo_templates import apply_combo_fonts
 from .video_editing_contracts import NativeRenderEdits, SemanticPlan, Transcript
 from .video_editing_cut_scenes import CUT_TEMPLATE_ID
 from .video_editing_cxbr import CXBR_CAPTION_INTENT, CXBR_PURPOSES, CXBR_TEMPLATE_ID
-from .video_editing_first_groups import PRODUCT_GROUP_ID
+from .video_editing_first_groups import COMBO_TEMPLATE_IDS, PRODUCT_GROUP_ID
 from .video_editing_handoff_scenes import HANDOFF_TEMPLATE_ID
 from .video_editing_highlights import apply_highlight_edits
 from .video_editing_hypit import (
@@ -668,6 +669,18 @@ def compile_episode(
                         "body": "保持原字色和字号，仅对白字加原生细描边。",
                         "clear": "保持原字色和字号，沿用无描边排版。",
                     }[profile]
+                if authoring.overlay_template_id in COMBO_TEMPLATE_IDS and isinstance(
+                    recipe.get("config", {}).get("fonts"), dict
+                ):
+                    # Combination templates render with their four open fonts.
+                    recipe = copy.deepcopy(recipe)
+                    combo_fonts = apply_combo_fonts(
+                        authoring.overlay_template_id, recipe["config"]
+                    )
+                    if combo_fonts:
+                        recipe.setdefault("parameter_decisions", {})["combo_fonts"] = (
+                            combo_fonts
+                        )
                 job = compile_native_job(
                     package,
                     directory,
@@ -1149,6 +1162,7 @@ def compile_episode(
                         PANEL_TEMPLATE_ID,
                         HANDOFF_TEMPLATE_ID,
                         PRODUCT_GROUP_ID,
+                        *COMBO_TEMPLATE_IDS,
                     }
                     and asset.get("kind") == "original_video"
                     and asset["sha256"] == transcript.source_sha256

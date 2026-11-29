@@ -129,3 +129,59 @@ def test_own_sound_filter_graph_delays_and_levels_each_cue():
     assert "[1:a]" in graph and "adelay=1250|1250[c1]" in graph
     assert "adelay=0|0[c2]" in graph
     assert "[0:a][c1][c2]amix=inputs=3:duration=first:normalize=0" in graph
+    assert graph.endswith("loudnorm=I=-16.0:TP=-1.5:LRA=11[mix]")
+    assert filter_graph([]) == "[0:a]loudnorm=I=-16.0:TP=-1.5:LRA=11[mix]"
+
+
+def test_combo_cut_beats_with_ordered_items_are_relabelled_as_sequence():
+    from app.video_editing_combo_templates import normalize_combo_cut_relations
+
+    template = overlay_template(sorted(COMBO_TEMPLATE_IDS)[0])
+    raw = {
+        "beats": [
+            {
+                "id": "b1",
+                "group_id": "Z-M06",
+                "relation": "explanation",
+                "relation_items": [{}, {}, {}],
+            },
+            {
+                "id": "b2",
+                "group_id": "Z-M06",
+                "relation": "explanation",
+                "relation_items": [{}],
+            },
+            {
+                "id": "b3",
+                "group_id": "Z-M04",
+                "relation": "explanation",
+                "relation_items": [{}, {}, {}],
+            },
+            {
+                "id": "b4",
+                "group_id": "W-R10",
+                "relation": "parallel",
+                "relation_items": [{}, {}, {}],
+            },
+        ]
+    }
+    changed, repairs = normalize_combo_cut_relations(raw, template)
+    assert [b["relation"] for b in changed["beats"]] == [
+        "sequence",
+        "explanation",
+        "explanation",
+        "parallel",
+    ]
+    assert repairs == [
+        {
+            "kind": "combo_cut_relation_sequence",
+            "beat_id": "b1",
+            "group_id": "Z-M06",
+            "from": "explanation",
+        }
+    ]
+    assert raw["beats"][0]["relation"] == "explanation"
+    assert normalize_combo_cut_relations(raw, overlay_template(PRODUCT_GROUP_ID)) == (
+        raw,
+        [],
+    )

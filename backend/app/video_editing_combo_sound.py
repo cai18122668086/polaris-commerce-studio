@@ -20,7 +20,10 @@ from .config import Settings
 from .motion_library import read_json, sha256
 from .video_editing_sfx_rights import own_assets, own_file
 
-COMBO_SOUND_VERSION = "tengli.combo-own-sfx/1"
+COMBO_SOUND_VERSION = "tengli.combo-own-sfx/2"
+# Short-video delivery loudness (EBU R128 integrated / true peak).
+TARGET_LUFS = -16.0
+TARGET_TRUE_PEAK = -1.5
 _OWN_PEAK_DBFS = 20 * math.log10(0.89)  # generate_own_sfx normalises to 0.89
 _MAX_CUES = 120
 
@@ -44,6 +47,9 @@ def own_cues(root: Path) -> list[dict[str, Any]]:
 
 
 def filter_graph(cues: list[dict[str, Any]]) -> str:
+    loudness = f"loudnorm=I={TARGET_LUFS}:TP={TARGET_TRUE_PEAK}:LRA=11"
+    if not cues:
+        return f"[0:a]{loudness}[mix]"
     parts = []
     for index, cue in enumerate(cues, start=1):
         gain = float(cue["target_peak_dbfs"]) - _OWN_PEAK_DBFS
@@ -55,7 +61,7 @@ def filter_graph(cues: list[dict[str, Any]]) -> str:
     inputs = "[0:a]" + "".join(f"[c{i}]" for i in range(1, len(cues) + 1))
     parts.append(
         f"{inputs}amix=inputs={len(cues) + 1}:duration=first:normalize=0,"
-        "alimiter=limit=0.95[mix]"
+        f"{loudness}[mix]"
     )
     return ";".join(parts)
 
@@ -89,8 +95,6 @@ def mix_own_sounds(
     run: Callable[[list[str], Path, Settings, Callable[[], None], str], Path],
 ) -> tuple[Path, dict[str, Any]]:
     cues = own_cues(root)
-    if not cues:
-        return final, validation
     output = final.with_name(final.stem + "-own-sfx.mp4")
     arguments = [settings.video_editing_ffmpeg, "-nostdin", "-y", "-i", str(final)]
     for cue in cues:
@@ -135,6 +139,7 @@ def mix_own_sounds(
             for cue in cues
         ],
         "license": "CC0-1.0",
+        "loudness": {"integrated_lufs": TARGET_LUFS, "true_peak_db": TARGET_TRUE_PEAK},
     }
     (root / "own-sfx-receipt.json").write_text(
         json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", "utf-8"

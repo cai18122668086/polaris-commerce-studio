@@ -94,7 +94,60 @@ COMBO_EDITORIAL_PROMPT = (
     "按片长安排密度：大约每四到六秒一处动效，"
     "15 秒约三处，30 秒约五到六处，60 秒约八到十处，"
     "其余时间留同期人物和主字幕。"
+    "放素材的组按原组段数使用，relation 写 sequence（并列事项可写 parallel），"
+    "relation_items 逐段依次绑定该段实录短句、素材 ID 和对应原媒体槽，"
+    "每段字幕 1 到 22 字："
+    "Z-M06 三段依次为同期原片、一张本期图片、同期原片；"
+    "W-R10 三段为同期原片和两张不同的本期图片；W-R08 三段为三张不同的本期图片；"
+    "W-R03 从同期原片闪亮交接到一张本期图片。图片不够时不用这些组。"
 )
+
+
+_CUT_RELATIONS = frozenset({"sequence", "parallel", "contrast"})
+# Shot counts of the material cut groups (live shots + project pictures).
+_CUT_ITEMS = {"Z-M06": 3, "W-R08": 3, "W-R10": 3}
+
+
+def normalize_combo_cut_relations(
+    raw: dict[str, Any], template: dict | None
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """A material cut lists its shots in order: relabel it as a sequence.
+
+    The cut compiler accepts only sequence/parallel/contrast. When a
+    combination-template response gives a cut beat the right number of ordered
+    relation items but labels it explanation (or another relation), the beat is
+    relabelled ``sequence``. Nothing else changes; the repair is recorded.
+    """
+    if not template or template.get("id") not in COMBO_TEMPLATE_IDS:
+        return raw, []
+    beats = raw.get("beats") if isinstance(raw, dict) else None
+    if not isinstance(beats, list):
+        return raw, []
+    repairs: list[dict[str, Any]] = []
+    changed = None
+    for index, beat in enumerate(beats):
+        if not isinstance(beat, dict):
+            continue
+        group = beat.get("group_id")
+        items = beat.get("relation_items")
+        if (
+            group in _CUT_ITEMS
+            and beat.get("relation") not in _CUT_RELATIONS
+            and isinstance(items, list)
+            and len(items) == _CUT_ITEMS[group]
+        ):
+            if changed is None:
+                changed = {**raw, "beats": list(beats)}
+            changed["beats"][index] = {**beat, "relation": "sequence"}
+            repairs.append(
+                {
+                    "kind": "combo_cut_relation_sequence",
+                    "beat_id": beat.get("id"),
+                    "group_id": group,
+                    "from": beat.get("relation"),
+                }
+            )
+    return (changed or raw), repairs
 
 
 def combo_definition(

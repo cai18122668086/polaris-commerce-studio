@@ -19,6 +19,9 @@ from typing import Any
 from .video_editing_first_groups import COMBO_GOODS_TEMPLATE_ID, COMBO_TEMPLATE_IDS
 
 COMBO_POLICY_VERSION = "tengli.combo-template/1"
+# Main caption: one line without clause punctuation. At the public caption size
+# (78 px at 1080x1920) eleven full-width characters fit the 84% caption width.
+COMBO_CAPTION_CHARS = 11
 
 _SANS = "pkg://assets/fonts/Noto_Sans_SC_Bold--d1961be1161e.otf"
 _SERIF = "pkg://assets/fonts/思源宋体_Bold--706b8c0de2de.otf"
@@ -50,17 +53,23 @@ _FONT_MAP = {
 COMBO_DEFINITIONS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     COMBO_GOODS_TEMPLATE_ID: (
         "好物种草",
-        ("Z-M04", "Z-M06", "AHG-S02", "SG-S03"),
+        ("Z-M04", "Z-M06", "Z-M17", "AHG-S02", "SG-S03"),
         (
             # 放素材
             "Z-M06",
             "W-R10",
             "W-R08",
-            # 转折、强调、结构
+            # 蒙版、抠像
+            "Z-M17",
+            "W-R07",
+            "Z-M02",
+            "Z-M03",
+            "Z-M16",
             "Z-M04",
-            "Z-M09",
-            "Z-M01",
             "Z-M14",
+            # 转折、强调
+            "Z-M01",
+            "Z-M09",
             "W-R03",
             # 字幕动效
             "AHG-S02",
@@ -100,6 +109,13 @@ COMBO_EDITORIAL_PROMPT = (
     "Z-M06 三段依次为同期原片、一张本期图片、同期原片；"
     "W-R10 三段为同期原片和两张不同的本期图片；W-R08 三段为三张不同的本期图片；"
     "W-R03 从同期原片闪亮交接到一张本期图片。图片不够时不用这些组。"
+    "本模板优先用蒙版和抠像类画面承担重点句：Z-M17 抠像描边分身强调两个短语，"
+    "W-R07 用数字镂空显示前后两个同单位数值，Z-M02 暗角收束一段判断，"
+    "Z-M03 矩形人物窗配三个并列要点，Z-M16 虚化问句后圆窗呈现三项回答，"
+    "Z-M04 圆窗结论接力，Z-M14 圆窗四周三个状态词；"
+    "条件符合时先考虑这些，纯字幕动效作为补充，相邻两段不要用同一种。"
+    "Z-M17 的 ghost 绑定第一短语前的实录词，phrase0、phrase1 各取一至八字，"
+    "原生短字幕取后续原话，英文槽不填写，人物取同一时刻的同期原片。"
 )
 
 

@@ -53,6 +53,9 @@ def test_combo_slots_reuse_the_verified_editorial_slots_verbatim():
     }
     product = {s["group_id"]: s for s in overlay_template(PRODUCT_GROUP_ID)["slots"]}
     cut = {s["group_id"]: s for s in overlay_template(CUT_TEMPLATE_ID)["slots"]}
+    for source in ("unified-live-chapters-v1", "unified-argument-v2"):
+        for slot in overlay_template(source)["slots"]:
+            cut.setdefault(slot["group_id"], slot)
     for template_id, (_, _, members) in COMBO_DEFINITIONS.items():
         slots = overlay_template(template_id)["slots"]
         assert [s["group_id"] for s in slots] == list(members)
@@ -185,3 +188,31 @@ def test_combo_cut_beats_with_ordered_items_are_relabelled_as_sequence():
         raw,
         [],
     )
+
+
+def test_combo_captions_are_single_line_without_clause_punctuation():
+    from app.video_editing_caption_presentation import (
+        readable_caption_rows,
+        strip_caption_punctuation,
+    )
+    from app.video_editing_combo_templates import COMBO_CAPTION_CHARS
+
+    assert strip_caption_punctuation("价格是3.5元，打8.5折！") == "价格是3.5元打8.5折"
+    assert strip_caption_punctuation("“清爽”不黏腻。") == "清爽不黏腻"
+    assert strip_caption_punctuation("Wi-Fi 6E：99%好评") == "Wi-Fi 6E99%好评"
+    words = (
+        "开店第三年，我才明白冬天最该备的是护手霜。客人做完指甲，我都会顺手给她抹一点。"
+    )
+    from types import SimpleNamespace
+
+    tokens = [
+        SimpleNamespace(id=f"t{i}", text=ch, start_ms=i * 200, end_ms=i * 200 + 180)
+        for i, ch in enumerate(words)
+    ]
+    transcript = SimpleNamespace(tokens=tokens, duration_ms=len(words) * 200)
+    rows = readable_caption_rows(
+        transcript, max_chars=COMBO_CAPTION_CHARS, single_line=True
+    )
+    assert rows and all(len(r["text"]) <= COMBO_CAPTION_CHARS for r in rows)
+    assert not any(ch in r["text"] for r in rows for ch in "，。！？、")
+    assert "".join(r["text"] for r in rows) == strip_caption_punctuation(words)

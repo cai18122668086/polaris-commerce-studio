@@ -223,6 +223,7 @@ def catalog_index(
     translation_scene: bool = False,
     native_role_capacities: bool = False,
     slot_counts: bool = False,
+    combo_scene: bool = False,
 ) -> list[dict[str, Any]]:
     capabilities = {
         r["group_id"]: r
@@ -267,7 +268,7 @@ def catalog_index(
             (cut_scene and group["id"] == "Z-M06")
             or (panel_scene and group["id"] == "Z-M08")
             or (explanation_scene and group["id"] == "Z-M13")
-            or (alpha_chapters and group["id"] == GHOST_GROUP)
+            or ((alpha_chapters or combo_scene) and group["id"] == GHOST_GROUP)
         ):
             parameters["text_paths"] = [
                 path for path in parameters["text_paths"] if not path.endswith("/en")
@@ -510,6 +511,7 @@ def build_request(
         ),
         slot_counts=(runtime or {}).get("native_slot_counts")
         == NATIVE_SLOT_COUNTS_POLICY,
+        combo_scene=bool(template and template["id"] in COMBO_TEMPLATE_IDS),
     )
     schema = SemanticPlan.model_json_schema()
     if not question_card:

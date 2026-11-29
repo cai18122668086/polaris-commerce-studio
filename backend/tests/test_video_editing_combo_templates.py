@@ -296,7 +296,8 @@ def test_main_caption_steps_aside_while_a_scene_shows_its_own_caption():
             },
             {
                 "group_id": "AHG-S02",
-                "start_seconds": 11.0,
+                "layer": "subtitle",
+                "start_seconds": 13.6,
                 "end_seconds": 15.0,
                 "config": {"content": {"prefix": "x"}},
             },
@@ -321,6 +322,12 @@ def test_main_caption_steps_aside_while_a_scene_shows_its_own_caption():
         ("很多人问我用的是哪款", 11.0, 12.6),
     ]
     assert {r["group_id"] for r in removed} == {"Z-M02"} and len(removed) == 3
+    episode["captions"].append(
+        {"text": "的小熊暖暖护手霜", "start_seconds": 13.6, "end_seconds": 15.0}
+    )
+    removed = hide_captions_under_native_text(episode)
+    assert episode["captions"][-1]["text"] == "很多人问我用的是哪款"
+    assert removed[-1]["group_id"] == "AHG-S02"
 
 
 def test_combo_native_short_captions_must_fit_one_line():

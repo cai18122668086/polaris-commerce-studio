@@ -291,11 +291,19 @@ def hide_captions_under_native_text(episode: dict[str, Any]) -> list[dict[str, A
     """While a scene shows its own short caption, the main caption steps aside.
 
     Combination templates show one line of text at a time: during each scene's
-    native caption window (first native caption start to last end) the main
-    caption rows are cut out, exactly like the LYO duplicate-caption removal.
+    native caption window (first native caption start to last end) and during
+    each subtitle effect, the main caption rows are cut out, exactly like the
+    LYO duplicate-caption removal.
     """
     windows = []
     for shot in episode.get("shots", []):
+        if shot.get("layer") == "subtitle":
+            # A subtitle effect shows the spoken phrase itself.
+            if shot["end_seconds"] > shot["start_seconds"]:
+                windows.append(
+                    (shot["start_seconds"], shot["end_seconds"], shot["group_id"])
+                )
+            continue
         rows = shot.get("config", {}).get("content", {}).get("captions")
         if not isinstance(rows, list):
             continue

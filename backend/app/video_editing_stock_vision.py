@@ -93,11 +93,11 @@ def look_image(
         return None
     try:
         raw = look(image, subject)
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001 — model cannot look: unverified, not a mismatch
         logger.warning("image_vision_failed", exc_info=True)
-        return {"match": False, "seen": "", "reason": "看图失败"}
+        return None
     if not isinstance(raw, dict) or not isinstance(raw.get("match"), bool):
-        return {"match": False, "seen": "", "reason": "看图结果无效"}
+        return None
     return {
         "match": raw["match"],
         "seen": str(raw.get("seen") or "").strip()[:30],
@@ -164,10 +164,15 @@ def verify_candidates(
             return fetch_thumb(settings, candidate.provider, candidate.thumb_url)
 
     kept: list[Candidate] = []
+    unverified: list[Candidate] = []
     for candidate in candidates:
         result = verdict(settings, candidate, subject, thumb, look)
-        if result and result["match"]:
+        if result is None:
+            # The model could not look (error / no image support): keep the
+            # tag-screened candidate, unmarked; combination templates skip it.
+            unverified.append(candidate)
+        elif result["match"]:
             kept.append(replace(candidate, seen=result["seen"] or subject))
-            if len(kept) >= limit:
-                break
-    return kept
+        if len(kept) >= limit:
+            break
+    return (kept + unverified)[:limit] if kept or unverified else []

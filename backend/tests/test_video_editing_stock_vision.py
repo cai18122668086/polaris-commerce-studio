@@ -116,7 +116,7 @@ def test_generated_images_are_looked_at_too(tmp_path):
     )
     assert bad["match"] is False
     broken = look_image(settings, b"img", "护手霜软管", look=lambda i, s: 1 / 0)
-    assert broken["match"] is False
+    assert broken is None  # 模型看不了图：不当作对不上
     assert look_image(settings, b"img", "", look=lambda i, s: {"match": True}) is None
 
 
@@ -127,3 +127,17 @@ def test_combo_templates_use_only_merchant_or_looked_at_pictures():
     assert not trusted_material({"kind": "image", "origin": "stock"})
     assert trusted_material({"kind": "image", "origin": "stock", "vision_seen": "耳罩"})
     assert not trusted_material({"kind": "image", "origin": "ai_generated"})
+
+
+def test_candidates_stay_unverified_when_the_model_cannot_look(tmp_path):
+    settings = Settings(_env_file=None, video_editing_tasks_dir=tmp_path)
+
+    def look(image, subject):
+        raise RuntimeError("model does not accept images")
+
+    rows = [candidate("pad"), candidate("pad2")]
+    kept = verify_candidates(
+        settings, "耳机耳罩", rows, limit=2, thumb=lambda c: b"x", look=look
+    )
+    assert [c.provider_ref for c in kept] == ["pad", "pad2"]
+    assert all(c.seen is None for c in kept)

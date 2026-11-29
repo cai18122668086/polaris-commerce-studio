@@ -74,6 +74,8 @@ class Candidate:
     license_url: str
     attribution: str | None = None
     title: str | None = None
+    # What the vision check actually saw in the thumbnail (None: not looked at).
+    seen: str | None = None
 
     @property
     def key(self) -> str:
@@ -94,6 +96,7 @@ class Candidate:
             "license_url": self.license_url,
             "page_url": self.page_url,
             "attribution": self.attribution,
+            "seen": self.seen,
         }
 
     def to_json(self) -> dict[str, Any]:

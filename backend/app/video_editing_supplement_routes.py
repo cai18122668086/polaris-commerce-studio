@@ -45,6 +45,7 @@ from .video_editing_stock_sources import (
     search_sentence,
     states,
 )
+from .video_editing_stock_vision import verify_candidates
 from .video_editing_supplement_plan import ScriptAnalysis, analyze_script
 from .video_editing_task_models import (
     EditingImageRequestRecord,
@@ -199,7 +200,7 @@ def pick_stock_sentences(
     rows = [
         row
         for row in analysis.sentences
-        if row.queries and row.index > 0 and row.index not in exclude
+        if row.queries and row.stock and row.index > 0 and row.index not in exclude
     ]
     rows.sort(key=lambda row: (preferred.get(row.type, 4), row.index))
     chosen: list[int] = []
@@ -308,15 +309,26 @@ async def stock_search(
 
     def one(index: int) -> dict[str, Any]:
         row = analysis.sentences[index]
-        found = search_sentence(
-            settings,
-            row.queries,
-            limit=body.limit,
-            want_video=settings.video_stock_include_video,
+        found = (
+            verify_candidates(
+                settings,
+                row.object or row.subject or row.text,
+                search_sentence(
+                    settings,
+                    row.queries,
+                    limit=min(body.limit * 3, 9),
+                    want_video=settings.video_stock_include_video,
+                ),
+                limit=body.limit,
+            )
+            if row.stock
+            else []  # 专有商品只用商家图（素材匹配规则 v1）
         )
         return {
             "index": index,
             "text": row.text,
+            "object": row.object,
+            "stock": row.stock,
             "queries": row.queries,
             "candidates": [
                 {**candidate.public(), "token": _remember(settings, candidate)}
@@ -419,8 +431,16 @@ async def stock_import(
         bytes=target.stat().st_size,
         # 规划按「名称与说明」匹配整句：名称写清是什么、配哪句话。
         # 模板可能把名称显示在画面上：短而有意义（说明里保留整句）。
-        label=_short_label(body.sentence),
-        description=body.sentence[:400],
+        label=(
+            f"图库：{candidate.seen}"[:16]
+            if candidate.seen
+            else _short_label(body.sentence)
+        ),
+        description=(
+            f"{body.sentence[:300]}（画面实际内容：{candidate.seen}）"
+            if candidate.seen
+            else body.sentence[:400]
+        ),
         width=width,
         height=height,
         duration_ms=duration,

@@ -23,7 +23,10 @@ from .video_editing_browser_clocks import (
 )
 from .video_editing_catalog import validate_choice_snapshot
 from .video_editing_collage_scene import COLLAGE_TEMPLATE_ID
-from .video_editing_combo_templates import COMBO_EDITORIAL_PROMPT
+from .video_editing_combo_templates import (
+    COMBO_EDITORIAL_PROMPT,
+    normalize_combo_cut_relations,
+)
 from .video_editing_condition_anchors import (
     measured_conditions,
     validate_condition_coverage,
@@ -407,6 +410,8 @@ def normalize_response_plan(
     window_repairs.extend(chapter_repairs)
     normalized, relation_repairs = normalize_beat_relations(normalized)
     window_repairs.extend(relation_repairs)
+    normalized, cut_repairs = normalize_combo_cut_relations(normalized, template)
+    window_repairs.extend(cut_repairs)
     plan = SemanticPlan.model_validate(normalized)
     if template is not None:
         from .video_editing_unified_repair import repair_unified_beats

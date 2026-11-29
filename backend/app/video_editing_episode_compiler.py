@@ -457,9 +457,10 @@ def compile_episode(
     original_caption_size = None
     if authoring.typography is not None:
         episode["typography"] = copy.deepcopy(authoring.typography)
-    elif readable:
+    elif readable and authoring.overlay_template_id not in COMBO_TEMPLATE_IDS:
         # The standard type for public oral templates needs a small lift at
         # phone width. Authored type and native motion text keep their sizes.
+        # Combination templates keep the standard size: one 12-character line.
         caption = episode["typography"]["caption"]
         original_caption_size = caption["size_px"]
         caption["size_px"] = round(original_caption_size * 13 / 12)

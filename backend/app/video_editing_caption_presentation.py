@@ -53,7 +53,12 @@ def readable_caption_rows(
             previous
             and len(previous["text"] + row["text"]) <= max_chars
             and len(previous["text"]) < 6
-            and not re.search(r"[。！？!?；;][”’\"']?$", previous["text"])
+            and not re.search(
+                r"[，,、：:。！？!?；;][”’\"']?$"
+                if single_line
+                else r"[。！？!?；;][”’\"']?$",
+                previous["text"],
+            )
             and row["start_seconds"] - previous["end_seconds"] <= MAX_DISPLAY_GAP
             and row["end_seconds"] - previous["start_seconds"] <= 3.5
         ):

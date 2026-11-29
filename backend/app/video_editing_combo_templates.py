@@ -376,10 +376,129 @@ def combo_material_requirements(
             "first_token_id": row["candidates"][0]["first_token_id"],
             "last_token_id": row["candidates"][0]["last_token_id"],
             "text": row["candidates"][0]["text"],
+            "terms": list(
+                row["candidates"][0].get("name_matched_terms")
+                or row["candidates"][0].get("matched_terms")
+                or []
+            ),
         }
         for row in alignment["materials"]
         if row["kind"] == "image" and row["status"] == "candidate" and row["candidates"]
     ]
+
+
+def _material_shown(
+    plan: Any, positions: dict, need: dict, first: int, last: int
+) -> bool:
+    # Only a picture slot of a scene shows the image: listing it in a
+    # plain presenter beat's asset_ids puts nothing on screen.
+    return any(
+        beat.group_id != "Z-M00"
+        and any(a.asset_id == need["material_id"] for a in beat.native_media)
+        and positions.get(beat.first_token_id, -1) <= last
+        and first <= positions.get(beat.last_token_id, -1)
+        for beat in plan.beats
+    )
+
+
+INSERT_MIN_SECONDS = 1.4
+INSERT_MAX_SECONDS = 3.5
+
+
+def picture_inserts(
+    plan: Any, transcript: Any, cards: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Images the plan did not put on screen, inserted where the thing is said.
+
+    The window starts on the first word of the sentence that names the
+    material (its matched terms), and ends with the sentence, kept between
+    INSERT_MIN_SECONDS and INSERT_MAX_SECONDS.
+    """
+    tokens = transcript.tokens
+    positions = {token.id: i for i, token in enumerate(tokens)}
+    inserts = []
+    for need in combo_material_requirements(transcript, cards):
+        first, last = (
+            positions[need["first_token_id"]],
+            positions[need["last_token_id"]],
+        )
+        if _material_shown(plan, positions, need, first, last):
+            continue
+        text, offsets = "", []
+        for i in range(first, last + 1):
+            offsets.append(len(text))
+            text += tokens[i].text
+        hits = [text.find(term) for term in need["terms"] if term and term in text]
+        start_char = min(hits) if hits else 0
+        anchor = first + max(
+            i for i, offset in enumerate(offsets) if offset <= start_char
+        )
+        start = max(0.0, tokens[anchor].start_ms / 1000 - 0.1)
+        end = tokens[last].end_ms / 1000 + 0.25
+        duration_end = transcript.duration_ms / 1000
+        end = min(max(end, start + INSERT_MIN_SECONDS), start + INSERT_MAX_SECONDS)
+        end = min(end, duration_end)
+        if end - start < 0.5:
+            continue
+        inserts.append(
+            {
+                "material_id": need["material_id"],
+                "start_seconds": round(start, 3),
+                "end_seconds": round(end, 3),
+                "anchor_token_id": tokens[anchor].id,
+                "sentence": need["text"],
+            }
+        )
+    return inserts
+
+
+COMBO_PICTURE_INSERTS = "combo-picture-inserts.json"
+
+
+def write_picture_inserts(
+    root: Any,
+    episode: dict[str, Any],
+    plan: Any,
+    transcript: Any,
+    asset_files: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Record the pictures the website composites where the thing is said."""
+    import json
+    from pathlib import Path
+
+    cards = [{**row, "id": asset_id} for asset_id, row in asset_files.items()]
+    scenes = [
+        (shot["start_seconds"], shot["end_seconds"])
+        for shot in episode.get("shots", [])
+        if shot.get("layer") == "scene"
+    ]
+    rows = []
+    for insert in picture_inserts(plan, transcript, cards):
+        asset = asset_files[insert["material_id"]]
+        start, end = insert["start_seconds"], insert["end_seconds"]
+        # Prefer the free presenter time after an overlapping native scene.
+        for a, b in scenes:
+            if a < end and start < b and end - b >= 1.0:
+                start = max(start, b)
+        rows.append(
+            {
+                **insert,
+                "start_seconds": round(start, 3),
+                "path": str(Path(asset["path"]).resolve()),
+                "sha256": asset["sha256"],
+            }
+        )
+    path = Path(root) / COMBO_PICTURE_INSERTS
+    path.write_text(
+        json.dumps(
+            {"version": COMBO_POLICY_VERSION, "inserts": rows},
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n",
+        "utf-8",
+    )
+    return rows
 
 
 def validate_combo_materials(
@@ -392,16 +511,7 @@ def validate_combo_materials(
             positions[need["first_token_id"]],
             positions[need["last_token_id"]],
         )
-        # Only a picture slot of a scene shows the image: listing it in a
-        # plain presenter beat's asset_ids puts nothing on screen.
-        shown = any(
-            beat.group_id != "Z-M00"
-            and any(a.asset_id == need["material_id"] for a in beat.native_media)
-            and positions.get(beat.first_token_id, -1) <= last
-            and first <= positions.get(beat.last_token_id, -1)
-            for beat in plan.beats
-        )
-        if not shown:
+        if not _material_shown(plan, positions, need, first, last):
             missing.append(f"「{need['text'][:16]}」配图 {need['material_id']}")
     if missing:
         raise ValueError(
@@ -466,8 +576,9 @@ def validate_combo_plan(
                     f"有 {len(_CLAUSE_MARKS.sub('', text))} 字，"
                     f"请改选不超过 {COMBO_NATIVE_LINE_CHARS} 字的完整实录短语。"
                 )
-    if cards is not None:
-        validate_combo_materials(plan, transcript, cards)
+    # 「说到就出图」不在规划阶段硬性拒绝：没放上屏的图由出片阶段 picture_inserts
+    # 自动插入，避免原生放图组的结构限制让整条规划失败。
+    del cards
 
 
 def combo_definition(

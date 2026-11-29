@@ -478,3 +478,25 @@ def test_goods_template_requires_one_merchant_photo():
         "source_sha256": "0" * 64,
     }
     assert owner_image_blocker(frozen)
+
+
+def test_unshown_pictures_are_inserted_where_the_thing_is_said():
+    from types import SimpleNamespace
+
+    from app.video_editing_combo_sound import picture_graph
+    from app.video_editing_combo_templates import picture_inserts
+
+    transcript, cards = _material_case()
+    transcript.duration_ms = len(transcript.tokens) * 200
+    plain = SimpleNamespace(beats=[])
+    rows = picture_inserts(plain, transcript, cards)
+    assert len(rows) == 1 and rows[0]["material_id"] == "m-bag"
+    sentence_start = (
+        next(t.start_ms for t in transcript.tokens if t.text == "折") / 1000
+    )
+    assert sentence_start - 0.1 <= rows[0]["start_seconds"] + 1e-6
+    assert 1.4 - 1e-6 <= rows[0]["end_seconds"] - rows[0]["start_seconds"] <= 3.5
+    graph = picture_graph([{"start_seconds": 1.0, "end_seconds": 2.5}], 3, 1080, 1920)
+    assert "[3:v]scale=" in graph and "between(t,1.000,2.500)" in graph
+    assert graph.endswith("null[vout]")
+    assert picture_graph([], 1, 1080, 1920) == "[0:v]null[vout]"

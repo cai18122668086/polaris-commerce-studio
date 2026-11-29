@@ -28,7 +28,6 @@ from typing import Any
 
 from .errors import ApiError
 from .video_editing_contracts import SemanticBeat, SemanticPlan, Transcript
-from .video_editing_cut_scenes import CUT_GROUPS, cut_source_paths
 
 PRESENTER_PATH = "/media/presenter/path"
 
@@ -234,13 +233,19 @@ def repair_unified_beats(
                 (a.asset_id for a in beat.native_media if a.path == PRESENTER_PATH),
                 None,
             )
-            if presenter is None and beat.group_id in CUT_GROUPS:
-                # Cut scenes carry the narration video in their own live shot
-                # slots (validated as the exact current source), not in
-                # /media/presenter/path.
-                live = set(cut_source_paths(beat.group_id))
+            if presenter is None:
+                # Cut and handoff scenes carry the narration video in their own
+                # live slots (shots/0, before, ...), not /media/presenter/path.
+                # Any slot bound to the exact current narration video will do.
+                live_ids = {
+                    card["id"]
+                    for card in asset_cards
+                    if card.get("kind") == "original_video"
+                    and card.get("sha256") == transcript.source_sha256
+                }
                 presenter = next(
-                    (a.asset_id for a in beat.native_media if a.path in live), None
+                    (a.asset_id for a in beat.native_media if a.asset_id in live_ids),
+                    None,
                 )
             if presenter is None:
                 return raw, []

@@ -159,6 +159,7 @@ def store_image(
     model: str,
     prompt: str,
     reused_from: str | None = None,
+    vision_seen: str | None = None,
 ) -> EditingMaterialRecord:
     data, width, height = _crop_jpeg(payload)
     material_id = str(uuid4())
@@ -190,6 +191,7 @@ def store_image(
             "license": "AI 生成，归本工作区使用",
             "sentence_index": row.sentence_index,
             "work_item_ref": row.work_item_ref,
+            **({"vision_seen": vision_seen} if vision_seen else {}),
         },
     )
     session.add(material)
@@ -229,6 +231,7 @@ async def run_request(
         session.commit()
         prompt = prompt_for(row.style, row.purpose, row.subject)
         workspace = row.workspace_id
+        subject = row.subject
     semaphore = _semaphores.setdefault(workspace, asyncio.Semaphore(3))
     outcome: tuple[str, str | None, bytes | None] = ("failed", "AI_IMAGE_FAILED", None)
     async with semaphore:
@@ -243,6 +246,16 @@ async def run_request(
             outcome = ("failed", "AI_IMAGE_TIMEOUT", None)
         except Exception:  # noqa: BLE001
             logger.warning("editing_image_failed id=%s", request_id, exc_info=True)
+    vision = None
+    if outcome[2] is not None:
+        # 素材匹配规则 v1：生成的图也要先看一眼，画面主体对不上算失败（不扣费）。
+        from .video_editing_stock_vision import look_image
+
+        vision = await asyncio.to_thread(
+            look_image, settings, _crop_jpeg(outcome[2])[0], subject
+        )
+        if vision is not None and not vision["match"]:
+            outcome = ("failed", "AI_IMAGE_MISMATCH", None)
     with factory() as session:
         row = session.get(EditingImageRequestRecord, request_id)
         if row is None:
@@ -257,6 +270,7 @@ async def run_request(
                     result,
                     model=settings.image_model,
                     prompt=prompt,
+                    vision_seen=(vision or {}).get("seen") or None,
                 )
                 row.material_id = material.id
             except Exception:  # noqa: BLE001 — unreadable payload: not charged
@@ -307,6 +321,10 @@ def public(row: EditingImageRequestRecord) -> dict[str, Any]:
             "AI_IMAGE_TIMEOUT": "生成超时，未扣积分，可重试。",
             "AI_IMAGE_INVALID": "生成结果无法使用，未扣积分，可重试。",
             "AI_IMAGE_FAILED": "生成失败，未扣积分，可重试。",
+            "AI_IMAGE_MISMATCH": (
+                "生成的画面和这句要的东西对不上，没有用，未扣积分；"
+                "可以改一下画面描述再试。"
+            ),
         }.get(row.error_code or "")
         if row.status == "failed"
         else None,

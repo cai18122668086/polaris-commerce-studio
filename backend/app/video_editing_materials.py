@@ -92,6 +92,11 @@ def project_material_files(
             else str((row.provenance or {}).get("license") or row.origin),
             **({"origin": row.origin} if row.origin else {}),
             **(
+                {"vision_seen": (row.provenance or {})["vision_seen"]}
+                if (row.provenance or {}).get("vision_seen")
+                else {}
+            ),
+            **(
                 {"feedback_observation": row.feedback_observation}
                 if row.feedback_observation
                 and row.kind == "image"

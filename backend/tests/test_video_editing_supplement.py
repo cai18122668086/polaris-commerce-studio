@@ -1099,7 +1099,9 @@ def test_tagged_candidates_must_contain_a_whole_query():
     assert relevant(cand("woman, dj, music, headphones"), ["headphones"])
     assert not relevant(cand("animal, cat, soft, pet"), ["headphones", "ear cushion"])
     assert relevant(cand("hand cream, tube, skin care"), ["hand cream"])
-    assert not relevant(cand("child, hand, ice cream, cone"), ["hand cream"])
+    # 「hand」整个标签落在搜索词里，粗筛放行；画面是不是护手霜由看图核对决定。
+    assert relevant(cand("child, hand, ice cream, cone"), ["hand cream"])
+    assert relevant(cand("headphones, music, young woman"), ["headphone ear pad"])
     assert not relevant(cand("ice cream, dessert, waffle"), ["hand cream"])
     assert relevant(cand(None), ["headphones"])  # untagged: provider relevance
 

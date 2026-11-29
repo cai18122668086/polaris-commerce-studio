@@ -407,9 +407,10 @@ def test_images_tied_to_a_sentence_must_be_shown_on_it():
     needs = combo_material_requirements(transcript, cards)
     assert [n["material_id"] for n in needs] == ["m-bag"]
     first = needs[0]["first_token_id"]
-    shown = SimpleNamespace(
+    plain = SimpleNamespace(
         beats=[
             SimpleNamespace(
+                group_id="Z-M00",
                 first_token_id=first,
                 last_token_id=needs[0]["last_token_id"],
                 asset_ids=["source", "m-bag"],
@@ -417,14 +418,29 @@ def test_images_tied_to_a_sentence_must_be_shown_on_it():
             )
         ]
     )
+    with pytest.raises(ValueError):
+        validate_combo_materials(plain, transcript, cards)
+    picture = SimpleNamespace(path="/media/shots/1/path", asset_id="m-bag")
+    shown = SimpleNamespace(
+        beats=[
+            SimpleNamespace(
+                group_id="Z-M06",
+                first_token_id=first,
+                last_token_id=needs[0]["last_token_id"],
+                asset_ids=["source", "m-bag"],
+                native_media=[picture],
+            )
+        ]
+    )
     validate_combo_materials(shown, transcript, cards)
     elsewhere = SimpleNamespace(
         beats=[
             SimpleNamespace(
+                group_id="Z-M06",
                 first_token_id="t0",
                 last_token_id="t3",
                 asset_ids=["m-bag"],
-                native_media=[],
+                native_media=[picture],
             )
         ]
     )

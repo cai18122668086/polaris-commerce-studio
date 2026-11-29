@@ -458,10 +458,29 @@ def test_a_near_duplicate_is_rewritten_once_on_another_skeleton(brief_run):
     assert row.result["drafting"]["rewrite_calls"] == 1
 
 
-def test_never_more_than_three_calls_for_one_draft(brief_run):
+def test_an_invented_number_is_cut_and_the_draft_delivered(brief_run):
+    """正式站 6ced987c：重写仍写出没写过的数字时，删掉那一句交付，不再整条作废。"""
     app, client, root, model, go = brief_run
     bad = script("名师设计值在哪")
     bad["script"] = [bad["script"][0], "我们店开了十年。", *BODY]
+    model.draft["名师设计值在哪"] = [bad]
+    row = go()
+    d = row.result["drafts"][2]
+    assert d["document_id"] and d["dropped_reason"] is None
+    assert any("没写过这个数字" in n for n in d["notes"]["removed"])
+    with app.state.session_factory() as session:
+        body = session.get(VideoWritingDocument, d["document_id"]).body
+    lines = [s["text"] for s in body["draft"]["sentences"]]
+    assert "我们店开了十年。" not in lines and lines[-1] == BODY[-1]
+    # the task's write + correction; no rewrite was needed
+    assert len([c for c in model.calls if c[:2] == ("draft", "名师设计值在哪")]) == 2
+    assert row.result["drafting"]["delivered"] == 4
+
+
+def test_never_more_than_three_calls_when_cutting_cannot_help(brief_run):
+    app, client, root, model, go = brief_run
+    bad = script("名师设计值在哪")
+    bad["script"] = [line.rstrip("。") + "，我们做了十年。" for line in bad["script"]]
     model.draft["名师设计值在哪"] = [bad]
     row = go()
     d = row.result["drafts"][2]
@@ -471,6 +490,16 @@ def test_never_more_than_three_calls_for_one_draft(brief_run):
     # the task's write + correction, then one rewrite on another skeleton
     assert len([c for c in model.calls if c[:2] == ("draft", "名师设计值在哪")]) == 3
     assert row.status == "completed"
+
+
+def test_a_near_duplicate_that_stays_similar_is_delivered_with_a_note(brief_run):
+    app, client, root, model, go = brief_run
+    model.draft["三句话介绍我的店"] = [script("老板带看镇店款")]
+    row = go()
+    d = row.result["drafts"][3]
+    assert d["document_id"] and d["dropped_reason"] is None
+    assert any("比较像" in n for n in d["notes"]["suggest"])
+    assert row.result["drafting"]["delivered"] == 4
 
 
 def test_too_little_to_say_is_reported_as_insufficient_facts(brief_run):

@@ -157,11 +157,12 @@ SYSTEM = (
     "4) search_queries 每个平台 2 到 3 个词，每个 2 到 10 个字，是普通人会搜的短词，"
     "例如「品类+探店」「品类+实拍」「产品+怎么选」；不要用店名；受众是顾客时不要出现"
     "拍视频、运营、获客、加盟、培训这类词。"
-    "5) angles 给 count 个以内、互不相同的角度，每个角度 = 体裁(genre，取自 genres)"
+    "5) angles 正好给 count 个、互不相同的角度，每个角度 = 体裁(genre，取自 genres)"
     f" × 钩子(hook，取自 {list(HOOKS)})"
     " × 卖点侧重(focus，1 到 3 个，取自事实)；"
     "name 是给商家看的 4 到 10 个字的短名（如「老板带看镇店款」「三句话介绍我的店」），"
-    "只有用户写了经历才规划故事类角度；事实撑不起的角度不要硬凑，宁少勿水。"
+    "只有用户写了经历才规划故事类角度；卖点不多时，同一个卖点换体裁、换钩子、换场景来写，"
+    "凑够 count 个，但不要编造用户没写过的经历和数字。"
     "6) cta.action 只能是 visit（到店）、dm（私信）、link（点链接）、none；"
     "cta.text 只用用户写过的信息，没有就给空字符串。"
     "7) summary 用第二人称一句话（不超过 50 个字），"
@@ -252,7 +253,7 @@ def normalise(raw: dict[str, Any] | None, inputs: dict[str, Any]) -> dict[str, A
     if thin:
         duration = THIN_DURATION
     cap = count_cap(inputs, thin)
-    angles = pick_angles(raw.get("angles"), genres, facts, cap)
+    angles = pick_angles(raw.get("angles"), genres, facts, cap, pad=not thin)
     planned = len(angles)
     platforms = platforms_of(inputs)
     assign_platforms(angles, platforms)
@@ -384,7 +385,12 @@ def pick_cta(raw: Any, inputs: dict[str, Any], goal: str, said: str) -> dict[str
 
 
 def pick_angles(
-    raw: Any, genres: list[str], facts: list[dict[str, Any]], cap: int
+    raw: Any,
+    genres: list[str],
+    facts: list[dict[str, Any]],
+    cap: int,
+    *,
+    pad: bool = False,
 ) -> list[dict[str, Any]]:
     points = [f["value"] for f in facts if f["category"] == "product"] or [
         f["value"] for f in facts
@@ -421,10 +427,67 @@ def pick_angles(
                     "focus": focus,
                 }
             )
+    if pad:  # 事实够时按用户要的条数补齐；事实少（≤5 条）时不硬凑
+        pad_angles(angles, genres, points, cap)
     return [
         {"id": f"a{i + 1}", **{k: a[k] for k in ("name", "hook", "genre", "focus")}}
         for i, a in enumerate(angles[:cap])
     ]
+
+
+def short_point(value: str) -> str:
+    """「高端设计、欧式风格」→「高端设计」：卖点里第一个 2–8 字的短语。"""
+    for piece in re.split(r"[\n，,。；;！!？?、/]", value):
+        piece = piece.strip()
+        if 2 <= len(piece) <= 8:
+            return piece
+    return value.strip()[:8]
+
+
+def pad_angles(
+    angles: list[dict[str, Any]],
+    genres: list[str],
+    points: list[str],
+    cap: int,
+) -> None:
+    """模型给的角度不够用户要的条数时补齐（不再「宁少勿水」）。
+
+    Each extra angle is a (genre, hook) pair not used yet, focused on one of
+    the user's own selling points in turn, so it adds no new facts.
+    """
+    used = {(a["genre"], a["hook"]) for a in angles}
+    names = {a["name"] for a in angles}
+    pairs = [(g, h) for h in HOOKS for g in genres if (g, h) not in used]
+    i = 0
+    for genre, hook in pairs:
+        if len(angles) >= cap:
+            break
+        point = points[i % len(points)] if points else ""
+        i += 1
+        piece = short_point(point) if point else ""
+        name = next(
+            (
+                n
+                for n in (
+                    f"{genre}·{piece}" if piece else "",
+                    f"{piece}·{hook}" if piece else "",
+                    f"{genre}·{hook}",
+                )
+                if n and n[:20] not in names
+            ),
+            "",
+        )[:20]
+        if not name:
+            continue
+        names.add(name)
+        angles.append(
+            {
+                "genre": genre,
+                "hook": hook,
+                "name": name,
+                "focus": [point[:20]] if point else [],
+            }
+        )
 
 
 def assign_platforms(angles: list[dict[str, Any]], platforms: list[str]) -> None:

@@ -193,6 +193,41 @@ def bare_digits(text: str) -> set[str]:
     }
 
 
+def loose_numbers(declared_text: str) -> dict[str, str]:
+    """用户写了数字、但后面跟的不是认得的单位（多半是错字，如「8念」）。
+
+    Returns {value: what the user typed}. A draft may use such a value with
+    any unit; the user is asked to confirm it instead of the draft failing.
+    """
+    claimed = {n for n, _ in number_claims(declared_text)}
+    loose: dict[str, str] = {}
+    for match in re.finditer(
+        r"(\d+(?:\.\d+)?)(\s*[^\d\s，,。；;、！!？?]{0,2})", declared_text
+    ):
+        value = str(float(match.group(1))).rstrip("0").rstrip(".")
+        if value in claimed or value in {"0", "1"}:
+            continue
+        loose.setdefault(value, (match.group(1) + match.group(2)).strip())
+    return loose
+
+
+def typo_confirmations(text: str, facts: WritingFacts) -> list[str]:
+    declared_text = "\n".join(f.value or "" for f in declared_facts(facts))
+    loose = loose_numbers(declared_text)
+    rows = []
+    for value, unit in sorted(number_claims(text)):
+        typed = loose.get(value)
+        if (
+            typed
+            and typed != f"{value}{unit}"
+            and (value, unit) not in number_claims(declared_text)
+        ):
+            rows.append(
+                f"核对一下数字：你填的是「{typed}」，稿里按「{value}{unit}」写了"
+            )
+    return rows
+
+
 VISITOR = [
     re.compile(p)
     for p in (
@@ -284,6 +319,7 @@ def check_brief(
     analysis: WritingAnalysis | None = None,
     *,
     strict: bool = True,
+    grace: float = 0.02,
 ) -> str:
     """Hard rules (code only). Returns the spoken text; raises ``BriefIssue``.
 
@@ -345,8 +381,11 @@ def check_brief(
             words[kind],
             f"用户要求不写{words[kind]}，口播和标题正文里删掉相关说法",
         )
+    loose = loose_numbers(declared_text)
     invented = sorted(
-        f"{n}{u}" for n, u in number_claims(everything) - number_claims(declared_text)
+        f"{n}{u}"
+        for n, u in number_claims(everything) - number_claims(declared_text)
+        if n not in loose  # 用户写了这个数、单位像错字：交付并请用户核对
     )
     digits = (
         bare_digits(everything)
@@ -380,8 +419,8 @@ def check_brief(
         chars = spoken_chars(text)
         if band:
             low, high = int(band[0]), int(band[1])
-            # 2% grace only: a near miss is not worth another call.
-            if chars < low * 0.98 or chars > high * 1.02:
+            # 2% grace for the model's own tries; a salvage allows more (SALVAGE_GRACE).
+            if chars < low * (1 - grace) or chars > high * (1 + grace):
                 raise BriefIssue(
                     "length",
                     str(chars),
@@ -583,11 +622,21 @@ def brief_result(
     reference: WritingReference | None,
     analysis: WritingAnalysis | None,
     removed: list[str],
+    *,
+    grace: float = 0.02,
+    salvaged: list[str] | None = None,
 ) -> dict[str, Any]:
-    text = check_brief(draft, basis, facts, reference, analysis)
+    text = check_brief(draft, basis, facts, reference, analysis, grace=grace)
     chars = spoken_chars(text)
     words = basis.get("words")
     notes = user_notes(draft, facts, removed, draft.missing_facts)
+    if salvaged:
+        notes["removed"] = [*salvaged, *notes["removed"]][:6]
+    confirm = typo_confirmations(
+        f"{draft.publish_title}\n{draft.publish_body}\n{text}", facts
+    )
+    if confirm:
+        notes["suggest"] = [*confirm, *notes["suggest"]][:5]
     draft.warnings = [*notes["unused"], *notes["removed"]][:30]
     return {
         "draft": draft.model_dump(mode="json"),
@@ -639,6 +688,8 @@ def plan_brief_draft(
     receipt: dict[str, Any] = {"writing_rules": rules, "attempts": [], "mode": "brief"}
     rejected: dict[str, Any] = {}
     tries = 1 if basis.get("single_attempt") else 2
+    # The last parsed output that failed a hard rule: salvaged after the tries.
+    failed: tuple[BriefOutput, BriefIssue] | None = None
     for attempt in range(tries):
         data = service.request(
             "planner",
@@ -663,9 +714,10 @@ def plan_brief_draft(
             {"provider_id": data.get("id"), "usage": data.get("usage")}
         )
         content: Any = None
+        output: BriefOutput | None = None
         try:
             content = data["choices"][0]["message"]["content"]
-            output = BriefOutput.model_validate(parse_json(content))
+            output = BriefOutput.model_validate(output_fields(parse_json(content)))
             draft, removed = build_draft(output, basis)
             return brief_result(
                 draft, basis, facts, reference, analysis, removed
@@ -692,6 +744,8 @@ def plan_brief_draft(
             hint = getattr(error, "hint", "") or "输出不是要求的JSON格式"
             if isinstance(error, BriefIssue):
                 rejected["validation_issue"] = {**error.issue, "hint": hint[:200]}
+                if output is not None:
+                    failed = (output, error)
             if attempt + 1 < tries and isinstance(content, str):
                 messages = [
                     *messages,
@@ -703,7 +757,196 @@ def plan_brief_draft(
                         + "。只改这个问题，其余规则不变，重新输出完整JSON。",
                     },
                 ]
+    if failed is not None:
+        saved = salvage(failed[0], failed[1], basis, facts, reference, analysis)
+        if saved is not None:
+            result, steps = saved
+            receipt["salvaged"] = {"issue": failed[1].issue, "steps": steps}
+            return result, receipt
     return rejected, receipt
+
+
+# ------------------------------------------------------------- salvage ----
+
+SALVAGE_GRACE = 0.15  # 交付时字数可以偏出档位 15%
+SALVAGE_STEPS = 8
+MIN_LINES = 3
+# Rules whose offending text can simply be cut out (deleting adds no facts).
+CUTTABLE = {
+    "numeric",
+    "unbacked",
+    "benchmark_brand",
+    "forbidden",
+    "restricted",
+    "placeholder",
+    "visitor_voice",
+    "peer_talk",
+}
+SENTENCE = re.compile(r"[^。！？!?；;\n]+[。！？!?；;]?")
+
+
+def output_fields(value: Any) -> Any:
+    """模型偶尔多带字段（如把 response_format 的 ``type`` 抄进来）：只留认得的。"""
+    if isinstance(value, dict):
+        return {k: v for k, v in value.items() if k in BriefOutput.model_fields}
+    return value
+
+
+def offends(text: str, issue: BriefIssue, facts: WritingFacts) -> bool:
+    """Whether this one line / title / body sentence breaks the rule again."""
+    from .video_writing_provider import restricted_claim
+
+    kind = issue.issue["kind"]
+    if not text.strip():
+        return False
+    if kind == "numeric":
+        declared_text = "\n".join(f.value or "" for f in declared_facts(facts))
+        loose = loose_numbers(declared_text)
+        invented = {
+            n
+            for n, _ in number_claims(text) - number_claims(declared_text)
+            if n not in loose
+        }
+        digits = (
+            bare_digits(text)
+            - bare_digits(declared_text)
+            - {n for n, _ in number_claims(declared_text)}
+        )
+        return bool(invented or digits)
+    if kind == "restricted":
+        return bool(restricted_claim(text, facts))
+    if kind == "placeholder":
+        return bool(PLACEHOLDER.search(text))
+    if kind == "visitor_voice":
+        return any(p.search(text) for p in VISITOR)
+    if kind == "peer_talk":
+        return any(p.search(text) for p in PEER)
+    if kind == "unbacked":
+        declared_text = "\n".join(f.value or "" for f in declared_facts(facts))
+        return any(
+            m.group(0).lower() not in declared_text.lower()
+            for m in UNBACKED.finditer(text)
+        )
+    term = str(issue.issue.get("text") or "")
+    return bool(term) and term in text
+
+
+def trim_to(lines: list[str], high: int) -> list[str]:
+    """太长：从倒数第二句往前删（保留开头和最后的号召），直到进入宽限。"""
+    lines = list(lines)
+    limit = high * (1 + SALVAGE_GRACE)
+    while len(lines) > MIN_LINES and spoken_chars("".join(lines)) > limit:
+        del lines[-2]
+    return lines
+
+
+def salvage(
+    output: BriefOutput,
+    issue: BriefIssue,
+    basis: dict[str, Any],
+    facts: WritingFacts,
+    reference: WritingReference | None,
+    analysis: WritingAnalysis | None,
+) -> tuple[dict[str, Any], list[str]] | None:
+    """重写仍不过时，由代码删掉出问题的句子后交付（删字不会多出事实）。
+
+    Only cuts: never adds words. Gives up (None) when too little is left, the
+    length is far outside the band, or the same problem keeps coming back.
+    """
+    # Sentence level, the same split the saved draft uses.
+    script = normalise_lines(list(output.script))[0] or list(output.script)
+    title, body = output.publish_title, output.publish_body
+    angle = basis.get("angle") or {}
+    words = basis.get("words")
+    notes: list[str] = []
+    steps: list[str] = []
+    current = issue
+    for _ in range(SALVAGE_STEPS):
+        kind = current.issue["kind"]
+        if kind in CUTTABLE:
+            before = (script, title, body)
+            kept = [line for line in script if not offends(line, current, facts)]
+            cut_lines = len(script) - len(kept)
+            if offends(title, current, facts):
+                title = str(angle.get("name") or "")[:20]
+            if offends(body, current, facts):
+                body = "".join(
+                    s for s in SENTENCE.findall(body) if not offends(s, current, facts)
+                ).strip()
+            if (kept, title, body) == before:
+                return None  # nothing to cut: the rule cannot be met this way
+            script = kept
+            what = str(current.issue.get("text") or "")[:20]
+            where = f"{cut_lines}句" if cut_lines else "标题或正文里的说法"
+            if kind == "numeric":
+                notes.append(f"含「{what}」的{where}（你没写过这个数字）")
+            else:
+                notes.append(f"{where}：{ISSUE_NOTE.get(kind, '没有依据的说法')}")
+        elif kind == "length" and words:
+            chars = spoken_chars("".join(script))
+            low, high = int(words[0]), int(words[1])
+            if chars < low * (1 - SALVAGE_GRACE):
+                return None  # too short: cutting cannot help
+            trimmed = trim_to(script, high)
+            if trimmed == script:
+                return None
+            notes.append(f"{len(script) - len(trimmed)}句次要的话（控制时长）")
+            script = trimmed
+        elif kind == "repetition":
+            term = str(current.issue.get("text") or "")
+            seen, kept = 0, []
+            for line in script:
+                count = line.count(term) if term else 0
+                if count and seen + count > REPEAT_LIMIT:
+                    continue  # a later line repeating the same point
+                seen += count
+                kept.append(line)
+            if kept == script:
+                return None
+            notes.append(f"{len(script) - len(kept)}句重复「{term}」的话")
+            script = kept
+        else:
+            return None
+        if len([line for line in script if line.strip()]) < MIN_LINES:
+            return None
+        steps.append(kind)
+        try:
+            fixed = BriefOutput(
+                publish_title=title,
+                publish_body=body,
+                script=script,
+                missing=output.missing,
+            )
+            draft, removed = build_draft(fixed, basis)
+            result = brief_result(
+                draft,
+                basis,
+                facts,
+                reference,
+                analysis,
+                removed,
+                grace=SALVAGE_GRACE,
+                salvaged=[f"去掉了{n}" for n in notes],
+            )
+        except BriefIssue as error:
+            current = error
+            continue
+        except ValueError:
+            return None
+        result["salvaged"] = steps
+        return result, steps
+    return None
+
+
+ISSUE_NOTE = {
+    "unbacked": "没有依据的说法",
+    "benchmark_brand": "带了别人视频里品牌或店名的话",
+    "forbidden": "含你设的禁用词的话",
+    "restricted": "你不让写的内容",
+    "placeholder": "没填完的话",
+    "visitor_voice": "顾客口吻的话",
+    "peer_talk": "对同行说的话",
+}
 
 
 # ---------------------------------------------------- skeleton compare ----

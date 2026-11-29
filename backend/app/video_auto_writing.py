@@ -1427,6 +1427,7 @@ def orchestrate(
     except LeaseLost:
         log.info("auto writing %s: lease taken over, this executor stops", run_id)
     except Exception:  # noqa: BLE001 - keep the run resumable
+        log.exception("auto writing %s interrupted", run_id)
         finish(run, "awaiting_resume", INTERRUPTED_CODE, INTERRUPTED_MESSAGE)
     finally:
         alive.set()

@@ -321,3 +321,32 @@ def test_main_caption_steps_aside_while_a_scene_shows_its_own_caption():
         ("很多人问我用的是哪款", 11.0, 12.6),
     ]
     assert {r["group_id"] for r in removed} == {"Z-M02"} and len(removed) == 3
+
+
+def test_combo_native_short_captions_must_fit_one_line():
+    from types import SimpleNamespace
+
+    from app.video_editing_combo_templates import validate_combo_plan
+
+    words = "打开降噪键盘声和空调声都安静了。"
+    tokens = [SimpleNamespace(id=f"t{i}", text=ch) for i, ch in enumerate(words)]
+    transcript = SimpleNamespace(tokens=tokens)
+
+    def plan(last: int) -> SimpleNamespace:
+        anchor = SimpleNamespace(
+            path="/content/captions/1/text",
+            first_token_id="t0",
+            last_token_id=f"t{last}",
+        )
+        title = SimpleNamespace(
+            path="/content/title", first_token_id="t0", last_token_id="t15"
+        )
+        return SimpleNamespace(
+            beats=[SimpleNamespace(group_id="Z-M06", native_text=[anchor, title])]
+        )
+
+    template_id = sorted(COMBO_TEMPLATE_IDS)[0]
+    validate_combo_plan(plan(10), transcript, template_id)  # 11 字
+    with pytest.raises(ValueError, match="单行"):
+        validate_combo_plan(plan(14), transcript, template_id)  # 15 字
+    validate_combo_plan(plan(14), transcript, PRODUCT_GROUP_ID)

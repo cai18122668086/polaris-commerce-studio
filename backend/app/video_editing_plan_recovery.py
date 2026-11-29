@@ -1480,7 +1480,7 @@ def native_check(
         require_yy08_question=True,
     )
     planner.validate_template_images(plan, ctx.runtime, ctx.cards)
-    planner.validate_template_style(plan, ctx.runtime)
+    planner.validate_template_style(plan, ctx.runtime, ctx.transcript)
     if ctx.template is not None:
         planner.validate_template_plan(plan, ctx.template, complete=False)
     return plan, asset_repairs, window_repairs, relation

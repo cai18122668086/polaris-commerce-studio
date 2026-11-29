@@ -121,6 +121,7 @@ COMBO_EDITORIAL_PROMPT = (
     "否则不合格；Z-M17 只需两个一至八字的实录短语，"
     "Z-M02 只需一段三个短句的判断，几乎每条口播都能用上。"
     "Z-M04 全片最多用一次。纯字幕动效作为补充，相邻两段不要用同一种。"
+    "画面上同一时间只出一行字：各组自带的短字幕（captions 文字槽）每段不超过 11 个字。"
     "Z-M17 的 ghost 绑定第一短语前的实录词，phrase0、phrase1 各取一至八字，"
     "原生短字幕取后续原话，英文槽不填写，人物取同一时刻的同期原片。"
 )
@@ -337,6 +338,38 @@ def hide_captions_under_native_text(episode: dict[str, Any]) -> list[dict[str, A
         captions = kept
     episode["captions"] = captions
     return removed
+
+
+COMBO_NATIVE_LINE_CHARS = 11
+_NATIVE_CAPTION = re.compile(r"^/content/captions/\d+/text$")
+_CLAUSE_MARKS = re.compile(r"[，,。！!？?；;：:、“”\"‘’'「」『』（）()…—～~·\s]")
+
+
+def validate_combo_plan(plan: Any, transcript: Any, template_id: str | None) -> None:
+    """Combination templates show one line of text: native short captions too.
+
+    A scene's own short caption (``/content/captions/i/text``) longer than one
+    line wraps to two lines in the original renderer. Raise so the planner's
+    feedback retry asks for a shorter spoken phrase.
+    """
+    if template_id not in COMBO_TEMPLATE_IDS:
+        return
+    positions = {token.id: i for i, token in enumerate(transcript.tokens)}
+    for beat in plan.beats:
+        for anchor in beat.native_text:
+            if not _NATIVE_CAPTION.match(anchor.path):
+                continue
+            first = positions.get(anchor.first_token_id)
+            last = positions.get(anchor.last_token_id)
+            if first is None or last is None:
+                continue
+            text = "".join(t.text for t in transcript.tokens[first : last + 1])
+            if len(_CLAUSE_MARKS.sub("", text)) > COMBO_NATIVE_LINE_CHARS:
+                raise ValueError(
+                    f"组合模板的场景短字幕必须单行：{beat.group_id} 的 {anchor.path} "
+                    f"有 {len(_CLAUSE_MARKS.sub('', text))} 字，"
+                    f"请改选不超过 {COMBO_NATIVE_LINE_CHARS} 字的完整实录短语。"
+                )
 
 
 def combo_definition(

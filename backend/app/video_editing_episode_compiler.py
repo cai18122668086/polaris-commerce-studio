@@ -61,6 +61,7 @@ from .video_editing_combo_templates import (
     COMBO_CAPTION_CHARS,
     apply_combo_fonts,
     hide_captions_under_native_text,
+    write_picture_inserts,
 )
 from .video_editing_contracts import NativeRenderEdits, SemanticPlan, Transcript
 from .video_editing_cut_scenes import CUT_TEMPLATE_ID
@@ -1245,6 +1246,7 @@ def compile_episode(
         removed = remove_duplicate_captions(episode, captions)
         if authoring.overlay_template_id in COMBO_TEMPLATE_IDS:
             removed.extend(hide_captions_under_native_text(episode))
+            write_picture_inserts(root, episode, semantic, transcript, asset_files)
         display = copy.deepcopy(episode["captions"])
         layout_captions(episode, display, settings)
         reserve_caption_lane(episode, removed, bridges)

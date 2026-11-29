@@ -86,6 +86,76 @@ def _duration(settings: Settings, path: Path) -> float:
     return float(json.loads(result.stdout)["format"]["duration"])
 
 
+def picture_rows(root: Path) -> list[dict[str, Any]]:
+    from .video_editing_combo_templates import COMBO_PICTURE_INSERTS
+
+    path = root / COMBO_PICTURE_INSERTS
+    if not path.is_file():
+        return []
+    rows = read_json(path).get("inserts") or []
+    for row in rows:
+        if sha256(Path(row["path"])) != row["sha256"]:
+            raise ValueError("Picture insert source changed")
+        if not 0 <= row["start_seconds"] < row["end_seconds"]:
+            raise ValueError("Picture insert window invalid")
+    return rows
+
+
+def _frame(settings: Settings, path: Path) -> tuple[int, int]:
+    ffprobe = getattr(settings, "video_editing_ffprobe", None) or "ffprobe"
+    result = subprocess.run(
+        [
+            ffprobe,
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=width,height",
+            "-of",
+            "json",
+            str(path),
+        ],
+        capture_output=True,
+        check=True,
+        timeout=120,
+    )
+    stream = json.loads(result.stdout)["streams"][0]
+    return int(stream["width"]), int(stream["height"])
+
+
+def picture_graph(
+    pictures: list[dict[str, Any]], first_input: int, width: int, height: int
+) -> str:
+    """Card above the caption lane: white edge, fade in/out, slight settle."""
+    if not pictures:
+        return "[0:v]null[vout]"
+    box_w, box_h = round(width * 0.84) // 2 * 2, round(height * 0.56) // 2 * 2
+    edge = max(4, round(width * 0.008))
+    top = round(height * 0.09)
+    parts, label = [], "[0:v]"
+    for i, row in enumerate(pictures):
+        k = first_input + i
+        a, b = row["start_seconds"], row["end_seconds"]
+        fade = 0.18
+        parts.append(
+            f"[{k}:v]scale=w={box_w - 2 * edge}:h={box_h - 2 * edge}:"
+            "force_original_aspect_ratio=decrease,"
+            f"pad=iw+{2 * edge}:ih+{2 * edge}:{edge}:{edge}:color=white,"
+            "format=rgba,"
+            f"fade=t=in:st={a:.3f}:d={fade}:alpha=1,"
+            f"fade=t=out:st={max(a, b - fade):.3f}:d={fade}:alpha=1[p{i}]"
+        )
+        out = f"[v{i}]"
+        parts.append(
+            f"{label}[p{i}]overlay=x=(W-w)/2:y={top}:"
+            f"enable='between(t,{a:.3f},{b:.3f})'{out}"
+        )
+        label = out
+    parts.append(f"{label}null[vout]")
+    return ";".join(parts)
+
+
 def mix_own_sounds(
     final: Path,
     root: Path,
@@ -95,19 +165,54 @@ def mix_own_sounds(
     run: Callable[[list[str], Path, Settings, Callable[[], None], str], Path],
 ) -> tuple[Path, dict[str, Any]]:
     cues = own_cues(root)
+    pictures = picture_rows(root)
+    swipe = own_assets()["own-swipe"]
+    cues = [
+        *cues,
+        *(
+            {
+                "asset_id": "own-swipe",
+                "asset_sha256": swipe["sha256"],
+                "anchor_seconds": row["start_seconds"],
+                "target_peak_dbfs": -24.0,
+            }
+            for row in pictures
+        ),
+    ]
     output = final.with_name(final.stem + "-own-sfx.mp4")
     arguments = [settings.video_editing_ffmpeg, "-nostdin", "-y", "-i", str(final)]
     for cue in cues:
         arguments += ["-i", str(own_file(cue["asset_id"]))]
+    first_picture = 1 + len(cues)
+    total = _duration(settings, final)
+    for row in pictures:
+        arguments += ["-loop", "1", "-t", f"{total:.3f}", "-i", row["path"]]
+    width, height = _frame(settings, final)
+    video = (
+        ["-map", "0:v", "-c:v", "copy"]
+        if not pictures
+        else [
+            "-map",
+            "[vout]",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "18",
+            "-pix_fmt",
+            "yuv420p",
+        ]
+    )
+    graph = filter_graph(cues)
+    if pictures:
+        graph += ";" + picture_graph(pictures, first_picture, width, height)
     arguments += [
         "-filter_complex",
-        filter_graph(cues),
-        "-map",
-        "0:v",
+        graph,
+        *video,
         "-map",
         "[mix]",
-        "-c:v",
-        "copy",
         "-c:a",
         "aac",
         "-b:a",
@@ -135,8 +240,16 @@ def mix_own_sounds(
                     "group_id",
                     "anchor_seconds",
                 )
+                if key in cue
             }
             for cue in cues
+        ],
+        "picture_inserts": [
+            {
+                key: row[key]
+                for key in ("material_id", "start_seconds", "end_seconds", "sentence")
+            }
+            for row in pictures
         ],
         "license": "CC0-1.0",
         "loudness": {"integrated_lufs": TARGET_LUFS, "true_peak_db": TARGET_TRUE_PEAK},

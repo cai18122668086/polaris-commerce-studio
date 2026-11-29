@@ -5,7 +5,7 @@ import re
 from itertools import pairwise
 
 from .video_editing_contracts import SemanticBeat, Transcript
-from .video_editing_first_groups import PRODUCT_GROUP_ID
+from .video_editing_first_groups import COMBO_TEMPLATE_IDS, PRODUCT_GROUP_ID
 from .video_editing_materials import project_image_digests
 
 HANDOFF_TEMPLATE_ID = "unified-handoff-v1"
@@ -57,7 +57,11 @@ def handoff_blockers(
     cards: list[dict],
     unavailable: dict,
 ) -> None:
-    if not template or template["id"] not in {HANDOFF_TEMPLATE_ID, PRODUCT_GROUP_ID}:
+    if not template or template["id"] not in {
+        HANDOFF_TEMPLATE_ID,
+        PRODUCT_GROUP_ID,
+        *COMBO_TEMPLATE_IDS,
+    }:
         return
     selected = {slot["group_id"] for slot in template["slots"]}
     if not project_image_digests(cards):

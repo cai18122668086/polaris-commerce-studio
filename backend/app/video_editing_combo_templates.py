@@ -1,0 +1,139 @@
+"""Combination templates: a fixed set of verified native groups per template.
+
+Each combination template chooses a few picture groups (material carriers,
+turn/emphasis devices) and a few subtitle groups from the installed original
+library. The planner selects among these members only, following the editorial
+method (sentence groups, viewing task, no padding). Every member already runs in
+the cohesive knowledge/product pipelines, so the slots are reused verbatim.
+
+Fonts: a combination template renders with exactly four open fonts (OFL). The
+unified groups and the main caption already use Noto Sans SC Bold and Source Han
+Serif Bold; subtitle and hypit groups have their bundled font paths mapped to
+the nearest of the four before compilation.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from .video_editing_first_groups import COMBO_GOODS_TEMPLATE_ID, COMBO_TEMPLATE_IDS
+
+COMBO_POLICY_VERSION = "tengli.combo-template/1"
+
+_SANS = "pkg://assets/fonts/Noto_Sans_SC_Bold--d1961be1161e.otf"
+_SERIF = "pkg://assets/fonts/思源宋体_Bold--706b8c0de2de.otf"
+_HEAVY = "pkg://assets/fonts/思源黑体_CN_Heavy--88c749b0a54a.otf"
+_DISPLAY = "pkg://assets/fonts/得意黑_斜体--b447d7e781f0.ttf"
+COMBO_FONTS = (_SANS, _SERIF, _HEAVY, _DISPLAY)
+
+# Bundled original font -> one of the four combination fonts (closest role).
+_FONT_MAP = {
+    "pkg://assets/fonts/Noto_Sans_SC--a2b93e6c2db0.otf": _SANS,
+    "pkg://assets/fonts/Noto_Sans_SC_Bold--d1961be1161e.otf": _SANS,
+    "pkg://assets/fonts/Noto_Sans_SC_Medium--9c62ceb174d7.otf": _SANS,
+    "pkg://assets/fonts/Noto_Sans_SC_Thin--a3041811a78c.ttf": _SANS,
+    "pkg://assets/fonts/思源黑体_CN_Bold--62383707c086.otf": _SANS,
+    "pkg://assets/fonts/Noto_Sans_SC_Black--f6a468a9a727.ttf": _HEAVY,
+    "pkg://assets/fonts/思源黑体_CN_Heavy--88c749b0a54a.otf": _HEAVY,
+    "pkg://assets/fonts/Noto_Serif_SC--e8f396decc1f.otf": _SERIF,
+    "pkg://assets/fonts/Noto_Serif_SC_Bold--24693d48bdb9.otf": _SERIF,
+    "pkg://assets/fonts/思源宋体_Bold--706b8c0de2de.otf": _SERIF,
+    "pkg://assets/fonts/Source_Han_Serif_SC_Heavy--152bc1c4535b.ttf": _SERIF,
+    "pkg://assets/fonts/荆南麦圆体-Regular--94ea78c51086.ttf": _DISPLAY,
+    "pkg://assets/fonts/Ma_Shan_Zheng_Regular--dc5c09e97580.ttf": _DISPLAY,
+    "pkg://assets/fonts/Zhi_Mang_Xing_Regular--644e0cae9b40.ttf": _DISPLAY,
+    "pkg://assets/fonts/抖音美好体_Bold--fbecfacdfac3.ttf": _DISPLAY,
+    "pkg://assets/fonts/得意黑_斜体--b447d7e781f0.ttf": _DISPLAY,
+}
+
+# name, signature groups, member groups (picture groups first, then subtitles)
+COMBO_DEFINITIONS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
+    COMBO_GOODS_TEMPLATE_ID: (
+        "好物种草",
+        ("Z-M04", "Z-M13", "W-R10"),
+        (
+            # 放素材
+            "Z-M13",
+            "W-R10",
+            "W-R08",
+            # 转折、强调、结构
+            "Z-M04",
+            "Z-M09",
+            "Z-M01",
+            "Z-M14",
+            "W-R03",
+            # 字幕动效
+            "AHG-S02",
+            "SG-S03",
+            "AH-S05",
+            "BG-S06",
+            "SG-S09",
+        ),
+    ),
+}
+if set(COMBO_DEFINITIONS) != COMBO_TEMPLATE_IDS:
+    raise RuntimeError("Combination template ids and definitions differ")
+
+# Condensed from the bundle's「AI剪辑秘籍｜通用方法」sections 1, 3, 5 and 6.
+COMBO_EDITORIAL_PROMPT = (
+    "\n组合模板剪辑方法/1：先通读完整口播，写清观众每一段需要理解、判断或感受什么，再决定是否加画面。"
+    "按完整句群组织，不按单句或关键词机械触发；一个句群可以跨多句。"
+    "每个句群先判断关系：并列分类、对照比较、步骤、因果解释、纠错、条件否定转折、定义、归纳结论、情绪态度。"
+    "再在四条路线里选：人物主导（态度、自我介绍、情绪、承接句留给同期人物，用 Z-M00）、"
+    "画面主导（要看商品、证据、场景时用放素材的组，且必须有语义相符的本期素材）、"
+    "文字主导（定义、重点判断、数字规格用字幕动效或文字组）、图文协作。"
+    "并列只在原话真有两到三项同级事项时用；对照与纠偏只在原话真有前后反差时用；"
+    "结论接力放在一段论述的收束处。保留否定、条件、数字和单位。"
+    "同一动效组全片最多用两次，不为凑多样性硬用；动效之间留同期人物喘息，"
+    "相邻两段不用同一种轮廓的机制。开场三秒内用第一句实际信息做钩子，结尾回收已讲信息，不新增事实。"
+)
+
+
+def combo_definition(
+    template_id: str | None,
+) -> tuple[str, tuple[str, ...], tuple[str, ...]] | None:
+    return COMBO_DEFINITIONS.get(template_id or "")
+
+
+def combo_font_path(path: str) -> str:
+    """Map a bundled original font path to the combination font for its role."""
+    if path in COMBO_FONTS:
+        return path
+    mapped = _FONT_MAP.get(path)
+    if mapped is None:
+        raise ValueError(f"组合模板不支持该字体：{path}")
+    return mapped
+
+
+def apply_combo_fonts(
+    template_id: str | None, config: dict[str, Any]
+) -> dict[str, str]:
+    """Rewrite bundled font paths in a native job config to the four fonts.
+
+    Returns {config pointer: new path} for the recipe's parameter decisions.
+    Paths that reference registered external fonts (input://) are refused: the
+    combination members are chosen so that none of them needs one.
+    """
+    if template_id not in COMBO_TEMPLATE_IDS:
+        return {}
+    changed: dict[str, str] = {}
+    fonts = config.get("fonts")
+    if not isinstance(fonts, dict):
+        return changed
+    for role, value in fonts.items():
+        if isinstance(value, dict) and isinstance(value.get("path"), str):
+            pointer, current = f"/fonts/{role}/path", value["path"]
+        elif isinstance(value, str):
+            pointer, current = f"/fonts/{role}", value
+        else:
+            continue
+        if current.startswith("input://"):
+            raise ValueError(f"组合模板成员不能使用外部字体：{pointer}")
+        mapped = combo_font_path(current)
+        if mapped != current:
+            if isinstance(value, dict):
+                value["path"] = mapped
+            else:
+                fonts[role] = mapped
+            changed[pointer] = mapped
+    return changed

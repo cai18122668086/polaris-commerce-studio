@@ -6,6 +6,7 @@ silently replaced by shared subtitles. Historical captures have no style policy.
 
 from copy import deepcopy
 
+from .video_editing_combo_templates import COMBO_DEFINITIONS
 from .video_editing_contracts import SemanticPlan, SemanticRelationItem, Transcript
 
 STYLE_POLICY_VERSION = "tengli.template-style/1"
@@ -104,6 +105,14 @@ STYLES = {
         "clips",
         "workflow",
     ),
+    "combo-goods-v1": _style(
+        "好物种草",
+        "组合动效",
+        "Z-M04 Z-M13 W-R10",
+        "人物钩子 / 商品素材放大 / 重点字幕 / 结论接力",
+        "建议 2–3 张商品或使用场景图（可选）；无图时只用文字与人物动效",
+        "images",
+    ),
 }
 
 # Product choices are deliberately smaller than the engine combination catalog.
@@ -120,6 +129,10 @@ COHESIVE_MEMBERS = {
     "unified-chapter-v1": "Z-M15",
     "unified-paper-typewriter-v1": "Z-M11",
     "chenxi-broll-v1": "CXBR01 CXBR02 CXBR03 CXBR04 CXBR05",
+    **{
+        template_id: " ".join(members)
+        for template_id, (_, _, members) in COMBO_DEFINITIONS.items()
+    },
 }
 
 
@@ -129,7 +142,8 @@ def style_policy(template: dict | None, *, cohesive: bool = False) -> dict | Non
         or template["id"] not in STYLES
         or (
             not cohesive
-            and template["id"] in {"product-explainer-v1", "knowledge-talk-v1"}
+            and template["id"]
+            in {"product-explainer-v1", "knowledge-talk-v1", *COMBO_DEFINITIONS}
         )
     ):
         return None

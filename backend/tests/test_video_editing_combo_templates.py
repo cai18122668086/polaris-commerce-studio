@@ -1,0 +1,103 @@
+"""Combination templates: verified members, four open fonts, editorial prompt."""
+
+import pytest
+
+from app.video_editing_combo_templates import (
+    _FONT_MAP,
+    COMBO_DEFINITIONS,
+    COMBO_EDITORIAL_PROMPT,
+    COMBO_FONTS,
+    apply_combo_fonts,
+)
+from app.video_editing_first_groups import (
+    COMBO_TEMPLATE_IDS,
+    FIRST_MOTION_GROUPS,
+    KNOWLEDGE_GROUP_ID,
+    PRODUCT_GROUP_ID,
+)
+from app.video_editing_overlay_templates import (
+    AUTOMATIC_TEMPLATE_DEPENDENCIES,
+    overlay_template,
+    overlay_templates,
+)
+from app.video_editing_template_audio import TEMPLATE_TRACKS
+from app.video_editing_template_styles import (
+    COHESIVE_MEMBERS,
+    PUBLIC_TEMPLATE_IDS,
+    STYLES,
+    style_policy,
+)
+from app.video_editing_unified_scenes import UNIFIED_TEMPLATES
+
+
+def test_combo_templates_are_public_cohesive_members_of_the_editorial_family():
+    assert set(COMBO_DEFINITIONS) == COMBO_TEMPLATE_IDS
+    listed = {t["id"] for t in overlay_templates()}
+    for template_id, (name, signature, members) in COMBO_DEFINITIONS.items():
+        assert template_id in FIRST_MOTION_GROUPS and template_id in UNIFIED_TEMPLATES
+        assert template_id in PUBLIC_TEMPLATE_IDS and template_id in listed
+        assert STYLES[template_id]["name"] == name
+        assert STYLES[template_id]["signature_group_ids"] == list(signature)
+        assert set(signature) <= set(members) and len(set(members)) == len(members)
+        assert COHESIVE_MEMBERS[template_id].split() == list(members)
+        policy = style_policy(overlay_template(template_id), cohesive=True)
+        assert policy["allowed_group_ids"] == list(members)
+        assert style_policy(overlay_template(template_id)) is None
+        assert TEMPLATE_TRACKS[template_id] == TEMPLATE_TRACKS[PRODUCT_GROUP_ID]
+
+
+def test_combo_slots_reuse_the_verified_editorial_slots_verbatim():
+    knowledge = {
+        s["group_id"]: s for s in overlay_template(KNOWLEDGE_GROUP_ID)["slots"]
+    }
+    product = {s["group_id"]: s for s in overlay_template(PRODUCT_GROUP_ID)["slots"]}
+    for template_id, (_, _, members) in COMBO_DEFINITIONS.items():
+        slots = overlay_template(template_id)["slots"]
+        assert [s["group_id"] for s in slots] == list(members)
+        for slot in slots:
+            assert slot == knowledge.get(
+                slot["group_id"], product.get(slot["group_id"])
+            )
+
+
+def test_combo_members_need_no_registered_external_font():
+    for _, _, members in COMBO_DEFINITIONS.values():
+        for group in members:
+            assert not any(
+                dep.startswith("font-")
+                for dep in AUTOMATIC_TEMPLATE_DEPENDENCIES.get(group, ())
+            ), group
+
+
+def test_combo_fonts_are_exactly_four_bundled_open_fonts():
+    assert len(set(COMBO_FONTS)) == 4
+    assert set(_FONT_MAP.values()) == set(COMBO_FONTS)
+    assert all(path.startswith("pkg://assets/fonts/") for path in _FONT_MAP)
+
+
+def test_apply_combo_fonts_maps_roles_and_refuses_external_fonts():
+    template_id = sorted(COMBO_TEMPLATE_IDS)[0]
+    config = {
+        "fonts": {
+            "prefix": {
+                "path": "pkg://assets/fonts/荆南麦圆体-Regular--94ea78c51086.ttf"
+            },
+            "keyword": {"path": "pkg://assets/fonts/思源宋体_Bold--706b8c0de2de.otf"},
+            "serif": "pkg://assets/fonts/Source_Han_Serif_SC_Heavy--152bc1c4535b.ttf",
+        }
+    }
+    changed = apply_combo_fonts(template_id, config)
+    assert set(changed) == {"/fonts/prefix/path", "/fonts/serif"}
+    assert config["fonts"]["prefix"]["path"] == COMBO_FONTS[3]
+    assert config["fonts"]["keyword"]["path"] == COMBO_FONTS[1]
+    assert config["fonts"]["serif"] == COMBO_FONTS[1]
+    assert apply_combo_fonts(PRODUCT_GROUP_ID, {"fonts": {"a": "x"}}) == {}
+    with pytest.raises(ValueError):
+        apply_combo_fonts(template_id, {"fonts": {"a": {"path": "input://font-x"}}})
+    with pytest.raises(ValueError):
+        apply_combo_fonts(template_id, {"fonts": {"a": {"path": "pkg://other.ttf"}}})
+
+
+def test_combo_editorial_prompt_carries_the_method_rules():
+    for rule in ("句群", "观众", "最多用两次", "不为凑多样性", "保留否定"):
+        assert rule in COMBO_EDITORIAL_PROMPT

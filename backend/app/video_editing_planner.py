@@ -23,6 +23,7 @@ from .video_editing_browser_clocks import (
 )
 from .video_editing_catalog import validate_choice_snapshot
 from .video_editing_collage_scene import COLLAGE_TEMPLATE_ID
+from .video_editing_combo_templates import COMBO_EDITORIAL_PROMPT
 from .video_editing_condition_anchors import (
     measured_conditions,
     validate_condition_coverage,
@@ -31,6 +32,7 @@ from .video_editing_contracts import SemanticPlan, Transcript
 from .video_editing_crowd_scene import CROWD_TEMPLATE_ID
 from .video_editing_cut_scenes import CUT_TEMPLATE_ID
 from .video_editing_first_groups import (
+    COMBO_TEMPLATE_IDS,
     DENSITY_OUTPUT_TOKENS,
     DENSITY_POLICY,
     DENSITY_PROMPT,
@@ -851,6 +853,8 @@ def build_request(
                 "原生槽不能分别呈现多个分项时，使用完整短句说明，不伪造多个独立图卡。"
                 "CX-G04三个标签各1至4字，relation_item边界与标签的实际词边界一致，说明由主字幕保留。"
             )
+    if template is not None and template["id"] in COMBO_TEMPLATE_IDS:
+        message += COMBO_EDITORIAL_PROMPT
     if compact_groups and template is not None:
         group_policy = (runtime or {}).get("first_groups_policy")
         readable_policy = group_policy in READABLE_POLICIES

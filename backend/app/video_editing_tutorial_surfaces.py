@@ -125,6 +125,15 @@ _SURFACES = {
         "#ECDBAA",
         "tab",
     ),
+    "combo-goods-v1": _native(
+        "combo-goods",
+        (54, 1158, 972, 520),
+        (270, 104),
+        540,
+        "#1F1B17",
+        "#E2C08D",
+        "line",
+    ),
     "bihuo-08-v1": _native(
         "meadow-rays",
         (44, 228, 992, 532),

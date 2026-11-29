@@ -26,6 +26,7 @@ from .video_editing_collage_scene import COLLAGE_TEMPLATE_ID
 from .video_editing_combo_templates import (
     COMBO_EDITORIAL_PROMPT,
     normalize_combo_cut_relations,
+    trim_combo_subtitle_leads,
 )
 from .video_editing_condition_anchors import (
     measured_conditions,
@@ -413,6 +414,10 @@ def normalize_response_plan(
     window_repairs.extend(relation_repairs)
     normalized, cut_repairs = normalize_combo_cut_relations(normalized, template)
     window_repairs.extend(cut_repairs)
+    normalized, lead_repairs = trim_combo_subtitle_leads(
+        normalized, template, [token.id for token in transcript.tokens]
+    )
+    window_repairs.extend(lead_repairs)
     plan = SemanticPlan.model_validate(normalized)
     if template is not None:
         from .video_editing_unified_repair import repair_unified_beats

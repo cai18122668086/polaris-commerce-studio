@@ -14,6 +14,7 @@ the nearest of the four before compilation.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from .video_editing_first_groups import COMBO_GOODS_TEMPLATE_ID, COMBO_TEMPLATE_IDS
@@ -170,6 +171,172 @@ def normalize_combo_cut_relations(
                 }
             )
     return (changed or raw), repairs
+
+
+_SUBTITLE_LAYER = re.compile(r"^(?:AHG|AH|SG|BG|JJ)-S\d+$")
+_PRESENTER = "/media/presenter/path"
+
+
+def trim_combo_subtitle_leads(
+    raw: dict[str, Any], template: dict | None, token_ids: list[str]
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """A subtitle effect starts on the first word it shows.
+
+    A transparent subtitle layer is visible from its beat's first frame. When a
+    combination-template response starts such a beat earlier than its first
+    bound word (e.g. the question before a product name), the leading words
+    become their own plain presenter beat and the effect starts on time.
+    """
+    if not template or template.get("id") not in COMBO_TEMPLATE_IDS:
+        return raw, []
+    beats = raw.get("beats") if isinstance(raw, dict) else None
+    if not isinstance(beats, list):
+        return raw, []
+    positions = {token: i for i, token in enumerate(token_ids)}
+    presenter = next(
+        (
+            media.get("asset_id")
+            for beat in beats
+            if isinstance(beat, dict)
+            for media in beat.get("native_media") or []
+            if isinstance(media, dict) and media.get("path") == _PRESENTER
+        ),
+        None,
+    )
+    if presenter is None:
+        return raw, []
+    output: list[Any] = []
+    repairs: list[dict[str, Any]] = []
+    for beat in beats:
+        if not (
+            isinstance(beat, dict)
+            and _SUBTITLE_LAYER.match(str(beat.get("group_id", "")))
+            and beat.get("first_token_id") in positions
+        ):
+            output.append(beat)
+            continue
+        anchors = [
+            positions[row[key]]
+            for field, key in (
+                ("native_text", "first_token_id"),
+                ("native_events", "token_id"),
+            )
+            for row in beat.get(field) or []
+            if isinstance(row, dict) and row.get(key) in positions
+        ]
+        first = positions[beat["first_token_id"]]
+        if not anchors or min(anchors) <= first:
+            output.append(beat)
+            continue
+        start = min(anchors)
+        lead_last = token_ids[start - 1]
+        lead = {
+            **beat,
+            "id": f"{beat.get('id', 'beat')}-lead",
+            "group_id": "Z-M00",
+            "last_token_id": lead_last,
+            "emphasis_token_ids": [],
+            "relation": "explanation",
+            "asset_ids": [presenter],
+            "native_text": [
+                {
+                    "path": "/content/captions/0/text",
+                    "first_token_id": beat["first_token_id"],
+                    "last_token_id": lead_last,
+                    "punctuation": "preserve",
+                }
+            ],
+            "native_events": [
+                {
+                    "path": "/content/captions/0/start",
+                    "token_id": beat["first_token_id"],
+                    "edge": "start",
+                },
+                {
+                    "path": "/content/captions/0/end",
+                    "token_id": lead_last,
+                    "edge": "end",
+                },
+            ],
+            "native_media": [{"path": _PRESENTER, "asset_id": presenter}],
+            "relation_items": [],
+        }
+        for key in ("question_gloss", "translation_gloss"):
+            lead.pop(key, None)
+        effect = {
+            **beat,
+            "first_token_id": token_ids[start],
+            "emphasis_token_ids": [
+                t
+                for t in beat.get("emphasis_token_ids") or []
+                if t in positions and positions[t] >= start
+            ],
+        }
+        output.extend([lead, effect])
+        repairs.append(
+            {
+                "kind": "combo_subtitle_lead_to_presenter",
+                "beat_id": beat.get("id"),
+                "group_id": beat.get("group_id"),
+                "moved_tokens": start - first,
+            }
+        )
+    if not repairs:
+        return raw, []
+    return {**raw, "beats": output}, repairs
+
+
+def hide_captions_under_native_text(episode: dict[str, Any]) -> list[dict[str, Any]]:
+    """While a scene shows its own short caption, the main caption steps aside.
+
+    Combination templates show one line of text at a time: during each scene's
+    native caption window (first native caption start to last end) the main
+    caption rows are cut out, exactly like the LYO duplicate-caption removal.
+    """
+    windows = []
+    for shot in episode.get("shots", []):
+        rows = shot.get("config", {}).get("content", {}).get("captions")
+        if not isinstance(rows, list):
+            continue
+        rows = [
+            row
+            for row in rows
+            if isinstance(row, dict)
+            and str(row.get("text", "")).strip()
+            and isinstance(row.get("start"), int | float)
+            and isinstance(row.get("end"), int | float)
+        ]
+        if not rows:
+            continue
+        start = shot["start_seconds"] + min(row["start"] for row in rows)
+        end = min(
+            shot["end_seconds"], shot["start_seconds"] + max(row["end"] for row in rows)
+        )
+        if end > start:
+            windows.append((start, end, shot["group_id"]))
+    removed: list[dict[str, Any]] = []
+    captions = episode.get("captions", [])
+    for start, end, group in windows:
+        kept = []
+        for row in captions:
+            if row["start_seconds"] < end and start < row["end_seconds"]:
+                if row["start_seconds"] < start - 0.05:
+                    kept.append({**row, "end_seconds": start})
+                if end + 0.05 < row["end_seconds"]:
+                    kept.append({**row, "start_seconds": end})
+                removed.append(
+                    {
+                        "group_id": group,
+                        "text": row["text"],
+                        "start_seconds": max(start, row["start_seconds"]),
+                        "end_seconds": min(end, row["end_seconds"]),
+                    }
+                )
+            else:
+                kept.append(row)
+        captions = kept
+    episode["captions"] = captions
+    return removed
 
 
 def combo_definition(

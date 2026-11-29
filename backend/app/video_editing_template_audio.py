@@ -13,7 +13,8 @@ VISIBLE_SHOT_START = "/tengli/visible-shot-start"
 TEMPLATE_TRACKS = {
     KNOWLEDGE_GROUP_ID: "bgm-cdcabd54d1be8cce",
     PRODUCT_GROUP_ID: "bgm-67e34c31810aa039",
-    # Combination templates use the existing product music (decision 5).
+    # Combination templates reuse the product entrance-sound palette; their
+    # recipes carry no music track (负责人 11-29：不加背景音乐，只加音效).
     **dict.fromkeys(sorted(COMBO_TEMPLATE_IDS), "bgm-67e34c31810aa039"),
 }
 _TRACKS = {

@@ -96,6 +96,7 @@ from .video_editing_episode_compiler import (
     NativeEpisodeEntry,
     NativePlacement,
 )
+from .video_editing_first_groups import COMBO_TEMPLATE_IDS
 from .video_editing_handoff_scenes import (
     COMMENT,
     HANDOFF_IMAGE,
@@ -3346,7 +3347,10 @@ def build_overlay_recipes(
         sound_mode="native_mix",
         sound=NativeSoundDesign(
             fx=cues,
-            music=[
+            # Combination templates: sound effects only, no background music.
+            music=[]
+            if template_id in COMBO_TEMPLATE_IDS
+            else [
                 NativeMusicTrack(
                     asset_id=music_id,
                     start=music_start,

@@ -122,6 +122,11 @@ COMBO_EDITORIAL_PROMPT = (
     "Z-M02 只需一段三个短句的判断，几乎每条口播都能用上。"
     "Z-M04 全片最多用一次。纯字幕动效作为补充，相邻两段不要用同一种。"
     "画面上同一时间只出一行字：各组自带的短字幕（captions 文字槽）每段不超过 11 个字。"
+    "说到具体物品就给观众看它："
+    "material_sentence_alignment 里 status 为 candidate 的图片，"
+    "必须在它对应的那句话里用放素材的组展示出来（Z-M06、W-R10、W-R08、W-R03），"
+    "说到商品名时优先用商家上传的商品图；AI 配图和图库图只作情境示意，"
+    "不能当作商品本身或性能证据。"
     "Z-M17 的 ghost 绑定第一短语前的实录词，phrase0、phrase1 各取一至八字，"
     "原生短字幕取后续原话，英文槽不填写，人物取同一时刻的同期原片。"
 )
@@ -353,7 +358,80 @@ _NATIVE_CAPTION = re.compile(r"^/content/captions/\d+/text$")
 _CLAUSE_MARKS = re.compile(r"[，,。！!？?；;：:、“”\"‘’'「」『』（）()…—～~·\s]")
 
 
-def validate_combo_plan(plan: Any, transcript: Any, template_id: str | None) -> None:
+def combo_material_requirements(
+    transcript: Any, cards: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Images clearly tied to one sentence: that sentence must show them."""
+    from .video_editing_material_alignment import alignment_input
+
+    alignment = alignment_input(transcript, cards)
+    return [
+        {
+            "material_id": row["material_id"],
+            "name": row["name"],
+            "first_token_id": row["candidates"][0]["first_token_id"],
+            "last_token_id": row["candidates"][0]["last_token_id"],
+            "text": row["candidates"][0]["text"],
+        }
+        for row in alignment["materials"]
+        if row["kind"] == "image" and row["status"] == "candidate" and row["candidates"]
+    ]
+
+
+def validate_combo_materials(
+    plan: Any, transcript: Any, cards: list[dict[str, Any]]
+) -> None:
+    positions = {token.id: i for i, token in enumerate(transcript.tokens)}
+    missing = []
+    for need in combo_material_requirements(transcript, cards):
+        first, last = (
+            positions[need["first_token_id"]],
+            positions[need["last_token_id"]],
+        )
+        shown = any(
+            (
+                need["material_id"] in beat.asset_ids
+                or any(a.asset_id == need["material_id"] for a in beat.native_media)
+            )
+            and positions.get(beat.first_token_id, -1) <= last
+            and first <= positions.get(beat.last_token_id, -1)
+            for beat in plan.beats
+        )
+        if not shown:
+            missing.append(f"「{need['text'][:16]}」配图 {need['material_id']}")
+    if missing:
+        raise ValueError(
+            "组合模板要求说到哪样东西就出它的图，以下句子没有展示对应图片："
+            + "；".join(missing[:4])
+            + "。请在这些句子上用 Z-M06、W-R10、W-R08 或 W-R03 展示对应素材。"
+        )
+
+
+def owner_image_blocker(snapshot: dict[str, Any]) -> str | None:
+    """好物种草 needs at least one merchant photo: products are shown, not imagined."""
+    if snapshot.get("template_id") != COMBO_GOODS_TEMPLATE_ID:
+        return None
+    for card in snapshot.get("asset_cards") or []:
+        scope = str(card.get("scope", ""))
+        if card.get("kind") in {"image", "video"} and (
+            card.get("kind") == "image"
+            and "generated" not in scope
+            and "stock" not in scope
+            and card.get("sha256") != snapshot.get("source_sha256")
+        ):
+            return None
+    return (
+        "好物种草需要至少 1 张你上传的商品图：口播说到商品时要切到商品画面。"
+        "请在补充素材里上传商品图后重新准备；图库图和 AI 配图只能做场景示意。"
+    )
+
+
+def validate_combo_plan(
+    plan: Any,
+    transcript: Any,
+    template_id: str | None,
+    cards: list[dict[str, Any]] | None = None,
+) -> None:
     """Combination templates show one line of text: native short captions too.
 
     A scene's own short caption (``/content/captions/i/text``) longer than one
@@ -378,6 +456,8 @@ def validate_combo_plan(plan: Any, transcript: Any, template_id: str | None) -> 
                     f"有 {len(_CLAUSE_MARKS.sub('', text))} 字，"
                     f"请改选不超过 {COMBO_NATIVE_LINE_CHARS} 字的完整实录短语。"
                 )
+    if cards is not None:
+        validate_combo_materials(plan, transcript, cards)
 
 
 def combo_definition(

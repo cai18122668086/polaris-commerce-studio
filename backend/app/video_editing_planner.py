@@ -1439,7 +1439,7 @@ def generate(
         require_yy08_question=True,
     )
     validate_template_images(plan, runtime, asset_cards or [])
-    validate_template_style(plan, runtime, transcript)
+    validate_template_style(plan, runtime, transcript, asset_cards or [])
     if template is not None:
         validate_template_plan(plan, template, complete=False)
     if (runtime or {}).get("material_alignment_version"):

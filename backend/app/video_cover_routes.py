@@ -41,6 +41,12 @@ from . import video_cover_skill as skill
 from . import video_credit_billing as video_credits
 from .auth import SessionDependency, WorkspaceContext, require_workspace_write
 from .errors import ApiError
+from .video_cover_benchmarks import (
+    cover_style,
+    item_benchmark_covers,
+    owned_cover_file,
+    reference_prompt,
+)
 from .video_cover_image_client import (
     CoverImageClient,
     CoverImageError,
@@ -85,6 +91,11 @@ MESSAGES = {
 }
 
 
+class CoverReference(StrictVideoModel):
+    search_task_id: UUID
+    platform_id: str = Field(pattern=r"^[0-9A-Za-z]{6,32}$")
+
+
 class CoverGenerateRequest(StrictVideoModel):
     request_id: UUID
     work_item_id: str | None = Field(default=None, max_length=40)
@@ -94,6 +105,8 @@ class CoverGenerateRequest(StrictVideoModel):
     highlight: str | None = Field(default=None, max_length=compose.MAX_TEXT_CHARS)
     platform: Platform = "douyin"
     round: int = Field(default=0, ge=0, le=50)
+    # 负责人 11-29：参考一张对标封面的风格做 AI 封面（只借配色/光线/背景/构图）。
+    reference_cover: CoverReference | None = None
 
 
 class CoverRetextRequest(StrictVideoModel):
@@ -402,6 +415,12 @@ def process_request(
             preferred = compose.choose_layouts(face, previous)
             frame_layout: str | None = None
             frame_bg = compose.warm_grade(frame)
+            reference = rows[0].params.get("reference_cover") or {}
+            style_brief = (
+                cover_style(settings, Path(reference["path"]))
+                if reference.get("path") and Path(reference["path"]).is_file()
+                else ""
+            )
             keyframe_info = {
                 "keyframe_at": key.at,
                 "keyframe_score": round(key.score, 4),
@@ -435,6 +454,7 @@ def process_request(
                             own_layouts,
                             frame_bg,
                             keyframe_info,
+                            style_brief=style_brief,
                         )
                 except compose.CoverComposeError as exc:
                     row.status, row.error_code = "failed", exc.code
@@ -464,6 +484,8 @@ def _ai_candidate(
     fallback: list[compose.Layout],
     frame_bg: Image.Image,
     keyframe_info: dict[str, Any],
+    *,
+    style_brief: str = "",
 ) -> None:
     """``layouts``: what the repaint is framed for; ``fallback``: real-frame order."""
 
@@ -474,7 +496,9 @@ def _ai_candidate(
     )
     prompt = skill.build_prompt(
         row.params.get("topic") or row.cover_text, zone_key, dims
-    )
+    ) + reference_prompt(style_brief)
+    if style_brief:
+        row.receipt = {**row.receipt, "reference_style": style_brief}
     buffer = io.BytesIO()
     frame.save(buffer, "PNG")
     try:
@@ -559,6 +583,27 @@ def generate(
             raise ApiError(409, "VIDEO_REQUEST_REUSED", "请求标识已用于其他内容。")
         return [response(session, row) for row in existing]
     kind, source_id, video = resolve_source(session, workspace, body)
+    reference: dict[str, str] | None = None
+    if body.reference_cover is not None:
+        cover_file = owned_cover_file(
+            session,
+            request.app.state.settings,
+            workspace.workspace_id,
+            workspace.principal.user_id,
+            str(body.reference_cover.search_task_id),
+            body.reference_cover.platform_id,
+        )
+        if cover_file is None:
+            raise ApiError(
+                404,
+                "VIDEO_COVER_REFERENCE_NOT_FOUND",
+                "这张对标封面暂时取不到，请换一张或不参考。",
+            )
+        reference = {
+            "search_task_id": str(body.reference_cover.search_task_id),
+            "platform_id": body.reference_cover.platform_id,
+            "path": str(cover_file),
+        }
     item = (
         _own_item(session, workspace, body.work_item_id) if body.work_item_id else None
     )
@@ -611,6 +656,7 @@ def generate(
                     "topic": topic,
                     "previous_layouts": [p for p in previous if p],
                     "video": str(video),
+                    **({"reference_cover": reference} if reference else {}),
                 },
                 checks={},
                 files={},
@@ -1055,3 +1101,37 @@ def start_recovery(application: Any) -> threading.Thread | None:
     thread = threading.Thread(target=run, name="video-cover-recovery", daemon=True)
     thread.start()
     return thread
+
+
+class BenchmarkCoverResponse(StrictVideoModel):
+    platform: str
+    title: str
+    reason: str
+    search_task_id: str
+    platform_id: str
+    image_url: str
+
+
+@router.get(
+    "/work-items/{item_id}/benchmark-covers",
+    response_model=list[BenchmarkCoverResponse],
+)
+def work_item_benchmark_covers(
+    item_id: str, workspace: VideoWorkspace, session: SessionDependency
+) -> list[BenchmarkCoverResponse]:
+    """写文案时找到的对标视频封面，供做封面时参考（本平台在前）。"""
+    item = _own_item(session, workspace, item_id)
+    rows = item_benchmark_covers(
+        session,
+        workspace.workspace_id,
+        workspace.principal.user_id,
+        item.script_document_id,
+    )
+    base = f"/api/v1/video-studio/workspaces/{workspace.workspace_id}"
+    return [
+        BenchmarkCoverResponse(
+            **row,
+            image_url=f"{base}/benchmark-covers/{row['search_task_id']}/{row['platform_id']}",
+        )
+        for row in rows
+    ]

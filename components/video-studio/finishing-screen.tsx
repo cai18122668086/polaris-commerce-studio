@@ -8,12 +8,12 @@ import { mediaUrl } from "@/lib/api/base-url";
 import { editingHref, stepHref, worksHref } from "@/features/video-studio/flow-params";
 import { BODY_LIMIT, COVER_TEXT_LIMIT, COVER_TEXT_SUGGESTED, TITLE_LIMITS, countChars, defaultCoverText, type Platform } from "@/features/video-studio/works";
 import { billableLabel, creditPhrase } from "@/features/video-studio/credit-notes";
-import { coverImageUrl, useCoverActions, useCoverCandidates, useFinishingItems, useScriptPlatforms, useWorkVideo, type CoverCandidate, type WorkItem } from "@/features/video-studio/use-finishing";
+import { coverImageUrl, useBenchmarkCovers, useCoverActions, useCoverCandidates, useFinishingItems, useScriptPlatforms, useWorkVideo, type CoverCandidate, type CoverReference, type WorkItem } from "@/features/video-studio/use-finishing";
 import { GuidedEmpty } from "./page-hero";
 import styles from "./finish-works.module.css";
 
 type Notify = (text: string, tone?: "success" | "error" | "info") => void;
-type Draft = { title: string; body: string; coverText: string; highlight: string; coverId: string | null; platform?: Platform };
+type Draft = { title: string; body: string; coverText: string; highlight: string; coverId: string | null; platform?: Platform; reference?: CoverReference | null };
 
 const PLATFORM_LABEL: Record<Platform, string> = { douyin: "抖音", xiaohongshu: "小红书" };
 const uuid = () => crypto.randomUUID();
@@ -63,7 +63,7 @@ export function FinishingScreen({ workspaceId, batch, item, coverCredits, notify
     const text = draft.coverText.trim();
     if (!text) { notify("先填写封面大字", "error"); return false; }
     try {
-      await actions.generate.mutateAsync({ request_id: uuid(), work_item_id: entry.id, cover_text: text, highlight: draft.highlight || null, platform: platformOf(entry), round });
+      await actions.generate.mutateAsync({ request_id: uuid(), work_item_id: entry.id, cover_text: text, highlight: draft.highlight || null, platform: platformOf(entry), round, ...(draft.reference ? { reference_cover: draft.reference } : {}) });
       return true;
     } catch (error) {
       notify(errorText(error, "封面没有生成成功，请稍后再试。"), "error");
@@ -206,6 +206,7 @@ function FinishRow({ index, workspaceId, entry, draft, platform, onChange, onGen
       {shown.length ? <div className={styles.coverStrip} role="radiogroup" aria-label="封面候选">
         {shown.map(cover => <CoverChoice key={cover.id} workspaceId={workspaceId} cover={cover} selected={cover.id === chosenId} onSelect={() => onChange({ coverId: cover.id })} />)}
       </div> : <div className={styles.coverEmpty}>{busy || generating ? <><LoaderCircle className={styles.spin} size={16} />正在生成…</> : "还没有封面"}</div>}
+      <BenchmarkReference workspaceId={workspaceId} itemId={entry.id} value={draft.reference ?? null} onChange={reference => onChange({ reference })} />
       <label className={styles.field}>
         <span>封面大字 <small className={coverCount > COVER_TEXT_SUGGESTED ? styles.warn : ""}>{coverCount}/{COVER_TEXT_LIMIT}{coverCount > COVER_TEXT_SUGGESTED ? " · 建议 14 字以内，字会更大" : ""}</small></span>
         <input value={draft.coverText} maxLength={COVER_TEXT_LIMIT} onChange={event => onChange({ coverText: event.target.value })} placeholder="默认用发布标题，可以单独改" />
@@ -247,6 +248,29 @@ function FinishRow({ index, workspaceId, entry, draft, platform, onChange, onGen
       </div>
     </div>
   </li>;
+}
+
+const PLATFORM_SHORT: Record<string, string> = { douyin: "抖音", xiaohongshu: "小红书" };
+
+/** 参考对标封面（可选）：AI 重绘借它的配色、光线和背景，不照搬人物和文字。 */
+function BenchmarkReference({ workspaceId, itemId, value, onChange }: { workspaceId: string; itemId: string; value: CoverReference | null; onChange: (value: CoverReference | null) => void }) {
+  const covers = useBenchmarkCovers(workspaceId, itemId);
+  const [broken, setBroken] = useState<Set<string>>(() => new Set());
+  const rows = (covers.data ?? []).filter(row => !broken.has(row.platform_id));
+  if (!rows.length) return null;
+  const same = (row: CoverReference) => value?.search_task_id === row.search_task_id && value?.platform_id === row.platform_id;
+  return <div className={styles.reference}>
+    <div className={styles.rowLabel}><b>参考对标封面</b><span>可选 · AI 重绘只借它的配色、光线和背景风格，不照搬人物和文字</span></div>
+    <div className={styles.referenceStrip} role="radiogroup" aria-label="参考对标封面">
+      <button type="button" role="radio" aria-checked={!value} className={styles.referenceNone} data-selected={!value} onClick={() => onChange(null)}>不参考</button>
+      {rows.map(row => <button key={`${row.search_task_id}:${row.platform_id}`} type="button" role="radio" aria-checked={same(row)} data-selected={same(row)}
+        className={styles.referenceChoice} title={row.title || row.reason} onClick={() => onChange({ search_task_id: row.search_task_id, platform_id: row.platform_id })}>
+        <img src={mediaUrl(row.image_url)} alt={`对标封面：${row.title || PLATFORM_SHORT[row.platform] || ""}`} loading="lazy" onError={() => setBroken(previous => new Set(previous).add(row.platform_id))} />
+        <span>{PLATFORM_SHORT[row.platform] ?? row.platform}</span>
+        {same(row) && <i aria-hidden="true"><Check size={12} strokeWidth={2.6} /></i>}
+      </button>)}
+    </div>
+  </div>;
 }
 
 function CoverChoice({ workspaceId, cover, selected, onSelect }: { workspaceId: string; cover: CoverCandidate; selected: boolean; onSelect: () => void }) {

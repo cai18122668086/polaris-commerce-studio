@@ -3831,6 +3831,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/video-studio/workspaces/{workspace_id}/work-items/{item_id}/benchmark-covers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Work Item Benchmark Covers
+         * @description 写文案时找到的对标视频封面，供做封面时参考（本平台在前）。
+         */
+        get: operations["work_item_benchmark_covers_api_v1_video_studio_workspaces__workspace_id__work_items__item_id__benchmark_covers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/video-studio/workspaces/{workspace_id}/work-items/{item_id}/editing-effects": {
         parameters: {
             query?: never;
@@ -6014,6 +6034,21 @@ export interface components {
             /** Restored */
             restored: number;
         };
+        /** BenchmarkCoverResponse */
+        BenchmarkCoverResponse: {
+            /** Image Url */
+            image_url: string;
+            /** Platform */
+            platform: string;
+            /** Platform Id */
+            platform_id: string;
+            /** Reason */
+            reason: string;
+            /** Search Task Id */
+            search_task_id: string;
+            /** Title */
+            title: string;
+        };
         /** BenchmarkExtractionPick */
         BenchmarkExtractionPick: {
             /** Platform Id */
@@ -6477,6 +6512,7 @@ export interface components {
              * @enum {string}
              */
             platform: "douyin" | "xiaohongshu";
+            reference_cover?: components["schemas"]["CoverReference"] | null;
             /**
              * Request Id
              * Format: uuid
@@ -6489,6 +6525,16 @@ export interface components {
             round: number;
             /** Work Item Id */
             work_item_id?: string | null;
+        };
+        /** CoverReference */
+        CoverReference: {
+            /** Platform Id */
+            platform_id: string;
+            /**
+             * Search Task Id
+             * Format: uuid
+             */
+            search_task_id: string;
         };
         /** CoverRetextRequest */
         CoverRetextRequest: {
@@ -20725,6 +20771,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkItemResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    work_item_benchmark_covers_api_v1_video_studio_workspaces__workspace_id__work_items__item_id__benchmark_covers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkCoverResponse"][];
                 };
             };
             /** @description Validation Error */

@@ -357,3 +357,95 @@ def test_combo_native_short_captions_must_fit_one_line():
     with pytest.raises(ValueError, match="单行"):
         validate_combo_plan(plan(14), transcript, template_id)  # 15 字
     validate_combo_plan(plan(14), transcript, PRODUCT_GROUP_ID)
+
+
+def _material_case():
+    from types import SimpleNamespace
+
+    sentences = ["这款白色头戴耳机我用了一个月。", "折起来放进手提包，通勤也方便。"]
+    tokens, utterances, i = [], [], 0
+    for n, text in enumerate(sentences):
+        ids = []
+        for ch in text:
+            tokens.append(
+                SimpleNamespace(
+                    id=f"t{i}", text=ch, start_ms=i * 200, end_ms=i * 200 + 180
+                )
+            )
+            ids.append(f"t{i}")
+            i += 1
+        utterances.append(SimpleNamespace(id=f"u{n}", text=text, token_ids=ids))
+    transcript = SimpleNamespace(
+        tokens=tokens, utterances=utterances, source_sha256="0" * 64
+    )
+    cards = [
+        {
+            "id": "m-bag",
+            "kind": "image",
+            "sha256": "1" * 64,
+            "scope": "owner description",
+            "viewed_identity": "手提包里的耳机",
+            "semantic_use": "折起来放进手提包，通勤也方便。",
+        },
+        {"id": "source", "kind": "original_video", "sha256": "0" * 64},
+    ]
+    return transcript, cards
+
+
+def test_images_tied_to_a_sentence_must_be_shown_on_it():
+    from types import SimpleNamespace
+
+    from app.video_editing_combo_templates import (
+        combo_material_requirements,
+        validate_combo_materials,
+    )
+
+    transcript, cards = _material_case()
+    needs = combo_material_requirements(transcript, cards)
+    assert [n["material_id"] for n in needs] == ["m-bag"]
+    first = needs[0]["first_token_id"]
+    shown = SimpleNamespace(
+        beats=[
+            SimpleNamespace(
+                first_token_id=first,
+                last_token_id=needs[0]["last_token_id"],
+                asset_ids=["source", "m-bag"],
+                native_media=[],
+            )
+        ]
+    )
+    validate_combo_materials(shown, transcript, cards)
+    elsewhere = SimpleNamespace(
+        beats=[
+            SimpleNamespace(
+                first_token_id="t0",
+                last_token_id="t3",
+                asset_ids=["m-bag"],
+                native_media=[],
+            )
+        ]
+    )
+    with pytest.raises(ValueError, match="说到哪样东西就出它的图"):
+        validate_combo_materials(elsewhere, transcript, cards)
+
+
+def test_goods_template_requires_one_merchant_photo():
+    from app.video_editing_combo_templates import owner_image_blocker
+    from app.video_editing_first_groups import COMBO_GOODS_TEMPLATE_ID
+
+    _, cards = _material_case()
+    snapshot = {
+        "template_id": COMBO_GOODS_TEMPLATE_ID,
+        "asset_cards": cards,
+        "source_sha256": "0" * 64,
+    }
+    assert owner_image_blocker(snapshot) is None
+    stock = [{**cards[0], "scope": "free stock illustration; not product"}, cards[1]]
+    assert "商品图" in owner_image_blocker({**snapshot, "asset_cards": stock})
+    assert owner_image_blocker({**snapshot, "asset_cards": [cards[1]]})
+    assert (
+        owner_image_blocker(
+            {**snapshot, "template_id": PRODUCT_GROUP_ID, "asset_cards": []}
+        )
+        is None
+    )

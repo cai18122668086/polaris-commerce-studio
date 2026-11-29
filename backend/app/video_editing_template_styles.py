@@ -6,7 +6,11 @@ silently replaced by shared subtitles. Historical captures have no style policy.
 
 from copy import deepcopy
 
-from .video_editing_combo_templates import COMBO_DEFINITIONS, validate_combo_plan
+from .video_editing_combo_templates import (
+    COMBO_DEFINITIONS,
+    owner_image_blocker,
+    validate_combo_plan,
+)
 from .video_editing_contracts import SemanticPlan, SemanticRelationItem, Transcript
 
 STYLE_POLICY_VERSION = "tengli.template-style/1"
@@ -194,6 +198,8 @@ def style_candidate_ids(
 
 
 def style_blockers(snapshot: dict) -> list[str]:
+    if owner := owner_image_blocker(snapshot):
+        return [owner]
     policy = (snapshot.get("planning_runtime") or {}).get("template_style")
     if not policy:
         return []
@@ -230,13 +236,16 @@ def style_blockers(snapshot: dict) -> list[str]:
 
 
 def validate_template_style(
-    plan: SemanticPlan, runtime: dict | None, transcript: Transcript | None = None
+    plan: SemanticPlan,
+    runtime: dict | None,
+    transcript: Transcript | None = None,
+    asset_cards: list[dict] | None = None,
 ) -> None:
     policy = (runtime or {}).get("template_style")
     if not policy:
         return
     if transcript is not None:
-        validate_combo_plan(plan, transcript, policy.get("template_id"))
+        validate_combo_plan(plan, transcript, policy.get("template_id"), asset_cards)
     if policy["version"] != STYLE_POLICY_VERSION:
         raise ValueError("Unknown template style policy")
     if policy.get("composition_contract"):

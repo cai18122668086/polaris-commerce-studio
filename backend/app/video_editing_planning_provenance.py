@@ -385,7 +385,7 @@ def _verify(
         (runtime or {}).get("unavailable_template_groups"),
     )
     validate_template_images(semantic, runtime, row.snapshot["asset_cards"])
-    validate_template_style(semantic, runtime, transcript)
+    validate_template_style(semantic, runtime, transcript, row.snapshot["asset_cards"])
     return VerifiedPlanning(
         row,
         transcript,

@@ -333,6 +333,18 @@ def verify_reserved_caption_lane(
     scenes = {row["shot_index"]: row for row in presentation["scenes"]}
     for index in indices:
         shot = episode["shots"][index]
+        if index not in scenes:
+            # reserve_caption_lane keeps a scene full-frame when no main caption
+            # is shown during it (its native caption owns the text): verify that.
+            if any(
+                row["start"] < shot["end_seconds"]
+                and shot["start_seconds"] < row["end"]
+                for row in ink
+            ):
+                raise ValueError(
+                    "A full-frame native scene must not show main captions"
+                )
+            continue
         expected = scenes[index]
         area = presentation["scene_area_bottom_ratio"]
         original = expected["original_rect"]

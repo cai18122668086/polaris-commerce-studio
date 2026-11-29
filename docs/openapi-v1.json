@@ -1913,6 +1913,45 @@
         "title": "BatchStored",
         "type": "object"
       },
+      "BenchmarkCoverResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "image_url": {
+            "title": "Image Url",
+            "type": "string"
+          },
+          "platform": {
+            "title": "Platform",
+            "type": "string"
+          },
+          "platform_id": {
+            "title": "Platform Id",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "search_task_id": {
+            "title": "Search Task Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "platform",
+          "title",
+          "reason",
+          "search_task_id",
+          "platform_id",
+          "image_url"
+        ],
+        "title": "BenchmarkCoverResponse",
+        "type": "object"
+      },
       "BenchmarkExtractionPick": {
         "additionalProperties": false,
         "properties": {
@@ -3180,6 +3219,16 @@
             "title": "Platform",
             "type": "string"
           },
+          "reference_cover": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoverReference"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "request_id": {
             "format": "uuid",
             "title": "Request Id",
@@ -3210,6 +3259,27 @@
           "cover_text"
         ],
         "title": "CoverGenerateRequest",
+        "type": "object"
+      },
+      "CoverReference": {
+        "additionalProperties": false,
+        "properties": {
+          "platform_id": {
+            "pattern": "^[0-9A-Za-z]{6,32}$",
+            "title": "Platform Id",
+            "type": "string"
+          },
+          "search_task_id": {
+            "format": "uuid",
+            "title": "Search Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "search_task_id",
+          "platform_id"
+        ],
+        "title": "CoverReference",
         "type": "object"
       },
       "CoverRetextRequest": {
@@ -35325,6 +35395,67 @@
         "summary": "Adopt Editing",
         "tags": [
           "video-work"
+        ]
+      }
+    },
+    "/api/v1/video-studio/workspaces/{workspace_id}/work-items/{item_id}/benchmark-covers": {
+      "get": {
+        "description": "写文案时找到的对标视频封面，供做封面时参考（本平台在前）。",
+        "operationId": "work_item_benchmark_covers_api_v1_video_studio_workspaces__workspace_id__work_items__item_id__benchmark_covers_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BenchmarkCoverResponse"
+                  },
+                  "title": "Response Work Item Benchmark Covers Api V1 Video Studio Workspaces  Workspace Id  Work Items  Item Id  Benchmark Covers Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Work Item Benchmark Covers",
+        "tags": [
+          "video-covers"
         ]
       }
     },

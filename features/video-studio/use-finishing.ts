@@ -175,7 +175,22 @@ export function useWorkVideo(workspaceId: string, item: Pick<WorkItemLike, "edit
   });
 }
 
-export type GenerateBody = { work_item_id: string; cover_text: string; highlight?: string | null; platform: Platform; round?: number };
+export type CoverReference = { search_task_id: string; platform_id: string };
+export type GenerateBody = { work_item_id: string; cover_text: string; highlight?: string | null; platform: Platform; round?: number; reference_cover?: CoverReference | null };
+
+export type BenchmarkCover = CoverReference & { platform: string; title: string; reason: string; image_url: string };
+
+/** 写文案时找到的对标视频封面（负责人 11-29：做封面时可参考它的风格）。 */
+export function useBenchmarkCovers(workspaceId: string, itemId: string | null) {
+  return useQuery({
+    queryKey: ["video-studio", "benchmark-covers", workspaceId, itemId ?? ""] as const,
+    enabled: Boolean(itemId),
+    staleTime: 300000,
+    queryFn: async ({ signal }) => unwrapApiResponse(await apiClient.GET(`${root}/work-items/{item_id}/benchmark-covers`, {
+      params: { path: { workspace_id: workspaceId, item_id: itemId! } }, signal: timeout(signal),
+    })) as BenchmarkCover[],
+  });
+}
 
 export function useCoverActions(workspaceId: string) {
   const client = useQueryClient();

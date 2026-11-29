@@ -16,6 +16,7 @@ import { ActiveEditingWorks } from "./editing-works";
 import { GuidedEmpty } from "./page-hero";
 import { PhonePreview } from "./phone-preview";
 import { ConfirmDelete } from "./confirm-delete";
+import { FilmTile } from "./film-tile";
 import styles from "./finish-works.module.css";
 
 type Notify = (text: string, tone?: "success" | "error" | "info") => void;
@@ -183,7 +184,11 @@ function WorkTile({ workspaceId, card, onOpen, onDelete }: { workspaceId: string
     <b className={styles.tileTitle}>{card.title}</b>
   </>;
   const main = card.finished
-    ? <button type="button" className={styles.tile} onClick={onOpen} aria-label={`预览：${card.title}`}>{body}</button>
+    ? <div className={styles.tile}>
+      <FilmTile src={card.videoUrl ? mediaUrl(card.videoUrl) : null} poster={source ? mediaUrl(source) : null} title={card.title} onOpen={onOpen}
+        badge={card.progress ? <span className={`${styles.badge} ${styles[`badge_${card.progress.tone}`]}`}>{card.progress.label}</span> : undefined} />
+      <button type="button" className={styles.tileTitleButton} onClick={onOpen}><b className={styles.tileTitle}>{card.title}</b></button>
+    </div>
     : card.itemId ? <Link className={styles.tile} href={finishHref({ item: card.itemId })} aria-label={`去成片：${card.title}`}>{body}</Link>
       : <div className={`${styles.tile} ${styles.tileStatic}`}>{body}</div>;
   return <>

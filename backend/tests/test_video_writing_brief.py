@@ -470,3 +470,72 @@ def test_regression_requests_are_valid_and_briefs_follow_them(scenario) -> None:
         assert 2 <= len(words) <= 3
     assert set(brief["search_queries"]) == set(body.platforms)
     assert sum(1 for a in brief["angles"]) == brief["count_planned"]
+
+
+# 正式站 6ced987c（11-29）：要 10 条，模型只给 5 个角度，事实不少却只排了 5 条。
+PROD_10_INPUTS = {
+    "goal": "store_visit",
+    "count": 10,
+    "speaker": "merchant_self",
+    "duration": 45,
+    "platforms": ["douyin", "xiaohongshu"],
+    "query": "家具店",
+    "facts": {
+        "store_name": "恒志家具店",
+        "location": "广州",
+        "offering": "欧式家具、真皮沙发",
+        "highlights": "高端设计、欧式风格",
+        "numbers": "8念",
+        "extra": "在新恒开了家恒志欧式家具店\n高端设计，真皮家具，名师设计",
+    },
+    "facts_text": "店名：恒志家具店\n在哪：广州\n卖什么：欧式家具、真皮沙发\n"
+    "最想让人记住的：高端设计、欧式风格\n能公开说的数字：8念\n"
+    "在新恒开了家恒志欧式家具店\n高端设计，真皮家具，名师设计",
+}
+
+
+def test_asked_for_ten_with_enough_facts_plans_ten() -> None:
+    answer = {
+        "genres": ["门店介绍", "单品特写", "探店体验", "选购避坑"],
+        "facts": [
+            {"category": "identity", "label": "店名", "value": "恒志家具店"},
+            {"category": "identity", "label": "在哪", "value": "广州"},
+            {"category": "product", "label": "卖什么", "value": "欧式家具、真皮沙发"},
+            {"category": "product", "label": "卖点", "value": "高端设计、欧式风格"},
+            {
+                "category": "product",
+                "label": "卖点",
+                "value": "高端设计，真皮家具，名师设计",
+            },
+            {"category": "story", "label": "数字", "value": "8念"},
+        ],
+        "angles": [
+            {"name": n, "hook": "场景代入", "genre": "门店介绍", "focus": []}
+            for n in [
+                "老板带看镇店款",
+                "广州欧式家具探店",
+                "三句话介绍我的店",
+                "真皮沙发怎么挑",
+                "新恒开店这些年",
+            ]
+        ],
+    }
+    brief = briefing.normalise(answer, PROD_10_INPUTS)
+    assert brief["thin_facts"] is False
+    assert (brief["count_requested"], brief["count_planned"]) == (10, 10)
+    names = [a["name"] for a in brief["angles"]]
+    assert len(set(names)) == 10 and names[:5] == [a["name"] for a in answer["angles"]]
+    assert all(len(n) <= 20 for n in names)
+    platforms = [a["platform"] for a in brief["angles"]]
+    assert platforms.count("douyin") == 5 and platforms.count("xiaohongshu") == 5
+    # the extra angles focus only on the user's own selling points
+    points = {f["value"][:20] for f in brief["facts"]}
+    assert all(set(a["focus"]) <= points for a in brief["angles"][5:])
+
+
+def test_thin_facts_still_cap_at_five_without_padding() -> None:
+    brief = briefing.normalise(
+        {"angles": [{"name": "三句话介绍我的店", "hook": "清单", "genre": "门店介绍"}]},
+        {"count": 10, "facts_text": "卖沙发"},
+    )
+    assert brief["thin_facts"] is True and brief["count_planned"] == 1

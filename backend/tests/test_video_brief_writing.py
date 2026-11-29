@@ -483,3 +483,86 @@ def test_clock_times_are_numbers_but_counted_points_are_talk():
     """「9点多」是用户没写过的营业时间；「三点建议」只是在数要说的话。"""
     assert issue([*GOOD[:-1], "晚上9点多来，主页有位置。"]) == "numeric"
     check([*GOOD[:-1], "最后说三点，来之前先量好尺寸，主页有位置。"], strict=False)
+
+
+TYPO_FACTS = WritingFacts.model_validate(
+    {
+        "facts": [
+            *[f for f in FACTS.model_dump(mode="json")["facts"] if f["id"] != "f7"],
+            {
+                "id": "f8",
+                "category": "story",
+                "label": "能公开说的数字",
+                "value": "8念",
+                "status": "user_declared",
+            },
+        ]
+    }
+)
+
+
+def test_a_typo_after_a_declared_number_passes_and_asks_to_confirm():
+    """正式站 6ced987c：用户填「8念」，稿里写「8年」不再整条作废，改为请用户核对。"""
+    lines = [GOOD[0], "我是恒志欧式家具店的老板，店就在新恒，做了8年。", *GOOD[2:]]
+    d = draft(lines)
+    bw.check_brief(d, basis(), TYPO_FACTS)
+    notes = bw.typo_confirmations("\n".join(lines), TYPO_FACTS)
+    assert notes == ["核对一下数字：你填的是「8念」，稿里按「8年」写了"]
+    # a number the user never wrote is still invented
+    with pytest.raises(bw.BriefIssue) as caught:
+        bw.check_brief(
+            draft([*lines[:-1], "我们店有300多款沙发。"]), basis(), TYPO_FACTS
+        )
+    assert caught.value.issue["kind"] == "numeric"
+    # a number with a real unit is not loose: 「开了6年」 does not allow 「6折」
+    assert bw.loose_numbers("开了6年") == {}
+
+
+def test_extra_fields_from_the_model_are_ignored():
+    raw = {"type": "json_object", "publish_title": "标题", "script": ["一句话。"]}
+    assert bw.BriefOutput.model_validate(bw.output_fields(raw)).script == ["一句话。"]
+
+
+def failing(output):
+    d, _ = bw.build_draft(output, basis())
+    with pytest.raises(bw.BriefIssue) as caught:
+        bw.check_brief(d, basis(), FACTS)
+    return caught.value
+
+
+def output(lines, title="真皮沙发别只看颜色，坐下去才知道"):
+    return bw.BriefOutput(
+        publish_title=title,
+        publish_body="在新恒开欧式家具店，今天聊聊真皮家具怎么挑。想看实物的，主页有位置。"
+        " #欧式家具 #真皮沙发 #家具店",
+        script=lines,
+    )
+
+
+def test_an_invented_number_is_cut_out_and_the_draft_delivered():
+    out = output([*GOOD[:3], "我们店已经开了十年，老顾客很多。", *GOOD[3:]])
+    saved = bw.salvage(out, failing(out), basis(), FACTS, None, None)
+    assert saved is not None
+    result, steps = saved
+    text = result["text"]
+    assert "十年" not in text and steps == ["numeric"]
+    assert text.splitlines() == bw.normalise_lines(GOOD)[0]
+    assert any("没写过这个数字" in n for n in result["notes"]["removed"])
+
+
+def test_salvage_gives_up_when_too_little_is_left():
+    out = output([f"{line.rstrip('。')}，我们做了十年。" for line in GOOD])
+    assert bw.salvage(out, failing(out), basis(), FACTS, None, None) is None
+
+
+def test_too_long_is_trimmed_from_the_end_keeping_the_call_to_action():
+    long = [*GOOD[:-1], *GOOD[3:6], GOOD[-1]]
+    out = output(long)
+    issue_ = failing(out)
+    assert issue_.issue["kind"] in {"length", "repetition"}
+    saved = bw.salvage(out, issue_, basis(), FACTS, None, None)
+    assert saved is not None
+    lines = saved[0]["text"].splitlines()
+    first = bw.normalise_lines(GOOD)[0]
+    assert lines[:2] == first[:2] and lines[-1] == GOOD[-1]
+    assert bw.spoken_chars("".join(lines)) <= 260 * 1.15

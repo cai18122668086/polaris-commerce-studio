@@ -463,6 +463,7 @@ class Work:
         self.error: Any = None
         self.recheck: list[int] | None = None  # lines to recheck after a change
         self.passed = False
+        self.kept_previous = False  # a duplicate rewrite failed: the old draft stays
         if before and before.get("document_id"):
             self.doc = before["document_id"]
             self.calls = int(before.get("attempts") or 1)
@@ -494,6 +495,16 @@ class Work:
         if index == bw.BODY_LINE:
             return bw.HASHTAG.sub("", self.publish_body).strip()[:400]
         return self.lines[index] if 0 <= index < len(self.lines) else ""
+
+    def similar_to(self, twin: Work) -> None:
+        """太像的稿照样交付，只提示用户（不再丢掉）。"""
+        name = twin.version["angle"].get("name") or "同批另一条"
+        note = f"和「{name}」比较像，发布时可以只留一条，或换个开头"
+        if note not in self.notes.get("suggest", []):
+            self.notes = {
+                **self.notes,
+                "suggest": [note, *self.notes.get("suggest", [])][:5],
+            }
 
     def drop(self, reason: str, message: str) -> None:
         self.dropped = (reason, message)
@@ -981,10 +992,7 @@ def step_write_brief(run: Run, inputs: dict[str, Any], state: dict[str, Any]) ->
         if any(work is x for x, _ in fixes):
             fixes = [(x, m) for x, m in fixes if x is not work]
         if work.calls >= MAX_CALLS:
-            work.drop(
-                "duplicate",
-                f"和「{twin.version['angle'].get('name')}」太像，没有保留。",
-            )
+            work.similar_to(twin)
         else:
             rewrites.append((work, "duplicate"))
 
@@ -997,7 +1005,7 @@ def step_write_brief(run: Run, inputs: dict[str, Any], state: dict[str, Any]) ->
             for text in (other.publish_title, other.lines[0] if other.lines else "")
             if text
         ]
-        previous = work.doc
+        previous, previous_skeleton = work.doc, work.skeleton
         note = (
             "上一版和同批另一条太像，换一个明显不同的开头和讲法"
             if extra == "duplicate"
@@ -1008,7 +1016,18 @@ def step_write_brief(run: Run, inputs: dict[str, Any], state: dict[str, Any]) ->
             return
         work.doc = previous
         if extra == "duplicate":
-            work.drop("duplicate", "和同批另一条太像，重写一次仍不过，没有保留。")
+            work.skeleton = previous_skeleton
+            twin = next(
+                (
+                    o
+                    for o in works
+                    if o is not work and o.doc and bw.too_similar(o.view(), work.view())
+                ),
+                None,
+            )
+            if twin is not None:
+                work.similar_to(twin)
+            work.kept_previous = True
         else:
             work.drop("quality", str(extra))
 
@@ -1019,7 +1038,10 @@ def step_write_brief(run: Run, inputs: dict[str, Any], state: dict[str, Any]) ->
     jobs = [("rewrite", w, r) for w, r in rewrites]
     with ThreadPoolExecutor(max_workers=width) as pool:
         list(pool.map(second, jobs))
-    changed = [*fixed, *(w for _, w, _ in jobs if w.doc)]
+    changed = [
+        *fixed,
+        *(w for _, w, _ in jobs if w.doc and not (w.kept_previous and w.passed)),
+    ]
     verdict = recheck(run, state, changed, stats) if changed else {}
     for work in changed:
         ok, bad = verdict.get(work.version["key"], (True, []))
@@ -1044,11 +1066,9 @@ def step_write_brief(run: Run, inputs: dict[str, Any], state: dict[str, Any]) ->
             }
         else:
             work.drop("quality", "这条提到了你没写过的内容，改了一次仍不过，没有保留。")
-    # Rewrites can collide again: the later one goes.
+    # Rewrites can collide again: deliver both, tell the user.
     for work, twin in dedupe([w for w in works if w.doc]):
-        work.drop(
-            "duplicate", f"和「{twin.version['angle'].get('name')}」太像，没有保留。"
-        )
+        work.similar_to(twin)
     stats.values["seconds"] = int(
         state.get("drafting", {}).get("seconds") or 0
     ) + round(time.monotonic() - started)

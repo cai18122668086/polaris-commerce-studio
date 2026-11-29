@@ -870,5 +870,32 @@ def test_a_too_long_draft_is_trimmed_and_stored(brief_run):
     assert row.status == "completed"
     d = row.result["drafts"][1]
     assert d["document_id"] and d["dropped_reason"] is None
-    assert d["chars"] <= 260 * 1.15
-    assert any("控制时长" in n or "重复" in n for n in d["notes"]["removed"])
+    # longer than the 2% band, inside the delivery grace: stored as it is
+    assert 260 * 1.02 < d["chars"] <= 260 * 1.15
+
+
+def test_no_call_left_the_named_lines_are_cut_instead_of_dropping(brief_run):
+    """dev a4958d83：调用用满后质检点名几句，删掉这几句交付，不整条丢。"""
+    app, client, root, model, go = brief_run
+    bad = script("名师设计值在哪")
+    bad["script"] = [line.rstrip("。") + "，我们做了十年。" for line in bad["script"]]
+    model.draft["名师设计值在哪"] = [bad, bad, script("名师设计值在哪")]
+    model.review["v3"] = {
+        "speaker_ok": True,
+        "audience_ok": True,
+        "on_goal": True,
+        "readable": True,
+        "repetition": 2,
+        # line 3 = BODY[1] (the opening is two sentences)
+        "invented": [{"line": 3, "text": BODY[1], "reason": "编的"}],
+        "problems": [],
+    }
+    row = go()
+    d = row.result["drafts"][2]
+    assert d["attempts"] == 3
+    assert d["document_id"] and d["dropped_reason"] is None
+    assert any("没写过" in n for n in d["notes"]["removed"])
+    with app.state.session_factory() as session:
+        body = session.get(VideoWritingDocument, d["document_id"]).body
+    lines = [s["text"] for s in body["draft"]["sentences"]]
+    assert BODY[1] not in lines and BODY[2] in lines

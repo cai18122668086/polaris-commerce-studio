@@ -736,8 +736,9 @@ def cut(run: Run, state: dict[str, Any], work: Work, bad: list[int]) -> bool:
         return False
     kept = [t for i, t in enumerate(work.lines) if i not in set(bad)]
     words = work.version.get("words") or [0, 0]
-    # Only when what is left still fits the chosen length (时长落档).
-    if len(kept) < 4 or bw.spoken_chars("".join(kept)) < int(words[0]) * 0.98:
+    # Only when what is left still fits the chosen length (same grace as salvage).
+    low = int(words[0]) * (1 - bw.SALVAGE_GRACE)
+    if len(kept) < 4 or bw.spoken_chars("".join(kept)) < low:
         return False
     body = documents(run, [work.doc])[work.doc]
     try:
@@ -981,7 +982,12 @@ def step_write_brief(run: Run, inputs: dict[str, Any], state: dict[str, Any]) ->
             continue
         marked = bw.flagged_lines(verdict)
         if work.calls >= MAX_CALLS:
-            work.drop("quality", quality_message(verdict))
+            # No model call left: cut the named lines (no call) before giving up.
+            if marked and cut(run, state, work, sorted(marked)):
+                work.passed = True
+                work.quality = {**quality_of(verdict), "invented": []}
+            else:
+                work.drop("quality", quality_message(verdict))
         elif marked and len(marked) <= max(3, len(work.lines) // 2):
             fixes.append((work, marked))
         else:

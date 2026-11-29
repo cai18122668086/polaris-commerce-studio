@@ -125,6 +125,10 @@ COMBO_EDITORIAL_PROMPT = (
     "说到具体物品就给观众看它："
     "material_sentence_alignment 里 status 为 candidate 的图片，"
     "必须在它对应的那句话里用放素材的组展示出来（Z-M06、W-R10、W-R08、W-R03），"
+    "只有放素材组的图片槽（native_media）才会把图放上画面，"
+    "把图片 ID 写进 Z-M00 或其他组的 asset_ids 不算展示。"
+    "商品名出现在最后一句时，用 W-R03 从同期人物闪亮交接到商品图"
+    "（Z-M06 需要后面还有一句切回人物）。"
     "说到商品名时优先用商家上传的商品图；AI 配图和图库图只作情境示意，"
     "不能当作商品本身或性能证据。"
     "Z-M17 的 ghost 绑定第一短语前的实录词，phrase0、phrase1 各取一至八字，"
@@ -388,11 +392,11 @@ def validate_combo_materials(
             positions[need["first_token_id"]],
             positions[need["last_token_id"]],
         )
+        # Only a picture slot of a scene shows the image: listing it in a
+        # plain presenter beat's asset_ids puts nothing on screen.
         shown = any(
-            (
-                need["material_id"] in beat.asset_ids
-                or any(a.asset_id == need["material_id"] for a in beat.native_media)
-            )
+            beat.group_id != "Z-M00"
+            and any(a.asset_id == need["material_id"] for a in beat.native_media)
             and positions.get(beat.first_token_id, -1) <= last
             and first <= positions.get(beat.last_token_id, -1)
             for beat in plan.beats

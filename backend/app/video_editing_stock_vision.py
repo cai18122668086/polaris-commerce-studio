@@ -84,6 +84,27 @@ def model_look(settings: Settings) -> LookFn | None:
     return look
 
 
+def look_image(
+    settings: Settings, image: bytes, subject: str, *, look: LookFn | None = None
+) -> dict[str, Any] | None:
+    """One verdict for an image already in hand (AI results). None: no model."""
+    look = look or model_look(settings)
+    if look is None or not subject:
+        return None
+    try:
+        raw = look(image, subject)
+    except Exception:  # noqa: BLE001
+        logger.warning("image_vision_failed", exc_info=True)
+        return {"match": False, "seen": "", "reason": "看图失败"}
+    if not isinstance(raw, dict) or not isinstance(raw.get("match"), bool):
+        return {"match": False, "seen": "", "reason": "看图结果无效"}
+    return {
+        "match": raw["match"],
+        "seen": str(raw.get("seen") or "").strip()[:30],
+        "reason": str(raw.get("reason") or "").strip()[:60],
+    }
+
+
 def _cache_file(settings: Settings, candidate: Candidate, subject: str) -> Any:
     from .video_editing_stock_fetch import cache_root
 

@@ -36,7 +36,9 @@ from .video_editing_apple_pipeline import (
     suite_engine,
 )
 from .video_editing_browser_clocks import FRUIT_LIST_TEMPLATE_ID
+from .video_editing_combo_templates import trusted_material
 from .video_editing_contracts import EditingPlanningTaskCreate
+from .video_editing_first_groups import COMBO_TEMPLATE_IDS
 from .video_editing_library_choice_store import stored_choice_snapshot
 from .video_editing_materials import PREFIX, material_cards, project_material_files
 from .video_editing_native_plans import content_digest, source_assets
@@ -413,8 +415,17 @@ def create_planning_task(
         source,
         {PREFIX + str(key) for key in body.material_ids or []},
     )
+    skipped: list[str] = []
+    if body.template_id in COMBO_TEMPLATE_IDS:
+        # Combination templates show pictures where things are said: only
+        # merchant photos and pictures whose content was looked at are used.
+        skipped = sorted(
+            key for key, asset in selected.items() if not trusted_material(asset)
+        )
+        selected = {key: asset for key, asset in selected.items() if key not in skipped}
     snapshot: dict[str, Any] = {
         "gateway": planner_endpoint(editing_planner_settings(settings)),
+        **({"unverified_materials_skipped": skipped} if skipped else {}),
         "public_copy_only": True,
         "source_sha256": source.media_sha256,
         "choice_snapshot": choices,

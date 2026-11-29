@@ -581,6 +581,11 @@ def validate_combo_plan(
     del cards
 
 
+def trusted_material(asset: dict[str, Any]) -> bool:
+    """素材匹配规则 v1：商家上传的图，或看图核对过的图库图 / AI 配图。"""
+    return not asset.get("origin") or bool(asset.get("vision_seen"))
+
+
 def combo_definition(
     template_id: str | None,
 ) -> tuple[str, tuple[str, ...], tuple[str, ...]] | None:

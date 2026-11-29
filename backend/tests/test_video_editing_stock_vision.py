@@ -95,3 +95,35 @@ def test_without_a_vision_model_candidates_pass_unverified(tmp_path):
     settings = Settings(_env_file=None, video_editing_tasks_dir=tmp_path)
     rows = [candidate("pad"), candidate("pad2")]
     assert verify_candidates(settings, "", rows, limit=1, look=None) == rows[:1]
+
+
+def test_generated_images_are_looked_at_too(tmp_path):
+    from app.video_editing_stock_vision import look_image
+
+    settings = Settings(_env_file=None, video_editing_tasks_dir=tmp_path)
+    ok = look_image(
+        settings,
+        b"img",
+        "护手霜软管",
+        look=lambda i, s: {"match": True, "seen": "白色护手霜软管"},
+    )
+    assert ok == {"match": True, "seen": "白色护手霜软管", "reason": ""}
+    bad = look_image(
+        settings,
+        b"img",
+        "护手霜软管",
+        look=lambda i, s: {"match": False, "seen": "蜡烛"},
+    )
+    assert bad["match"] is False
+    broken = look_image(settings, b"img", "护手霜软管", look=lambda i, s: 1 / 0)
+    assert broken["match"] is False
+    assert look_image(settings, b"img", "", look=lambda i, s: {"match": True}) is None
+
+
+def test_combo_templates_use_only_merchant_or_looked_at_pictures():
+    from app.video_editing_combo_templates import trusted_material
+
+    assert trusted_material({"kind": "image"})
+    assert not trusted_material({"kind": "image", "origin": "stock"})
+    assert trusted_material({"kind": "image", "origin": "stock", "vision_seen": "耳罩"})
+    assert not trusted_material({"kind": "image", "origin": "ai_generated"})

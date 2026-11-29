@@ -458,6 +458,7 @@ async def stock_import(
             "sentence_index": body.sentence_index,
             "work_item_ref": body.work_item_ref,
             "token": body.token,
+            **({"vision_seen": candidate.seen} if candidate.seen else {}),
         },
     )
     from .video_editing_material_routes import commit_material

@@ -349,7 +349,10 @@ def test_combo_native_short_captions_must_fit_one_line():
             path="/content/title", first_token_id="t0", last_token_id="t15"
         )
         return SimpleNamespace(
-            beats=[SimpleNamespace(group_id="Z-M06", native_text=[anchor, title])]
+            beats=[
+                SimpleNamespace(group_id="Z-M00", native_text=[anchor]),
+                SimpleNamespace(group_id="Z-M06", native_text=[anchor, title]),
+            ]
         )
 
     template_id = sorted(COMBO_TEMPLATE_IDS)[0]
@@ -449,3 +452,13 @@ def test_goods_template_requires_one_merchant_photo():
         )
         is None
     )
+    # Native templates keep the id in the frozen style policy, not template_id.
+    frozen = {
+        "template_id": None,
+        "planning_runtime": {
+            "template_style": {"template_id": COMBO_GOODS_TEMPLATE_ID}
+        },
+        "asset_cards": [cards[1]],
+        "source_sha256": "0" * 64,
+    }
+    assert owner_image_blocker(frozen)

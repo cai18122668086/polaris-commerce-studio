@@ -216,3 +216,108 @@ def test_combo_captions_are_single_line_without_clause_punctuation():
     assert rows and all(len(r["text"]) <= COMBO_CAPTION_CHARS for r in rows)
     assert not any(ch in r["text"] for r in rows for ch in "，。！？、")
     assert "".join(r["text"] for r in rows) == strip_caption_punctuation(words)
+
+
+def test_subtitle_effect_beats_start_on_their_first_shown_word():
+    from app.video_editing_combo_templates import trim_combo_subtitle_leads
+
+    template = overlay_template(sorted(COMBO_TEMPLATE_IDS)[0])
+    tokens = [f"t{i}" for i in range(10)]
+    presenter = {"path": "/media/presenter/path", "asset_id": "source"}
+    raw = {
+        "beats": [
+            {
+                "id": "a",
+                "group_id": "Z-M00",
+                "first_token_id": "t0",
+                "last_token_id": "t3",
+                "relation": "explanation",
+                "reason": "r",
+                "native_media": [presenter],
+            },
+            {
+                "id": "b",
+                "group_id": "AHG-S02",
+                "first_token_id": "t4",
+                "last_token_id": "t9",
+                "relation": "explanation",
+                "reason": "r",
+                "emphasis_token_ids": ["t5", "t8"],
+                "native_text": [
+                    {
+                        "path": "/content/prefix",
+                        "first_token_id": "t7",
+                        "last_token_id": "t8",
+                    },
+                    {
+                        "path": "/content/keyword",
+                        "first_token_id": "t9",
+                        "last_token_id": "t9",
+                    },
+                ],
+                "native_events": [
+                    {"path": "/events/mark/0", "token_id": "t7", "edge": "start"}
+                ],
+            },
+        ]
+    }
+    changed, repairs = trim_combo_subtitle_leads(raw, template, tokens)
+    beats = changed["beats"]
+    assert [b["group_id"] for b in beats] == ["Z-M00", "Z-M00", "AHG-S02"]
+    assert (beats[1]["first_token_id"], beats[1]["last_token_id"]) == ("t4", "t6")
+    assert beats[1]["native_media"] == [presenter]
+    assert beats[2]["first_token_id"] == "t7"
+    assert beats[2]["emphasis_token_ids"] == ["t8"]
+    assert repairs[0]["moved_tokens"] == 3
+    assert trim_combo_subtitle_leads(
+        raw, overlay_template(PRODUCT_GROUP_ID), tokens
+    ) == (raw, [])
+    on_time = {"beats": [raw["beats"][0], {**raw["beats"][1], "first_token_id": "t7"}]}
+    assert trim_combo_subtitle_leads(on_time, template, tokens) == (on_time, [])
+
+
+def test_main_caption_steps_aside_while_a_scene_shows_its_own_caption():
+    from app.video_editing_combo_templates import hide_captions_under_native_text
+
+    episode = {
+        "shots": [
+            {
+                "group_id": "Z-M02",
+                "start_seconds": 7.0,
+                "end_seconds": 10.5,
+                "config": {
+                    "content": {
+                        "captions": [
+                            {"text": "清爽不黏腻", "start": 0.0, "end": 0.9},
+                            {"text": "抹完就能玩手机", "start": 2.1, "end": 3.3},
+                        ]
+                    }
+                },
+            },
+            {
+                "group_id": "AHG-S02",
+                "start_seconds": 11.0,
+                "end_seconds": 15.0,
+                "config": {"content": {"prefix": "x"}},
+            },
+        ],
+        "captions": [
+            {"text": "我都会顺手给她抹一点", "start_seconds": 5.5, "end_seconds": 7.4},
+            {"text": "清爽不黏腻", "start_seconds": 7.4, "end_seconds": 8.6},
+            {"text": "抹完就能玩手机", "start_seconds": 9.5, "end_seconds": 11.0},
+            {
+                "text": "很多人问我用的是哪款",
+                "start_seconds": 11.0,
+                "end_seconds": 12.6,
+            },
+        ],
+    }
+    removed = hide_captions_under_native_text(episode)
+    assert [
+        (c["text"], c["start_seconds"], c["end_seconds"]) for c in episode["captions"]
+    ] == [
+        ("我都会顺手给她抹一点", 5.5, 7.0),
+        ("抹完就能玩手机", 10.3, 11.0),
+        ("很多人问我用的是哪款", 11.0, 12.6),
+    ]
+    assert {r["group_id"] for r in removed} == {"Z-M02"} and len(removed) == 3

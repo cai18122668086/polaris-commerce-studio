@@ -57,7 +57,11 @@ from .video_editing_caption_presentation import (
 )
 from .video_editing_captioning import write_caption_receipt
 from .video_editing_collage_scene import COLLAGE_GROUP, COLLAGE_TEMPLATE_ID
-from .video_editing_combo_templates import COMBO_CAPTION_CHARS, apply_combo_fonts
+from .video_editing_combo_templates import (
+    COMBO_CAPTION_CHARS,
+    apply_combo_fonts,
+    hide_captions_under_native_text,
+)
 from .video_editing_contracts import NativeRenderEdits, SemanticPlan, Transcript
 from .video_editing_cut_scenes import CUT_TEMPLATE_ID
 from .video_editing_cxbr import CXBR_CAPTION_INTENT, CXBR_PURPOSES, CXBR_TEMPLATE_ID
@@ -1239,6 +1243,8 @@ def compile_episode(
             for row in captions
         ]
         removed = remove_duplicate_captions(episode, captions)
+        if authoring.overlay_template_id in COMBO_TEMPLATE_IDS:
+            removed.extend(hide_captions_under_native_text(episode))
         display = copy.deepcopy(episode["captions"])
         layout_captions(episode, display, settings)
         reserve_caption_lane(episode, removed, bridges)

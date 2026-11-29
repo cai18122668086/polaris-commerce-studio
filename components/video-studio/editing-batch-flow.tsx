@@ -23,6 +23,7 @@ import { fetchSources } from "@/features/video-studio/supplement-materials-api";
 import { SupplementMaterialsPanel } from "./supplement-materials-panel";
 import { EditingTemplateGallery, type TemplateCard } from "./editing-template-gallery";
 import { EditingSegmentEffects } from "./editing-segment-effects";
+import { FilmPlayer, FilmTile, filmDuration } from "./film-tile";
 import styles from "./editing-batch-flow.module.css";
 
 type Batch = components["schemas"]["WorkBatchResponse"];
@@ -72,6 +73,7 @@ export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, 
   }, [workspaceId]);
   const [supplement, setSupplement] = useState<SupplementMaterialsValue>(DEFAULT_SUPPLEMENT);
   const [busy, setBusy] = useState(false);
+  const [playing, setPlaying] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   /** 换一版（合并了 B5 换模板重剪）：正在确认的对象（一条或整批）和模板（空 = 保持原模板） */
@@ -377,6 +379,7 @@ export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, 
   const items = batch?.items ?? [];
   const nameOf = (id?: string | null) => { const card = templates.find(row => row.id === id); return card ? templateAppearance(card).name : ""; };
 
+  const playingRow = playing ? view?.editing.find(row => row.item_id === playing) ?? null : null;
   return <section className={styles.flow} aria-label="批量剪辑">
     <ol className={styles.steps} aria-label="剪辑步骤">{STEP_TITLES.map((title, index) => <li key={title} data-state={stepState(index)}>
       <a href={`#editing-step-${index + 1}`} aria-current={stepState(index) === "current" ? "step" : undefined}>{index + 1} · {title}{stepState(index) === "done" && <Check size={12} aria-label="已完成" />}</a>
@@ -472,7 +475,7 @@ export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, 
         const item = items.find(entry => entry.id === row.item_id);
         const status = itemStatus(row);
         return <article key={row.item_id} className={styles.result} data-tone={status.tone}>
-          <div className={styles.player}>{row.final_url ? <video src={mediaUrl(row.final_url)} poster={mediaUrl(row.poster_url ?? undefined)} controls playsInline preload="metadata" aria-label={`${item?.publish_title || "成片"} 预览`} /> : <span><Film size={22} /></span>}</div>
+          <div className={styles.player}><FilmTile src={row.final_url ? mediaUrl(row.final_url) : null} poster={row.poster_url ? mediaUrl(row.poster_url) : null} title={item?.publish_title || `视频 ${row.position + 1}`} durationMs={row.duration_ms} onOpen={row.final_url ? () => setPlaying(row.item_id) : undefined} /></div>
           <div className={styles.resultBody}>
             <b>{item?.publish_title || `视频 ${row.position + 1}`}</b>
             <small>{nameOf(row.template_id)}{row.duration_ms ? ` · ${durationLabel(row.duration_ms)}` : ""}</small>
@@ -495,6 +498,14 @@ export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, 
           {row.phase === "done" && row.effects_available && <div className={styles.effectsRow}><EditingSegmentEffects workspaceId={workspaceId} itemId={row.item_id} renderTaskId={row.render_task_id ?? ""} renderCredits={renderCredits} disabled={busy} onStarted={result => { setView(result); setBatch(result.batch); setNotice("已开始按新设置重新生成。新成片出来前，当前成片照常可用；旧版保留在「上一版」里。"); }} /></div>}
         </article>;
       })}</div>
+      {playingRow?.final_url && <FilmPlayer src={mediaUrl(playingRow.final_url)!} poster={playingRow.poster_url ? mediaUrl(playingRow.poster_url) : null}
+        title={items.find(entry => entry.id === playingRow.item_id)?.publish_title || `视频 ${playingRow.position + 1}`}
+        meta={[nameOf(playingRow.template_id), filmDuration(playingRow.duration_ms)].filter(Boolean).join(" · ")}
+        onClose={() => setPlaying(null)}>
+        <a href={mediaUrl(playingRow.final_url)} download><Download size={14} />下载</a>
+        {(playingRow.phase === "done" || playingRow.phase === "failed") && <button type="button" disabled={busy} onClick={() => { setPlaying(null); openRedo({ itemId: playingRow.item_id }); }}><Shuffle size={14} />换一版</button>}
+        {playingRow.render_task_id && playingRow.project_id && <a href={`/video-studio/editing?project=${encodeURIComponent(playingRow.project_id)}&mode=refine&item=${encodeURIComponent(playingRow.item_id)}${batch ? `&batch=${encodeURIComponent(batch.id)}` : ""}#editing-task-${playingRow.render_task_id}`}>精修这一条</a>}
+      </FilmPlayer>}
       {progress.canFinish && batch && <div className={styles.next}>
         <button type="button" className={styles.primary} onClick={() => router.push(finishHref({ batch: batch.id }))}>{finishAction(progress).label}</button>
         {finishAction(progress).note && <p className={styles.fine}>{finishAction(progress).note}</p>}

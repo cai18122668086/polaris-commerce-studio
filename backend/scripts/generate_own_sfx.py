@@ -129,6 +129,76 @@ def typing() -> np.ndarray:
     return out
 
 
+def shutter() -> np.ndarray:
+    # Two mechanical clicks (curtain open/close) with a short noise burst.
+    out = np.zeros(round(0.18 * RATE))
+    for at, seed, gain in ((0.0, 41, 1.0), (0.085, 42, 0.8)):
+        t = _t(0.05)
+        burst = _lowpass(_noise(len(t), seed), 0.6) * _env(t, 0.0004, 0.008)
+        body = np.sin(2 * np.pi * 1800 * t) * _env(t, 0.0005, 0.004)
+        start = round(at * RATE)
+        out[start : start + len(t)] += (burst + 0.5 * body) * gain
+    return out
+
+
+def success() -> np.ndarray:
+    # Rising two-note confirmation (fifth), bright and short.
+    out = np.zeros(round(0.42 * RATE))
+    for i, freq in enumerate((880.0, 1318.5)):
+        start = round(i * 0.11 * RATE)
+        t = _t(0.42 - i * 0.11)
+        tone = np.sin(2 * np.pi * freq * t) + 0.3 * np.sin(2 * np.pi * 3 * freq * t)
+        out[start : start + len(t)] += tone * _env(t, 0.003, 0.09) * 0.7
+    return out
+
+
+def alert() -> np.ndarray:
+    # Two low square-ish buzzes.
+    out = np.zeros(round(0.36 * RATE))
+    for at in (0.0, 0.18):
+        t = _t(0.14)
+        tone = np.sign(np.sin(2 * np.pi * 330 * t)) * 0.5 + np.sin(2 * np.pi * 330 * t)
+        start = round(at * RATE)
+        out[start : start + len(t)] += _lowpass(tone, 0.3) * _env(t, 0.003, 0.08)
+    return out
+
+
+def heartbeat() -> np.ndarray:
+    out = np.zeros(round(0.62 * RATE))
+    for at, gain in ((0.0, 1.0), (0.2, 0.75)):
+        t = _t(0.22)
+        beat = _sweep(t, 90, 45) * _env(t, 0.004, 0.05)
+        start = round(at * RATE)
+        out[start : start + len(t)] += beat * gain
+    return out
+
+
+def rewind() -> np.ndarray:
+    # Fast descending warble with tape-like noise.
+    t = _t(0.5)
+    warble = _sweep(t, 2400, 300) * (0.6 + 0.4 * np.sin(2 * np.pi * 38 * t))
+    hiss = _lowpass(_noise(len(t), 51), 0.25) * 0.3
+    return (warble + hiss) * np.sin(np.pi * t / 0.5) ** 1.5
+
+
+def film() -> np.ndarray:
+    # Projector sprocket: a train of soft ticks.
+    out = np.zeros(round(0.48 * RATE))
+    for i in range(12):
+        t = _t(0.02)
+        c = _lowpass(_noise(len(t), 60 + i), 0.45) * _env(t, 0.0003, 0.004)
+        start = round(i * 0.04 * RATE)
+        out[start : start + len(t)] += c * (0.7 + 0.3 * (i % 2))
+    return out
+
+
+def boom() -> np.ndarray:
+    t = _t(0.7)
+    low = _sweep(t, 110, 32) * _env(t, 0.003, 0.18)
+    rumble = _lowpass(_noise(len(t), 71), 0.08) * _env(t, 0.002, 0.22)
+    return low + 0.8 * rumble
+
+
 SOUNDS = {
     "own-click": (click, "click", "点击"),
     "own-tick": (tick, "tick", "滴答提示"),
@@ -140,6 +210,14 @@ SOUNDS = {
     "own-thump": (thump, "impact", "落地闷响"),
     "own-hit": (hit, "impact", "开场重击"),
     "own-typing": (typing, "typing", "打字"),
+    # r5 combination templates: more own-made mechanical actions.
+    "own-shutter": (shutter, "camera", "拍照快门"),
+    "own-success": (success, "confirm", "正确提示"),
+    "own-alert": (alert, "alert", "警示"),
+    "own-heartbeat": (heartbeat, "impact", "心跳"),
+    "own-rewind": (rewind, "whoosh", "倒带"),
+    "own-film": (film, "mechanical", "胶片过卷"),
+    "own-boom": (boom, "impact", "爆裂重低音"),
 }
 
 

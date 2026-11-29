@@ -40,6 +40,7 @@ from .video_editing_delivery_checkpoint import (
     verified_delivery_file,
 )
 from .video_editing_episode_compiler import EpisodeRecipeBundle, compile_episode
+from .video_editing_first_groups import COMBO_TEMPLATE_IDS
 from .video_editing_image_edits import apply_image_edits, resolve_image_edits
 from .video_editing_materials import PREFIX, project_material_files
 from .video_editing_native_layout import verified_effect_occurrences
@@ -1154,6 +1155,22 @@ def process(task_id: str, settings: Settings, factory: sessionmaker[Session]) ->
                     ) from None
                 validation["visible_effect_groups"] = sorted(set(occurrences))
                 validation["motion_counts"] = counts
+                atomic_json(root / "validation.json", validation)
+            if (
+                snapshot.get("native_plan", {})
+                .get("recipes", {})
+                .get("overlay_template_id")
+                in COMBO_TEMPLATE_IDS
+            ):
+                from .video_editing_combo_sound import mix_own_sounds
+                from .video_editing_pipeline import run as run_subprocess
+
+                try:
+                    final, validation = mix_own_sounds(
+                        final, root, validation, settings, guard, run_subprocess
+                    )
+                except (ValueError, KeyError, OSError) as error:
+                    raise EditingFailure("EDITING_OWN_SOUND_MIX_FAILED") from error
                 atomic_json(root / "validation.json", validation)
             if validation.get("native_mix_validation") == "passed":
                 receipts["audio_receipt"] = "audio-validation.json"

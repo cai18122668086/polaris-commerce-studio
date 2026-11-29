@@ -487,7 +487,9 @@ def build_request(
         line_scene=line_scene,
         unified_scene=bool(template and template["id"] in UNIFIED_TEMPLATES),
         cut_scene=bool(
-            template and template["id"] in {CUT_TEMPLATE_ID, PANEL_TEMPLATE_ID}
+            template
+            and template["id"]
+            in {CUT_TEMPLATE_ID, PANEL_TEMPLATE_ID, *COMBO_TEMPLATE_IDS}
         ),
         panel_scene=bool(template and template["id"] == PANEL_TEMPLATE_ID),
         explanation_scene=bool(

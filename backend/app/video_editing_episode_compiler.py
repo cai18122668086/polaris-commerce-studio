@@ -1220,6 +1220,7 @@ def compile_episode(
                 sync_azl_entries=authoring.overlay_template_id == AZL_TEMPLATE_ID,
                 sync_cxbr_entries=authoring.overlay_template_id == CXBR_TEMPLATE_ID,
                 sync_unified_entries=authoring.overlay_template_id in UNIFIED_TEMPLATES,
+                own_replacements=authoring.overlay_template_id in COMBO_TEMPLATE_IDS,
             )
         except (ValueError, KeyError, IndexError, TypeError, OSError):
             issues.append({"code": "EDITING_SOUND_INPUTS_REQUIRED"})

@@ -409,7 +409,9 @@ def validate_combo_materials(
 
 def owner_image_blocker(snapshot: dict[str, Any]) -> str | None:
     """好物种草 needs at least one merchant photo: products are shown, not imagined."""
-    if snapshot.get("template_id") != COMBO_GOODS_TEMPLATE_ID:
+    style = (snapshot.get("planning_runtime") or {}).get("template_style") or {}
+    template_id = style.get("template_id") or snapshot.get("template_id")
+    if template_id != COMBO_GOODS_TEMPLATE_ID:
         return None
     for card in snapshot.get("asset_cards") or []:
         scope = str(card.get("scope", ""))
@@ -442,6 +444,10 @@ def validate_combo_plan(
         return
     positions = {token.id: i for i, token in enumerate(transcript.tokens)}
     for beat in plan.beats:
+        if beat.group_id == "Z-M00":
+            # Plain presenter beats carry the whole sentence for the main
+            # caption; they are not rendered as a separate native text line.
+            continue
         for anchor in beat.native_text:
             if not _NATIVE_CAPTION.match(anchor.path):
                 continue

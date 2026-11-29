@@ -698,14 +698,17 @@ def _stem(word: str) -> str:
 def relevant(row: Candidate, queries: list[str]) -> bool:
     if not row.title:
         return True
-    # Tags are comma-separated phrases: all query words must sit in ONE tag
-    # ("hand" + "ice cream" must not pass as "hand cream").
+    # Coarse tag screen before the vision check (素材匹配规则 v1): one whole tag
+    # must sit inside a query. "headphones" passes "headphone ear pad"; the tag
+    # "ice cream" never passes "hand cream"; a cat tagged "soft" passes nothing
+    # because adjectives are no longer in the queries. The picture itself is
+    # then looked at (video_editing_stock_vision).
     phrases = [
         {_stem(w) for w in _words(tag)} for tag in re.split(r"[,，;；]", row.title)
     ]
     for query in queries:
         words = {_stem(w) for w in _words(query)}
-        if words and any(words <= phrase for phrase in phrases):
+        if words and any(phrase and phrase <= words for phrase in phrases):
             return True
     return False
 

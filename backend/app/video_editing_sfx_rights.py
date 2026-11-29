@@ -92,3 +92,40 @@ def playable(cue: SoundCue) -> SoundCue | None:
 def native_allowed(asset_id: str) -> bool:
     """Motion-original native mixes can only use library assets: CC0 ones."""
     return asset_id in LIBRARY_CC0
+
+
+# Combination templates: an unlicensed library cue is replaced by the own-made
+# sound of the same action instead of staying silent. The explicit table wins;
+# otherwise the library name (its semantic label) chooses the action. Voices,
+# crowds and other sounds that synthesis cannot stand in for stay silent.
+_NAME_ACTIONS: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("尖叫", "欢呼", "鼓掌", "呵呵", "哇", "笑", "人声", "说话"), ""),
+    (("打字", "键盘", "打字机"), "own-typing"),
+    (("鼠标", "点击", "单击", "按钮", "click"), "own-click"),
+    (("拍照", "快门", "咔嚓"), "own-shutter"),
+    (("正确", "回答正确", "成功"), "own-success"),
+    (("警告", "错误", "失败"), "own-alert"),
+    (("心跳",), "own-heartbeat"),
+    (("倒带", "回忆"), "own-rewind"),
+    (("胶卷", "过卷"), "own-film"),
+    (("爆炸", "炸裂", "火球"), "own-boom"),
+    (("魔法", "闪亮", "bling", "叮铃"), "own-chime"),
+    (("叮", "ding", "铃", "提示音", "消息"), "own-ding"),
+    (("滴", "嘟"), "own-tick"),
+    (("啵", "泡", "弹跳", "弹簧", "啾"), "own-pop"),
+    (("嗖", "咻", "呼", "旋风", "风"), "own-whoosh"),
+    (("唰", "刷", "翻页", "撕", "胶带"), "own-swipe"),
+    (("鼓", "开头", "综艺"), "own-hit"),
+    (("撞", "哐", "砰", "拳", "踢", "落地", "咚"), "own-thump"),
+)
+
+
+def own_sound_for(asset_id: str, name: str = "") -> str | None:
+    """Own-made replacement for an unlicensed library cue, or None (silent)."""
+    if asset_id in REPLACEMENTS:
+        return REPLACEMENTS[asset_id]
+    label = name.lower()
+    for words, own in _NAME_ACTIONS:
+        if any(word in label for word in words):
+            return own if own and own in own_assets() else None
+    return None

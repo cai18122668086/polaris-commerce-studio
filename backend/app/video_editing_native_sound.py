@@ -53,7 +53,7 @@ from .video_editing_question_card import (
     question_card_entry_frame,
 )
 from .video_editing_render_edits import music_gain_offset
-from .video_editing_sfx_rights import native_allowed
+from .video_editing_sfx_rights import native_allowed, own_assets, own_sound_for
 from .video_editing_story_panels import TRIPTYCH, TRIPTYCH_ENTRY
 from .video_editing_subtitle_sound_clock import (
     SUBTITLE_ENTRY_SYNC,
@@ -253,8 +253,15 @@ def compile_sound(
     sync_azl_entries: bool = False,
     sync_cxbr_entries: bool = False,
     sync_unified_entries: bool = False,
+    own_replacements: bool = False,
 ) -> dict[str, Any]:
-    """Compile trusted sound choices without copying an old timeline."""
+    """Compile trusted sound choices without copying an old timeline.
+
+    With ``own_replacements`` (combination templates) a library cue without a
+    publishable licence is not dropped: it is timed exactly like the original
+    cue and recorded in ``own_fx`` with a platform-synthesised replacement that
+    the worker mixes onto the validated native delivery.
+    """
     duration = episode["source"]["duration_seconds"]
     if sync_yy_opening_entries and (
         sha256(package / "commercial_runtime/episode.py")
@@ -314,6 +321,7 @@ def compile_sound(
         else set()
     )
     removed_cues = []
+    own_fx: list[dict[str, Any]] = []
     for cue in design.fx:
         if cue.beat_id in excluded_beats:
             removed_cues.append(
@@ -324,7 +332,12 @@ def compile_sound(
                 }
             )
             continue
-        if not native_allowed(cue.asset_id):
+        own_replacement = None
+        if not native_allowed(cue.asset_id) and own_replacements:
+            own_replacement = own_sound_for(
+                cue.asset_id, str(stock.get(cue.asset_id, {}).get("name", ""))
+            )
+        if not native_allowed(cue.asset_id) and own_replacement is None:
             # E3 (decision 5): sounds without a publishable licence stay silent.
             removed_cues.append(
                 {
@@ -552,6 +565,34 @@ def compile_sound(
             > 1 / episode["output"]["fps"]
         ):
             raise ValueError("FX anchor or tail exceeds its current timing")
+        if own_replacement is not None:
+            own_duration = float(own_assets()[own_replacement]["duration_seconds"])
+            if seconds + own_duration > duration + 0.0001:
+                removed_cues.append(
+                    {
+                        "beat_id": cue.beat_id,
+                        "asset_id": cue.asset_id,
+                        "event_path": cue.event_path,
+                        "reason": "own_tail",
+                    }
+                )
+                continue
+            own_fx.append(
+                {
+                    "asset_id": own_replacement,
+                    "replaces_asset_id": cue.asset_id,
+                    "beat_id": cue.beat_id,
+                    "group_id": shot["group_id"],
+                    "event_path": cue.event_path,
+                    "phase": cue.phase,
+                    "anchor_seconds": round(seconds, 6),
+                    "duration_seconds": own_duration,
+                    "target_peak_dbfs": cue.target_peak_dbfs,
+                    "pan": cue.pan,
+                    "asset_sha256": own_assets()[own_replacement]["sha256"],
+                }
+            )
+            continue
         event = cue.model_dump(mode="json", exclude={"beat_id", "event_path"})
         event.update(anchor_seconds=seconds, **native_ref)
         fx.append(event)
@@ -667,6 +708,7 @@ def compile_sound(
         "music": music_evidence,
         "voice_gain_db": design.voice_gain_db,
         **({"removed_segment_cues": removed_cues} if removed_cues else {}),
+        **({"own_fx": own_fx} if own_fx else {}),
         **(
             {
                 "music_edit": {

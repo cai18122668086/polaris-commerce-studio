@@ -9,6 +9,7 @@ from app.video_editing_combo_templates import (
     COMBO_FONTS,
     apply_combo_fonts,
 )
+from app.video_editing_cut_scenes import CUT_TEMPLATE_ID
 from app.video_editing_first_groups import (
     COMBO_TEMPLATE_IDS,
     FIRST_MOTION_GROUPS,
@@ -51,13 +52,13 @@ def test_combo_slots_reuse_the_verified_editorial_slots_verbatim():
         s["group_id"]: s for s in overlay_template(KNOWLEDGE_GROUP_ID)["slots"]
     }
     product = {s["group_id"]: s for s in overlay_template(PRODUCT_GROUP_ID)["slots"]}
+    cut = {s["group_id"]: s for s in overlay_template(CUT_TEMPLATE_ID)["slots"]}
     for template_id, (_, _, members) in COMBO_DEFINITIONS.items():
         slots = overlay_template(template_id)["slots"]
         assert [s["group_id"] for s in slots] == list(members)
         for slot in slots:
-            assert slot == knowledge.get(
-                slot["group_id"], product.get(slot["group_id"])
-            )
+            group = slot["group_id"]
+            assert slot == knowledge.get(group, product.get(group, cut.get(group)))
 
 
 def test_combo_members_need_no_registered_external_font():
@@ -99,5 +100,32 @@ def test_apply_combo_fonts_maps_roles_and_refuses_external_fonts():
 
 
 def test_combo_editorial_prompt_carries_the_method_rules():
-    for rule in ("句群", "观众", "最多用两次", "不为凑多样性", "保留否定"):
+    for rule in ("句群", "观众", "最多用两次", "不为凑多样性", "保留否定", "情境展示"):
         assert rule in COMBO_EDITORIAL_PROMPT
+
+
+def test_unlicensed_library_cues_map_to_own_mechanical_sounds():
+    from app.video_editing_sfx_rights import REPLACEMENTS, own_assets, own_sound_for
+
+    assert own_sound_for("sfx-d1025b83b675b651") == REPLACEMENTS["sfx-d1025b83b675b651"]
+    assert own_sound_for("x", "咔嚓，拍照声5") == "own-shutter"
+    assert own_sound_for("x", "打字机键盘敲击声2") == "own-typing"
+    assert own_sound_for("x", "回答正确") == "own-success"
+    assert own_sound_for("x", "人群欢呼鼓掌声1") is None
+    assert own_sound_for("x", "土拨鼠尖叫") is None
+    assert own_sound_for("x", "instance-1d6a.wav") is None
+    assert {"own-shutter", "own-boom", "own-film"} <= set(own_assets())
+
+
+def test_own_sound_filter_graph_delays_and_levels_each_cue():
+    from app.video_editing_combo_sound import filter_graph
+
+    graph = filter_graph(
+        [
+            {"anchor_seconds": 1.25, "target_peak_dbfs": -26.0},
+            {"anchor_seconds": 0.0, "target_peak_dbfs": -20.0},
+        ]
+    )
+    assert "[1:a]" in graph and "adelay=1250|1250[c1]" in graph
+    assert "adelay=0|0[c2]" in graph
+    assert "[0:a][c1][c2]amix=inputs=3:duration=first:normalize=0" in graph

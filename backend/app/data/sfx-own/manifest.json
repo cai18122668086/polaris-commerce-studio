@@ -2,7 +2,7 @@
   "schema": "tengli.own-sfx/1",
   "license": "CC0-1.0",
   "origin": "synthesised by backend/scripts/generate_own_sfx.py (no samples)",
-  "generator_sha256": "ede8385b6dedc22bb30ca05c78a649db92feb7dae81976ca8555c5240f36345c",
+  "generator_sha256": "ed8af61fa7c926556c559e38504ad767e5df936aa9b86ae94422661be1e5a446",
   "assets": [
     {
       "id": "own-click",
@@ -93,6 +93,69 @@
       "kind": "sfx",
       "category": "typing",
       "label": "打字"
+    },
+    {
+      "id": "own-shutter",
+      "path": "own-shutter.wav",
+      "sha256": "71f41bb08996eb1b564deb12bfa52573ab6ca02f51f6d92acadee341d71f396c",
+      "duration_seconds": 0.18,
+      "kind": "sfx",
+      "category": "camera",
+      "label": "拍照快门"
+    },
+    {
+      "id": "own-success",
+      "path": "own-success.wav",
+      "sha256": "4d854484baf3b63505c2877b87a734d8e603a759f45ea2bf9ee92bf9cf734e9c",
+      "duration_seconds": 0.42,
+      "kind": "sfx",
+      "category": "confirm",
+      "label": "正确提示"
+    },
+    {
+      "id": "own-alert",
+      "path": "own-alert.wav",
+      "sha256": "416db8d2d6282bd6006878cb257b471d37f6cad9f2d0ef8782735081df71dd16",
+      "duration_seconds": 0.36,
+      "kind": "sfx",
+      "category": "alert",
+      "label": "警示"
+    },
+    {
+      "id": "own-heartbeat",
+      "path": "own-heartbeat.wav",
+      "sha256": "36ada6f15237cf0b58237d9d41f9bde1bb0e7a797c493e3768a53972d5ffeee9",
+      "duration_seconds": 0.62,
+      "kind": "sfx",
+      "category": "impact",
+      "label": "心跳"
+    },
+    {
+      "id": "own-rewind",
+      "path": "own-rewind.wav",
+      "sha256": "2e42ebb8cc2cdb383b048ba5282790fdf964d9e897f590702761ec605a92882b",
+      "duration_seconds": 0.5,
+      "kind": "sfx",
+      "category": "whoosh",
+      "label": "倒带"
+    },
+    {
+      "id": "own-film",
+      "path": "own-film.wav",
+      "sha256": "6e3e9cd237e45525da04ce0717f95ed7dc7cf97e0c3ffbda636d40d61ce3a812",
+      "duration_seconds": 0.48,
+      "kind": "sfx",
+      "category": "mechanical",
+      "label": "胶片过卷"
+    },
+    {
+      "id": "own-boom",
+      "path": "own-boom.wav",
+      "sha256": "0ae9f2ad6ba5884e8fbb2bddac07d10e67862f0b75a17b2d4a7b5fba7e44913c",
+      "duration_seconds": 0.7,
+      "kind": "sfx",
+      "category": "impact",
+      "label": "爆裂重低音"
     }
   ]
 }

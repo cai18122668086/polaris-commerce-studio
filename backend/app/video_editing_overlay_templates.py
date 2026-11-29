@@ -1207,13 +1207,15 @@ _TEMPLATES[KNOWLEDGE_GROUP_ID] = {
         (UNIFIED_EXPLANATION_TEMPLATE_ID, EXPLAINER_TEMPLATE_ID, PICTURE_TEMPLATE_ID),
     ),
 }
-# Combination templates reuse the verified member slots of the two cohesive
-# editorial templates verbatim (knowledge first, then product).
+# Combination templates reuse verified member slots verbatim: knowledge first,
+# then product, then the material cut template (Z-M06).
 for _combo_id, (_combo_name, _, _combo_members) in COMBO_DEFINITIONS.items():
     _TEMPLATES[_combo_id] = {
         "id": _combo_id,
         "name": _combo_name,
-        "slots": _group_slots(_combo_members, (KNOWLEDGE_GROUP_ID, PRODUCT_GROUP_ID)),
+        "slots": _group_slots(
+            _combo_members, (KNOWLEDGE_GROUP_ID, PRODUCT_GROUP_ID, CUT_TEMPLATE_ID)
+        ),
     }
 
 

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Download, Film, History, RotateCcw, Shuffle, Upload, X } from "lucide-react";
+import { Check, Download, Film, History, Plus, RotateCcw, Shuffle, Upload, X } from "lucide-react";
 import { ApiError } from "@/lib/api/api-error";
 import { apiClient } from "@/lib/api/client";
 import { unwrapApiResponse } from "@/lib/api/request";
@@ -460,7 +460,11 @@ export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, 
 
     {started && view && <section id="editing-batch-results" className={styles.step} aria-label="剪辑结果">
       <header className={styles.resultsHead}><div><h2>剪辑结果</h2><p>{progress.finished ? `完成 ${progress.done} 条${progress.failed ? `，${progress.failed} 条未完成可重试` : ""}` : `进行中 ${progress.active} 条 · 已完成 ${progress.done} 条。剪辑服务全站按顺序处理，每人最多同时处理 ${view.parallel_limit} 条，其余自动排队；可以关掉页面，回来刷新即可。`}</p></div>
-        {redoItems.length > 1 && !redoTarget && <button type="button" className={styles.secondary} disabled={busy} onClick={() => openRedo({ batch: true })}><Shuffle size={13} />整批换一版</button>}
+        <div className={styles.resultsActions}>
+          {redoItems.length > 1 && !redoTarget && <button type="button" className={styles.secondary} disabled={busy} onClick={() => openRedo({ batch: true })}><Shuffle size={13} />整批换一版</button>}
+          {/* 这一批的结果之外，随时可以另起一批（不会影响这一批）。 */}
+          <button type="button" className={styles.secondary} onClick={() => router.push(editingHref())}><Plus size={13} />开始新的剪辑</button>
+        </div>
       </header>
       {redoTarget && <div className={styles.redo} role="dialog" aria-label="换一版">
         <div className={styles.redoHead}><b>{"batch" in redoTarget ? `整批换一版（${redoCount} 条）` : "这一条换一版"}</b><span className={styles.redoCost} data-free={redoFree === redoCount && redoCount > 0}>{"batch" in redoTarget ? redoBatchNote(redoFree, redoCount - redoFree, cost?.credits) : redoNote(!!redoRows[0]?.redo_free, cost?.credits)}</span></div>

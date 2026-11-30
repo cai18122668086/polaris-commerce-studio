@@ -600,3 +600,15 @@ def test_single_line_captions_keep_a_short_tail_on_its_page(monkeypatch):
     )
     assert [r["text"] for r in out] == ["样子也得看得上", "放在家里每天看"]
     assert out[0]["token_ids"] == ["a", "b"]
+
+
+def test_ganhuo_prompt_states_the_slot_limits_the_compiler_enforces():
+    from app.video_editing_combo_templates import combo_editorial_prompt
+    from app.video_editing_first_groups import COMBO_GANHUO_TEMPLATE_ID
+    from app.video_editing_unified_scenes import _TEXT_LIMITS
+
+    prompt = combo_editorial_prompt(COMBO_GANHUO_TEMPLATE_ID)
+    assert _TEXT_LIMITS["Z-M10"] == (1, 6, 13) and "action 一到六字" in prompt
+    assert _TEXT_LIMITS["Z-M03"] == (12, 5, 5, 5, 7) and "summary 一到七字" in prompt
+    assert _TEXT_LIMITS["Z-M01"] == _TEXT_LIMITS["Z-M04"] == (9, 9)
+    assert "各一到九字" in prompt and "不跨行" in prompt

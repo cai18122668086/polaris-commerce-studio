@@ -528,36 +528,75 @@ def test_each_combo_template_has_its_own_prompt_and_goods_prompt_is_unchanged():
     assert combo_editorial_prompt("knowledge-talk-v1") == ""
 
 
-def test_single_line_captions_never_carry_script_line_breaks(monkeypatch):
+def test_single_line_captions_page_each_script_line_on_its_own(monkeypatch):
+    from types import SimpleNamespace
+
+    from app import video_editing_caption_presentation as presentation
+
+    class Token(SimpleNamespace):
+        def model_copy(self, update):
+            return Token(**{**self.__dict__, **update})
+
+    class Script(SimpleNamespace):
+        def model_copy(self, update):
+            return Script(**{**self.__dict__, **update})
+
+    words = ["得先把标准", "想清楚\n", "第一条，", "品质要过得去\n", "板材"]
+    tokens = [
+        Token(id=f"t{i}", text=w, start_ms=i * 1000, end_ms=i * 1000 + 800)
+        for i, w in enumerate(words)
+    ]
+
+    def fake_rows(part, **kwargs):
+        # The pager never sees a line break and never sees two script lines.
+        assert all("\n" not in tok.text for tok in part.tokens)
+        return [
+            {
+                "text": "".join(tok.text for tok in part.tokens),
+                "start_seconds": part.tokens[0].start_ms / 1000,
+                "end_seconds": part.tokens[-1].end_ms / 1000,
+                "token_ids": [tok.id for tok in part.tokens],
+            }
+        ]
+
+    monkeypatch.setattr(presentation, "measured_caption_rows", fake_rows)
+    out = presentation.readable_caption_rows(
+        Script(duration_ms=6_000, tokens=tokens), max_chars=12, single_line=True
+    )
+    assert [r["text"] for r in out] == [
+        "得先把标准想清楚",
+        "第一条品质要过得去",
+        "板材",
+    ]
+    assert [r["token_ids"] for r in out] == [["t0", "t1"], ["t2", "t3"], ["t4"]]
+
+
+def test_single_line_captions_keep_a_short_tail_on_its_page(monkeypatch):
     from types import SimpleNamespace
 
     from app import video_editing_caption_presentation as presentation
 
     rows = [
         {
-            "text": "想清楚\n",
-            "start_seconds": 7.2,
-            "end_seconds": 8.1,
+            "text": "样子也得看得",
+            "start_seconds": 1.0,
+            "end_seconds": 2.0,
             "token_ids": ["a"],
         },
+        {"text": "上", "start_seconds": 3.2, "end_seconds": 3.5, "token_ids": ["b"]},
         {
-            "text": "第一条，",
-            "start_seconds": 8.2,
-            "end_seconds": 9.0,
-            "token_ids": ["b"],
-        },
-        {
-            "text": "上\n放在家里",
-            "start_seconds": 9.1,
-            "end_seconds": 10.0,
+            "text": "放在家里每天看",
+            "start_seconds": 3.6,
+            "end_seconds": 5.0,
             "token_ids": ["c"],
         },
     ]
-    monkeypatch.setattr(
-        presentation, "measured_caption_rows", lambda *args, **kwargs: rows
-    )
+    monkeypatch.setattr(presentation, "measured_caption_rows", lambda *a, **k: rows)
+    tokens = [SimpleNamespace(id=i, text=i) for i in "abc"]
     out = presentation.readable_caption_rows(
-        SimpleNamespace(duration_ms=12_000), max_chars=12, single_line=True
+        SimpleNamespace(duration_ms=6_000, tokens=tokens),
+        max_chars=12,
+        single_line=True,
     )
-    assert [r["text"] for r in out] == ["想清楚", "第一条", "上放在家里"]
-    assert all("\n" not in r["text"] for r in out)
+    assert [r["text"] for r in out] == ["样子也得看得上", "放在家里每天看"]
+    assert out[0]["token_ids"] == ["a", "b"]

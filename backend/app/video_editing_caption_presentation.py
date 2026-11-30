@@ -31,6 +31,24 @@ def strip_caption_punctuation(text: str) -> str:
     return _HIDDEN_PUNCTUATION.sub("", text).strip()
 
 
+def _script_lines(transcript: Transcript) -> list[Transcript]:
+    """The transcript cut at the line breaks of the confirmed script."""
+    if not any("\n" in token.text for token in transcript.tokens):
+        return [transcript]
+    parts: list[list] = [[]]
+    for token in transcript.tokens:
+        text = token.text.replace("\n", "")
+        if text:
+            parts[-1].append(
+                token if text == token.text else token.model_copy(update={"text": text})
+            )
+        if "\n" in token.text and parts[-1]:
+            parts.append([])
+    return [
+        transcript.model_copy(update={"tokens": tokens}) for tokens in parts if tokens
+    ]
+
+
 def readable_caption_rows(
     transcript: Transcript, *, max_chars: int = 12, single_line: bool = False
 ) -> list[dict]:
@@ -39,18 +57,40 @@ def readable_caption_rows(
     ``single_line`` (combination templates): pages of at most ``max_chars``
     characters that fit one line, shown without clause punctuation.
     """
-    try:
-        rows = measured_caption_rows(transcript, max_chars=max_chars)
-    except CaptionFailure as error:
-        if error.code != "EDITING_CAPTION_CAPACITY_REVIEW_REQUIRED":
-            raise
-        # An indivisible measured token can require the original two-line layout.
-        rows = measured_caption_rows(transcript)
+    rows: list[dict] = []
+    # One-line captions page each line of the confirmed script on its own: a
+    # page never joins the end of one written line to the start of the next.
+    for part in _script_lines(transcript) if single_line else [transcript]:
+        try:
+            rows += measured_caption_rows(part, max_chars=max_chars)
+        except CaptionFailure as error:
+            if error.code != "EDITING_CAPTION_CAPACITY_REVIEW_REQUIRED":
+                raise
+            # An indivisible measured token can require the original two-line layout.
+            rows += measured_caption_rows(part)
+    line_ends = (
+        {t.id for t in transcript.tokens if "\n" in t.text} if single_line else set()
+    )
     merged: list[dict] = []
     for row in rows:
         previous = merged[-1] if merged else None
         if (
+            single_line
+            and previous
+            and previous["token_ids"][-1] not in line_ends
+            and len(_plain(row["text"])) <= 2
+            and len(previous["text"] + row["text"]) <= max_chars
+        ):
+            # A one- or two-character tail of the same written line (a late
+            # final syllable) stays on the page it finishes.
+            previous.update(
+                text=previous["text"] + row["text"],
+                end_seconds=row["end_seconds"],
+                token_ids=previous["token_ids"] + row["token_ids"],
+            )
+        elif (
             previous
+            and previous["token_ids"][-1] not in line_ends
             and len(previous["text"] + row["text"]) <= max_chars
             and len(previous["text"]) < 6
             and not re.search(

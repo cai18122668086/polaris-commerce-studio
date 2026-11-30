@@ -17,7 +17,11 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .video_editing_first_groups import COMBO_GOODS_TEMPLATE_ID, COMBO_TEMPLATE_IDS
+from .video_editing_first_groups import (
+    COMBO_GANHUO_TEMPLATE_ID,
+    COMBO_GOODS_TEMPLATE_ID,
+    COMBO_TEMPLATE_IDS,
+)
 
 COMBO_POLICY_VERSION = "tengli.combo-template/1"
 # Main caption: one line without clause punctuation. At the standard caption
@@ -82,6 +86,35 @@ COMBO_DEFINITIONS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
             "SG-S09",
         ),
     ),
+    # 干货拆解：讲方法 + 摆证据（对标片 N1/N2）。
+    COMBO_GANHUO_TEMPLATE_ID: (
+        "干货拆解",
+        # 招牌组 = 文字接管与资料放大：每条片子至少用一处。
+        ("Z-M01", "Z-M03", "Z-M16", "Z-M10", "Z-M13", "Z-M02"),
+        (
+            # 摆证据
+            "Z-M06",
+            "W-R10",
+            "W-R08",
+            "W-R03",
+            "Z-M13",
+            # 讲框架
+            "Z-M01",
+            "Z-M10",
+            "Z-M03",
+            "Z-M16",
+            # 判断、收束
+            "Z-M02",
+            "Z-M04",
+            "Z-M09",
+            # 字幕动效
+            "AHG-S02",
+            "JJ-S03",
+            "BG-S06",
+            "SG-S06",
+            "AH-S09",
+        ),
+    ),
 }
 if set(COMBO_DEFINITIONS) != COMBO_TEMPLATE_IDS:
     raise RuntimeError("Combination template ids and definitions differ")
@@ -134,6 +167,58 @@ COMBO_EDITORIAL_PROMPT = (
     "Z-M17 的 ghost 绑定第一短语前的实录词，phrase0、phrase1 各取一至八字，"
     "原生短字幕取后续原话，英文槽不填写，人物取同一时刻的同期原片。"
 )
+
+
+# 干货拆解：方法部分与好物种草逐字相同；好物种草的提示词原文不动，旧编排的来源指纹不变。
+COMBO_GANHUO_PROMPT = (
+    "\n组合模板剪辑方法/1：先通读完整口播，写清观众每一段需要理解、判断或感受什么，再决定是否加画面。"
+    "按完整句群组织，不按单句或关键词机械触发；一个句群可以跨多句。"
+    "每个句群先判断关系：并列分类、对照比较、步骤、因果解释、纠错、条件否定转折、定义、归纳结论、情绪态度。"
+    "再在四条路线里选：人物主导（态度、自我介绍、情绪、承接句留给同期人物，用 Z-M00）、"
+    "画面主导（要看商品、证据、场景时用放素材的组，且必须有语义相符的本期素材）、"
+    "文字主导（定义、重点判断、数字规格用字幕动效或文字组）、图文协作。"
+    "并列只在原话真有两到三项同级事项时用；对照与纠偏只在原话真有前后反差时用；"
+    "结论接力放在一段论述的收束处。保留否定、条件、数字和单位。"
+    "同一动效组全片最多用两次，不为凑多样性硬用；动效之间留同期人物喘息，"
+    "相邻两段不用同一种轮廓的机制。开场三秒内用第一句实际信息做钩子，结尾回收已讲信息，不新增事实。"
+    "本模板讲的是方法、框架和案例：项目素材是聊天记录、账号主页、评论区、数据截图这类证据，"
+    "职责是让观众亲眼看到原话说的那件事；截图里读得到的内容要和该句相符，对不上就不用。"
+    "先分清每一段是在讲框架还是在举例子：讲框架用文字接管，举例子用证据画面，"
+    "承接、态度和号召留给同期人物（Z-M00）。"
+    "讲框架：原话点出两个重点用 Z-M01 分层推出；说了第几点、第几步用 Z-M10 数字章节卡；"
+    "连着说三个并列要点用 Z-M03 矩形人物窗；先抛问题再给三项回答用 Z-M16；"
+    "原话真有前后反差或误区时用 Z-M09；一段判断说完用 Z-M02 暗角收束，"
+    "全片结论用 Z-M04，各最多一次。"
+    "每条片子至少要用一处文字接管或资料放大"
+    "（Z-M01、Z-M03、Z-M16、Z-M10、Z-M13、Z-M02 之一），否则不合格。"
+    "摆证据：Z-M13 在同期原景上方放大本期资料的四行原话；"
+    "放素材的组按原组段数使用，relation 写 sequence（并列事项可写 parallel），"
+    "relation_items 逐段依次绑定该段实录短句、素材 ID 和对应原媒体槽，"
+    "每段字幕 1 到 22 字："
+    "Z-M06 三段依次为同期原片、一张本期图片、同期原片；"
+    "W-R10 三段为同期原片和两张不同的本期图片；W-R08 三段为三张不同的本期图片；"
+    "W-R03 从同期原片闪亮交接到一张本期图片。图片不够时不用这些组。"
+    "字幕动效（AHG-S02、JJ-S03、BG-S06、SG-S06、AH-S09）只需要原话里的完整短语，"
+    "用来点出方法名、关键判断和行动提示，相邻两段不要用同一种。"
+    "按片长安排密度：大约每五到八秒一处动效，60 秒约七到九处，"
+    "文字接管和证据画面可以停留得久一些，让观众读完；其余时间留同期人物和主字幕。"
+    "画面上同一时间只出一行字：各组自带的短字幕（captions 文字槽）每段不超过 11 个字。"
+    "material_sentence_alignment 里 status 为 candidate 的图片，"
+    "必须在它对应的那句话里用放素材的组展示出来（Z-M06、W-R10、W-R08、W-R03），"
+    "只有放素材组的图片槽（native_media）才会把图放上画面。"
+    "AI 配图和图库图只作情境示意，不能当作聊天记录、数据或成交的证据。"
+)
+
+COMBO_EDITORIAL_PROMPTS = {
+    COMBO_GOODS_TEMPLATE_ID: COMBO_EDITORIAL_PROMPT,
+    COMBO_GANHUO_TEMPLATE_ID: COMBO_GANHUO_PROMPT,
+}
+if set(COMBO_EDITORIAL_PROMPTS) != COMBO_TEMPLATE_IDS:
+    raise RuntimeError("Combination template ids and prompts differ")
+
+
+def combo_editorial_prompt(template_id: str | None) -> str:
+    return COMBO_EDITORIAL_PROMPTS.get(template_id or "", "")
 
 
 _CUT_RELATIONS = frozenset({"sequence", "parallel", "contrast"})

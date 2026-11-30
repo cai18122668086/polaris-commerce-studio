@@ -500,3 +500,29 @@ def test_unshown_pictures_are_inserted_where_the_thing_is_said():
     assert "[3:v]scale=" in graph and "between(t,1.000,2.500)" in graph
     assert graph.endswith("null[vout]")
     assert picture_graph([], 1, 1080, 1920) == "[0:v]null[vout]"
+
+
+def test_each_combo_template_has_its_own_prompt_and_goods_prompt_is_unchanged():
+    from app.video_editing_combo_templates import (
+        COMBO_EDITORIAL_PROMPTS,
+        combo_editorial_prompt,
+    )
+    from app.video_editing_first_groups import (
+        COMBO_GANHUO_TEMPLATE_ID,
+        COMBO_GOODS_TEMPLATE_ID,
+    )
+
+    assert set(COMBO_EDITORIAL_PROMPTS) == COMBO_TEMPLATE_IDS
+    assert combo_editorial_prompt(COMBO_GOODS_TEMPLATE_ID) is COMBO_EDITORIAL_PROMPT
+    ganhuo = combo_editorial_prompt(COMBO_GANHUO_TEMPLATE_ID)
+    for rule in ("句群", "观众", "最多用两次", "保留否定", "证据", "讲框架"):
+        assert rule in ganhuo
+    _, signature, members = COMBO_DEFINITIONS[COMBO_GANHUO_TEMPLATE_ID]
+    for group in signature:
+        assert group in ganhuo
+    # The prompt never offers a group the template cannot use.
+    import re
+
+    named = set(re.findall(r"[A-Z]{1,3}-[A-Z]?\d{2}", ganhuo)) - {"Z-M00"}
+    assert named <= set(members), named - set(members)
+    assert combo_editorial_prompt("knowledge-talk-v1") == ""

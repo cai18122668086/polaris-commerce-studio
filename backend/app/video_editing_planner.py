@@ -24,7 +24,7 @@ from .video_editing_browser_clocks import (
 from .video_editing_catalog import validate_choice_snapshot
 from .video_editing_collage_scene import COLLAGE_TEMPLATE_ID
 from .video_editing_combo_templates import (
-    COMBO_EDITORIAL_PROMPT,
+    combo_editorial_prompt,
     normalize_combo_cut_relations,
     trim_combo_subtitle_leads,
 )
@@ -868,7 +868,7 @@ def build_request(
                 "CX-G04三个标签各1至4字，relation_item边界与标签的实际词边界一致，说明由主字幕保留。"
             )
     if template is not None and template["id"] in COMBO_TEMPLATE_IDS:
-        message += COMBO_EDITORIAL_PROMPT
+        message += combo_editorial_prompt(template["id"])
     if compact_groups and template is not None:
         group_policy = (runtime or {}).get("first_groups_policy")
         readable_policy = group_policy in READABLE_POLICIES

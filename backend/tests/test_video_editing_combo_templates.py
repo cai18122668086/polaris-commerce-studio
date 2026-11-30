@@ -526,3 +526,38 @@ def test_each_combo_template_has_its_own_prompt_and_goods_prompt_is_unchanged():
     named = set(re.findall(r"[A-Z]{1,3}-[A-Z]?\d{2}", ganhuo)) - {"Z-M00"}
     assert named <= set(members), named - set(members)
     assert combo_editorial_prompt("knowledge-talk-v1") == ""
+
+
+def test_single_line_captions_never_carry_script_line_breaks(monkeypatch):
+    from types import SimpleNamespace
+
+    from app import video_editing_caption_presentation as presentation
+
+    rows = [
+        {
+            "text": "想清楚\n",
+            "start_seconds": 7.2,
+            "end_seconds": 8.1,
+            "token_ids": ["a"],
+        },
+        {
+            "text": "第一条，",
+            "start_seconds": 8.2,
+            "end_seconds": 9.0,
+            "token_ids": ["b"],
+        },
+        {
+            "text": "上\n放在家里",
+            "start_seconds": 9.1,
+            "end_seconds": 10.0,
+            "token_ids": ["c"],
+        },
+    ]
+    monkeypatch.setattr(
+        presentation, "measured_caption_rows", lambda *args, **kwargs: rows
+    )
+    out = presentation.readable_caption_rows(
+        SimpleNamespace(duration_ms=12_000), max_chars=12, single_line=True
+    )
+    assert [r["text"] for r in out] == ["想清楚", "第一条", "上放在家里"]
+    assert all("\n" not in r["text"] for r in out)

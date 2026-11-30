@@ -54,7 +54,7 @@ def readable_caption_rows(
             and len(previous["text"] + row["text"]) <= max_chars
             and len(previous["text"]) < 6
             and not re.search(
-                r"[，,、：:。！？!?；;][”’\"']?$"
+                r"(?:[，,、：:。！？!?；;][”’\"']?|\n)\s*$"
                 if single_line
                 else r"[。！？!?；;][”’\"']?$",
                 previous["text"],
@@ -84,7 +84,11 @@ def readable_caption_rows(
         )
     if single_line:
         for row in merged:
-            row["text"] = strip_caption_punctuation(row["text"])
+            # Script line breaks never reach a one-line caption: the original
+            # caption engine would lay the two halves out as two lines.
+            row["text"] = strip_caption_punctuation(
+                re.sub(r"\s*\n\s*", "", row["text"])
+            )
         merged = [row for row in merged if row["text"]]
     return merged
 

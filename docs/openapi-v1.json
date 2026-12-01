@@ -16462,7 +16462,6 @@
                 "type": "null"
               }
             ],
-            "default": null,
             "title": "Cover Url"
           },
           "description": {

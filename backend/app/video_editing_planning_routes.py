@@ -91,11 +91,12 @@ def list_template_catalog(request: Request, workspace: VideoWorkspace) -> list[d
 def get_template_example(
     template_id: str, kind: str, request: Request, workspace: VideoWorkspace
 ) -> FileResponse:
+    from .bihuo_suite.kaipai.fonts import ready as kaipai_ready
     from .bihuo_suite.registry import available as bihuo_available
 
     if (
         template_id != APPLE_TEMPLATE_ID
-        and not bihuo_available(template_id)
+        and not (bihuo_available(template_id) and kaipai_ready(template_id))
         and template_id not in {item["id"] for item in overlay_templates()}
     ):
         raise ApiError(

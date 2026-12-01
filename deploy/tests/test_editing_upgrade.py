@@ -32,6 +32,10 @@ class EditingUpgradeTests(unittest.TestCase):
         images = {role: "new-" + role for role in module.ROLES}
         with patch.object(module, "observed", side_effect=lambda _: copy.deepcopy(original)):
             active, rollback = module.services_for(live, images, "a"*40, Path("/new-examples"))
+            portrait_path = Path("/approved-fonts")
+            portrait, portrait_rollback = module.services_for(
+                live, images, "a"*40, Path("/new-examples"), portrait_path
+            )
         self.assertEqual(live, baseline)
         self.assertEqual(set(active["services"]), set(module.ROLES))
         self.assertNotIn("caddy", active["services"])
@@ -43,6 +47,20 @@ class EditingUpgradeTests(unittest.TestCase):
             self.assertEqual(service["image"], images[role])
             expected = "/old-examples" if role == "frontend" else str(Path("/new-examples"))
             self.assertEqual(service["volumes"][0]["source"], expected)
+        self.assertEqual(rollback, portrait_rollback)
+        self.assertEqual(portrait["services"]["frontend"], active["services"]["frontend"])
+        for role in ("video-api", "editing-worker", "editing-maintenance"):
+            service = portrait["services"][role]
+            self.assertEqual(
+                service["environment"]["POLARIS_KAIPAI_FONTS_DIR"], "/editing-portrait-fonts"
+            )
+            self.assertEqual(service["volumes"][-1], {
+                "type": "bind",
+                "source": str(portrait_path),
+                "target": "/editing-portrait-fonts",
+                "read_only": True,
+                "bind": {"create_host_path": False},
+            })
 
     def test_active_work_blocks_cutover_without_modifying_jobs(self):
         module = load()

@@ -1,0 +1,271 @@
+{
+  "version": 1,
+  "styles": {
+    "kaipai-01": 1,
+    "kaipai-02": 2,
+    "kaipai-03": 3,
+    "kaipai-04": 4,
+    "kaipai-05": 5,
+    "kaipai-06": 6,
+    "kaipai-07": 7,
+    "kaipai-08": 8
+  },
+  "fonts": {
+    "1": {
+      "title": {
+        "file": "607f963b0f9d93558.otf",
+        "family": "Source Han Serif CN",
+        "variant": "Heavy",
+        "sha256": "78101f93fb76951da79728a7ece95a974fb8f95f2024fa50792bc79627951a07"
+      },
+      "body": {
+        "file": "607f963b0f9d93558.otf",
+        "family": "Source Han Serif CN",
+        "variant": "Heavy",
+        "sha256": "78101f93fb76951da79728a7ece95a974fb8f95f2024fa50792bc79627951a07"
+      },
+      "emphasis": {
+        "file": "607f963b0f9d93558.otf",
+        "family": "Source Han Serif CN",
+        "variant": "Heavy",
+        "sha256": "78101f93fb76951da79728a7ece95a974fb8f95f2024fa50792bc79627951a07"
+      },
+      "headline": {
+        "file": "607f963b0f9d93558.otf",
+        "family": "Source Han Serif CN",
+        "variant": "Heavy",
+        "sha256": "78101f93fb76951da79728a7ece95a974fb8f95f2024fa50792bc79627951a07"
+      },
+      "latin": {
+        "file": "arial.ttf",
+        "family": "Arial",
+        "variant": "Regular",
+        "sha256": "edfbd22a3d088fc2f5d7c79b8c9c732df6dc878a60f0a80be0f92a3c7a634404"
+      }
+    },
+    "2": {
+      "title": {
+        "file": "655d9f602edf14692.ttf",
+        "family": "God-BiaoGBT",
+        "variant": "Black",
+        "sha256": "b5fd50b54c23d768b70c5c0799a81a39ea863ec9b06ac9b445a0429f24a1744b"
+      },
+      "body": {
+        "file": "672436b800cb17137.ttf",
+        "family": "God-YijingGBT",
+        "variant": "Original",
+        "sha256": "b5561129a6cf4c4455607a05c6e53ae812b605233e9b3e9da70d64d8a0721931"
+      },
+      "emphasis": {
+        "file": "672436b800cb17137.ttf",
+        "family": "God-YijingGBT",
+        "variant": "Original",
+        "sha256": "b5561129a6cf4c4455607a05c6e53ae812b605233e9b3e9da70d64d8a0721931"
+      },
+      "headline": {
+        "file": "655d9f602edf14692.ttf",
+        "family": "God-BiaoGBT",
+        "variant": "Black",
+        "sha256": "b5fd50b54c23d768b70c5c0799a81a39ea863ec9b06ac9b445a0429f24a1744b"
+      },
+      "latin": {
+        "file": "times.ttf",
+        "family": "Times New Roman",
+        "variant": "Regular",
+        "sha256": "0bf1b21b27b370039b60eca23d532c3fe3fb308750d8f13816db70a6cb666804"
+      }
+    },
+    "3": {
+      "title": {
+        "file": "66ed296c86beb5069.ttf",
+        "family": "Huiwen-mincho",
+        "variant": "Regular",
+        "sha256": "1ea5d0450c0d034c3e4077f2b533d74fbd1bf1f14d938477389338e64d3d8d9c"
+      },
+      "body": {
+        "file": "607f959fc819f7989.otf",
+        "family": "Source Han Serif CN",
+        "variant": "SemiBold",
+        "sha256": "c058c0bd712ff3d9e9176a22650de8d0dcdb15396235cb6e3e373e6dc455d7bc"
+      },
+      "emphasis": {
+        "file": "66ed296c86beb5069.ttf",
+        "family": "Huiwen-mincho",
+        "variant": "Regular",
+        "sha256": "1ea5d0450c0d034c3e4077f2b533d74fbd1bf1f14d938477389338e64d3d8d9c"
+      },
+      "headline": {
+        "file": "66ed296c86beb5069.ttf",
+        "family": "Huiwen-mincho",
+        "variant": "Regular",
+        "sha256": "1ea5d0450c0d034c3e4077f2b533d74fbd1bf1f14d938477389338e64d3d8d9c"
+      },
+      "latin": {
+        "file": "arial.ttf",
+        "family": "Arial",
+        "variant": "Regular",
+        "sha256": "edfbd22a3d088fc2f5d7c79b8c9c732df6dc878a60f0a80be0f92a3c7a634404"
+      }
+    },
+    "4": {
+      "title": {
+        "file": "WenYue-XinQingNianTi-W8.otf",
+        "family": "WenYue XinQingNianTi",
+        "variant": "W8",
+        "sha256": "5c9a5394988c20d87fcf3edeaf562db796aa3a8b37043293ee1266fcf043cc0c"
+      },
+      "body": {
+        "file": "WenYue-XinQingNianTi-W8.otf",
+        "family": "WenYue XinQingNianTi",
+        "variant": "W8",
+        "sha256": "5c9a5394988c20d87fcf3edeaf562db796aa3a8b37043293ee1266fcf043cc0c"
+      },
+      "emphasis": {
+        "file": "WenYue-XinQingNianTi-W8.otf",
+        "family": "WenYue XinQingNianTi",
+        "variant": "W8",
+        "sha256": "5c9a5394988c20d87fcf3edeaf562db796aa3a8b37043293ee1266fcf043cc0c"
+      },
+      "headline": {
+        "file": "WenYue-XinQingNianTi-W8.otf",
+        "family": "WenYue XinQingNianTi",
+        "variant": "W8",
+        "sha256": "5c9a5394988c20d87fcf3edeaf562db796aa3a8b37043293ee1266fcf043cc0c"
+      },
+      "latin": {
+        "file": "arial.ttf",
+        "family": "Arial",
+        "variant": "Regular",
+        "sha256": "edfbd22a3d088fc2f5d7c79b8c9c732df6dc878a60f0a80be0f92a3c7a634404"
+      }
+    },
+    "5": {
+      "title": {
+        "file": "607f90c31fd427572.otf",
+        "family": "Source Han Serif CN",
+        "variant": "Bold",
+        "sha256": "04cd127eef790a7bf1b6320586cbd8282a520005f0fcde7296b6612c4c0a6468"
+      },
+      "body": {
+        "file": "607f959fc819f7989.otf",
+        "family": "Source Han Serif CN",
+        "variant": "SemiBold",
+        "sha256": "c058c0bd712ff3d9e9176a22650de8d0dcdb15396235cb6e3e373e6dc455d7bc"
+      },
+      "emphasis": {
+        "file": "SmileySans-Oblique.ttf",
+        "family": "Smiley Sans",
+        "variant": "Oblique",
+        "sha256": "51211bf76662ee4f6539825b57d51219b9901a5d8a22e5df0772ff935b9ba865"
+      },
+      "headline": {
+        "file": "607f90c31fd427572.otf",
+        "family": "Source Han Serif CN",
+        "variant": "Bold",
+        "sha256": "04cd127eef790a7bf1b6320586cbd8282a520005f0fcde7296b6612c4c0a6468"
+      },
+      "latin": {
+        "file": "arial.ttf",
+        "family": "Arial",
+        "variant": "Regular",
+        "sha256": "edfbd22a3d088fc2f5d7c79b8c9c732df6dc878a60f0a80be0f92a3c7a634404"
+      }
+    },
+    "6": {
+      "title": {
+        "file": "IdeaFonts YouQiTi.ttf",
+        "family": "IdeaFonts YouQiTi",
+        "variant": "Regular",
+        "sha256": "4a8db1a0b4f5fdf3be64d7a63c0ce91abf6d906c5abd74551425130007330696"
+      },
+      "body": {
+        "file": "IdeaFonts YouQiTi.ttf",
+        "family": "IdeaFonts YouQiTi",
+        "variant": "Regular",
+        "sha256": "4a8db1a0b4f5fdf3be64d7a63c0ce91abf6d906c5abd74551425130007330696"
+      },
+      "emphasis": {
+        "file": "IdeaFonts YouQiTi.ttf",
+        "family": "IdeaFonts YouQiTi",
+        "variant": "Regular",
+        "sha256": "4a8db1a0b4f5fdf3be64d7a63c0ce91abf6d906c5abd74551425130007330696"
+      },
+      "headline": {
+        "file": "IdeaFonts YouQiTi.ttf",
+        "family": "IdeaFonts YouQiTi",
+        "variant": "Regular",
+        "sha256": "4a8db1a0b4f5fdf3be64d7a63c0ce91abf6d906c5abd74551425130007330696"
+      },
+      "latin": {
+        "file": "arial.ttf",
+        "family": "Arial",
+        "variant": "Regular",
+        "sha256": "edfbd22a3d088fc2f5d7c79b8c9c732df6dc878a60f0a80be0f92a3c7a634404"
+      }
+    },
+    "7": {
+      "title": {
+        "file": "655d9f602edf14692.ttf",
+        "family": "God-BiaoGBT",
+        "variant": "Black",
+        "sha256": "b5fd50b54c23d768b70c5c0799a81a39ea863ec9b06ac9b445a0429f24a1744b"
+      },
+      "body": {
+        "file": "656859213cad41207.ttf",
+        "family": "REEJI-CloudChangSongGB",
+        "variant": "Regular",
+        "sha256": "26c1642aa833b518f665dd3d093e9eb833befbfbed57f8ef99a8715fb92523d2"
+      },
+      "emphasis": {
+        "file": "656859213cad41207.ttf",
+        "family": "REEJI-CloudChangSongGB",
+        "variant": "Regular",
+        "sha256": "26c1642aa833b518f665dd3d093e9eb833befbfbed57f8ef99a8715fb92523d2"
+      },
+      "headline": {
+        "file": "607f90c31fd427572.otf",
+        "family": "Source Han Serif CN",
+        "variant": "Bold",
+        "sha256": "04cd127eef790a7bf1b6320586cbd8282a520005f0fcde7296b6612c4c0a6468"
+      },
+      "latin": {
+        "file": "arial.ttf",
+        "family": "Arial",
+        "variant": "Regular",
+        "sha256": "edfbd22a3d088fc2f5d7c79b8c9c732df6dc878a60f0a80be0f92a3c7a634404"
+      }
+    },
+    "8": {
+      "title": {
+        "file": "607ee239a98255808.ttf",
+        "family": "Alibaba PuHuiTi",
+        "variant": "Heavy",
+        "sha256": "de5f839cadcfe463c522b6fff2847f3c457a20b41b855a5fb0b527a189a1902a"
+      },
+      "body": {
+        "file": "66cd4c938c8d18552.otf",
+        "family": "Source Han Sans CN",
+        "variant": "Medium",
+        "sha256": "f748b45d0253b2a9b80315a287daca65874f297122683c9e9eaf2ca16cbc283f"
+      },
+      "emphasis": {
+        "file": "GZ-XiangHeiTi-regular.ttf",
+        "family": "GZ-XiangHeiTi",
+        "variant": "Regular",
+        "sha256": "775b29279d0c15056ced2fb9fbb87c9f50b452723c094da00b8347cd410e2fc6"
+      },
+      "headline": {
+        "file": "GZ-XiangHeiTi-regular.ttf",
+        "family": "GZ-XiangHeiTi",
+        "variant": "Regular",
+        "sha256": "775b29279d0c15056ced2fb9fbb87c9f50b452723c094da00b8347cd410e2fc6"
+      },
+      "latin": {
+        "file": "arial.ttf",
+        "family": "Arial",
+        "variant": "Regular",
+        "sha256": "edfbd22a3d088fc2f5d7c79b8c9c732df6dc878a60f0a80be0f92a3c7a634404"
+      }
+    }
+  }
+}

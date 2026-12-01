@@ -1,0 +1,25 @@
+# Optional exact-font pack for the eight portrait suites.
+x-portrait-fonts: &portrait-fonts
+  type: bind
+  source: ${POLARIS_KAIPAI_FONTS_HOST:?Set the authorised calibrated font directory}
+  target: /editing-portrait-fonts
+  read_only: true
+  bind:
+    create_host_path: false
+
+services:
+  api:
+    environment:
+      POLARIS_KAIPAI_FONTS_DIR: /editing-portrait-fonts
+    volumes:
+      - *portrait-fonts
+  editing-worker:
+    environment:
+      POLARIS_KAIPAI_FONTS_DIR: /editing-portrait-fonts
+    volumes:
+      - *portrait-fonts
+  editing-maintenance:
+    environment:
+      POLARIS_KAIPAI_FONTS_DIR: /editing-portrait-fonts
+    volumes:
+      - *portrait-fonts

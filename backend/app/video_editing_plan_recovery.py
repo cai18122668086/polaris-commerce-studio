@@ -1588,7 +1588,15 @@ def _native_shape(
                         )
                         changed = True
                         break
-                elif loc and loc[0] in {"audience_question", "style_reason"}:
+                elif (
+                    loc
+                    and isinstance(loc[0], str)
+                    and loc[0]
+                    in {
+                        "audience_question",
+                        "style_reason",
+                    }
+                ):
                     raw[loc[0]] = "围绕口播原话组织画面。"
                     changed = True
                 elif (
@@ -1598,7 +1606,15 @@ def _native_shape(
                 ):
                     raw["argument_outline"] = ["口播内容"]
                     changed = True
-                elif loc and loc[0] in {"warnings", "missing_materials"}:
+                elif (
+                    loc
+                    and isinstance(loc[0], str)
+                    and loc[0]
+                    in {
+                        "warnings",
+                        "missing_materials",
+                    }
+                ):
                     raw[loc[0]] = []
                     changed = True
                 else:

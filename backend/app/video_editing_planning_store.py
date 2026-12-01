@@ -100,10 +100,11 @@ def require_active_planning_template(
         if blocker:
             raise ApiError(409, "EDITING_TEMPLATE_CAPABILITY_UNAVAILABLE", blocker)
     if bihuo_template(template_id):
+        from .bihuo_suite.kaipai.fonts import ready
         from .bihuo_suite.registry import available
 
         assert template_id is not None
-        if not available(template_id):
+        if not available(template_id) or not ready(template_id):
             raise ApiError(
                 409, "EDITING_TEMPLATE_INSTALLING", "此模板正在更新，请稍后重试。"
             )

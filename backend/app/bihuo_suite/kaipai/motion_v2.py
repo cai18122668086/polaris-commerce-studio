@@ -430,6 +430,9 @@ def title(img, paint, style, plan, cue, clock):
         tone = Tone("#fffdf6", "#e6e1d9", 0.4, 2.2, 1.35, 2.0, "#d0ccc86f")
         letters = list(event[:8])
         stride = min(0.213, 0.83 / len(letters))
+        size = 110 if len(letters) <= 4 else 86
+        if len(letters) > 5:
+            size = min(size, round(540 * stride * 0.88))
         for index, letter in enumerate(letters):
             seconds = local - index * 0.013
             phase = out(seconds / 0.13)
@@ -439,7 +442,7 @@ def title(img, paint, style, plan, cue, clock):
                 img,
                 letter,
                 "headline",
-                110 if len(letters) <= 4 else 86,
+                size,
                 tone,
                 x,
                 0.139 - stroke_up + (1 - phase) * 0.012,

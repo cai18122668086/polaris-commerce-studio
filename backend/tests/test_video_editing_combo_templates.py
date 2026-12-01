@@ -612,3 +612,111 @@ def test_ganhuo_prompt_states_the_slot_limits_the_compiler_enforces():
     assert _TEXT_LIMITS["Z-M03"] == (12, 5, 5, 5, 7) and "summary 一到七字" in prompt
     assert _TEXT_LIMITS["Z-M01"] == _TEXT_LIMITS["Z-M04"] == (9, 9)
     assert "各一到九字" in prompt and "不跨行" in prompt
+
+
+def test_ganhuo_pictures_come_on_screen_through_library_picture_groups_only(
+    monkeypatch, tmp_path
+):
+    from types import SimpleNamespace
+
+    from app import video_editing_combo_templates as combo
+    from app.video_editing_first_groups import (
+        COMBO_GANHUO_TEMPLATE_ID,
+        COMBO_GOODS_TEMPLATE_ID,
+    )
+
+    needs = [
+        {
+            "material_id": "m1",
+            "name": "客厅",
+            "first_token_id": "a",
+            "last_token_id": "b",
+            "text": "放在家里每天看",
+            "terms": [],
+        }
+    ]
+    monkeypatch.setattr(combo, "combo_material_requirements", lambda *a, **k: needs)
+    transcript = SimpleNamespace(
+        tokens=[SimpleNamespace(id="a", text="放"), SimpleNamespace(id="b", text="看")]
+    )
+
+    def plan(group, asset):
+        media = [SimpleNamespace(asset_id=asset, path="/media/x")] if asset else []
+        return SimpleNamespace(
+            beats=[
+                SimpleNamespace(
+                    group_id=group,
+                    native_text=[],
+                    native_media=media,
+                    first_token_id="a",
+                    last_token_id="b",
+                )
+            ]
+        )
+
+    cards = [{"id": "m1", "kind": "image"}]
+    with pytest.raises(ValueError, match="放素材组上屏"):
+        combo.validate_combo_plan(
+            plan("AHG-S02", None), transcript, COMBO_GANHUO_TEMPLATE_ID, cards
+        )
+    # A plain presenter beat or a text scene listing the image shows nothing.
+    with pytest.raises(ValueError):
+        combo.validate_combo_plan(
+            plan("Z-M01", "m1"), transcript, COMBO_GANHUO_TEMPLATE_ID, cards
+        )
+    combo.validate_combo_plan(
+        plan("Z-M06", "m1"), transcript, COMBO_GANHUO_TEMPLATE_ID, cards
+    )
+    # 好物种草 keeps its fail-open behaviour.
+    combo.validate_combo_plan(
+        plan("AHG-S02", None), transcript, COMBO_GOODS_TEMPLATE_ID, cards
+    )
+
+    called = []
+    monkeypatch.setattr(
+        combo,
+        "picture_inserts",
+        lambda plan, transcript, cards: called.append(cards) or [],
+    )
+    files = {"m1": {"path": str(tmp_path / "a.jpg"), "sha256": "x", "kind": "image"}}
+    combo.write_picture_inserts(
+        tmp_path, {"shots": []}, None, transcript, files, COMBO_GANHUO_TEMPLATE_ID
+    )
+    combo.write_picture_inserts(
+        tmp_path, {"shots": []}, None, transcript, files, COMBO_GOODS_TEMPLATE_ID
+    )
+    assert called[0] == [] and len(called[1]) == 1
+
+
+def test_the_same_picture_imported_twice_is_asked_for_once(monkeypatch):
+    from app import video_editing_combo_templates as combo
+    from app import video_editing_material_alignment as alignment
+
+    def row(mid, text):
+        return {
+            "material_id": mid,
+            "name": mid,
+            "kind": "image",
+            "status": "candidate",
+            "candidates": [{"first_token_id": "a", "last_token_id": "b", "text": text}],
+        }
+
+    monkeypatch.setattr(
+        alignment,
+        "alignment_input",
+        lambda transcript, cards: {
+            "materials": [
+                row("m1", "放在家里每天看"),
+                row("m2", "沙发坐感偏软"),
+                row("m3", "先量好尺寸"),
+            ]
+        },
+    )
+    cards = [
+        {"id": "m1", "sha256": "same"},
+        {"id": "m2", "sha256": "same"},
+        {"id": "m3", "sha256": "other"},
+    ]
+    assert [
+        n["material_id"] for n in combo.combo_material_requirements(None, cards)
+    ] == ["m1", "m3"]

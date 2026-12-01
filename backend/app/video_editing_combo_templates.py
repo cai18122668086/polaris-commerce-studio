@@ -212,9 +212,14 @@ COMBO_GANHUO_PROMPT = (
     "每个说到具体做法、判断、数字、对象名称或行动提示的句群都值得一处字幕动效。"
     "文字接管和证据画面可以停留得久一些，让观众读完；其余时间留同期人物和主字幕。"
     "画面上同一时间只出一行字：各组自带的短字幕（captions 文字槽）每段不超过 11 个字。"
-    "material_sentence_alignment 里 status 为 candidate 的图片，"
-    "必须在它对应的那句话里用放素材的组展示出来（Z-M06、W-R10、W-R08、W-R03），"
-    "只有放素材组的图片槽（native_media）才会把图放上画面。"
+    "本模板的图片只能通过动效库的放素材组上屏，没有别的出图方式："
+    "material_sentence_alignment 里 status 为 candidate 的每一张图片，"
+    "都要在它对应的那句话里用放素材的组展示出来（Z-M06、W-R10、W-R08、W-R03），"
+    "把图片 ID 写进该组的图片槽（native_media）；没放进图片槽的图不会出现在成片里，"
+    "一张都不放则整份编排不合格。"
+    "只有一张图对得上这句话时用 Z-M06 或 W-R03（各放一张）；"
+    "相邻两句各有一张图时用 W-R10；连着三句各有一张图时用 W-R08。"
+    "放素材的组不受“同一动效组最多用两次”的限制，每组最多用三次；同一张图全片只放一次。"
     "AI 配图和图库图只作情境示意，不能当作聊天记录、数据或成交的证据。"
 )
 
@@ -463,6 +468,18 @@ def combo_material_requirements(
     from .video_editing_material_alignment import alignment_input
 
     alignment = alignment_input(transcript, cards)
+    # The same picture imported twice (two sentences matched one stock photo)
+    # is one material: only its first sentence asks for it.
+    digest = {str(card.get("id")): card.get("sha256") for card in cards}
+    seen: set[str] = set()
+    rows = []
+    for row in alignment["materials"]:
+        sha = digest.get(str(row.get("material_id")))
+        if sha and sha in seen:
+            continue
+        if sha:
+            seen.add(sha)
+        rows.append(row)
     return [
         {
             "material_id": row["material_id"],
@@ -476,7 +493,7 @@ def combo_material_requirements(
                 or []
             ),
         }
-        for row in alignment["materials"]
+        for row in rows
         if row["kind"] == "image" and row["status"] == "candidate" and row["candidates"]
     ]
 
@@ -547,6 +564,10 @@ def picture_inserts(
 
 
 COMBO_PICTURE_INSERTS = "combo-picture-inserts.json"
+# Templates whose pictures must come on screen through the library's own
+# picture motion groups (no plain composited insert).
+LIBRARY_ONLY_PICTURES = frozenset({COMBO_GANHUO_TEMPLATE_ID})
+PICTURE_GROUPS = ("Z-M06", "W-R10", "W-R08", "W-R03")
 
 
 def write_picture_inserts(
@@ -555,12 +576,17 @@ def write_picture_inserts(
     plan: Any,
     transcript: Any,
     asset_files: dict[str, dict[str, Any]],
+    template_id: str | None = None,
 ) -> list[dict[str, Any]]:
     """Record the pictures the website composites where the thing is said."""
     import json
     from pathlib import Path
 
     cards = [{**row, "id": asset_id} for asset_id, row in asset_files.items()]
+    if template_id in LIBRARY_ONLY_PICTURES:
+        # B-roll of this template is shown by the library's picture groups
+        # only; a picture the plan left out stays off screen.
+        cards = []
     scenes = [
         (shot["start_seconds"], shot["end_seconds"])
         for shot in episode.get("shots", [])
@@ -672,7 +698,30 @@ def validate_combo_plan(
                 )
     # 「说到就出图」不在规划阶段硬性拒绝：没放上屏的图由出片阶段 picture_inserts
     # 自动插入，避免原生放图组的结构限制让整条规划失败。
-    del cards
+    if template_id not in LIBRARY_ONLY_PICTURES or not cards:
+        return
+    needs = combo_material_requirements(transcript, cards)
+    if not needs:
+        return
+    wanted = {need["material_id"] for need in needs}
+    shown = {
+        anchor.asset_id
+        for beat in plan.beats
+        if beat.group_id in PICTURE_GROUPS
+        for anchor in beat.native_media
+        if anchor.asset_id in wanted
+    }
+    if not shown:
+        raise ValueError(
+            "本模板的素材必须用动效库的放素材组上屏，这份编排一张图都没有放："
+            + "；".join(
+                f"「{n['text'][:14]}」配图 {n['material_id']}" for n in needs[:4]
+            )
+            + "。单张图用 Z-M06（同期原片、这张图、同期原片）"
+            "或 W-R03（同期原片闪亮交接到这张图），"
+            "两张图用 W-R10，三张图用 W-R08；"
+            "把图片 ID 写进该组的图片槽（native_media）。"
+        )
 
 
 def trusted_material(asset: dict[str, Any]) -> bool:

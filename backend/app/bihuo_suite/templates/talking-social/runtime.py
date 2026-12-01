@@ -142,6 +142,23 @@ def _shots(resolved, captions, duration):
     return _reserve_transitions(shots, _section_transitions(resolved, duration))
 
 
+def _material_windows(resolved, duration):
+    windows = []
+    for row in resolved.get("materials", []):
+        if row["kind"] != "image":
+            raise ValueError("The timed-material adapter must prepare video frames")
+        start = float(row["start"])
+        spoken_end = float(row.get("spoken_span", {}).get("end", row["end"]))
+        end = min(duration, float(row["end"]), start + 8.0, max(start + 1.35, spoken_end + .28))
+        if not 0 <= start < end:
+            raise ValueError("Material window has no time on the source clock")
+        windows.append({"asset_id": row["asset_id"], "path": row["path"], "sha256": row["sha256"],
+                        "start": start, "end": end})
+    if any(first["end"] > second["start"] for first, second in zip(windows, windows[1:])):
+        raise ValueError("Material windows overlap")
+    return windows
+
+
 def compile_request(resolved, *, source_path, fonts, creative_options, ffmpeg="ffmpeg", size=SIZE, music="off"):
     source = Path(source_path)
     if tuple(size) != SIZE or not source.is_file():
@@ -153,10 +170,12 @@ def compile_request(resolved, *, source_path, fonts, creative_options, ffmpeg="f
     options = creative_options or {}
     heading = [str(options.get(role) or resolved.get(role) or "").strip().replace("\n", " ")
                for role in ("title", "subtitle")]
+    materials = _material_windows(resolved, duration)
     return {"schema": SCHEMA, "source_path": str(source.resolve()), "source_in": 0,
             "duration": duration, "fps": FPS, "size": list(SIZE), "ffmpeg": str(ffmpeg),
             "fonts": fonts, "heading": heading, "captions": captions, "music": music,
-            "shots": _shots(resolved, captions, duration)}
+            "shots": _shots(resolved, captions, duration), "materials": materials,
+            "actual_image_asset_ids": [row["asset_id"] for row in materials]}
 
 
 def _probe(ffmpeg, source):
@@ -180,6 +199,15 @@ def _diagnostic(log):
     return log.read().decode("utf-8", errors="replace").strip()
 
 
+def render_frame(config, number, compositor, frame, *, with_geometry=False):
+    # The suite's timed-material adapter substitutes the decoded frame at
+    # this entry point. Still images retain their original immutable path.
+    materials = config.get("materials", [])
+    time = number / FPS
+    material = next((row for row in materials if row["start"] <= time < row["end"]), None)
+    return compositor.render(frame, time, with_geometry=with_geometry, material=material)
+
+
 def render_mp4(config, output_dir):
     if config["schema"] != SCHEMA or tuple(config["size"]) != SIZE or config["fps"] != FPS:
         raise ValueError("Unexpected Talking Social render contract")
@@ -192,6 +220,10 @@ def render_mp4(config, output_dir):
     source_in = str(config["source_in"])
     duration = config["duration"]
     frames = round(duration * FPS)
+    for material in config.get("materials", []):
+        with Path(material["path"]).open("rb") as media:
+            if hashlib.file_digest(media, "sha256").hexdigest() != material["sha256"]:
+                raise ValueError("Material changed before render")
     height = _probe(ffmpeg, source)
     compositor = Composition(config)
     geometry = []
@@ -217,13 +249,12 @@ def render_mp4(config, output_dir):
                 if len(data) != stride:
                     raise RuntimeError("Source video ended before the requested duration. " + _diagnostic(decode_log))
                 frame = np.frombuffer(data, dtype=np.uint8).reshape(height, 720, 3)
-                time = number / FPS
                 if config.get("measure_geometry"):
-                    picture, bounds, caption = compositor.render(frame, time, with_geometry=True)
+                    picture, bounds, caption = render_frame(config, number, compositor, frame, with_geometry=True)
                     geometry.append({"frame": number, "presenterAlphaBox": bounds,
                                      "canvas": list(SIZE), "textVisible": caption})
                 else:
-                    picture = compositor.render(frame, time)
+                    picture = render_frame(config, number, compositor, frame)
                 writer.stdin.write(picture.tobytes())
             writer.stdin.close()
             if writer.wait() != 0:
@@ -243,6 +274,11 @@ def render_mp4(config, output_dir):
         digest = hashlib.file_digest(media, "sha256").hexdigest()
     receipt = {"schema": SCHEMA, "output_sha256": digest, "duration": duration,
                "frames": frames, "caption_count": len(config["captions"]), "shots": config["shots"]}
+    receipt["materials"] = [
+        {"asset_id": row["asset_id"], "start": row["start"], "end": row["end"],
+         "kind": "video" if row["asset_id"] in config.get("actual_video_asset_ids", []) else "image"}
+        for row in config.get("materials", [])
+    ]
     (directory / "render-receipt.json").write_text(json.dumps(receipt, indent=2), "utf-8")
     if geometry:
         (directory / "geometry.json").write_text(json.dumps(geometry, indent=2), "utf-8")

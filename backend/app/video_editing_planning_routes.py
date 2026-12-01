@@ -101,10 +101,19 @@ def get_template_example(
         raise ApiError(
             404, "EDITING_TEMPLATE_EXAMPLE_UNAVAILABLE", "此模板的示例暂不可用。"
         )
-    _, path = example_file(enabled(request), template_id, kind)
+    _, path = example_file(
+        enabled(request),
+        template_id,
+        kind,
+        collection="covers" if kind == "cover" else "examples",
+    )
     return FileResponse(
         path,
-        media_type="video/mp4" if kind == "video" else "image/jpeg",
+        media_type={
+            "video": "video/mp4",
+            "poster": "image/jpeg",
+            "cover": "image/webp",
+        }[kind],
         headers={"Cache-Control": "private, no-cache"},
     )
 

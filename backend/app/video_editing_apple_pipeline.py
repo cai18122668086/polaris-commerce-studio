@@ -221,6 +221,7 @@ def plan_suite(
     guard: Callable[..., None],
     prepared_request: dict | None = None,
 ) -> tuple[str, dict]:
+    from .bihuo_suite.kaipai import planning as kaipai_planning
     from .video_editing_apple_contracts import build_request, verify_plan
 
     assert_bundle(snapshot, settings)
@@ -265,6 +266,9 @@ def plan_suite(
         snapshot.get("tutorial_shared_plan"),
         adaptive=snapshot.get("adaptive_tutorial_playback", False),
     )
+    bilingual = kaipai_planning.bilingual(snapshot.get("template_id"))
+    if bilingual:
+        body = kaipai_planning.augment_request(body)
     if snapshot.get("material_layout_version") and not any(
         card["kind"] == "image" for card in snapshot["asset_cards"]
     ):
@@ -364,6 +368,11 @@ def plan_suite(
         )
     guard()
     raw = json.loads(require_planning_content(response))
+    translations = (
+        {"kaipai_translations": raw.pop("kaipai_translations", None)}
+        if bilingual
+        else None
+    )
     tutorial = None
     if snapshot.get("tutorial_context") is not None:
         from .video_editing_tutorial_plan import accept_output
@@ -385,6 +394,8 @@ def plan_suite(
         allow_mixed_body=snapshot.get("engine")
         in {"bihuo-full-suite", EDITORIAL_ENGINE},
     )
+    if translations is not None:
+        kaipai_planning.accept(translations, plan)
     path = folder / "suite-plan.json"
     atomic_json(path, plan)
     if adaptations:
@@ -553,6 +564,20 @@ def render_suite(
         selected_fonts = fonts(template_id)
         render_module = "app.video_editing_bihuo_cached_render"
         creative_options = dict(frozen.get("creative_options") or {})
+        from .bihuo_suite.kaipai import planning as kaipai_planning
+
+        translations = None
+        if kaipai_planning.bilingual(template_id):
+            response = (
+                settings.video_editing_tasks_dir
+                / "_planning"
+                / row.id
+                / "provider"
+                / "semantic-response.json"
+            )
+            translations = kaipai_planning.from_saved_response(
+                read_json(response), plan
+            )
         stage("preparing_source", engine=frozen["engine"])
         source_path = str(
             prepare_suite_source(
@@ -572,6 +597,11 @@ def render_suite(
 
             kwargs.pop("fonts", None)
             kwargs.pop("music", None)
+            if translations is not None:
+                kwargs["creative_options"] = {
+                    **kwargs["creative_options"],
+                    "kaipai_translations": translations,
+                }
             return compile_media(
                 template_id,
                 resolved,

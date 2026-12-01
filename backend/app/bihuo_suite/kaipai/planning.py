@@ -2,15 +2,16 @@
 
 import json
 from copy import deepcopy
+from typing import Any
 
 from .fonts import style_number
 
 
-def bilingual(template_id):
-    return style_number(template_id) in (1, 2)
+def bilingual(template_id: str | None) -> bool:
+    return template_id is not None and style_number(template_id) in (1, 2)
 
 
-def augment_request(body):
+def augment_request(body: dict[str, Any]) -> dict[str, Any]:
     messages = deepcopy(body["messages"])
     messages[0]["content"] += (
         "\n此模板为中英双语。请在现有JSON顶层另加 kaipai_translations 数组，"
@@ -21,7 +22,7 @@ def augment_request(body):
     return {**body, "messages": messages}
 
 
-def accept(raw, plan):
+def accept(raw: dict[str, Any], plan: dict[str, Any]) -> list[dict[str, str]]:
     expected = {
         (row["first_token_id"], row["last_token_id"])
         for row in plan.get("captions") or []
@@ -61,9 +62,11 @@ def accept(raw, plan):
     ]
 
 
-def expected_order(plan):
+def expected_order(plan: dict[str, Any]) -> list[tuple[str, str]]:
     return [(row["first_token_id"], row["last_token_id"]) for row in plan["captions"]]
 
 
-def from_saved_response(response, plan):
+def from_saved_response(
+    response: dict[str, Any], plan: dict[str, Any]
+) -> list[dict[str, str]]:
     return accept(json.loads(response["content"]), plan)

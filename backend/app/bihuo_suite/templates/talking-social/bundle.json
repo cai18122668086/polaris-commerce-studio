@@ -1,0 +1,20 @@
+{
+  "schema": "tengli.bihuo-runtime-bundle/1",
+  "version": "1.0.0",
+  "runtime": "runtime.py",
+  "files": {
+    "runtime.py": "a2f38d33b5019348f04cf9eadadacc1d227f0ee93e93acab9e991841d18d8b05",
+    "composition.py": "8ef24de1507119daa322435695d6436112aa675ef82c455bfda43b99f8a031f2",
+    "recipe.json": "25ff023959ec654c682fa2224f146633dbe221ef2ca38c1f4d3e94cb4211b772",
+    "fonts/douyin-sans-bold.ttf": "fbecfacdfac33982774e301073a8d357a09c698cd3134bb6ddec0f5bfc268fa1",
+    "fonts/source-han-heavy.otf": "88c749b0a54a0800124ded6544e399302ed224aa49992ea364b88769f825c54c",
+    "panel.py": "57a7809a700a494c330a43e976e61062f98527a4c358b285df242d21e3c9479d",
+    "fonts/noto-medium.otf": "9c62ceb174d7529ae4a7f2071f6531991cfadbc2f1897910b48ba951a580ac57"
+  },
+  "fonts": {
+    "title": "fonts/source-han-heavy.otf",
+    "subtitle": "fonts/douyin-sans-bold.ttf",
+    "caption": "fonts/douyin-sans-bold.ttf",
+    "label": "fonts/noto-medium.otf"
+  }
+}

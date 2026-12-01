@@ -790,6 +790,24 @@
       "requires_foreground": false,
       "material_input": false,
       "enabled": true
+    },
+    {
+      "id": "talking-social-v1",
+      "bundle": "talking-social",
+      "index": 49,
+      "name": "口播网感",
+      "category": "口播模板",
+      "description": "黄白双行标题贯穿全片。错位字幕和黄字重点跟随口播，段落之间切换全幅、圆窗和分片。",
+      "visual_features": [
+        "黄白双行标题",
+        "黑底柔边圆窗",
+        "错位双行字幕",
+        "重点句黄字接力",
+        "横向推屏与错位分片"
+      ],
+      "capabilities": ["title", "subtitle", "cover", "reference_script"],
+      "requires_foreground": false,
+      "enabled": true
     }
   ]
 }

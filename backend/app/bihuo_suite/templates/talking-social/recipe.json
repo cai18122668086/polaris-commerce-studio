@@ -1,7 +1,7 @@
 {
   "schema": "tengli.talking-social-components/1",
   "canvas": {"width": 1080, "height": 1920, "fps": 25},
-  "inputs": {"presenter": "clean portrait video with original voice", "title": "optional text", "subtitle": "optional text", "captions": "validated whole-script cues and source tokens"},
+  "inputs": {"presenter": "clean portrait video with original voice", "title": "optional text", "subtitle": "optional text", "captions": "validated whole-script cues and source tokens", "materials": "optional selected images and muted video clips matched to spoken spans"},
   "layers": ["background", "presenter", "heading", "caption"],
   "visual": {"plain": "original framing with blurred extension when needed", "circle": "soft-edged portrait window over black", "zoom": "push-in pose", "split": "diagonal moving rectangles for an internal chapter break", "slide": "horizontal scene push for additional section boundaries"},
   "subtitle": {"single": "one centered line with optional word emphasis", "stagger": "whole lines enter from opposite sides, then converge vertically and fade", "relay": "the gold line appears whole while the stationary white line dims over 0.5 seconds", "badge": "thin white lettering on a short black assistance label", "pop": "brief text scale-in for a keyed phrase"},

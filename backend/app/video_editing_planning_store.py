@@ -398,7 +398,12 @@ def create_planning_task(
         # Native picture slots retain the caller's chosen still images.
         cards = snapshot["asset_cards"]
         snapshot["material_layout_version"] = 1
-        if any(card["kind"] == "video" for card in cards):
+        inline_video = (
+            snapshot.get("engine") == BIHUO_ENGINE
+            and template_id is not None
+            and bihuo_definition(template_id).get("inline_video_materials", False)
+        )
+        if not inline_video and any(card["kind"] == "video" for card in cards):
             tutorial_transcript = read_transcript_artifact(
                 artifact, base, settings.video_editing_tasks_dir
             )

@@ -6,7 +6,7 @@ from itertools import groupby
 
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 from .panel import slide_panels, split_panels
 
@@ -90,6 +90,32 @@ def overlay(canvas, image, x, y, *, opacity=1.0):
         image = image.copy()
         image.putalpha(alpha)
     canvas.paste(image, (left, top), image)
+
+
+@lru_cache(maxsize=12)
+def material_picture(path):
+    with Image.open(path) as source:
+        return ImageOps.contain(ImageOps.exif_transpose(source).convert("RGBA"), (926, 730),
+                                Image.Resampling.LANCZOS)
+
+
+@lru_cache(maxsize=1)
+def inset_mask():
+    mask = Image.new("L", (228, 228))
+    ImageDraw.Draw(mask).ellipse((2, 2, 225, 225), fill=255)
+    return mask.filter(ImageFilter.GaussianBlur(1.4))
+
+
+def showcase(frame, material):
+    canvas = Image.new("RGB", (1080, 1920), (12, 12, 12))
+    pen = ImageDraw.Draw(canvas)
+    pen.rounded_rectangle((63, 375, 1017, 1129), radius=25, fill=(24, 24, 24))
+    overlay(canvas, material_picture(material["path"]), 540, 752)
+    original, _ = presenter(frame, "plain")
+    inset = original.crop((294, 315, 1014, 1035)).resize((228, 228), Image.Resampling.LANCZOS)
+    pen.ellipse((761, 1068, 999, 1306), fill=YELLOW)
+    canvas.paste(inset, (766, 1073), inset_mask())
+    return canvas
 
 
 def progress(time, duration):
@@ -240,7 +266,7 @@ class Composition:
             layers.append((image, x, y, opacity))
         return layers
 
-    def render(self, frame, time, with_geometry=False):
+    def render(self, frame, time, with_geometry=False, material=None):
         shot = self.shot_at(time)
         mode = shot["mode"] if shot else "plain"
         zoom = 1.0
@@ -264,6 +290,8 @@ class Composition:
             elif self.transition_key is not None:
                 self.tail_frame = None
                 self.transition_key = None
+        if material:
+            image = showcase(frame, material)
         for graphic, y in self.headings:
             overlay(image, graphic, 540, y)
         if self.underline:

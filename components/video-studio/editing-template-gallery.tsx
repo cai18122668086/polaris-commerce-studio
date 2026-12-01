@@ -15,9 +15,12 @@ const root = "/api/v1/video-studio/workspaces/{workspace_id}" as const;
 const recommended = ["apple-minimal-v1", "bihuo-02-v1", "bihuo-03-v1", "bihuo-04-v1", "bihuo-08-v1", "bihuo-09-v1", "bihuo-24-v1", "bihuo-36-v1"];
 
 function Poster({ card }: { card: TemplateCard }) {
-  const [failed, setFailed] = useState(false);
-  const url = card.example?.poster_url || card.style_preview?.poster_url;
-  return url && !failed ? <img src={url} alt={`${card.name} · 模板封面`} loading="lazy" decoding="async" width={270} height={480} onError={() => setFailed(true)} />
+  const [failedUrl, setFailedUrl] = useState<string>();
+  const cover = card.cover_url && card.cover_url !== failedUrl ? card.cover_url : null;
+  const poster = card.example?.poster_url || card.style_preview?.poster_url;
+  const [failedPoster, setFailedPoster] = useState<string>();
+  const url = cover || (poster !== failedPoster ? poster : null);
+  return url ? <img className={cover ? styles.portrait : undefined} src={url} alt={`${card.name} · 模板封面`} loading="lazy" decoding="async" width={cover ? 384 : 270} height={cover ? 512 : 480} onError={() => cover ? setFailedUrl(url) : setFailedPoster(url)} />
     : <div className={styles.coverText}><small>{card.category}</small><strong>{card.name}</strong><span>预览完整效果</span></div>;
 }
 
@@ -83,9 +86,13 @@ export function EditingTemplateGallery({ workspaceId, projectId, selected, onSel
   const openLibrary = () => { setDraft(selected); setFilter("全部"); setQuery(""); setFavoritesOnly(false); setLibraryOpen(true); };
   const openPreview = (card: TemplateCard, project = false) => { setPlaybackError(false); setPreview({ card, project }); };
   const selectedCard = cards.find(card => card.id === selected);
-  const shortlist = [...recommended.map(id => cards.find(card => card.id === id)).filter((card): card is TemplateCard => !!card)];
+  const shortlist = cards.filter(card => card.category === "开拍系列").slice(0, 8);
+  for (const id of recommended) {
+    const card = cards.find(item => item.id === id);
+    if (card && shortlist.length < 8 && !shortlist.some(item => item.id === id)) shortlist.push(card);
+  }
   for (const card of cards) if (shortlist.length < 8 && !shortlist.some(item => item.id === card.id)) shortlist.push(card);
-  if (selectedCard && !shortlist.some(card => card.id === selected)) shortlist.unshift(selectedCard);
+  if (selectedCard && !shortlist.some(card => card.id === selected)) shortlist.push(selectedCard);
   const matches = cards.filter(card => {
     const appearance = templateAppearance(card);
     return (!favoritesOnly || favorites.includes(card.id)) && (filter === "全部" || appearance.collection === filter) && (!query.trim() || `${card.name} ${card.category} ${card.visual_features.join(" ")} ${appearance.signature} ${appearance.detail}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));

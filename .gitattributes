@@ -4,3 +4,4 @@ backend/skill_sources/** whitespace=-trailing-space
 
 # Executable reconstruction bundles carry byte-pinned runtime/font resources.
 backend/app/bihuo_suite/templates/** -text
+backend/app/bihuo_suite/kaipai/** -text

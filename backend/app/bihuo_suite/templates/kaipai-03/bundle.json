@@ -1,0 +1,19 @@
+{
+  "schema": "tengli.bihuo-runtime-bundle/1",
+  "version": "1.0.0",
+  "runtime": "runtime.py",
+  "files": {
+    "runtime.py": "0d6da8fd11c1c18671d30c59499e502c5f4bfb90f205a8b5413483132f9b7b62"
+  },
+  "fonts": {},
+  "engine_files": {
+    "__init__.py": "d33267931090d2cf8498471a843c9f59358aade42bb318164569f723ddce89a2",
+    "font-contract.json": "cab55c7a322bb30ab461679b772aba0bdfea5a5f33fea3d07f177643b8e414ce",
+    "fonts.py": "03f9e87e481bb96cfd33658d0c5556594ea8f761f4e8bf00ec670af60a78de17",
+    "motion_v2.py": "ce9128c6b9c473c5652642c587164d91df2e94addfe58445f99d78d259e8fa4a",
+    "planning.py": "d6a49a0bfcd4648fa9b367b29255a6f74670a3ef29f09c444ed616b4df018909",
+    "recipes.json": "d3429489a876a185bea188fde1bfe8c28676639edc640e6030a2937ed3a6730e",
+    "render.py": "3235328bd4690d60f83dac45587d4df31775e5e1ae76c796afb9905ea0895c1d",
+    "runtime.py": "aa47ece387b352b55dcdfe89dce8f8d7941ec081979a07fc6b4cb7a315283524"
+  }
+}

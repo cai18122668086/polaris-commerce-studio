@@ -270,7 +270,7 @@ def plan_suite(
     if bilingual:
         body = kaipai_planning.augment_request(body)
     if snapshot.get("material_layout_version") and not any(
-        card["kind"] == "image" for card in snapshot["asset_cards"]
+        card["kind"] in {"image", "video"} for card in snapshot["asset_cards"]
     ):
         body["messages"][0]["content"] += (
             "\n本期没有静态配图。正文用真实口播词点组织points，materials留空。"

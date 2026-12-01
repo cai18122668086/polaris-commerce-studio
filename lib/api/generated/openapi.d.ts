@@ -8880,6 +8880,8 @@ export interface components {
             capabilities?: string[];
             /** Category */
             category: string;
+            /** Cover Url */
+            cover_url?: string | null;
             /** Description */
             description: string;
             /** Engine */

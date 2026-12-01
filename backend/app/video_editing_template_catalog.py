@@ -34,6 +34,7 @@ class TemplateCatalogCard(StrictVideoModel):
     capabilities: list[str] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
+    cover_url: str | None = Field(default=None, exclude_if=lambda value: value is None)
     id: str
     version: str
     name: str
@@ -96,12 +97,15 @@ def example_file(
     """Only explicitly installed, hash-bound examples may cross project boundaries."""
     try:
         directory = settings.video_editing_template_examples_dir
-        if directory is None or kind not in {"video", "poster"}:
+        suffixes = {"video": ".mp4", "poster": ".jpg", "cover": ".webp"}
+        if directory is None or kind not in suffixes:
             raise ValueError("No installed example")
         root = directory.resolve()
         manifest_path = root / "manifest.json"
         manifest = _example_manifest(manifest_path, _file_revision(manifest_path))
-        if collection not in {"examples", "style_previews"}:
+        if collection not in {"examples", "style_previews", "covers"} or (
+            (kind == "cover") != (collection == "covers")
+        ):
             raise ValueError("Invalid media collection")
         entry = manifest[collection][template_id]
         relative = Path(entry[kind]["file"])
@@ -112,7 +116,7 @@ def example_file(
             or not path.is_file()
         ):
             raise ValueError("Invalid example path")
-        if path.suffix.lower() != (".mp4" if kind == "video" else ".jpg"):
+        if path.suffix.lower() != suffixes[kind]:
             raise ValueError("Invalid example media")
         # The installed store is read-only. Reuse verification only while the
         # exact file revision is unchanged; ownership/path checks run every time.
@@ -260,13 +264,19 @@ def template_catalog(settings: Settings, workspace_id: str) -> list[dict]:
         except (ApiError, KeyError, ValueError):
             pass
         cards.insert(0, TemplateCatalogCard.model_validate(apple).model_dump())
+    from .bihuo_suite.kaipai.fonts import ready as kaipai_ready
     from .bihuo_suite.registry import cards as bihuo_cards
+    from .bihuo_suite.registry import definition as bihuo_definition
     from .bihuo_suite.video_materials import capabilities
     from .video_editing_suite_music import SUITE_MUSIC, music_file
 
     for card in bihuo_cards():
+        if not kaipai_ready(card["id"]):
+            continue
         card["capabilities"] = [
-            value for value in capabilities(card) if value != "music"
+            value
+            for value in capabilities(bihuo_definition(card["id"]))
+            if value != "music"
         ]
         track = SUITE_MUSIC.get(card["id"])
         if track and music_file(settings, track).is_file():
@@ -275,6 +285,8 @@ def template_catalog(settings: Settings, workspace_id: str) -> list[dict]:
             "可选配图或录屏。没有素材时按口播组织文字和人物画面"
             if "images" in card["capabilities"]
             else "可选录屏。没有素材时保留本套口播布局"
+            if "video_materials" in card["capabilities"]
+            else "直接使用口播和词级字幕"
         )
         try:
             entry, _ = example_file(settings, card["id"], "video")
@@ -294,4 +306,15 @@ def template_catalog(settings: Settings, workspace_id: str) -> list[dict]:
         except (ApiError, KeyError, ValueError):
             pass
         cards.append(TemplateCatalogCard.model_validate(card).model_dump())
-    return cards
+    for card in cards:
+        try:
+            entry, _ = example_file(settings, card["id"], "cover", collection="covers")
+        except ApiError:
+            continue
+        card["cover_url"] = (
+            f"/api/v1/video-studio/workspaces/{workspace_id}"
+            f"/editing-template-catalog/{card['id']}/example/cover"
+            f"?v={entry['cover']['sha256'][:16]}"
+        )
+    # Both the full library and the compact selector start with the new series.
+    return sorted(cards, key=lambda card: card["category"] != "开拍系列")

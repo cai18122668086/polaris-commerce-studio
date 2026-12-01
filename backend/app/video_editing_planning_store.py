@@ -83,10 +83,11 @@ def execution_available(settings: Settings) -> bool:
 
 def require_active_planning_template(template_id: str | None) -> None:
     if bihuo_template(template_id):
+        from .bihuo_suite.kaipai.fonts import ready
         from .bihuo_suite.registry import available
 
         assert template_id is not None
-        if not available(template_id):
+        if not available(template_id) or not ready(template_id):
             raise ApiError(
                 409, "EDITING_TEMPLATE_INSTALLING", "此模板正在更新，请稍后重试。"
             )
@@ -365,9 +366,20 @@ def create_planning_task(
                 template_id=body.template_id,
                 template_name=bihuo_definition(body.template_id)["name"],
             )
-        snapshot["asset_cards"] = material_cards(
-            source_assets(source) | selected, include_video_durations=True
-        )
+        if body.template_id != APPLE_TEMPLATE_ID and not bihuo_definition(
+            body.template_id
+        ).get("material_input", True):
+            if body.material_ids:
+                raise ApiError(
+                    422,
+                    "EDITING_TEMPLATE_MATERIAL_UNSUPPORTED",
+                    "此模板直接使用人物口播与字幕。",
+                )
+            snapshot["asset_cards"] = []
+        else:
+            snapshot["asset_cards"] = material_cards(
+                source_assets(source) | selected, include_video_durations=True
+            )
     elif body.template_id is not None:
         try:
             template = overlay_template(body.template_id)

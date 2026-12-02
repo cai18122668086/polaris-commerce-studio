@@ -827,6 +827,16 @@ def place_library_pictures(
         last = positions.get(row.get("last_token_id"))
         return None if first is None or last is None else (first, last)
 
+    def bounds(row: dict[str, Any]) -> tuple[int, int]:
+        found = span(row)
+        if found is None:
+            raise ValueError("beat tokens are not in the transcript")
+        return found
+
+    def covers(row: dict[str, Any], first: int, last: int) -> bool:
+        found = span(row)
+        return found is not None and found[0] <= first and last <= found[1]
+
     def plain(row: dict[str, Any]) -> bool:
         return row.get("group_id") == "Z-M00" and span(row) is not None
 
@@ -855,11 +865,7 @@ def place_library_pictures(
             positions[need["last_token_id"]],
         )
         index = next(
-            (
-                i
-                for i, row in enumerate(rows)
-                if span(row) and span(row)[0] <= first and last <= span(row)[1]
-            ),
+            (i for i, row in enumerate(rows) if covers(row, first, last)),
             None,
         )
         if index is None:
@@ -870,7 +876,7 @@ def place_library_pictures(
         if not (group == "Z-M00" or _SUBTITLE_LAYER.match(group)):
             skipped(need, f"scene_keeps_its_words:{group}")
             continue
-        begin, end = span(beat)
+        begin, end = bounds(beat)
         lead = _clause_spans(tokens, begin, first - 1) if first > begin else []
         middle = _clause_spans(tokens, first, last)
         tail = _clause_spans(tokens, last + 1, end) if last < end else []
@@ -885,7 +891,7 @@ def place_library_pictures(
             opening, lead = lead[-1], lead[:-1]
             before = None
         elif before is not None:
-            parts = _clause_spans(tokens, *span(before))
+            parts = _clause_spans(tokens, *bounds(before))
             opening, before_rest = parts[-1], parts[:-1]
         elif len(middle) >= 2:
             opening, middle = middle[0], middle[1:]
@@ -896,7 +902,7 @@ def place_library_pictures(
             closing, tail = tail[0], tail[1:]
             after = None
         elif after is not None:
-            parts = _clause_spans(tokens, *span(after))
+            parts = _clause_spans(tokens, *bounds(after))
             closing, after_rest = parts[0], parts[1:]
         elif len(middle) >= 2:
             closing, middle = middle[-1], middle[:-1]

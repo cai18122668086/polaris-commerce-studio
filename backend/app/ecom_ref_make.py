@@ -848,7 +848,7 @@ def caption_timeline(
 def render_caption(text: str, width: int, target: Path) -> tuple[int, int]:
     """One caption page as a transparent PNG; returns its size."""
     font_path = caption_font()
-    size = max(24, round(width * 0.052))
+    size = max(24, round(width * 0.06))
     font = (
         ImageFont.truetype(font_path, size)
         if font_path

@@ -491,6 +491,49 @@ def test_prompts_carry_the_five_planning_rules():
     last = scripts.beat_prompt({**script, "dense_text": False}, 3, 8)
     assert "第 0 秒手就已经在动" not in last and "结束时手停稳" in last
     assert "不转动、不倾斜、不翻面" in last and "每一个字保持原样" not in last
+    # 修复轮：不转动的硬规则每一镜都带，放在动作之前（靠前），结尾再说一次
+    assert "换个角度" in system and "侧过来" in system and "转一圈" in system
+    assert "不要去指它、不要去展示它" in system  # 讲到图上看不见的部位时不转过去
+    for index in range(4):
+        prompt = scripts.beat_prompt(script, index, 8)
+        assert prompt.count("不转动") == 2 and "正面始终朝镜头" in prompt
+        assert prompt.index(scripts.FACING) < prompt.index("按时间依次做这些动作")
+        assert prompt.index(scripts.FACING) < len(prompt) // 2
+        assert "不露出侧面和背面" in prompt[prompt.index("按时间依次做这些动作") :]
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        "把耳机转一圈给镜头看",
+        "换个角度展示充电口",
+        "把杯子侧过来看杯底",
+        "换一面给镜头看",
+        "露出背面的接口",
+        "把瓶子倒过来",
+        "把包立起来",
+        "手机壳侧面朝镜头",
+        "把盒子放倒",
+    ],
+)
+def test_actions_that_would_turn_the_product_are_rejected(action):
+    _chars, problems = scripts.script_problems(_with_action(action), 30)
+    assert any("转动、翻面或倾斜" in problem for problem in problems), action
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        "双手从一侧伸入，扶住桌上耳机两侧",
+        "右手沿头梁边缘缓慢抚过",
+        "手指轻点翻盖上的方扣",
+        "左手托稳，右手指点正面的按键",
+        "手从画面右侧伸进来，平移到画面中央",
+    ],
+)
+def test_actions_that_keep_the_facing_are_allowed(action):
+    _chars, problems = scripts.script_problems(_with_action(action), 30)
+    assert not any("转动" in problem for problem in problems), action
 
 
 # ------------------------------------------------------------------ 接口

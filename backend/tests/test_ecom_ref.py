@@ -716,6 +716,21 @@ def test_replicate_maps_shots_rewrites_lines_and_burns_captions(ref):
         .json()
     )
     assert edited["map"][0]["line"] == "新台词， 好用"
+    # 出分镜图：第一镜只参考商品图，其余镜头再加第一镜成图，保持同一个人
+    drawn = ref["client"].post(ref["root"] + f"/projects/{pid}/frames", json={})
+    assert drawn.status_code == 200, drawn.text
+    prompts = ref["edits"]
+    assert [count for _p, count in prompts] == [1, 2, 2]
+    assert "只用来保持出镜人物一致" in prompts[1][0] and "画面1" in prompts[1][0]
+    assert "只用来保持" not in prompts[0][0]
+    shots = (
+        ref["client"].get(ref["root"] + f"/projects/{pid}").json()["project"]["shots"]
+    )
+    assert all(
+        s["image_status"] == "ready" and s["image_file"].startswith("shot-")
+        for s in shots
+    )
+    assert all(s["video_status"] == "idle" for s in shots)  # 没要求自动出片
     # 出片（模拟）→ 带字幕合成
     _ready_all_clips(ref, pid)
     done = (

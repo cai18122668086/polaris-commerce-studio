@@ -910,12 +910,13 @@ def remake_frames(
     workspace: VideoWorkspace,
     session: SessionDependency,
 ) -> RefProject:
-    """重拍：改首帧（全部未改好的，或指定的几镜重改），可选改好后自动出片。"""
+    """出首帧：重拍是改原片首帧，复刻是出分镜图；全部未完成的或指定的几镜。
+
+    先出第一镜，其余镜头以它为人物参考，保证同一个人。可选出好后自动出片。
+    """
     require_workspace_write(workspace)
     settings = _settings(request)
     project = video_routes._own_project(session, workspace, project_id)
-    if _ref_of(project).get("kind") != "remake":
-        raise ApiError(422, "ECOM_REF_NOT_REMAKE", "只有参考同款重拍需要改首帧。")
     if project.plan_status != "planned":
         raise ApiError(409, "ECOM_REF_NOT_READY", "还在拆解和规划，请稍等。")
     rows = make.shot_rows(session, project.id)
@@ -928,7 +929,7 @@ def remake_frames(
     if any("running" in (r.image_status, r.video_status) for r in wanted):
         raise ApiError(409, "ECOM_VIDEO_BUSY", "选中的镜头还在生成，完成后再改。")
     if not wanted:
-        raise ApiError(422, "ECOM_VIDEO_NOTHING_TO_DO", "没有需要改的首帧。")
+        raise ApiError(422, "ECOM_VIDEO_NOTHING_TO_DO", "没有需要出的首帧。")
     for row in wanted:
         row.image_status, row.image_error = "running", None
         row.image_started_at = datetime.now(UTC)

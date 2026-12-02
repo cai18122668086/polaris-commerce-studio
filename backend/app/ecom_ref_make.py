@@ -601,6 +601,29 @@ def _remake_prompt(edit: str, slots: tuple[str, ...], with_anchor: bool) -> str:
     )
 
 
+def _replicate_prompt(
+    shot: EcomVideoShotRecord, style: str, aspect: str, products: int, with_anchor: bool
+) -> str:
+    order = [
+        f"前 {products} 张是用户的商品图" if products > 1 else "图1 是用户的商品图"
+    ]
+    if with_anchor:
+        order.append(
+            f"图{products + 1} 是同一条视频第一个镜头的分镜图，只用来保持出镜人物一致"
+            "（同一个人：脸型、五官、发型、肤色、体型、服装都相同），"
+            "构图、景别、场景按本镜描述来，不要照搬它的画面"
+        )
+    return (
+        "；".join(order)
+        + f"。\n{shot.image_prompt}\n"
+        + (f"整片统一风格：{style}\n" if style else "")
+        + "要求：商品与商品图是同一件，外形、颜色、材质、图案和标识完全一致，"
+        "包装上原有的文字逐字保持、清晰可读，看不清的字不要编造；"
+        f"{'竖屏 9:16' if aspect == '9:16' else '横屏 16:9'} 构图，写实摄影质感；"
+        "除包装原有图文外，不额外添加任何文字、字幕、水印。"
+    )
+
+
 def remake_frame(
     factory: sessionmaker[Session],
     settings: Settings,
@@ -608,7 +631,12 @@ def remake_frame(
     *,
     start_video: bool = False,
 ) -> bool:
-    """Edit one shot's original first frame with the user's images."""
+    """One shot's first frame, anchored on the project's first shot.
+
+    Remake: edit the original frame with the user's images. Replicate: draw the
+    storyboard image from the product images. In both, later shots also see the
+    first shot's finished frame so the same person carries across shots.
+    """
     with factory() as session:
         shot = session.get(EcomVideoShotRecord, shot_id)
         if shot is None or shot.image_status != "running":
@@ -618,44 +646,58 @@ def remake_frame(
         directory = pipeline.project_dir(settings, project.id)
         options = project.settings or {}
         ref = options.get("ref") or {}
+        replicate = ref.get("kind") == "replicate"
         slots = REMAKE_KINDS.get(str(ref.get("kind_id")), REMAKE_KINDS["product"])[1]
-        mapping = {
-            m["shot_id"]: m for m in (project.analysis or {}).get("ref_map") or []
-        }
-        original = directory / str(
-            (mapping.get(shot_id) or {}).get("first_frame") or ""
-        )
         files = project.files or {}
-        references = [original] + [directory / files[f"{slot}_image"] for slot in slots]
+        aspect = options.get("aspect", "9:16")
+        model = options.get("image_model") or provider.IMAGE_MODELS[0][0]
         anchor = None
-        if "person" in slots and shot.position > 0:
+        if (replicate or "person" in slots) and shot.position > 0:
             rows = shot_rows(session, project.id)
             first = rows[0] if rows else None
             if first is not None and first.image_status == "ready" and first.image_file:
                 anchor = directory / first.image_file
-        if anchor is not None:
-            references.append(anchor)
-        prompt = _remake_prompt(shot.image_prompt, slots, anchor is not None)
-        aspect = options.get("aspect", "9:16")
-        model = options.get("image_model") or provider.IMAGE_MODELS[0][0]
+        if replicate:
+            original = None
+            products = [directory / name for name in files.get("product_images", [])]
+            references = products + ([anchor] if anchor is not None else [])
+            style = (project.analysis or {}).get("style") or ""
+            prompt = _replicate_prompt(
+                shot, style, aspect, len(products), anchor is not None
+            )
+            prefix = "shot"
+        else:
+            mapping = {
+                m["shot_id"]: m for m in (project.analysis or {}).get("ref_map") or []
+            }
+            original = directory / str(
+                (mapping.get(shot_id) or {}).get("first_frame") or ""
+            )
+            references = [original] + [
+                directory / files[f"{slot}_image"] for slot in slots
+            ]
+            if anchor is not None:
+                references.append(anchor)
+            prompt = _remake_prompt(shot.image_prompt, slots, anchor is not None)
+            prefix = "swap"
     name: str | None = None
     hosted: str | None = None
     error: str | None = None
     try:
-        if not original.is_file():
+        if original is not None and not original.is_file():
             raise EcomVideoError(
                 "ECOM_REF_FRAME_MISSING", "原镜头画面丢失，请重新拆解。"
             )
         raw, hosted = provider.storyboard_image(
             settings, prompt, references, aspect, model
         )
-        name = f"swap-{shot_id[:8]}-{uuid4().hex[:6]}.jpg"
+        name = f"{prefix}-{shot_id[:8]}-{uuid4().hex[:6]}.jpg"
         pipeline.fit_frame(raw, aspect).save(directory / name, "JPEG", quality=92)
     except EcomVideoError as exc:
         error = exc.message
     except Exception:
-        logger.exception("ecom ref remake frame failed shot=%s", shot_id)
-        error = "改帧失败，请重试。"
+        logger.exception("ecom ref frame failed shot=%s", shot_id)
+        error = "出图失败，请重试。" if prefix == "shot" else "改帧失败，请重试。"
     with factory() as session:
         shot = session.get(EcomVideoShotRecord, shot_id)
         if shot is None:
@@ -686,8 +728,9 @@ def run_remake_frames(
 ) -> None:
     """Edit first frames: the first shot alone, then the rest in parallel.
 
-    The first edited frame becomes an extra reference for the others when a
-    person is swapped, so the same person carries across shots.
+    The first finished frame becomes an extra reference for the others (when a
+    person is swapped, and always for replicate), so the same person carries
+    across shots.
     """
     with factory() as session:
         rows = shot_rows(session, project_id)

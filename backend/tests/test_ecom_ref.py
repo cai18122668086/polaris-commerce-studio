@@ -78,6 +78,43 @@ def test_real_cuts_are_kept_and_flashes_join_the_previous_shot():
     assert spans == [(0.0, 2.0), (2.0, 5.0), (5.0, 10.0)]
 
 
+@needs_ffmpeg
+def test_dissolve_is_a_cut_but_a_fade_out_at_the_end_is_not(tmp_path):
+    settings = external_settings(tmp_path).model_copy(
+        update={"video_editing_ffmpeg": FFMPEG}
+    )
+    video = tmp_path / "x.mp4"
+    subprocess.run(
+        [
+            FFMPEG,
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=0x2050c0:s=360x640:r=25:d=4",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=0xe0c040:s=360x640:r=25:d=5",
+            "-filter_complex",
+            "[0:v][1:v]xfade=transition=fade:duration=0.8:offset=3.2,fade=t=out:st=7.4:d=0.8",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            str(video),
+        ],
+        check=True,
+        timeout=120,
+    )
+    assert analyze.scene_times(settings, video) == []  # 渐变硬切检测抓不到
+    times = analyze.cut_times(settings, video, 8.2)
+    assert len(times) == 1 and 2.6 <= times[0] <= 4.4
+
+
 def test_single_long_take_stays_one_shot():
     assert analyze.shots_from_cuts([], 42.0) == [(0.0, 42.0)]
 

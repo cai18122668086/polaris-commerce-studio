@@ -117,6 +117,87 @@ def scene_times(settings: Settings, video: Path) -> list[float]:
     return sorted(float(m) for m in re.findall(r"pts_time:([0-9.]+)", result.stderr))
 
 
+SOFT_FPS = 5
+SOFT_THRESHOLD = 0.3  # 相隔 0.8 秒的两帧颜色分布差多少算换镜头
+
+
+def soft_times(settings: Settings, video: Path, duration: float) -> list[float]:
+    """Dissolves, blur wipes and layout changes the scene score misses.
+
+    Colour histograms of tiny frames 0.4 s before and after each moment; a
+    local peak above :data:`SOFT_THRESHOLD` is a transition (its middle).
+    Camera moves inside one take change the histogram slowly and stay low; the
+    last 1.5 seconds are ignored so a fade-out is not counted as a shot.
+    """
+    import numpy as np
+
+    width, height = 48, 84
+    result = subprocess.run(
+        [
+            settings.video_editing_ffmpeg,
+            "-v",
+            "error",
+            "-i",
+            str(video),
+            "-vf",
+            f"fps={SOFT_FPS},scale={width}:{height}",
+            "-pix_fmt",
+            "rgb24",
+            "-f",
+            "rawvideo",
+            "-",
+        ],
+        capture_output=True,
+        timeout=300,
+        check=False,
+    )
+    size = width * height * 3
+    count = len(result.stdout) // size
+    if count < 5:
+        return []
+    frames = np.frombuffer(result.stdout[: count * size], np.uint8).reshape(
+        count, height, width, 3
+    )
+    levels = (frames // 32).astype(np.int32)
+    bins = levels[..., 0] * 64 + levels[..., 1] * 8 + levels[..., 2]
+    hists = np.stack([np.bincount(f.ravel(), minlength=512) for f in bins]).astype(
+        float
+    )
+    hists /= hists.sum(axis=1, keepdims=True)
+    k = SOFT_FPS // 2
+    diff = np.zeros(count)
+    for t in range(k, count - k):
+        diff[t] = 0.5 * np.abs(hists[t - k] - hists[t + k]).sum()
+    # 连续超过阈值的一段算一次转场，取这段里最高处的中点（渐变会形成一段平台）
+    picked: list[float] = []
+    t = 0
+    while t < count:
+        if diff[t] <= SOFT_THRESHOLD:
+            t += 1
+            continue
+        run_end = t
+        while run_end + 1 < count and diff[run_end + 1] > SOFT_THRESHOLD:
+            run_end += 1
+        top = diff[t : run_end + 1].max()
+        high = [i for i in range(t, run_end + 1) if diff[i] >= 0.9 * top]
+        at = (high[0] + high[-1]) / 2 / SOFT_FPS
+        if duration - at >= 1.5 and all(abs(at - p) >= 1.0 for p in picked):
+            picked.append(round(at, 2))
+        t = run_end + 1
+    return sorted(picked)
+
+
+def cut_times(settings: Settings, video: Path, duration: float) -> list[float]:
+    """Hard cuts (scene score) plus soft transitions not already next to one."""
+    hard = scene_times(settings, video)
+    soft = [
+        t
+        for t in soft_times(settings, video, duration)
+        if all(abs(t - h) > 0.8 for h in hard)
+    ]
+    return sorted(hard + soft)
+
+
 def shots_from_cuts(times: list[float], duration: float) -> list[tuple[float, float]]:
     """Real cut points → ``[(start, end)]``; very short pieces join their neighbour."""
     starts = [0.0]
@@ -452,7 +533,7 @@ def analyze(
     stage("cutting")
     info = probe(settings, video)
     duration = info["duration"]
-    spans = shots_from_cuts(scene_times(settings, video), duration)
+    spans = shots_from_cuts(cut_times(settings, video, duration), duration)
     shots = extract_shot_frames(settings, video, directory, spans)
 
     stage("transcribing")

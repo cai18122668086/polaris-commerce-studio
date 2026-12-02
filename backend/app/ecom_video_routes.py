@@ -286,7 +286,8 @@ TALK_UNSUPPORTED = "手持讲解不支持这个操作。"
 def _no_talk(project: EcomVideoProjectRecord) -> None:
     """镜头增删改、套模板、重新规划、批量出图出片、换模型：手持讲解都不开放。"""
     if project.mode == "talk":
-        raise ApiError(422, "ECOM_TALK_UNSUPPORTED", TALK_UNSUPPORTED)
+        title = _scenario_title(project)
+        raise ApiError(422, "ECOM_TALK_UNSUPPORTED", f"{title}不支持这个操作。")
 
 
 def _scenario_title(project: EcomVideoProjectRecord) -> str:

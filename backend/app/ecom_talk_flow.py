@@ -40,6 +40,7 @@ from PIL import Image
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from . import ecom_talk_features as features_table
 from . import ecom_talk_script as scripts
 from . import ecom_video_pipeline as pipeline
 from . import ecom_video_provider as provider
@@ -76,17 +77,24 @@ VOICE_IDS = (
     "mm-voice-bc013a6bdbebeee55def",  # 直爽少年男声 · 开箱测评
 )
 
-FEATURES: tuple[dict[str, Any], ...] = (
-    {
-        "id": scripts.FEATURE,
-        "title": scripts.FEATURE_TITLE,
-        "summary": "不露脸，手拿着商品边展示边讲，像普通人在家随手拍的。",
+
+def _open(rules: features_table.FeatureRules) -> dict[str, Any]:
+    """规则表里登记了的功能就是可用的。"""
+    return {
+        "id": rules.id,
+        "title": rules.title,
+        "summary": rules.summary,
         "enabled": True,
-    },
+    }
+
+
+# 左栏「电商视频」的五个功能，顺序固定；没有规则的三个还没上线
+FEATURES: tuple[dict[str, Any], ...] = (
+    _open(features_table.HANDHELD),
     {"id": "koubo", "title": "口播带货", "summary": "", "enabled": False},
     {"id": "demo", "title": "功能演示", "summary": "", "enabled": False},
     {"id": "unbox", "title": "开箱", "summary": "", "enabled": False},
-    {"id": "wear", "title": "穿搭上身", "summary": "", "enabled": False},
+    _open(features_table.WEAR),
 )
 
 
@@ -1013,8 +1021,9 @@ def _run_voice(
             fit_seconds(
                 session, project, shots, [float(spec["need"]) for spec in specs]
             )
+            rules = features_table.of(project.settings)
             for position, shot in enumerate(shots):
-                shot.video_prompt = scripts.beat_prompt(
+                shot.video_prompt = rules.beat_prompt(
                     script, position, int(shot.seconds)
                 )[:6000]
         _set_script(project, script)
@@ -1078,17 +1087,29 @@ def _run_frame(
             directory / str(name)
             for name in (project.files or {}).get("product_images", [])
         ]
-        base = shot.image_prompt.removeprefix(scripts.FOLLOW)
-        first = _ordered(session, project_id)[0]
-        follow = (
-            shot.id != first.id
-            and first.image_status == "ready"
-            and bool(first.image_file)
-        )
-        if follow:
-            # 第 2 镜起：商品图前 2 张 + 第 1 镜首帧（只对齐手、商品、家、光线）
-            prompt = scripts.FOLLOW + base
-            references = [*products[:2], directory / str(first.image_file)]
+        rules = features_table.of(options)
+        lead = rules.follow()
+        base = shot.image_prompt.removeprefix(lead)
+        ordered = _ordered(session, project_id)
+        first = ordered[0]
+        anchor: EcomVideoShotRecord | None = None
+        if shot.id != first.id:
+            anchor = first
+        elif rules.first_follows_peer:
+            # 重出第 1 镜：画面里有人的功能要带上别的镜头，否则会换一个人
+            anchor = next(
+                (
+                    other
+                    for other in (*ordered[2:], *ordered[1:2])
+                    if other.image_status == "ready" and other.image_file
+                ),
+                None,
+            )
+        if anchor is not None and anchor.image_status == "ready" and anchor.image_file:
+            # 商品图前 2 张 + 同一条片子里另一个镜头的首帧（第 2 镜起是第 1 镜的）：
+            # 只用来对齐同一双手 / 同一个人、同一件商品、同一个地方、同一种光线
+            prompt = lead + base
+            references = [*products[:2], directory / str(anchor.image_file)]
         else:
             prompt, references = base, products[:3]
     name: str | None = None

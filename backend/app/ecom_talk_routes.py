@@ -16,6 +16,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from pydantic import Field
 
+from . import ecom_talk_features as features_table
 from . import ecom_talk_flow as flow
 from . import ecom_talk_script as scripts
 from . import ecom_video_pipeline as pipeline
@@ -88,8 +89,10 @@ async def create_talk(
     price: Annotated[str, Form(max_length=20)] = "",
     seconds: Annotated[int, Form(ge=5, le=120)] = flow.SECONDS[0],
     voice: Annotated[str, Form(max_length=60)] = "",
+    gender: Annotated[str, Form(max_length=12)] = "",
 ) -> EcomVideoProject:
-    """建手持讲解项目并开始写口播稿（不扣积分）。"""
+    """建项目并开始写口播稿（不扣积分）。``feature`` 决定用哪套规则；``gender``
+    只有穿搭上身用（模特的性别，默认女），手持讲解忽略它。"""
     require_workspace_write(workspace)
     settings = _settings(request)
     available = {item["id"] for item in flow.FEATURES if item["enabled"]}
@@ -109,6 +112,10 @@ async def create_talk(
         raise ApiError(422, "ECOM_TALK_SECONDS", "目前只支持 30 秒。")
     if voice and voice not in flow.VOICE_IDS:
         raise ApiError(422, "ECOM_TALK_VOICE_UNKNOWN", "没有这个音色。")
+    try:
+        extra = features_table.get(feature).options(gender=gender)
+    except ValueError as exc:
+        raise ApiError(422, "ECOM_TALK_OPTION", str(exc)) from None
     project_id = str(uuid4())
     directory = pipeline.project_dir(settings, project_id)
     directory.mkdir(parents=True)
@@ -146,6 +153,7 @@ async def create_talk(
                 "audio": True,  # 保留模型自带的环境音，合成时压低
                 "chain": [],
                 "produce": flow.idle_produce(),
+                **extra,
             },
             files={"product_images": names},
             plan_status="planning",

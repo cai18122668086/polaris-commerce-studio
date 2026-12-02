@@ -552,7 +552,13 @@ def test_catalog_lists_the_features_and_voices(talk):
         "max_images": 5,
         "enabled": True,
     }
-    assert [item["enabled"] for item in body["features"]] == [True] + [False] * 4
+    assert [item["enabled"] for item in body["features"]] == [
+        True,
+        False,
+        False,
+        False,
+        True,
+    ]
     assert [item["id"] for item in body["features"]] == [
         "handheld",
         "koubo",

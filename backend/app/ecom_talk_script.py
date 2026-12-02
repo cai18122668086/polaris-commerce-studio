@@ -1,5 +1,9 @@
 """手持讲解：写口播稿（第一期，设计 2.2、2.3、第 6 节）。
 
+写稿流程（``write_script`` / ``run_script``）是各功能共用的；本文件里的提示词和
+规格检查是手持讲解那一套规则。别的功能（穿搭上身）的规则在各自的文件里，由
+``ecom_talk_features`` 按功能 id 取。
+
 ``run_script`` is the background job behind 「写口播稿 / 重写一版 / 换场景」:
 认品类 → 取场景 → 选话术组合 → 取范例 → 写稿 → 规格检查 → 相似度检查 → 写回
 ``project.analysis["script"]`` 和 4 行镜头。The prompts and rules are moved from the
@@ -279,12 +283,11 @@ def frame_prompt(script: dict[str, Any], index: int) -> str:
     )
 
 
-def beat_prompt(script: dict[str, Any], index: int, seconds: int) -> str:
-    """One shot's video prompt, timed to its voice-over (小样 ``beat_prompt3``)。
+def beats(script: dict[str, Any], index: int, seconds: int) -> str:
+    """「0–3 秒：…；3–6 秒：…」：这一镜每句话的动作，按配音时间排。
 
-    Call after the lines have ``start`` / ``end``: the beats (「0–3 秒：…」) come from
-    the voice timing and must not add up to more than the submitted ``seconds``
-    (the channel rejects that). 规划第 13 节：所有商品都不转动；第 1 镜第 0 秒就在动。
+    各功能的出视频提示词共用。秒数取自配音，加起来不超过提交的 ``seconds``
+    （超了通道直接拒）；最后一镜停在配音结束处。
     """
     specs = script["shots"]
     spec = specs[index]
@@ -297,11 +300,24 @@ def beat_prompt(script: dict[str, Any], index: int, seconds: int) -> str:
     ]
     ends[-1] = min(seconds, math.ceil(need)) if last else seconds
     starts = [0, *ends[:-1]]
-    beats = "；".join(
+    return "；".join(
         f"{a}–{b} 秒：{lines[i]['action']}"
         for i, a, b in zip(spec["lines"], starts, ends, strict=True)
         if b > a
     )
+
+
+def beat_prompt(script: dict[str, Any], index: int, seconds: int) -> str:
+    """One shot's video prompt, timed to its voice-over (小样 ``beat_prompt3``)。
+
+    Call after the lines have ``start`` / ``end``: the beats (「0–3 秒：…」) come from
+    the voice timing and must not add up to more than the submitted ``seconds``
+    (the channel rejects that). 规划第 13 节：所有商品都不转动；第 1 镜第 0 秒就在动。
+    """
+    specs = script["shots"]
+    spec = specs[index]
+    last = index == len(specs) - 1
+    timed = beats(script, index, seconds)
     place, _props = _place(script, spec)
     scale = spec["scale"]
     return (
@@ -310,7 +326,7 @@ def beat_prompt(script: dict[str, Any], index: int, seconds: int) -> str:
         f"{FACING}"
         f"整个镜头保持{scale}，商品在画面里的大小从头到尾基本不变，镜头不推拉、不切换画面。"
         + ("第 0 秒手就已经在动，不要先停着不动。" if index == 0 else "")
-        + f"按时间依次做这些动作，动作慢、幅度小、连贯自然：{beats}。"
+        + f"按时间依次做这些动作，动作慢、幅度小、连贯自然：{timed}。"
         + (
             "结束时手停稳。"
             if last
@@ -439,9 +455,14 @@ def pick_scene(
 # ------------------------------------------------------------------ 接入点 ①：选组合
 
 
-def _allowed(dim: str, item: dict[str, Any], has_price: bool) -> bool:
+def _allowed(
+    dim: str,
+    item: dict[str, Any],
+    has_price: bool,
+    guides: dict[str, dict[str, str]] | None = None,
+) -> bool:
     key = str(item.get("key"))
-    if key not in GUIDES[dim] or item.get("thin"):
+    if key not in (guides or GUIDES)[dim] or item.get("thin"):
         return False
     return has_price or key not in PRICE_ONLY[dim]
 
@@ -452,17 +473,26 @@ def _weights(
     category: str,
     has_price: bool,
     recent_keys: list[str],
+    *,
+    general: bool = False,
+    guides: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, float]:
-    """占比 × 是否适合这个品类 × 最近用过就降权。"""
+    """占比 × 是否适合这个品类 × 最近用过就降权。
+
+    ``general``：这个功能在话术库里的样本太少，不看品类和品类组，只按全体占比。
+    ``guides``：这个功能认哪些类别（默认手持讲解的 ``GUIDES``）。
+    """
     group = library_data.group_of(category)
-    in_group = library_data.group_counts(library, dim, group)
+    in_group = {} if general else library_data.group_counts(library, dim, group)
     weights: dict[str, float] = {}
     for item in library_data.pattern_items(library, dim):
-        if not _allowed(dim, item, has_price):
+        if not _allowed(dim, item, has_price, guides):
             continue
         key = str(item["key"])
         fit = 1.0
-        if category in (item.get("categories") or []):
+        if general:
+            pass
+        elif category in (item.get("categories") or []):
             fit = 2.0
         elif in_group:
             fit = 1.3 if in_group.get(key) else 0.6
@@ -485,6 +515,8 @@ def choose_combo(
     library: Library,
     seed: str,
     avoid: list[dict[str, Any]] | None = None,
+    general: bool = False,
+    guides: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     """这条稿子的话术组合：``{opening, structure, selling, ending, persona}``。
 
@@ -500,7 +532,9 @@ def choose_combo(
     combo: dict[str, Any] = {}
     for dim in ("opening", "structure", "ending", "persona"):
         used = [str(item.get(dim)) for item in past if item.get(dim)]
-        weights = _weights(library, dim, category, has_price, used)
+        weights = _weights(
+            library, dim, category, has_price, used, general=general, guides=guides
+        )
         if not weights:
             combo[dim] = None
             continue
@@ -508,7 +542,9 @@ def choose_combo(
         if dim == "opening" and used:
             banned.add(used[0])  # 不和上一条同一种开头
         combo[dim] = _draw(rng, weights, banned)
-    selling = _weights(library, "selling", category, has_price, [])
+    selling = _weights(
+        library, "selling", category, has_price, [], general=general, guides=guides
+    )
     picked: list[str] = []
     while selling and len(picked) < 2:
         key = _draw(rng, selling, set())
@@ -526,9 +562,13 @@ def _pattern(library: Library, dim: str, key: str | None) -> dict[str, Any]:
 
 
 def combo_brief(
-    library: Library, combo: dict[str, Any], recent: list[dict[str, Any]]
+    library: Library,
+    combo: dict[str, Any],
+    recent: list[dict[str, Any]],
+    guides: dict[str, dict[str, str]] | None = None,
 ) -> tuple[str, list[str]]:
     """【这一条的写法】一段，和里面引用的例句（查「照抄」时要用）。"""
+    guides = guides or GUIDES
     quoted: list[str] = []
     rows: list[str] = []
     labels = {"opening": "开头", "structure": "段落顺序", "ending": "结尾"}
@@ -537,7 +577,7 @@ def combo_brief(
         if not key:
             continue
         item = _pattern(library, dim, key)
-        row = f"- {label}：{item.get('name') or key}。{GUIDES[dim][key]}。"
+        row = f"- {label}：{item.get('name') or key}。{guides[dim][key]}。"
         examples = [str(x) for x in (item.get("examples") or [])][:3]
         if examples and dim != "structure":
             quoted += examples
@@ -548,16 +588,16 @@ def combo_brief(
                 + " / ".join(f"「{x}」" for x in examples)
             )
         rows.append(row)
-    selling = [key for key in combo.get("selling") or [] if key in SELLING_GUIDE]
+    selling = [key for key in combo.get("selling") or [] if key in guides["selling"]]
     if selling:
         rows.append(
             "- 卖点讲法：这一条主要用这两种——"
-            + "；".join(SELLING_GUIDE[key] for key in selling)
+            + "；".join(guides["selling"][key] for key in selling)
             + "。"
         )
     persona = combo.get("persona")
     if persona:
-        rows.append(f"- 语气：{PERSONA_GUIDE[persona]}。")
+        rows.append(f"- 语气：{guides['persona'][persona]}。")
     firsts = [
         str(item["lines"][0].get("text"))
         for item in recent
@@ -985,16 +1025,26 @@ def write_script(
     run: int = 0,
     scene_skip: int = 0,
     known: dict[str, Any] | None = None,
+    feature: str | None = None,
+    options: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Write one script. Raises ``EcomVideoError`` with a Chinese reason on failure.
 
     ``recent``: the workspace's latest scripts (stored form), newest first.
     ``run``: how many times this project has been written before (changes the
     combo seed). ``known``: category / dense_text from an earlier run, so a
-    rewrite does not pay for another vision call.
+    rewrite does not pay for another vision call. ``feature``: 功能 id，决定用哪
+    套规则（``ecom_talk_features``；默认手持讲解）。``options``: 项目的设置，
+    规则从里面取自己要的（穿搭上身的模特性别）。
     """
-    found = known or identify(settings, library, product, images)
+    from . import ecom_talk_features as features  # 延迟导入：规则表依赖本模块
+
+    rules = features.get(feature)
+    found = dict(known or rules.identify(settings, library, product, images))
+    found = {**found, **rules.context(dict(options or {})), "product": product}
     category, dense = str(found["category"]), bool(found["dense_text"])
+    guides = rules.guides()
+    general = rules.general_combo(library)
     taken = [
         str(
             (item.get("scene_pick") or {}).get("ref")
@@ -1003,7 +1053,7 @@ def write_script(
         )
         for item in recent
     ]
-    pick = pick_scene(library, category, taken, scene_skip)
+    pick = rules.pick_scene(library, category, taken, scene_skip, found)
     used_examples = [str(x) for item in recent for x in item.get("exemplars") or []]
     past_texts = [_texts(item) for item in recent if item.get("lines")]
     words = tuple(
@@ -1011,7 +1061,7 @@ def write_script(
         for item in recent
         if item.get("product_word")
     )
-    system = system_prompt(target)
+    system = rules.system_prompt(target, found)
     candidates: list[dict[str, Any]] = []
     tried: list[dict[str, Any]] = []
     last_problems: list[str] = []
@@ -1023,23 +1073,23 @@ def write_script(
             library=library,
             seed=f"{project_id}:{run}:{round_number}",
             avoid=tried,
+            general=general,
+            guides=guides,
         )
         tried.append(combo)
-        examples = library_data.pick_examples(
-            library, category, None, combo, used_examples, k=3
-        )
-        brief, quoted = combo_brief(library, combo, recent)
+        examples = rules.examples(library, category, combo, used_examples)
+        brief, quoted = combo_brief(library, combo, recent, guides)
         sources = quoted + [
             str(line.get("text") or "") for row in examples for line in row["lines"]
         ]
-        text = _user_text(product, category, dense, pick, brief, examples)
+        text = rules.user_text(product, category, found, pick, brief, examples)
         best: tuple[int, dict[str, Any], list[str]] | None = None
         feedback = ""
         for _attempt in range(SPEC_TRIES):
             raw = provider.parse_json(
                 provider.chat(settings, system, text + feedback, images[:3])
             )
-            chars, problems = script_problems(raw, target)
+            chars, problems = rules.problems(raw, target, found)
             if not problems:
                 problems = copied_lines(raw, sources)
             if best is None or len(problems) < len(best[2]):
@@ -1062,6 +1112,7 @@ def write_script(
         script = _assemble(
             raw, chars, target=target, category=category, dense=dense, pick=pick
         )
+        script.update(rules.extras(raw, found))
         own_word = script["product_word"]
         score = similarity(_texts(script), past_texts, (*words, own_word))
         script.update(
@@ -1097,6 +1148,8 @@ def write_script(
 def warnings(script: dict[str, Any]) -> list[str]:
     """改稿后的提醒：只提醒，不拦（设计 2.2 末尾）。"""
     notes: list[str] = []
+    if script.get("fit_note"):
+        notes.append(str(script["fit_note"]))  # 这件商品不太适合这个功能（只提醒）
     lines = script.get("lines") or []
     for line in lines:
         count = len(plain(line.get("text", "")))
@@ -1181,9 +1234,13 @@ def public(script: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
 
 
 def recent_scripts(
-    session: Session, workspace_id: str, exclude_id: str, limit: int = RECENT
+    session: Session,
+    workspace_id: str,
+    exclude_id: str,
+    limit: int = RECENT,
+    feature: str = FEATURE,
 ) -> list[dict[str, Any]]:
-    """同一工作区最近几个手持讲解项目的稿子（新的在前），用来轮换场景和话术。"""
+    """同一工作区、同一个功能最近几个项目的稿子（新的在前），用来轮换场景和话术。"""
     rows = session.scalars(
         select(EcomVideoProjectRecord)
         .where(
@@ -1192,12 +1249,13 @@ def recent_scripts(
             EcomVideoProjectRecord.id != exclude_id,
         )
         .order_by(EcomVideoProjectRecord.updated_at.desc())
-        .limit(limit * 3)
+        .limit(limit * 6)
     ).all()
     scripts = [
         dict((row.analysis or {}).get("script") or {})
         for row in rows
         if (row.analysis or {}).get("script")
+        and str((row.settings or {}).get("feature") or FEATURE) == feature
     ]
     return scripts[:limit]
 
@@ -1217,6 +1275,7 @@ def run_script(
     the project already has a script, the old one stays and the project goes back
     to ``planned`` with the reason in ``plan_error``.
     """
+    from . import ecom_talk_features as features  # 延迟导入：规则表依赖本模块
     from . import ecom_talk_flow as flow  # 延迟导入：flow 依赖本模块的提示词
     from . import ecom_video_pipeline as pipeline
 
@@ -1232,15 +1291,14 @@ def run_script(
             directory / str(name)
             for name in (project.files or {}).get("product_images", [])
         ]
-        recent = recent_scripts(session, project.workspace_id, project_id)
+        rules = features.of(options)
+        recent = recent_scripts(
+            session, project.workspace_id, project_id, feature=rules.id
+        )
     runs = dict(analysis.get("script_runs") or {})
     writes = int(runs.get("writes") or 0)
     scene_skip = int(runs.get("scene_skip") or 0) + (1 if change == "scene" else 0)
-    known = (
-        {"category": product["category"], "dense_text": bool(product.get("dense_text"))}
-        if product.get("category")
-        else None
-    )
+    known = rules.known(product)
     error: str | None = None
     script: dict[str, Any] = {}
     try:
@@ -1255,6 +1313,8 @@ def run_script(
             run=writes,
             scene_skip=scene_skip,
             known=known,
+            feature=rules.id,
+            options=options,
         )
     except EcomVideoError as exc:
         error = exc.message
@@ -1301,7 +1361,7 @@ def run_script(
                     position=position,
                     role=str(spec["kind"])[:40],
                     seconds=seconds,
-                    image_prompt=frame_prompt(script, position),
+                    image_prompt=rules.frame_prompt(script, position),
                     video_prompt="",
                     caption="",
                     video_model=model,
@@ -1319,6 +1379,7 @@ def run_script(
             **(project.product or {}),
             "category": script["category"],
             "dense_text": script["dense_text"],
+            **rules.product_extras(script),
         }
         project.settings = {
             **(project.settings or {}),

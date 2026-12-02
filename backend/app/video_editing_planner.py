@@ -24,8 +24,9 @@ from .video_editing_browser_clocks import (
 from .video_editing_catalog import validate_choice_snapshot
 from .video_editing_collage_scene import COLLAGE_TEMPLATE_ID
 from .video_editing_combo_templates import (
-    COMBO_EDITORIAL_PROMPT,
+    combo_editorial_prompt,
     normalize_combo_cut_relations,
+    place_library_pictures,
     trim_combo_subtitle_leads,
 )
 from .video_editing_condition_anchors import (
@@ -418,6 +419,10 @@ def normalize_response_plan(
         normalized, template, [token.id for token in transcript.tokens]
     )
     window_repairs.extend(lead_repairs)
+    normalized, picture_repairs = place_library_pictures(
+        normalized, transcript, template, asset_cards
+    )
+    window_repairs.extend(picture_repairs)
     plan = SemanticPlan.model_validate(normalized)
     if template is not None:
         from .video_editing_unified_repair import repair_unified_beats
@@ -435,6 +440,31 @@ def normalize_response_plan(
         if scene_repairs:
             plan = SemanticPlan.model_validate(normalized)
             window_repairs.extend(scene_repairs)
+            # A scene that fell back to the plain presenter frees its sentence:
+            # a picture that had to stay off screen can now be placed there.
+            window_repairs[:] = [
+                r
+                for r in window_repairs
+                if r.get("kind") != "library_picture_not_placed"
+            ]
+            normalized, picture_repairs = place_library_pictures(
+                normalized, transcript, template, asset_cards
+            )
+            window_repairs.extend(picture_repairs)
+            if any(r["kind"] == "library_picture_placed" for r in picture_repairs):
+                plan = SemanticPlan.model_validate(normalized)
+                normalized, scene_repairs = repair_unified_beats(
+                    normalized,
+                    plan,
+                    settings.video_editing_library_dir,
+                    transcript,
+                    asset_cards,
+                    set(style.get("signature_group_ids", [])),
+                    int(style.get("minimum_signature_occurrences", 1)),
+                )
+                if scene_repairs:
+                    plan = SemanticPlan.model_validate(normalized)
+                    window_repairs.extend(scene_repairs)
     return plan, asset_repairs, window_repairs
 
 
@@ -868,7 +898,7 @@ def build_request(
                 "CX-G04三个标签各1至4字，relation_item边界与标签的实际词边界一致，说明由主字幕保留。"
             )
     if template is not None and template["id"] in COMBO_TEMPLATE_IDS:
-        message += COMBO_EDITORIAL_PROMPT
+        message += combo_editorial_prompt(template["id"])
     if compact_groups and template is not None:
         group_policy = (runtime or {}).get("first_groups_policy")
         readable_policy = group_policy in READABLE_POLICIES

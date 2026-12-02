@@ -1246,7 +1246,14 @@ def compile_episode(
         removed = remove_duplicate_captions(episode, captions)
         if authoring.overlay_template_id in COMBO_TEMPLATE_IDS:
             removed.extend(hide_captions_under_native_text(episode))
-            write_picture_inserts(root, episode, semantic, transcript, asset_files)
+            write_picture_inserts(
+                root,
+                episode,
+                semantic,
+                transcript,
+                asset_files,
+                authoring.overlay_template_id,
+            )
         display = copy.deepcopy(episode["captions"])
         layout_captions(episode, display, settings)
         reserve_caption_lane(episode, removed, bridges)

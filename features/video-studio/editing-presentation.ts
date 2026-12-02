@@ -40,6 +40,7 @@ const entries: Record<string, [TemplateCollection, string, string]> = {
   "rotation-cards-v1": ["商品图文", "三图轮换", "纵深叠放 · 逐张呈现"],
   "azl-panels-v1": ["商品图文", "杂志多格", "图文分区 · 素材换位"],
   "combo-goods-v1": ["商品图文", "好物种草", "素材放大 · 重点字幕"],
+  "combo-ganhuo-v1": ["商品图文", "干货拆解", "讲框架 · 摆证据"],
 
   "bihuo-09-v1": ["彩色主题", "古卷纸纹", "米黄底色 · 重点便签"],
   "bihuo-13-v1": ["彩色主题", "薄荷双窗", "薄荷底色 · 上下分区"],

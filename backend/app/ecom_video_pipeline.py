@@ -987,6 +987,9 @@ def strip_audio(settings: Settings, clip: Path) -> None:
 
 def clip_prompt(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -> str:
     """What the video model is told for one clip: the shot, the look, the guards."""
+    if project.mode == "talk":
+        # 手持讲解的提示词按配音时间写好了，自带风格和保持一致的话，原样提交
+        return shot.video_prompt
     style = str((project.analysis or {}).get("style") or "")
     scenario = (
         scenarios.get((project.settings or {}).get("scenario"))

@@ -27,6 +27,7 @@ import { buildNodeMentionReferences } from "@workbench/lib/canvas/canvas-resourc
 import { applyNodeConfigPatch } from "@workbench/lib/canvas/canvas-node-factory";
 import { isNodeGenerationStopped } from "@workbench/lib/canvas/confirm-node-stop";
 import { CanvasNodeReferenceBar } from "./canvas-node-reference-bar";
+import { effectiveVideoMode, referenceProblems, useModelCaps } from "@workbench/lib/canvas/model-caps";
 
 export type CanvasNodeGenerationMode = CanvasGenerationMode;
 
@@ -52,6 +53,11 @@ export function CanvasNodePromptPanel({ ctx, mode, onImageSettingsOpenChange }: 
     const hasImageContent = mode === "image" && Boolean(node.metadata?.storageKey || node.metadata?.content);
     const canUseReferences = mentionReferences.some((reference) => reference.nodeId !== node.id && (mode === "audio" ? reference.kind === "text" : mode !== "text" || reference.kind === "text" || reference.kind === "image"));
     const [prompt, setPrompt] = useState(node.metadata?.composerContent ?? node.metadata?.prompt ?? "");
+    // polaris: 按模型能力检查连进来的参考素材，超出的提前说明（提交时生成底座按同样规则拒绝）
+    const caps = useModelCaps(mode === "image" || mode === "video" ? config.model : undefined);
+    const inputs = mentionReferences.filter((reference) => reference.nodeId !== node.id);
+    const counts = { images: inputs.filter((item) => item.kind === "image").length, videos: inputs.filter((item) => item.kind === "video").length, audios: inputs.filter((item) => item.kind === "audio").length };
+    const capsProblems = caps ? referenceProblems(caps, effectiveVideoMode(caps, config.videoMode), counts) : [];
     const [expanded, setExpanded] = useState(false);
     const report = (error: unknown) => { if (!ctx.scope.signal.aborted) void toast.error(getPluginErrorMessage(error), workbenchMessageOptions.error); };
     const onConfigChange = (nodeId: string, patch: Partial<CanvasNodeData["metadata"]>) => {
@@ -102,6 +108,7 @@ export function CanvasNodePromptPanel({ ctx, mode, onImageSettingsOpenChange }: 
             onWheel={(event) => event.stopPropagation()}
         >
             <CanvasNodeReferenceBar nodeId={node.id} scope={ctx.scope} nodes={nodes} connectedNodes={connectedNodes} onDisconnect={onDisconnectReference} onStartSelection={onStartReferenceSelection} />
+            {capsProblems.length ? <div className="mb-1 px-3 text-xs leading-5 text-red-300">{capsProblems.join("；")}。可以去掉多的连线，或换一个模型。</div> : null}
             <CanvasPromptChipInput
                 value={prompt}
                 references={mentionReferences}

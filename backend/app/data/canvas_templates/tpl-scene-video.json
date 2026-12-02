@@ -65,7 +65,6 @@
           "prompt": "把参考图里的商品原样放在明亮的居家台面上，柔和自然光从侧面照进来，浅景深，商业摄影质感，商品外形、颜色、文字保持不变",
           "status": "idle",
           "generationType": "edit",
-          "model": "polaris::gpt-image-2",
           "size": "3:4",
           "quality": "auto",
           "count": 1
@@ -87,7 +86,6 @@
           "prompt": "把参考图里的商品原样放在户外午后的自然光环境里，背景是虚化的绿植，商业摄影质感，商品外形、颜色、文字保持不变",
           "status": "idle",
           "generationType": "edit",
-          "model": "polaris::gpt-image-2",
           "size": "3:4",
           "quality": "auto",
           "count": 1
@@ -109,7 +107,6 @@
           "prompt": "把参考图里的商品原样放在浅灰色无缝背景纸上，棚拍柔光，地面有柔和倒影，商业摄影质感，商品外形、颜色、文字保持不变",
           "status": "idle",
           "generationType": "edit",
-          "model": "polaris::gpt-image-2",
           "size": "3:4",
           "quality": "auto",
           "count": 1
@@ -130,7 +127,6 @@
           "composerContent": "镜头从商品正面缓慢推近，光线柔和流动，商品轻微转动展示细节，画面稳定，不出现文字",
           "prompt": "镜头从商品正面缓慢推近，光线柔和流动，商品轻微转动展示细节，画面稳定，不出现文字",
           "status": "idle",
-          "model": "polaris::muse-video",
           "size": "720x1280",
           "seconds": "5",
           "vquality": "720",

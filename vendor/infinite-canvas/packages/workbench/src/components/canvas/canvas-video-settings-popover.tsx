@@ -3,7 +3,8 @@ import { createPortal } from "react-dom";
 import { Settings2 } from "lucide-react";
 import { Button } from "@infinite-canvas/plugin-sdk/ui/button";
 
-import { VideoSettingsPanel, videoModeLabel, videoResolutionLabel, videoSecondsLabel, videoSizeLabel } from "@workbench/components/video-settings-panel";
+import { effectiveVideoSettings, VideoSettingsPanel, videoModeLabel, videoResolutionLabel, videoSecondsLabel, videoSizeLabel } from "@workbench/components/video-settings-panel";
+import { useModelCaps, videoModeName } from "@workbench/lib/canvas/model-caps";
 import { canvasThemes } from "@workbench/lib/canvas-theme";
 import { useThemeStore } from "@workbench/stores/use-theme-store";
 import type { AiConfig } from "@workbench/stores/use-config-store";
@@ -21,6 +22,12 @@ export function CanvasVideoSettingsPopover({ config, onConfigChange, buttonClass
     const panelRef = useRef<HTMLDivElement>(null);
     const [open, setOpen] = useState(false);
     const [buttonRect, setButtonRect] = useState<DOMRect | null>(null);
+    // polaris: 有能力表时摘要按实际会提交的值显示
+    const caps = useModelCaps(config.model || config.videoModel);
+    const effective = caps ? effectiveVideoSettings(caps, config) : null;
+    const summary = caps && effective
+        ? `${effective.resolution}p · ${effective.ratio} · ${effective.seconds ?? ""}s · ${videoModeName(caps, effective.mode)}`
+        : `${videoResolutionLabel(config.vquality)} · ${videoSizeLabel(config.videoSize)} · ${videoSecondsLabel(config.videoSeconds)} · ${videoModeLabel(config.videoMode)}`;
 
     useEffect(() => {
         if (!open) return;
@@ -51,7 +58,7 @@ export function CanvasVideoSettingsPopover({ config, onConfigChange, buttonClass
                 <Button type="button" size="sm" variant="ghost" aria-expanded={open} className={buttonClassName || "h-8 max-w-[220px] justify-start rounded-full px-2.5"} style={{ background: theme.node.fill, color: theme.node.text }} onClick={() => setOpen((current) => !current)}>
                     <Settings2 className="size-3.5" />
                     <span className="truncate">
-                        {videoResolutionLabel(config.vquality)} · {videoSizeLabel(config.videoSize)} · {videoSecondsLabel(config.videoSeconds)} · {videoModeLabel(config.videoMode)}
+                        {summary}
                     </span>
                 </Button>
             </span>

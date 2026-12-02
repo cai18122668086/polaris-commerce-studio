@@ -1,3 +1,4 @@
+import { getModelCaps } from "@workbench/lib/canvas/model-caps";
 import { nanoid } from "nanoid";
 import { modelAssetUrl, type ModelAsset, ModelExecutionError } from "@infinite-canvas/shared/model-http";
 import { modelConnectionFingerprint } from "@infinite-canvas/shared/channels";
@@ -60,7 +61,7 @@ export async function createVideoGenerationTask(config: AiConfig, prompt: string
         images: references.map((image) => ({ url: image.url || image.dataUrl, storageKey: image.storageKey })),
         videos: options?.videos?.map((video) => ({ url: video.url, storageKey: video.storageKey })),
         audios: options?.audios?.map((audio) => ({ url: audio.url, storageKey: audio.storageKey })),
-        options: { seconds: clampVideoSeconds(config.videoSeconds), size: normalizeVideoSize(config.size, config.vquality), resolution: normalizeVideoResolution(config.vquality), ratio: ratio === "auto" ? "16:9" : ratio, generateAudio: boolConfig(config.videoGenerateAudio, true), watermark: boolConfig(config.videoWatermark, false), mode: resolveVideoMode(config.videoMode, references.length) },
+        options: { seconds: requestSeconds(model, config.videoSeconds), size: normalizeVideoSize(config.size, config.vquality), resolution: normalizeVideoResolution(config.vquality), ratio: ratio === "auto" ? "16:9" : ratio, generateAudio: boolConfig(config.videoGenerateAudio, true), watermark: boolConfig(config.videoWatermark, false), mode: getModelCaps(model) ? (config.videoMode === "reference" ? "reference" : "frames") : resolveVideoMode(config.videoMode, references.length) },
     }, options);
     const identity = { model: encodeGroupModel(requestConfig.groupId, requestConfig.model), scriptId: requestConfig.scriptId, script: requestConfig.script };
     return "id" in result ? { ...identity, id: result.id } : { ...identity, id: nanoid(), result: result.result };
@@ -100,6 +101,11 @@ export async function resolveGeneratedVideo(result: VideoGenerationResult, signa
         }
     }
     throw new Error("视频接口没有返回可播放的视频");
+}
+
+/** polaris: 模型有能力表时时长按它的档位取（适配器再取最接近的一档），不套用通用的 4–30 秒；模式按用户选的，由适配器按能力兜底 */
+function requestSeconds(model: string, value: string) {
+    return getModelCaps(model) ? String(Math.max(1, Math.floor(Number(value) || 6))) : clampVideoSeconds(value);
 }
 
 function resolveVideoMode(mode: string | undefined, imageCount: number): "frames" | "reference" {

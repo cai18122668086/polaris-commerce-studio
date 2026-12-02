@@ -6,6 +6,7 @@
 import type { ModelChannel } from "@infinite-canvas/shared/channels";
 import type { ModelCapability } from "@infinite-canvas/shared/models";
 import type { ChannelAdapter } from "@workbench/services/channels/runtime";
+import { nearestAspect, nearestResolution, nearestSeconds as nearestSecondsOf, setModelCaps, type ModelCaps } from "@workbench/lib/canvas/model-caps";
 import { hostJson, paths } from "../host";
 
 export type CatalogModel = {
@@ -25,6 +26,7 @@ let catalog: Promise<CatalogModel[]> | null = null;
 export function loadCatalog() {
     catalog ??= hostJson<CatalogResponse>(paths.catalog())
         .then((body) => (Array.isArray(body) ? body : body.models).filter((model) => model.enabled))
+        .then((models) => { setModelCaps(Object.fromEntries(models.map((model) => [model.id, toModelCaps(model)]))); return models; })
         .catch((error) => { catalog = null; throw error; });
     return catalog;
 }
@@ -52,26 +54,26 @@ export function createPolarisChannels(): ChannelAdapter {
     };
 }
 
-/** 取最接近的可选值，避免画布的通用选项（比如 7 秒）被模型拒绝 */
+/** 界面和适配器共用的能力描述：只按能力判断，不按模型名 */
+function toModelCaps(model: CatalogModel): ModelCaps {
+    const { caps } = model;
+    return {
+        label: model.label || model.id, note: model.note || "", kind: model.kind,
+        textOnly: caps.text_only, firstFrame: caps.first_frame, lastFrame: caps.last_frame,
+        maxRefImages: caps.max_ref_images, maxRefVideos: caps.max_ref_videos, maxRefAudios: caps.max_ref_audios,
+        audioOut: caps.audio_out, seconds: model.seconds, aspects: model.aspects, resolutions: model.resolutions,
+    };
+}
+
+/** 取最接近的可选值，避免画布的通用选项（比如 7 秒）被模型拒绝；规则与节点设置面板显示的一致 */
 export function nearestSeconds(model: CatalogModel, requested: number) {
-    if (!model.seconds.length) return undefined;
-    return model.seconds.reduce((best, value) => Math.abs(value - requested) < Math.abs(best - requested) ? value : best, model.seconds[0]);
+    return nearestSecondsOf(model, requested);
 }
 
 export function pickAspect(model: CatalogModel, ratio: string | undefined) {
-    if (!model.aspects.length) return undefined;
-    if (ratio && model.aspects.includes(ratio)) return ratio;
-    const target = ratioValue(ratio);
-    if (target === null) return model.aspects[0];
-    return model.aspects.reduce((best, value) => Math.abs((ratioValue(value) ?? 1) - target) < Math.abs((ratioValue(best) ?? 1) - target) ? value : best, model.aspects[0]);
-}
-
-function ratioValue(ratio: string | undefined) {
-    const match = /^(\d+(?:\.\d+)?)[:x](\d+(?:\.\d+)?)$/.exec(ratio || "");
-    return match ? Number(match[1]) / Number(match[2]) : null;
+    return nearestAspect(model, ratio);
 }
 
 export function pickResolution(model: CatalogModel, resolution: string | undefined) {
-    if (!model.resolutions.length) return undefined;
-    return resolution && model.resolutions.includes(resolution) ? resolution : model.resolutions[0];
+    return nearestResolution(model, resolution);
 }

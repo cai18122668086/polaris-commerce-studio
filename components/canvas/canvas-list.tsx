@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, LoaderCircle, Plus, Trash2, X } from "lucide-react";
 import { errorMessage } from "@/lib/api/request";
-import { canvasApi, canvasCoverUrl, canvasRoute, type CanvasProjectSummary, type CanvasTemplate } from "@/features/canvas/api";
+import { canvasApi, canvasCoverUrl, canvasRoute, canvasTemplateCoverUrl, type CanvasProjectSummary, type CanvasTemplate } from "@/features/canvas/api";
 import styles from "./canvas.module.css";
 
 const KIND_LABEL: Record<string, string> = { image: "图片", video: "视频", text: "文本", audio: "音频", group: "分组" };
@@ -103,6 +103,7 @@ export function CanvasList({ workspaceId }: { workspaceId: string }) {
         : templates.isError ? <div className={styles.errorRow}><span>{errorMessage(templates.error)}</span><button type="button" className={styles.secondary} onClick={() => void templates.refetch()}>重试</button></div>
         : <div className={styles.templateGrid}>
           {shownTemplates.map(item => <button key={item.id} type="button" className={styles.templateCard} onClick={() => setDetail(item)}>
+            <span className={styles.templateCover}><img src={canvasTemplateCoverUrl(workspaceId, item.id)} alt="" loading="lazy" /></span>
             <small>{item.category} · {item.node_count} 个节点</small>
             <strong>{item.title}</strong>
             <p>{item.summary}</p>
@@ -111,11 +112,11 @@ export function CanvasList({ workspaceId }: { workspaceId: string }) {
         </div>}
     </section>
 
-    {detail && <TemplateDetail template={detail} onClose={() => setDetail(null)} />}
+    {detail && <TemplateDetail template={detail} coverUrl={canvasTemplateCoverUrl(workspaceId, detail.id)} onClose={() => setDetail(null)} />}
   </main>;
 }
 
-function TemplateDetail({ template, onClose }: { template: CanvasTemplate; onClose: () => void }) {
+function TemplateDetail({ template, coverUrl, onClose }: { template: CanvasTemplate; coverUrl: string; onClose: () => void }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKey);
@@ -127,6 +128,7 @@ function TemplateDetail({ template, onClose }: { template: CanvasTemplate; onClo
         <div><small>{template.category} · {template.node_count} 个节点</small><h3 id="canvas-template-title">{template.title}</h3></div>
         <button type="button" className={styles.iconButton} aria-label="关闭" onClick={onClose}><X size={16} /></button>
       </header>
+      <span className={styles.templateCover}><img src={coverUrl} alt={`「${template.title}」的画布布局`} /></span>
       <p>{template.summary}</p>
       <ol className={styles.steps}>{template.steps.map((step, index) => <li key={step}><b>{index + 1}</b><span>{step}</span></li>)}</ol>
       <p className={styles.hint}>节点不会自动运行。打开后先上传商品图，再逐个节点生成，每次生成按模型扣积分。</p>

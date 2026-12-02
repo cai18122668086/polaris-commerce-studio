@@ -281,6 +281,45 @@ def test_templates(canvas):
     assert client.get(f"{root}/templates/nope").status_code == 404
 
 
+def test_template_covers(canvas):
+    client, _, _, root = canvas
+    for item in client.get(f"{root}/templates").json():
+        cover = client.get(f"{root}/templates/{item['id']}/cover")
+        assert cover.status_code == 200, cover.text
+        assert cover.headers["content-type"].startswith(("image/svg+xml", "image/"))
+        assert "default-src 'none'" in cover.headers["content-security-policy"]
+        if cover.headers["content-type"].startswith("image/svg+xml"):
+            body = cover.text
+            assert body.startswith("<svg") and body.endswith("</svg>")
+            assert "<script" not in body and 'href="http' not in body
+            # 每个节点一个框
+            document = client.get(f"{root}/templates/{item['id']}").json()
+            assert body.count('rx="') >= len(document["nodes"])
+    assert client.get(f"{root}/templates/nope/cover").status_code == 404
+
+
+def test_cover_svg_escapes_titles():
+    from app.ecom_canvas_covers import template_cover_svg
+
+    svg = template_cover_svg(
+        {
+            "nodes": [
+                {
+                    "id": "a",
+                    "type": "image",
+                    "title": "<b>&",
+                    "position": {"x": 0, "y": 0},
+                    "width": 300,
+                    "height": 300,
+                }
+            ],
+            "connections": [{"fromNodeId": "a", "toNodeId": "missing"}],
+        }
+    )
+    assert "<b>" not in svg and "&lt;b&gt;&amp;" in svg
+    assert template_cover_svg({"nodes": []}).endswith("</svg>")
+
+
 def test_template_files_are_plain_json():
     files = sorted(TEMPLATE_DIR.glob("*.json"))
     assert len(files) >= 3

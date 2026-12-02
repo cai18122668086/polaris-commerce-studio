@@ -40,6 +40,11 @@ export function canvasCoverUrl(workspaceId: string, assetId: string) {
   return apiUrl(`/api/v1/gen/workspaces/${encodeURIComponent(workspaceId)}/assets/${encodeURIComponent(assetId)}/thumb`);
 }
 
+/** 模板封面（后端按模板节点布局画的缩略图，或模板指定的封面图） */
+export function canvasTemplateCoverUrl(workspaceId: string, templateId: string) {
+  return apiUrl(`${canvasRoot(workspaceId)}/templates/${encodeURIComponent(templateId)}/cover`);
+}
+
 /** 画布页地址：同源静态文件 /canvas-studio/，参数放查询串，画布内路由走 # */
 export function canvasStudioUrl(workspaceId: string, target: CanvasTarget) {
   const query = new URLSearchParams({ ws: workspaceId });

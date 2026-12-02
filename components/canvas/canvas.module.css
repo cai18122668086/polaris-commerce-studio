@@ -70,6 +70,9 @@
 .templateGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
 .page .templateCard { display: grid; gap: 6px; align-content: start; padding: 20px 22px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); text-align: left; transition: border-color .15s; }
 .page .templateCard:hover { border-color: var(--line-2); }
+.templateCover { display: block; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 10px; background: var(--stage); }
+.templateCover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.templateCard .templateCover { margin-bottom: 8px; }
 .templateCard small { color: var(--faint); font-size: 12px; }
 .templateCard strong { font-weight: 500; font-size: 15px; }
 .templateCard p { color: var(--muted); font-size: 13px; }

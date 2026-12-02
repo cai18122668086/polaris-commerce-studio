@@ -7,13 +7,17 @@ import { CanvasNodeType } from "@infinite-canvas/shared/canvas/schema/canvas";
 import { getPluginErrorMessage } from "@infinite-canvas/shared/plugins";
 import { MediaPlayer } from "@workbench/components/media-player";
 import { readNodeResource } from "@workbench/lib/canvas/node-registry";
+import { useNodeTaskHint } from "@workbench/lib/canvas/task-hints";
 
 export function MediaContent({ ctx }: CanvasNodeContentProps) {
     const { node, theme } = ctx;
+    // polaris: 等待久了换文案（线路繁忙、自动重试），见 task-hints
+    const hint = useNodeTaskHint(node);
     if (node.metadata?.status === "loading") return (
         <div className="flex h-full w-full flex-col items-center justify-center gap-3" style={{ color: theme.node.activeStroke }}>
             <div className="size-10 animate-spin rounded-full border-2" style={{ borderColor: theme.node.stroke, borderTopColor: theme.node.activeStroke }} />
             <span className="text-[10px] tracking-[0.2em]">生成中</span>
+            {hint ? <span className="max-w-[240px] px-4 text-center text-[11px] leading-4 opacity-80" style={{ color: theme.node.text }}>{hint}</span> : null}
         </div>
     );
     if (node.metadata?.status === "error") return (

@@ -11,6 +11,7 @@ import { getPluginErrorMessage, PluginError } from "@infinite-canvas/shared/plug
 import { hostActions } from "@workbench/lib/canvas/host-actions";
 import { formatBytes } from "@workbench/lib/image-utils";
 import { readNodeResource } from "@workbench/lib/canvas/node-registry";
+import { useNodeTaskHint } from "@workbench/lib/canvas/task-hints";
 import { canvasThemes } from "@workbench/lib/canvas-theme";
 import { useThemeStore } from "@workbench/stores/use-theme-store";
 import { useCanvasStore } from "@workbench/stores/canvas/use-canvas-store";
@@ -27,6 +28,8 @@ export function ImageContent({ ctx }: CanvasNodeContentProps) {
     const resource = readNodeResource(node, "render", ctx.scope);
     const hasImage = resource?.kind === "image";
     const info = showImageInfo && hasImage ? <ImageInfoBar node={node} /> : null;
+    // polaris: 等待久了换文案（线路繁忙），见 task-hints
+    const hint = useNodeTaskHint(node);
     const [failedPreview, setFailedPreview] = useState<string>();
     useEffect(() => { if (hasImage) void loadImagePreview(resource.storageKey); }, [hasImage, resource?.storageKey]);
     const run = async (action: () => Promise<unknown>) => {
@@ -68,6 +71,7 @@ export function ImageContent({ ctx }: CanvasNodeContentProps) {
         <div className="flex h-full w-full flex-col items-center justify-center gap-3" style={{ color: theme.node.activeStroke }}>
             <div className="size-10 animate-spin rounded-full border-2" style={{ borderColor: theme.node.stroke, borderTopColor: theme.node.activeStroke }} />
             <span className="text-[10px] tracking-[0.2em]">生成中</span>
+            {hint ? <span className="max-w-[240px] px-4 text-center text-[11px] leading-4 opacity-80" style={{ color: theme.node.text }}>{hint}</span> : null}
         </div>
     );
     else if (!isBatchRoot && node.metadata?.status === "error") content = (

@@ -8,6 +8,7 @@ import type { ModelCall } from "@infinite-canvas/shared/model-execution";
 import { storedAssetFromUrl } from "@workbench/lib/media-source";
 import type { ModelAdapter, ModelRequestOptions } from "@workbench/services/api/models/types";
 import { observeModels } from "@workbench/services/api/models/observe";
+import { setTaskHint } from "@workbench/lib/canvas/task-hints";
 import { hostFetch, hostJson, notifyHost, paths, readApiError } from "../host";
 import { assetIdForKey, uploadAsset } from "./storage";
 import { catalogModel, nearestSeconds, pickAspect, pickResolution, type CatalogModel } from "./catalog";
@@ -29,7 +30,14 @@ const TASKS = "tasks";
 const links = new Map<string, TaskLink>();
 async function saveLink(taskId: string, link: TaskLink) {
     links.set(taskId, link);
-    await hostFetch(paths.storage(TASKS, taskId), { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ value: link }) }).catch(() => undefined);
+    // 任务已经建好并扣了积分：对应关系写不进去的话刷新后就续查不到了，多试几次
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+        try {
+            const response = await hostFetch(paths.storage(TASKS, taskId), { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ value: link }) });
+            if (response.ok) return;
+        } catch { /* 网络抖动，下面重试 */ }
+        await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)));
+    }
 }
 async function readLink(taskId: string): Promise<TaskLink> {
     const cached = links.get(taskId);
@@ -52,7 +60,15 @@ function modelAsset(asset: GenAsset): ModelAsset {
     return { collection: asset.kind === "image" ? "images" : "media", key: asset.id, mimeType: mimeOf(asset) };
 }
 
+/** 等待从任务建好时算起：服务器自动重提不会新建任务，所以重提期间不归零 */
+function updateHint(taskId: string, link: TaskLink, job: GenJob) {
+    const running = job.status === "queued" || job.status === "running";
+    const since = Date.parse(/(?:[zZ]|[+-]\d\d:?\d\d)$/.test(job.created_at) ? job.created_at : `${job.created_at}Z`);
+    setTaskHint(taskId, running && Number.isFinite(since) ? { action: link.action, since, queued: job.status === "queued" } : null);
+}
+
 function snapshot(taskId: string, link: TaskLink, job: GenJob): ModelTask {
+    updateHint(taskId, link, job);
     const status: ModelTask["status"] = job.status === "ready" ? "completed" : job.status === "failed" ? "failed" : job.status === "canceled" ? "cancelled" : "running";
     const base: ModelTask = {
         taskId, action: link.action, status, model: link.model, target: link.target,
@@ -183,6 +199,7 @@ async function submit(taskId: string, action: TaskLink["action"], call: ModelCal
     });
     if (!response.ok) {
         const error = await readApiError(response);
+        options?.onTerminal?.();
         if (response.status === 402 || error.code === "GEN_CREDITS_INSUFFICIENT") {
             notifyHost({ type: "polaris-canvas:recharge", reason: error.message });
             throw new ModelExecutionError("MODEL_LIMITED", error.message || "积分不足，请先充值后再生成。");

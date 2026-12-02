@@ -45,15 +45,22 @@ test("vinext production patch is fresh-install safe and idempotent", async () =>
     const first = await snapshot(fixture);
     assert.match(first.staticCache, /relativePath\.split\(path\.sep\)/);
     assert.match(first.staticCache, /relativePath\.startsWith\("images\/display\/"\)/);
+    assert.match(first.staticCache, /relativePath\.startsWith\("canvas-studio\/assets\/"\)/);
+    assert.match(first.staticCache, /relativePath === "canvas-studio\/index\.html" \? "no-cache"/);
     assert.match(first.prodServer, /pathname\.startsWith\("\/_polaris-static\/"\)/);
 
     await patchVinextProduction(fixture);
     assert.deepEqual(await snapshot(fixture), first);
 
-    const previousStaticCache = first.staticCache.replace(
-      'const isHashed = relativePath.startsWith("assets/") || relativePath.startsWith("_polaris-static/") || relativePath.startsWith("images/display/");',
-      'const isHashed = relativePath.startsWith("assets/") || relativePath.startsWith("_polaris-static/");',
-    );
+    const previousStaticCache = first.staticCache
+      .replace(
+        'const isHashed = relativePath.startsWith("assets/") || relativePath.startsWith("_polaris-static/") || relativePath.startsWith("images/display/") || relativePath.startsWith("canvas-studio/assets/");',
+        'const isHashed = relativePath.startsWith("assets/") || relativePath.startsWith("_polaris-static/");',
+      )
+      .replace(
+        'const cacheControl = relativePath === "canvas-studio/index.html" ? "no-cache" : isHashed ? "public, max-age=31536000, immutable" : "public, max-age=3600";',
+        'const cacheControl = isHashed ? "public, max-age=31536000, immutable" : "public, max-age=3600";',
+      );
     await writeFile(path.join(fixture, "dist", "server", "static-file-cache.js"), previousStaticCache);
     await patchVinextProduction(fixture);
     assert.deepEqual(await snapshot(fixture), first);
@@ -85,6 +92,14 @@ async function restorePristineFixture(vinextRoot) {
     "prod-server.js",
   );
   const staticCache = (await readFile(staticCachePath, "utf8"))
+    .replace(
+      'const isHashed = relativePath.startsWith("assets/") || relativePath.startsWith("_polaris-static/") || relativePath.startsWith("images/display/") || relativePath.startsWith("canvas-studio/assets/");',
+      'const isHashed = relativePath.startsWith("assets/");',
+    )
+    .replace(
+      'const cacheControl = relativePath === "canvas-studio/index.html" ? "no-cache" : isHashed ? "public, max-age=31536000, immutable" : "public, max-age=3600";',
+      'const cacheControl = isHashed ? "public, max-age=31536000, immutable" : "public, max-age=3600";',
+    )
     .replace(
       'const isHashed = relativePath.startsWith("assets/") || relativePath.startsWith("_polaris-static/") || relativePath.startsWith("images/display/");',
       'const isHashed = relativePath.startsWith("assets/");',

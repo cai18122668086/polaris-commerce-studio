@@ -91,6 +91,9 @@ export function ReferenceStudio({ workspaceId }: { workspaceId: string }) {
   const back = () => { const next = featureOf(open) ?? feature; setOpen(null); setFeature(next); go(`?f=${next}`); refreshLists(); };
 
   const ready = analyses.filter(item => item.status === "ready");
+  // 生成开关关着：只开放视频反推提示词（已有作品仍可打开、合成、下载）
+  const paused = catalog ? !catalog.generate_enabled : false;
+  const shown: FeatureId = paused ? "prompts" : feature;
   const running = projects.filter(item => item.plan_status === "planning" || item.final_status === "running").length + analyses.filter(analysisBusy).length;
   const inside = Boolean(open) || opening;
 
@@ -114,11 +117,11 @@ export function ReferenceStudio({ workspaceId }: { workspaceId: string }) {
       ? opening && !open
         ? <div className={styles.loading}><LoaderCircle size={22} className={styles.spin} /></div>
         : open?.kind === "project"
-          ? <ProjectView key={open.value.project.id} initial={open.value} api={api} onChanged={refreshLists} />
+          ? <ProjectView key={open.value.project.id} initial={open.value} api={api} onChanged={refreshLists} paused={paused} />
           : open?.kind === "analysis" && <AnalysisView key={open.value.id} initial={open.value} api={api} onChanged={refreshLists} />
       : <div className={styles.studio}>
-        <FunctionRail active={feature} onPick={pick} />
-        <div className={styles.center}><CreateForm key={feature} feature={feature} api={api} catalog={catalog} ready={ready} onCreated={created} /></div>
+        <FunctionRail active={shown} onPick={pick} paused={paused} />
+        <div className={styles.center}><CreateForm key={shown} feature={shown} api={api} catalog={catalog} ready={ready} onCreated={created} /></div>
         <HistoryPanel api={api} projects={projects} analyses={analyses} loaded={loaded} failed={listFailed} open={drawer} tab={tab} onTab={setTab}
           onClose={() => setDrawer(false)} onChanged={refreshLists}
           onOpenProject={id => { setDrawer(false); go(`?p=${id}`); openProject(id); }}

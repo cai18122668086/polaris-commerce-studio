@@ -65,7 +65,7 @@ export type RefProjectSummary = {
 export type RefOption = { id: string; label: string; note: string; seconds: number[] };
 
 export type RefCatalog = {
-  enabled: boolean; consent_text: string;
+  enabled: boolean; generate_enabled: boolean; consent_text: string;
   video_models: RefOption[]; image_models: RefOption[]; markets: RefOption[]; aspects: string[];
   remake_kinds: { id: RemakeKind; label: string; slots: Slot[] }[];
   max_product_images: number; max_analysis_seconds: number; max_remake_seconds: number;

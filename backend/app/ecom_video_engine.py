@@ -155,17 +155,15 @@ class EcomVideoEngine:
             if project is None:
                 return
             directory = pipeline.project_dir(self.settings, project.id)
+            project_id = project.id
             options = dict(project.settings or {})
-            style = str((project.analysis or {}).get("style") or "")
             task_id = shot.video_task_id
             shot_seconds = int(shot.seconds)
             started = _aware(shot.video_started_at or _now())
             image = directory / shot.image_file if shot.image_file else None
             snapshot = {
                 "model": shot.video_model,
-                "prompt": shot.video_prompt
-                + (f"。整体风格：{style}" if style else "")
-                + "。商品外观和包装图文保持与首帧一致，不变形，不新增文字。",
+                "prompt": pipeline.clip_prompt(project, shot),
                 "seconds": shot.seconds,
                 "aspect": options.get("aspect", "9:16"),
                 "resolution": options.get("resolution", "720p"),
@@ -210,6 +208,8 @@ class EcomVideoEngine:
                 seconds=shot_seconds,
                 model=str(snapshot["model"]),
             )
+            if options.get("audio") is False:
+                pipeline.strip_audio(self.settings, directory / name)
             if not self._write(
                 shot_id,
                 task_id,
@@ -220,23 +220,28 @@ class EcomVideoEngine:
                 reset_final=True,
             ):
                 (directory / name).unlink(missing_ok=True)  # 用户已重新发起
+                return
         except EcomVideoError as exc:
-            self._write(
+            if not self._write(
                 shot_id,
                 task_id,
                 video_status="failed",
                 video_error=exc.message,
                 video_lease_until=None,
-            )
+            ):
+                return
         except Exception:
             logger.exception("ecom video clip failed shot=%s", shot_id)
-            self._write(
+            if not self._write(
                 shot_id,
                 task_id,
                 video_status="failed",
                 video_error="镜头生成失败，请重试。",
                 video_lease_until=None,
-            )
+            ):
+                return
+        # 这一镜有了结果：等着「接上一镜」的下一镜可以取尾帧开始，或随之失败
+        pipeline.release_chain(self.factory, self.settings, project_id)
 
     def _write(
         self,

@@ -16,12 +16,14 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse
+from PIL import Image
 from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import ecom_video_pipeline as pipeline
 from . import ecom_video_provider as provider
+from . import ecom_video_scenarios as scenarios
 from .auth import SessionDependency, WorkspaceContext, require_workspace_write
 from .config import Settings
 from .ecom_video_engine import get_engine
@@ -35,13 +37,14 @@ router = APIRouter(
     prefix="/api/v1/ecom-video/workspaces/{workspace_id}", tags=["ecom-video"]
 )
 
-Mode = Literal["benchmark", "auto"]
+# benchmark = 对标复刻；auto = 场景目录（AI 按场景规则规划）；single = 自由创作（一条）
+Mode = Literal["benchmark", "auto", "single"]
 Aspect = Literal["9:16", "16:9"]
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
 VIDEO_SUFFIXES = {".mp4", ".mov", ".m4v", ".webm"}
 IMAGE_BYTES = 10 * 1024 * 1024
 VIDEO_BYTES = 200 * 1024 * 1024
-MAX_PRODUCT_IMAGES = 6
+MAX_PRODUCT_IMAGES = 9
 STALE = timedelta(minutes=12)  # 规划 / 分镜图 / 合成：进程重启后没人接手的任务
 
 
@@ -59,9 +62,13 @@ class EcomVideoShot(StrictVideoModel):
     image_file: str | None
     image_error: str | None
     video_model: str
+    # idle | waiting（接上一镜，等上一镜出片）| running | ready | failed
     video_status: str
-    # running 时：queued = 在我们的队列里等并发名额，generating = 已提交给视频模型
+    # running 时：queued = 在我们的队列里等并发名额，generating = 已提交给视频模型；
+    # waiting 时：waiting
     video_stage: str | None = None
+    voiceover: str = ""
+    chain_previous: bool = False
     video_file: str | None
     video_error: str | None
 
@@ -74,6 +81,9 @@ class EcomVideoProject(StrictVideoModel):
     settings: dict[str, Any]
     product_images: list[str]
     reference_video: str | None
+    scenario: str | None = None
+    scenario_title: str = ""
+    grids: list[str] = []
     plan_status: str
     plan_error: str | None
     style: str
@@ -95,6 +105,10 @@ class EcomVideoProjectSummary(StrictVideoModel):
     final_status: str
     shot_count: int
     updated_at: datetime
+    scenario_title: str = ""
+    # 历史卡片上的一个状态：planning | planned | generating | ready | failed
+    status: str = "planned"
+    clips_ready: int = 0
 
 
 class EcomVideoShotUpdate(StrictVideoModel):
@@ -104,6 +118,8 @@ class EcomVideoShotUpdate(StrictVideoModel):
     video_prompt: str | None = Field(default=None, max_length=1500)
     caption: str | None = Field(default=None, max_length=60)
     video_model: str | None = Field(default=None, max_length=60)
+    voiceover: str | None = Field(default=None, max_length=300)
+    chain_previous: bool | None = None
 
 
 class EcomVideoSettingsUpdate(StrictVideoModel):
@@ -114,7 +130,7 @@ class EcomVideoSettingsUpdate(StrictVideoModel):
 
 
 class EcomVideoPolishRequest(StrictVideoModel):
-    kind: Literal["image", "video", "brief"]
+    kind: Literal["image", "video", "brief", "free"]
     text: str = Field(min_length=1, max_length=1500)
     project_id: UUID | None = None
 
@@ -194,12 +210,44 @@ def _expire(
         session.commit()
 
 
+def _scenario_title(project: EcomVideoProjectRecord) -> str:
+    if project.mode == "single":
+        return "自由创作"
+    found = scenarios.get((project.settings or {}).get("scenario"))
+    if found is not None:
+        return found.title
+    if project.mode == "benchmark":
+        return "对标复刻"
+    return pipeline.project_scenario(project).title  # 旧项目：按片型对应的场景
+
+
+def _card_status(
+    project: EcomVideoProjectRecord, shots: list[EcomVideoShotRecord]
+) -> str:
+    if project.plan_status in {"planning", "failed"}:
+        return project.plan_status
+    if project.final_status == "running" or any(
+        s.image_status == "running" or s.video_status in {"running", "waiting"}
+        for s in shots
+    ):
+        return "generating"
+    if project.final_status == "ready" or (
+        project.mode == "single" and any(s.video_status == "ready" for s in shots)
+    ):
+        return "ready"
+    if any(s.video_status == "failed" or s.image_status == "failed" for s in shots):
+        return "failed"
+    return "planned"
+
+
 def _response(
     project: EcomVideoProjectRecord, shots: list[EcomVideoShotRecord]
 ) -> EcomVideoProject:
     files = project.files or {}
     analysis = project.analysis or {}
     segments = analysis.get("segments") or []
+    voiceover = analysis.get("voiceover") or {}
+    chain = pipeline.chained(project)
     return EcomVideoProject(
         id=project.id,
         mode=project.mode,  # type: ignore[arg-type]
@@ -208,6 +256,9 @@ def _response(
         settings=project.settings or {},
         product_images=list(files.get("product_images", [])),
         reference_video=files.get("reference_video"),
+        scenario=(project.settings or {}).get("scenario") or None,
+        scenario_title=_scenario_title(project),
+        grids=[str(name) for name in files.get("grids", [])],
         plan_status=project.plan_status,
         plan_error=project.plan_error,
         style=str(analysis.get("style") or ""),
@@ -238,12 +289,16 @@ def _response(
                 video_stage=(
                     ("generating" if shot.video_task_id else "queued")
                     if shot.video_status == "running"
+                    else "waiting"
+                    if shot.video_status == "waiting"
                     else None
                 ),
                 video_file=shot.video_file,
                 video_error=shot.video_error,
+                voiceover=str(voiceover.get(shot.id) or ""),
+                chain_previous=shot.id in chain and index > 0,
             )
-            for shot in shots
+            for index, shot in enumerate(shots)
         ],
         created_at=project.created_at,
         updated_at=project.updated_at,
@@ -256,6 +311,13 @@ def _load(
     shots = _shots(session, project.id)
     _expire(session, project, shots)
     get_engine(request.app)  # 确保调度在跑（进程重启后接着处理排队的镜头）
+    if any(shot.video_status == "waiting" for shot in shots):
+        # 兜底：上一镜出结果和放行下一镜之间进程重启过，这里补放行
+        pipeline.release_chain(
+            request.app.state.session_factory, request.app.state.settings, project.id
+        )
+        session.expire_all()
+        shots = _shots(session, project.id)
     return _response(project, shots)
 
 
@@ -280,6 +342,24 @@ class EcomVideoModelOption(StrictVideoModel):
     note: str = ""
     seconds: list[int] = []
     resolutions: list[str] = []
+    # 本机图片可直接作首帧（宫格裁出的分镜图、上一镜尾帧、上传的图）；
+    # false 的模型只收通道托管的公网图片地址，只能用逐张出的分镜图
+    local_frames: bool = False
+
+
+class EcomVideoScenario(StrictVideoModel):
+    id: str
+    group: str
+    group_title: str
+    title: str
+    summary: str
+    goal: str
+    voiceover: bool
+    seconds: list[int]
+    shots: int
+    pace: str
+    roles: list[str]
+    placeholder: str
 
 
 class EcomVideoShotTemplate(StrictVideoModel):
@@ -295,6 +375,7 @@ class EcomVideoTemplateRequest(StrictVideoModel):
 
 class EcomVideoCatalog(StrictVideoModel):
     enabled: bool
+    scenarios: list[EcomVideoScenario] = []
     film_types: list[EcomVideoModelOption] = []
     shot_templates: list[EcomVideoShotTemplate] = []
     video_models: list[EcomVideoModelOption]
@@ -316,9 +397,11 @@ def catalog(request: Request, workspace: VideoWorkspace) -> dict[str, Any]:
                 "note": model.note,
                 "seconds": list(model.seconds),
                 "resolutions": list(model.resolutions),
+                "local_frames": model.reference == "data",
             }
             for model in provider.VIDEO_MODELS
         ],
+        "scenarios": scenarios.catalog(),
         "image_models": [
             {"id": model_id, "label": label}
             for model_id, label in provider.IMAGE_MODELS
@@ -337,6 +420,63 @@ def catalog(request: Request, workspace: VideoWorkspace) -> dict[str, Any]:
     }
 
 
+def _local_frames(model_id: str) -> bool:
+    spec = provider.VIDEO_MODEL_IDS.get(model_id)
+    return spec is not None and spec.reference == "data"
+
+
+def _nearest_seconds(model_id: str, wanted: int) -> int:
+    spec = provider.VIDEO_MODEL_IDS.get(model_id)
+    allowed = spec.seconds if spec else (5,)
+    if wanted <= 0:
+        wanted = 5 if 5 in allowed else allowed[0]
+    return min(allowed, key=lambda value: abs(value - wanted))
+
+
+def _single_shot(
+    project: EcomVideoProjectRecord,
+    directory: Path,
+    description: str,
+    first_frame: str,
+) -> EcomVideoShotRecord:
+    """自由创作的唯一镜头：首帧用上传的图（补边）或按描述出一张，随后直接出视频。"""
+    options = project.settings or {}
+    model = str(options["video_model"])
+    shot = EcomVideoShotRecord(
+        id=str(uuid4()),
+        project_id=project.id,
+        position=0,
+        role="自由创作",
+        seconds=_nearest_seconds(model, int(options.get("shot_seconds") or 0)),
+        image_prompt=(
+            "以参考图里的商品为主体，画面是这条视频的第一帧："
+            f"{description}。商品完整、清晰地出现在画面里。"
+        )[:1500],
+        video_prompt=description[:1500],
+        video_model=model,
+    )
+    source = directory / (project.files or {})["product_images"][0]
+    if first_frame == "upload" and _local_frames(model):
+        name = f"first-{uuid4().hex[:8]}.jpg"
+        try:
+            with Image.open(source) as image:
+                pipeline.pad_frame(image, options["aspect"]).save(
+                    directory / name, "JPEG", quality=92
+                )
+        except (OSError, Image.DecompressionBombError):
+            raise ApiError(
+                422, "ECOM_VIDEO_IMAGE_UNREADABLE", "第一张图读不出来，换一张试试。"
+            ) from None
+        shot.image_file, shot.image_status = name, "ready"
+        pipeline.start_clip(shot)
+    else:
+        # 只收公网地址的模型、或用户选了「按描述出首帧」：先出首帧，出好自动出视频
+        project.settings = {**options, "auto_video": True}
+        shot.image_status = "running"
+        shot.image_started_at = datetime.now(UTC)
+    return shot
+
+
 @router.post("/projects", response_model=EcomVideoProject)
 async def create_project(
     request: Request,
@@ -351,10 +491,16 @@ async def create_project(
     shot_count: Annotated[int, Form(ge=1, le=10)] = 5,
     # 单段时长（秒）：所选视频模型一次生成多长，就按多长出分镜；0 = 用模型默认
     shot_seconds: Annotated[int, Form(ge=0, le=60)] = 0,
-    film_type: Annotated[str, Form(max_length=24)] = pipeline.DEFAULT_FILM_TYPE,
-    pace: Annotated[Literal["fast", "normal"], Form()] = "normal",
+    # 场景目录里的场景 id；旧调用方仍可只传 film_type（会换成对应场景）
+    scenario: Annotated[str, Form(max_length=24)] = "",
+    film_type: Annotated[str, Form(max_length=24)] = "",
+    pace: Annotated[Literal["fast", "normal"] | None, Form()] = None,
     video_model: Annotated[str, Form(max_length=60)] = "",
     image_model: Annotated[str, Form(max_length=60)] = "",
+    # 自由创作的首帧：upload = 直接用第一张图；generate = 按描述先出一张
+    first_frame: Annotated[Literal["upload", "generate"], Form()] = "upload",
+    # 声音：true = 保留模型生成的环境音；false = 镜头下载后去掉音轨（后期配乐）
+    audio: Annotated[bool, Form()] = True,
     reference: Annotated[UploadFile | None, File()] = None,
 ) -> EcomVideoProject:
     require_workspace_write(workspace)
@@ -367,10 +513,22 @@ async def create_project(
         )
     if mode == "benchmark" and reference is None:
         raise ApiError(422, "ECOM_VIDEO_REFERENCE_REQUIRED", "请上传对标视频。")
+    if mode == "single" and not info.strip():
+        raise ApiError(422, "ECOM_VIDEO_DESCRIPTION_REQUIRED", "写一句想要的画面。")
+    if scenario and scenarios.get(scenario) is None:
+        raise ApiError(422, "ECOM_VIDEO_SCENARIO_UNKNOWN", "没有这个场景。")
     if video_model and video_model not in provider.VIDEO_MODEL_IDS:
         raise ApiError(422, "ECOM_VIDEO_MODEL_UNKNOWN", "这个视频模型暂不可用。")
     if image_model and image_model not in dict(provider.IMAGE_MODELS):
         raise ApiError(422, "ECOM_VIDEO_MODEL_UNKNOWN", "这个生图模型暂不可用。")
+    chosen = (
+        None
+        if mode == "single"
+        else scenarios.get(scenario)
+        or scenarios.from_legacy(film_type)
+        or (scenarios.resolve(None) if mode == "auto" else None)
+    )
+    model_id = video_model or provider.VIDEO_MODELS[0].id
     project_id = str(uuid4())
     directory = pipeline.project_dir(settings, project_id)
     directory.mkdir(parents=True)
@@ -396,39 +554,56 @@ async def create_project(
             await _store(reference, target, VIDEO_BYTES, "对标视频最大 200 MB。")
             files["reference_video"] = target.name
         clean_name = " ".join(name.split())
+        description = " ".join(info.split()) if mode == "single" else info.strip()
+        if mode == "single":
+            title = clean_name or description[:24] or "自由创作"
+        elif chosen is not None:
+            title = clean_name or description[:24] or f"{chosen.title}视频"
+        else:
+            title = clean_name or "对标复刻视频"
         project = EcomVideoProjectRecord(
             id=project_id,
             workspace_id=workspace.workspace_id,
             owner_user_id=workspace.principal.user_id,
             mode=mode,
-            title=clean_name
-            or ("对标复刻视频" if mode == "benchmark" else "AI 电商视频"),
-            product={"name": clean_name, "info": info.strip(), "extra": extra.strip()},
+            title=title[:120],
+            product={"name": clean_name, "info": description, "extra": extra.strip()},
             settings={
                 "aspect": aspect,
-                "shot_count": shot_count,
+                "shot_count": 1 if mode == "single" else shot_count,
                 "shot_seconds": shot_seconds,
-                "pace": pace,
-                "film_type": film_type
-                if film_type in pipeline.FILM_TYPES
-                else pipeline.DEFAULT_FILM_TYPE,
-                "video_model": video_model or provider.VIDEO_MODELS[0].id,
+                "pace": pace or (chosen.pace if chosen else "normal"),
+                "scenario": chosen.id if chosen else "",
+                "film_type": (chosen.legacy or "") if chosen else "",
+                "video_model": model_id,
                 "image_model": image_model or provider.IMAGE_MODELS[0][0],
                 "resolution": "720p",
+                "chain": [],
+                "audio": audio,
             },
             files=files,
-            plan_status="planning",
+            plan_status="planned" if mode == "single" else "planning",
             plan_started_at=datetime.now(UTC),
         )
+        shots: list[EcomVideoShotRecord] = []
+        if mode == "single":
+            shots.append(_single_shot(project, directory, description, first_frame))
         session.add(project)
+        session.add_all(shots)
         session.commit()
     except BaseException:
         shutil.rmtree(directory, ignore_errors=True)
         raise
-    get_engine(request.app).submit_job(
-        pipeline.run_plan, request.app.state.session_factory, settings, project_id
-    )
-    return _response(project, [])
+    engine = get_engine(request.app)
+    if mode != "single":
+        engine.submit_job(
+            pipeline.run_plan, request.app.state.session_factory, settings, project_id
+        )
+    elif shots[0].image_status == "running":
+        engine.submit_job(
+            pipeline.run_image, request.app.state.session_factory, settings, shots[0].id
+        )
+    return _response(project, shots)
 
 
 @router.get("/projects", response_model=list[EcomVideoProjectSummary])
@@ -459,6 +634,9 @@ def list_projects(
                 final_status=row.final_status,
                 shot_count=len(shots),
                 updated_at=row.updated_at,
+                scenario_title=_scenario_title(row),
+                status=_card_status(row, shots),
+                clips_ready=sum(1 for s in shots if s.video_status == "ready"),
             )
         )
     return result
@@ -538,7 +716,14 @@ def replan(
     _expire(session, project, shots)
     if project.plan_status == "planning":
         raise ApiError(409, "ECOM_VIDEO_BUSY", "正在规划分镜，请稍等。")
-    if any("running" in (s.image_status, s.video_status) for s in shots):
+    if project.mode == "single":
+        raise ApiError(
+            422, "ECOM_VIDEO_SINGLE_NO_PLAN", "自由创作只有一个镜头，不需要规划。"
+        )
+    if any(
+        "running" in (s.image_status, s.video_status) or s.video_status == "waiting"
+        for s in shots
+    ):
         raise ApiError(409, "ECOM_VIDEO_BUSY", "还有镜头在生成，完成后再重新规划。")
     if body.extra.strip():
         project.product = {**(project.product or {}), "extra": body.extra.strip()}
@@ -572,10 +757,40 @@ def update_shot(
         and changes["video_model"] not in provider.VIDEO_MODEL_IDS
     ):
         raise ApiError(422, "ECOM_VIDEO_MODEL_UNKNOWN", "这个视频模型暂不可用。")
+    if "voiceover" in changes:
+        lines = dict((project.analysis or {}).get("voiceover") or {})
+        lines[shot.id] = changes.pop("voiceover").strip()
+        project.analysis = {**(project.analysis or {}), "voiceover": lines}
+    if "chain_previous" in changes:
+        _set_chain(session, project, shot, changes.pop("chain_previous"))
     for field, value in changes.items():
         setattr(shot, field, value.strip() if isinstance(value, str) else value)
     session.commit()
     return _load(request, session, project)
+
+
+def _set_chain(
+    session: Session,
+    project: EcomVideoProjectRecord,
+    shot: EcomVideoShotRecord,
+    on: bool,
+) -> None:
+    if shot.video_status in {"running", "waiting"}:
+        raise ApiError(409, "ECOM_VIDEO_BUSY", "这个镜头还在生成，完成后再改。")
+    shots = _shots(session, project.id)
+    if on and (not shots or shots[0].id == shot.id):
+        raise ApiError(
+            422, "ECOM_VIDEO_CHAIN_FIRST", "第一个镜头前面没有可以接的镜头。"
+        )
+    if on and not _local_frames(shot.video_model):
+        raise ApiError(
+            422,
+            "ECOM_VIDEO_CHAIN_UNSUPPORTED",
+            "当前视频模型不能用上一镜的尾帧作首帧，换成 Muse Video 再打开。",
+        )
+    chain = pipeline.chained(project)
+    chain = chain | {shot.id} if on else chain - {shot.id}
+    project.settings = {**(project.settings or {}), "chain": sorted(chain)}
 
 
 @router.post("/projects/{project_id}/shots", response_model=EcomVideoProject)
@@ -622,7 +837,9 @@ def delete_shot(
     require_workspace_write(workspace)
     project = _own_project(session, workspace, project_id)
     shot = _own_shot(session, project, shot_id)
-    if "running" in (shot.image_status, shot.video_status):
+    if "running" in (shot.image_status, shot.video_status) or (
+        shot.video_status == "waiting"
+    ):
         raise ApiError(409, "ECOM_VIDEO_BUSY", "这个镜头还在生成，完成后再删除。")
     session.delete(shot)
     project.final_status, project.final_file = "idle", None
@@ -754,21 +971,42 @@ def generate_images(
     workspace: VideoWorkspace,
     session: SessionDependency,
 ) -> EcomVideoProject:
-    """Storyboard images for every shot that has a prompt and no image yet."""
+    """Storyboard images for every shot that has a prompt and no image yet.
+
+    Shots whose video model takes a local first frame come out of 2×2 grids (one
+    image call per four shots, same person / outfit / set in every cell); shots
+    on models that need the channel-hosted picture are drawn one by one.
+    """
     require_workspace_write(workspace)
     settings = _settings(request)
     project = _own_project(session, workspace, project_id)
+    chain = pipeline.chained(project)
     pending = [
         shot
         for shot in _shots(session, project.id)
-        if shot.image_status in {"idle", "failed"} and shot.image_prompt.strip()
+        if shot.image_status in {"idle", "failed"}
+        and shot.image_prompt.strip()
+        # 接上一镜的镜头首帧取自上一镜尾帧，不用出分镜图
+        and not (shot.id in chain and shot.position > 0)
     ]
     for shot in pending:
         shot.image_status, shot.image_error = "running", None
         shot.image_started_at = datetime.now(UTC)
     session.commit()
+    grid = [shot.id for shot in pending if _local_frames(shot.video_model)]
+    if len(grid) >= 2:
+        get_engine(request.app).submit_job(
+            pipeline.run_grid,
+            request.app.state.session_factory,
+            settings,
+            project.id,
+            grid,
+        )
+    else:
+        grid = []
     for shot in pending:
-        _start_image(request, settings, shot)
+        if shot.id not in grid:
+            _start_image(request, settings, shot)
     session.commit()
     return _load(request, session, project)
 
@@ -794,12 +1032,39 @@ def generate_video(
     _settings(request)
     project = _own_project(session, workspace, project_id)
     shot = _own_shot(session, project, shot_id)
-    if shot.video_status == "running":
+    if shot.video_status in {"running", "waiting"}:
         raise ApiError(409, "ECOM_VIDEO_BUSY", "这个镜头正在生成。")
+    shots = _shots(session, project.id)
+    previous = _previous(shots, shot)
+    if previous is not None and shot.id in pipeline.chained(project):
+        if not shot.video_prompt.strip():
+            raise ApiError(
+                422, "ECOM_VIDEO_PROMPT_REQUIRED", "请先写这一镜的镜头运动。"
+            )
+        if previous.video_status not in {"ready", "running", "waiting"}:
+            raise ApiError(
+                422,
+                "ECOM_VIDEO_CHAIN_PREVIOUS",
+                "这一镜要接上一镜：先生成上一镜的视频。",
+            )
+        shot.video_status, shot.video_error = "waiting", None
+        session.commit()
+        pipeline.release_chain(
+            request.app.state.session_factory, request.app.state.settings, project.id
+        )
+        session.expire_all()
+        return _load(request, session, project)
     _check_video(shot)
     _start_video(shot)
     session.commit()
     return _load(request, session, project)  # resume_running 启动提交与轮询
+
+
+def _previous(
+    shots: list[EcomVideoShotRecord], shot: EcomVideoShotRecord
+) -> EcomVideoShotRecord | None:
+    index = next(i for i, item in enumerate(shots) if item.id == shot.id)
+    return shots[index - 1] if index > 0 else None
 
 
 @router.post("/projects/{project_id}/videos", response_model=EcomVideoProject)
@@ -813,14 +1078,21 @@ def generate_videos(
     require_workspace_write(workspace)
     _settings(request)
     project = _own_project(session, workspace, project_id)
+    chain = pipeline.chained(project)
+    shots = _shots(session, project.id)
     started = 0
-    for shot in _shots(session, project.id):
-        if (
-            shot.video_status in {"idle", "failed"}
-            and shot.image_status == "ready"
-            and shot.image_file
-            and shot.video_prompt.strip()
-        ):
+    waiting = False
+    for index, shot in enumerate(shots):
+        if shot.video_status not in {"idle", "failed"} or not shot.video_prompt.strip():
+            continue
+        if index > 0 and shot.id in chain:
+            # 上一镜这一轮会出片（或已出片）才排上；否则这一镜接不上，先不动
+            if shots[index - 1].video_status in {"ready", "running", "waiting"}:
+                shot.video_status, shot.video_error = "waiting", None
+                started += 1
+                waiting = True
+            continue
+        if shot.image_status == "ready" and shot.image_file:
             _start_video(shot)
             started += 1
     if not started:
@@ -828,6 +1100,11 @@ def generate_videos(
             422, "ECOM_VIDEO_NOTHING_TO_DO", "没有可生成的镜头：先生成分镜图。"
         )
     session.commit()
+    if waiting:
+        pipeline.release_chain(
+            request.app.state.session_factory, request.app.state.settings, project.id
+        )
+        session.expire_all()
     return _load(request, session, project)
 
 

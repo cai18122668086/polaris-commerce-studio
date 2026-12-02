@@ -16,11 +16,12 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageFilter, ImageOps, ImageStat
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from . import ecom_video_provider as provider
+from . import ecom_video_scenarios as scenarios
 from .config import Settings
 from .ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
 from .ecom_video_provider import EcomVideoError
@@ -38,6 +39,8 @@ ROLES = (
     "行动号召",
 )
 # 片型：AI 全自动模式按哪种结构排镜（整理自电商视频模板调研 T31–T33 等）。
+# 已并入场景目录（ecom_video_scenarios.json 的 legacy 字段）；这里只为旧项目和
+# 旧接口参数保留名字，规划时按 scenarios.resolve 换成对应场景。
 FILM_TYPES: dict[str, tuple[str, str, str]] = {
     "douyin_demo": (
         "抖音演示带货",
@@ -220,10 +223,12 @@ PLAN_SYSTEM = (
     "需要时为它们留出干净的区域。\n"
     "6. caption 是这一镜可选的字幕文案，12 字以内，只用用户给的事实，可以为空。\n"
     "7. seconds 填用户消息指定的单段时长（整数秒）。\n"
+    "8. voiceover 只在用户消息要求口播时填写，否则留空字符串。功效、数据、价格"
+    "只用用户给的原话。\n"
     'JSON 结构：{"style":"整片统一的视觉风格（光线/色调/质感，一句话）",'
     '"notes":["缺什么素材或需要用户确认的事"],'
     '"shots":[{"role":"镜头作用","seconds":5,"reference_note":"",'
-    '"image_prompt":"","video_prompt":"","caption":""}]}'
+    '"image_prompt":"","video_prompt":"","caption":"","voiceover":""}]}'
 )
 
 
@@ -264,6 +269,11 @@ def _pace_rule(pace: str, length: int) -> str:
             "干脆的动作；最后 2–3 秒商品正面定妆停稳，留出字幕区。"
         )
     return "节奏：平稳。每个节拍 3–6 秒，以同一机位延续为主，必要时才切镜。"
+
+
+def project_scenario(project: EcomVideoProjectRecord) -> scenarios.Scenario:
+    options = project.settings or {}
+    return scenarios.resolve(options.get("scenario"), options.get("film_type"))
 
 
 def segment_length(project: EcomVideoProjectRecord) -> int:
@@ -317,6 +327,14 @@ def build_plan(
             "商品、人物长相、品牌和文字；对标里有而用户商品不适用的镜头，改成同样"
             "作用的合理镜头。"
         )
+        chosen = scenarios.get((project.settings or {}).get("scenario"))
+        if chosen is not None:  # 从场景页带了参考视频：拍法跟对标，文案口吻跟场景
+            text += (
+                f"\n\n这条视频属于「{chosen.title}」场景，字幕文案口吻：{chosen.tone}"
+                f"\n人物：{chosen.people}"
+            )
+            if chosen.voiceover:
+                text += "\n" + scenarios.VOICEOVER_RULE
         answer = provider.chat(
             settings,
             PLAN_SYSTEM,
@@ -326,17 +344,16 @@ def build_plan(
         analysis["segments"] = segments
     else:
         count = int((project.settings or {}).get("shot_count") or 5)
-        film = FILM_TYPES.get(
-            str((project.settings or {}).get("film_type")),
-            FILM_TYPES[DEFAULT_FILM_TYPE],
-        )
+        scenario = project_scenario(project)
         text = (
             f"{_product_text(project)}\n\n"
             f"附图是用户的商品图（图 1 定商品外观，其余补充结构和细节）。任务：为这件"
-            f"商品策划一条共 {count} 个分镜、总长约 {count * length} 秒的「{film[0]}」"
-            f"短视频，结构：{film[2]}\n{_segment_rule(length)}\n"
+            f"商品策划一条共 {count} 个分镜、总长约 {count * length} 秒的「"
+            f"{scenario.title}」短视频，必须遵守下面的场景规则：\n"
+            f"{scenarios.plan_brief(scenario)}\n\n{_segment_rule(length)}\n"
             f"{_pace_rule(str((project.settings or {}).get('pace') or ''), length)}\n"
-            "按分镜数量合并或展开这个结构（长段时把结构里的几步放进同一段的节拍里），"
+            f"分镜数量必须正好是 {count} 个：结构步数多于分镜数时把相邻几步合进同一段"
+            "（长段时放进同一段的节拍里），少于分镜数时把最重要的一步展开成几个镜头；"
             "role 用简短中文写这一段的作用。"
             "reference_note 留空。卖点只用用户给的信息和图片里看得见的特征。"
             "各镜头的场景和光线保持同一套风格。"
@@ -357,6 +374,11 @@ def build_plan(
         if isinstance(note, (str, int, float)) and str(note).strip()
     ]
     return {"analysis": analysis, "shots": shots}
+
+
+def clean_voiceover(raw: dict[str, Any]) -> str:
+    value = raw.get("voiceover")
+    return value.strip()[:300] if isinstance(value, str) else ""
 
 
 def _clean_shot(raw: dict[str, Any], default_model: str) -> dict[str, Any]:
@@ -410,16 +432,22 @@ def run_plan(
             )
         ).all():
             session.delete(row)
+        voiceover: dict[str, str] = {}
         for position, raw in enumerate(plan["shots"]):
+            shot_id = str(uuid4())
             session.add(
                 EcomVideoShotRecord(
-                    id=str(uuid4()),
+                    id=shot_id,
                     project_id=project_id,
                     position=position,
                     **_clean_shot(raw, default_model),
                 )
             )
-        project.analysis = plan["analysis"]
+            if line := clean_voiceover(raw):
+                voiceover[shot_id] = line
+        # 口播文案和「接上一镜」按镜头 id 存在项目上（镜头表没有对应的列）
+        project.analysis = {**plan["analysis"], "voiceover": voiceover}
+        project.settings = {**(project.settings or {}), "chain": []}
         project.plan_status, project.plan_error = "planned", None
         project.final_status, project.final_file = "idle", None
         session.commit()
@@ -446,6 +474,12 @@ POLISH_SYSTEM = {
         "你把用户写的商品信息整理成电商短视频策划用的要点：商品是什么、核心卖点"
         "（最多 4 条）、适合人群和使用场景、想要的视频风格。只用用户给出的事实，"
         "不补充用户没说的功能、数据、认证。150 字以内，分行。只输出整理后的文字。"
+    ),
+    "free": (
+        "你把用户的一句话需求润色成一条可以直接交给 AI 生视频模型的中文提示词，"
+        "视频以用户上传的图片为首帧：写清主体在做什么、一个连贯的动作、相机怎么动、"
+        "光线和氛围、结尾停稳，60–150 字。保留用户的原意和所有具体要求；商品外观与"
+        "首帧一致，不新增文字；不编造商品功能、数据和功效。只输出润色后的提示词本身。"
     ),
 }
 
@@ -504,6 +538,344 @@ def fit_frame(raw: bytes, aspect: str) -> Image.Image:
     return ImageOps.fit(image, size, Image.Resampling.LANCZOS)
 
 
+def pad_frame(image: Image.Image, aspect: str) -> Image.Image:
+    """Whole picture at the target size; the margin is the same picture, blurred.
+
+    Used for an uploaded photo taken as the first frame: cropping a square
+    product shot to 9:16 would cut the product, plain bars look like a frame.
+    """
+    size = provider.ASPECTS.get(aspect, provider.ASPECTS["9:16"])
+    image = ImageOps.exif_transpose(image).convert("RGB")
+    background = ImageOps.fit(image, size, Image.Resampling.BILINEAR).filter(
+        ImageFilter.GaussianBlur(28)
+    )
+    background = Image.blend(background, Image.new("RGB", size, (245, 244, 241)), 0.35)
+    inner = ImageOps.contain(image, size, Image.Resampling.LANCZOS)
+    background.paste(
+        inner, ((size[0] - inner.width) // 2, (size[1] - inner.height) // 2)
+    )
+    return background
+
+
+# ------------------------------------------------------------------ 宫格分镜图
+# 一次生图出一张 2×2 的四格分镜（同一人物、服装、场景、商品四格一致），再裁成
+# 各镜头的首帧；镜头多于 4 个时分几张出，后面的宫格把第一张当参考图。
+
+GRID_CELLS = 4
+
+
+def grid_groups(count: int) -> list[int]:
+    """Split ``count`` shots into grids of at most four, as even as possible."""
+    if count <= 0:
+        return []
+    grids = -(-count // GRID_CELLS)
+    base, extra = divmod(count, grids)
+    return [base + (1 if index < extra else 0) for index in range(grids)]
+
+
+def grid_prompt(
+    prompts: list[str], aspect: str, style: str, *, follow_reference: bool
+) -> str:
+    shape = "9:16 竖构图" if aspect == "9:16" else "16:9 横构图"
+    cells = list(prompts[:GRID_CELLS])
+    while len(cells) < GRID_CELLS:  # 不足四格：补同场景的商品特写（不使用）
+        cells.append("同一场景里商品的正面特写，背景虚化。")
+    listing = "；".join(
+        f"第{i + 1}格：{text.strip().rstrip('。；')}" for i, text in enumerate(cells)
+    )
+    return (
+        "生成一张 2×2 四宫格分镜图，四格等大、之间用细白线分隔，每格都是"
+        f"{shape}的真实摄影画面。四格是同一条短视频的连续镜头：出现的人物长相、"
+        "发型、服装，场景、道具、光线和色调四格完全一致。商品是参考图里的那一件，"
+        "外形、颜色、材质、图案和标识与参考图一致，包装上原有的文字逐字保持。"
+        + (f"整片风格：{style}。" if style else "")
+        + (
+            "最后一张参考图是这条视频前面几镜的分镜，人物、服装、场景和光线与它"
+            "保持一致。"
+            if follow_reference
+            else ""
+        )
+        + f"{listing}。每格的主体放在画面中部，四周留出余量，不要贴边。"
+        "不要添加任何额外文字、字幕、编号、边框或水印。"
+    )
+
+
+def _separator(image: Image.Image, axis: str) -> tuple[int, int]:
+    """Start and end of the white (or dark) divider near the middle, if any."""
+    gray = image.convert("L")
+    length = gray.width if axis == "x" else gray.height
+    middle = length // 2
+    hits: list[int] = []
+    for offset in range(-max(8, length // 25), max(8, length // 25) + 1):
+        position = middle + offset
+        box = (
+            (position, 0, position + 1, gray.height)
+            if axis == "x"
+            else (0, position, gray.width, position + 1)
+        )
+        stat = ImageStat.Stat(gray.crop(box))
+        if stat.stddev[0] < 14 and (stat.mean[0] > 228 or stat.mean[0] < 24):
+            hits.append(position)
+    if not hits:
+        return middle, middle
+    return min(hits), max(hits) + 1
+
+
+def split_grid(raw: bytes, aspect: str, count: int) -> list[Image.Image]:
+    """The first ``count`` cells of a 2×2 grid, each a first frame for ``aspect``.
+
+    Cells come out at 2:3 (or 3:2); they are trimmed of the divider, center-cropped
+    to the target aspect (the prompt keeps subjects off the edges) and enlarged
+    to the clip size (at least 720 wide).
+    """
+    image = Image.open(io.BytesIO(raw)).convert("RGB")
+    left_end, right_start = _separator(image, "x")
+    top_end, bottom_start = _separator(image, "y")
+    inset = max(2, image.width // 256)  # 分隔线边缘的抗锯齿
+    boxes = [
+        (inset, inset, left_end - inset, top_end - inset),
+        (right_start + inset, inset, image.width - inset, top_end - inset),
+        (inset, bottom_start + inset, left_end - inset, image.height - inset),
+        (
+            right_start + inset,
+            bottom_start + inset,
+            image.width - inset,
+            image.height - inset,
+        ),
+    ]
+    size = provider.ASPECTS.get(aspect, provider.ASPECTS["9:16"])
+    return [
+        ImageOps.fit(image.crop(box), size, Image.Resampling.LANCZOS)
+        for box in boxes[:count]
+    ]
+
+
+def run_grid(
+    factory: sessionmaker[Session],
+    settings: Settings,
+    project_id: str,
+    shot_ids: list[str],
+) -> None:
+    """Storyboard images for ``shot_ids`` (in order) from as few grids as possible."""
+    with factory() as session:
+        project = session.get(EcomVideoProjectRecord, project_id)
+        if project is None:
+            return
+        directory = project_dir(settings, project_id)
+        aspect = (project.settings or {}).get("aspect", "9:16")
+        style = str((project.analysis or {}).get("style") or "")
+        model = (project.settings or {}).get("image_model") or provider.IMAGE_MODELS[0][
+            0
+        ]
+        references = [
+            directory / name for name in (project.files or {}).get("product_images", [])
+        ][:3]
+        prompts: dict[str, str] = {}
+        for shot_id in shot_ids:
+            shot = session.get(EcomVideoShotRecord, shot_id)
+            if shot is not None and shot.image_status == "running":
+                prompts[shot_id] = shot.image_prompt
+    order = [shot_id for shot_id in shot_ids if shot_id in prompts]
+    first_grid: Path | None = None
+    start = 0
+    for size in grid_groups(len(order)):
+        group = order[start : start + size]
+        start += size
+        error: str | None = None
+        names: list[str] = []
+        grid_name = f"grid-{uuid4().hex[:10]}.jpg"
+        try:
+            raw, _hosted = provider.storyboard_image(
+                settings,
+                grid_prompt(
+                    [prompts[shot_id] for shot_id in group],
+                    aspect,
+                    style,
+                    follow_reference=first_grid is not None,
+                ),
+                references + ([first_grid] if first_grid else []),
+                aspect,
+                model,
+            )
+            Image.open(io.BytesIO(raw)).convert("RGB").save(
+                directory / grid_name, "JPEG", quality=90
+            )
+            for shot_id, cell in zip(
+                group, split_grid(raw, aspect, len(group)), strict=True
+            ):
+                name = f"shot-{shot_id[:8]}-{uuid4().hex[:6]}.jpg"
+                cell.save(directory / name, "JPEG", quality=92)
+                names.append(name)
+            first_grid = first_grid or directory / grid_name
+        except EcomVideoError as exc:
+            error = exc.message
+        except Exception:
+            logger.exception("ecom video grid failed project=%s", project_id)
+            error = "分镜图生成失败，请重试。"
+        with factory() as session:
+            project = session.get(EcomVideoProjectRecord, project_id)
+            if project is None:
+                return
+            if error is None:
+                files = dict(project.files or {})
+                files["grids"] = [*files.get("grids", []), grid_name][-12:]
+                project.files = files
+            for index, shot_id in enumerate(group):
+                shot = session.get(EcomVideoShotRecord, shot_id)
+                if shot is None or shot.image_status != "running":
+                    continue
+                if error is not None:
+                    shot.image_status, shot.image_error = "failed", error
+                    continue
+                shot.image_file, shot.image_status = names[index], "ready"
+                shot.image_error, shot.image_url = None, None
+                if shot.video_status != "running":
+                    shot.video_status, shot.video_file = "idle", None
+            session.commit()
+
+
+# ------------------------------------------------------------------ 接上一镜
+# 打开「接上一镜」的镜头用上一镜视频的最后一帧作首帧：上一镜出片前它在
+# video_status = waiting 里等（调度只取 running），出片后取尾帧再排队。
+
+
+def chained(project: EcomVideoProjectRecord) -> set[str]:
+    return {str(item) for item in (project.settings or {}).get("chain") or []}
+
+
+def tail_frame(settings: Settings, clip: Path, target: Path, aspect: str) -> None:
+    """The clip's last frame as a JPEG at the project's clip size."""
+    raw = target.with_suffix(".png")
+    _run(
+        [
+            settings.video_editing_ffmpeg,
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-sseof",
+            "-0.25",
+            "-i",
+            str(clip),
+            "-update",
+            "1",
+            "-frames:v",
+            "1",
+            str(raw),
+        ],
+        120,
+    )
+    if not raw.is_file():
+        raise EcomVideoError(
+            "ECOM_VIDEO_TAIL_FRAME_FAILED", "没取到上一镜的最后一帧，请重新生成上一镜。"
+        )
+    try:
+        fit_frame(raw.read_bytes(), aspect).save(target, "JPEG", quality=92)
+    finally:
+        raw.unlink(missing_ok=True)
+
+
+def release_chain(
+    factory: sessionmaker[Session], settings: Settings, project_id: str
+) -> None:
+    """Start every waiting shot whose previous shot is done; fail it if that failed."""
+    with factory() as session:
+        project = session.get(EcomVideoProjectRecord, project_id)
+        if project is None:
+            return
+        directory = project_dir(settings, project_id)
+        aspect = (project.settings or {}).get("aspect", "9:16")
+        shots = list(
+            session.scalars(
+                select(EcomVideoShotRecord)
+                .where(EcomVideoShotRecord.project_id == project_id)
+                .order_by(EcomVideoShotRecord.position, EcomVideoShotRecord.id)
+            ).all()
+        )
+        for index, shot in enumerate(shots):
+            if shot.video_status != "waiting":
+                continue
+            previous = shots[index - 1] if index > 0 else None
+            if previous is None or shot.id not in chained(project):
+                # 开关被关掉或镜头被挪到了第一位：按普通镜头处理
+                if shot.image_status == "ready" and shot.image_file:
+                    start_clip(shot)
+                else:
+                    shot.video_status = "failed"
+                    shot.video_error = "请先生成这一镜的分镜图。"
+                continue
+            if previous.video_status in {"failed", "idle"}:
+                shot.video_status = "failed"
+                shot.video_error = "上一镜没有生成成功，接不上；先重试上一镜。"
+                continue
+            if previous.video_status != "ready" or not previous.video_file:
+                continue  # 上一镜还在生成或排队
+            name = f"tail-{shot.id[:8]}-{uuid4().hex[:6]}.jpg"
+            try:
+                tail_frame(
+                    settings, directory / previous.video_file, directory / name, aspect
+                )
+            except EcomVideoError as exc:
+                shot.video_status, shot.video_error = "failed", exc.message
+                continue
+            shot.image_file, shot.image_status = name, "ready"
+            shot.image_error, shot.image_url = None, None
+            start_clip(shot)
+        session.commit()
+
+
+def strip_audio(settings: Settings, clip: Path) -> None:
+    """Drop the clip's sound track in place (用户选了静音、后期自己配乐)."""
+    silent = clip.with_name(f"silent-{clip.name}")
+    result = _run(
+        [
+            settings.video_editing_ffmpeg,
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-i",
+            str(clip),
+            "-map",
+            "0:v",
+            "-c",
+            "copy",
+            "-an",
+            str(silent),
+        ],
+        300,
+    )
+    if result.returncode == 0 and silent.is_file() and silent.stat().st_size > 0:
+        silent.replace(clip)
+    else:  # 去不掉就保留原声，不让整段失败
+        silent.unlink(missing_ok=True)
+        logger.warning("ecom video strip audio failed: %s", result.stderr[-300:])
+
+
+def clip_prompt(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -> str:
+    """What the video model is told for one clip: the shot, the look, the guards."""
+    style = str((project.analysis or {}).get("style") or "")
+    scenario = (
+        scenarios.get((project.settings or {}).get("scenario"))
+        if project.mode != "single"
+        else None
+    )
+    return (
+        shot.video_prompt
+        + (f"。整体风格：{style}" if style else "")
+        + "。商品外观和包装图文保持与首帧一致，不变形，不新增文字。"
+        + scenarios.video_suffix(scenario)
+    )
+
+
+def start_clip(shot: EcomVideoShotRecord) -> None:
+    """Queue a clip: the engine submits shots that are running without a task."""
+    shot.video_status, shot.video_error = "running", None
+    shot.video_task_id = None
+    shot.video_lease_until = None
+    shot.video_started_at = now()
+
+
 def run_image(factory: sessionmaker[Session], settings: Settings, shot_id: str) -> None:
     with factory() as session:
         shot = session.get(EcomVideoShotRecord, shot_id)
@@ -549,12 +921,20 @@ def run_image(factory: sessionmaker[Session], settings: Settings, shot_id: str) 
             return
         if error is not None or name is None:
             shot.image_status, shot.image_error = "failed", error
+            project = session.get(EcomVideoProjectRecord, shot.project_id)
+            if project is not None and (project.settings or {}).get("auto_video"):
+                project.settings = {**(project.settings or {}), "auto_video": False}
         else:
             shot.image_file, shot.image_status, shot.image_error = name, "ready", None
             shot.image_url = hosted
             # 首帧变了，旧镜头视频不再对应
             if shot.video_status != "running":
                 shot.video_status, shot.video_file = "idle", None
+                project = session.get(EcomVideoProjectRecord, shot.project_id)
+                if project is not None and (project.settings or {}).get("auto_video"):
+                    # 自由创作：首帧出好就直接出视频，只自动一次
+                    project.settings = {**(project.settings or {}), "auto_video": False}
+                    start_clip(shot)
         session.commit()
 
 

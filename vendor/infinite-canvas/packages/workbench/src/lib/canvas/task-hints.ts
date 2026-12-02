@@ -6,7 +6,8 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ReadonlyCanvasNode } from "@infinite-canvas/plugin-sdk";
 
-export type TaskHint = { action: "image" | "video" | "text" | "audio"; since: number; queued: boolean };
+/** retries：服务器已经自动重提了几次（线路繁忙、文字回复式拒绝），不重复扣积分 */
+export type TaskHint = { action: "image" | "video" | "text" | "audio"; since: number; queued: boolean; retries: number };
 
 const hints = new Map<string, TaskHint>();
 const listeners = new Set<() => void>();
@@ -16,7 +17,7 @@ const emit = () => { revision += 1; for (const listener of listeners) listener()
 export function setTaskHint(taskId: string, hint: TaskHint | null) {
     const current = hints.get(taskId);
     if (!hint) { if (current) { hints.delete(taskId); emit(); } return; }
-    if (current && current.since === hint.since && current.queued === hint.queued && current.action === hint.action) return;
+    if (current && current.since === hint.since && current.queued === hint.queued && current.retries === hint.retries && current.action === hint.action) return;
     hints.set(taskId, hint);
     emit();
 }
@@ -33,6 +34,7 @@ export function taskHintLabel(hint: TaskHint, now: number) {
     const elapsed = Math.max(0, now - hint.since);
     if (hint.action === "video") {
         if (elapsed >= SLOW_AFTER) return `比平时慢，仍在自动重试 · ${waited(elapsed)}，可以先离开`;
+        if (hint.retries > 0) return `线路繁忙，正在自动重试（第 ${hint.retries} 次）${elapsed >= MINUTE ? ` · ${waited(elapsed)}` : ""}`;
         if (elapsed >= BUSY_AFTER) return `线路繁忙，正在自动重试 · ${waited(elapsed)}`;
         const base = hint.queued ? "排队中" : "视频生成中，通常 2–4 分钟";
         return elapsed >= MINUTE ? `${base} · ${waited(elapsed)}` : base;

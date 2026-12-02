@@ -57,3 +57,6 @@ body { font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system
 
 .polaris-startup-error { display: grid; place-content: center; justify-items: center; gap: 12px; height: 100dvh; color: var(--ps-text); font-size: 14px; background: var(--ps-bg); }
 .polaris-startup-error button { border: 1px solid var(--ps-hair-2); border-radius: 6px; padding: 6px 14px; background: var(--ps-panel); cursor: pointer; }
+
+/* 节点上的失败原因：上游按深色节点配的浅红，在石膏灰白上看不清，换成主站的警示色 */
+:root .text-red-300 { color: #a4391f; }

@@ -81,7 +81,7 @@
 
 /* 模板详情 */
 .overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px; background: rgb(26 26 25 / 28%); }
-.dialog { width: min(480px, 100%); display: grid; gap: 14px; padding: 24px 26px; border-radius: 18px; background: var(--panel); box-shadow: 0 1px 2px rgb(30 28 24 / 6%), 0 30px 70px -24px rgb(30 28 24 / 30%); }
+.dialog { width: min(480px, 100%); max-height: calc(100dvh - 40px); overflow-y: auto; display: grid; gap: 14px; padding: 24px 26px; border-radius: 18px; background: var(--panel); box-shadow: 0 1px 2px rgb(30 28 24 / 6%), 0 30px 70px -24px rgb(30 28 24 / 30%); }
 .dialog header { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
 .dialog header small { color: var(--faint); font-size: 12px; }
 .dialog h3 { font-size: 18px; font-weight: 500; }
@@ -104,3 +104,5 @@
   .templateGrid { grid-template-columns: 1fr; }
   .editorTitle { display: none; }
 }
+/* 矮窗口里先缩封面，保证底部按钮露出来 */
+@media (max-height: 760px) { .dialog .templateCover { aspect-ratio: auto; height: 32dvh; } .dialog .templateCover img { object-fit: contain; } }

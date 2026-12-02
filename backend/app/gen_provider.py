@@ -64,9 +64,25 @@ def _gateway(settings: Settings, spec: ModelSpec) -> tuple[str, str]:
         ) from None
 
 
-def mock_task_id() -> str:
-    # 与旧通道同一格式：legacy._mock_clip / 状态查询都认
-    return f"{MOCK_PREFIX}{time.time():.3f}-{uuid4().hex[:10]}"
+def mock_task_id(flag: str = "") -> str:
+    # 与旧通道同一格式：legacy._mock_clip / 状态查询都认；flag 追加在最后一段
+    suffix = f"-{flag}" if flag else ""
+    return f"{MOCK_PREFIX}{time.time():.3f}-{uuid4().hex[:10]}{suffix}"
+
+
+# 模拟通道的强制失败标记（只在 ecom_video_mock=true 时生效，正式通道完全不看）：
+# 提示词里带上就能在画布里测失败退回、自动重提
+MOCK_FAIL = "[mock:fail]"  # 视频：通道判失败（不重提）；图片：出图失败
+MOCK_TEXT_REPLY = "[mock:text_reply]"  # 视频：每次都是文字回复式拒绝 → 重提 2 次后失败
+MOCK_BUSY = "[mock:busy]"  # 视频：每次提交都是网关 504 → 重提 2 次后失败
+
+
+def _mock_flag(prompt: str) -> str:
+    if MOCK_FAIL in prompt:
+        return "fail"
+    if MOCK_TEXT_REPLY in prompt:
+        return "textreply"
+    return ""
 
 
 # ------------------------------------------------------------------ 视频
@@ -85,7 +101,9 @@ def submit_video(
 ) -> str:
     """Create the provider task; never retried (a timed-out POST may be billed)."""
     if settings.ecom_video_mock:
-        return mock_task_id()
+        if MOCK_BUSY in prompt:
+            raise SubmitBusy("GEN_SUBMIT_BUSY", BUSY_MESSAGE, kind="gateway")
+        return mock_task_id(_mock_flag(prompt))
     base, key = _gateway(settings, spec)
     headers = {"Authorization": f"Bearer {key}"}
     try:
@@ -218,9 +236,16 @@ def video_result(
     whole poll interval.
     """
     if task_id.startswith(MOCK_PREFIX):
-        created = float(task_id.split("-")[1])
+        parts = task_id.split("-")
+        created = float(parts[1])
         ready = time.time() - created >= settings.ecom_video_mock_seconds
-        return VideoState("done" if ready else "pending")
+        if not ready:
+            return VideoState("pending")
+        if parts[-1] == "fail":
+            return VideoState("failed", "mock_failed", "模拟通道：强制失败")
+        if parts[-1] == "textreply":
+            return VideoState("failed", TEXT_REPLY, "模拟通道：这个视频我没能生成出来")
+        return VideoState("done")
     base, key = _gateway(settings, spec)
     for attempt in range(3):
         try:
@@ -427,6 +452,10 @@ def generate_images(
     for index in range(count):
         try:
             if settings.ecom_video_mock:
+                if MOCK_FAIL in prompt:
+                    raise EcomVideoError(
+                        "GEN_IMAGE_REJECTED", "图片没有生成成功，可以改一下描述再试。"
+                    )
                 data, url = _mock_image(aspect, references, index), None
             else:
                 data, url = _one_image(settings, spec, prompt, aspect, references)

@@ -821,7 +821,7 @@ def release_chain(
                 continue
             if previous.video_status in {"failed", "idle"}:
                 shot.video_status = "failed"
-                shot.video_error = "上一镜没有生成成功，接不上；先重试上一镜。"
+                shot.video_error = CHAIN_BROKEN
                 continue
             if previous.video_status != "ready" or not previous.video_file:
                 continue  # 上一镜还在生成或排队
@@ -844,6 +844,10 @@ def release_chain(
             session, settings, project_id, [shot.id for shot in shots]
         )
         session.commit()
+
+
+# 接上一镜的镜头因为上一镜失败而失败；上一镜重新出片时会自动带回来
+CHAIN_BROKEN = "上一镜没有生成成功，接不上；先重试上一镜。"
 
 
 def _storyboard_of(

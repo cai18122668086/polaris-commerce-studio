@@ -137,8 +137,11 @@ def submit_video(
                 base + "/v1/videos", headers=headers, json=body, timeout=180
             )
     except httpx.HTTPError:
-        raise EcomVideoError(
-            "GEN_SUBMIT_UNAVAILABLE", "视频服务暂时连不上，请稍后重试。"
+        # 引擎最多自动重发 1 次：超时的那次可能已经建了任务
+        raise legacy.SubmitBusy(
+            "GEN_SUBMIT_UNAVAILABLE",
+            "视频服务暂时连不上，积分已退回，请稍后重试。",
+            kind="connect",
         ) from None
     if response.status_code >= 400:
         logger.warning(
@@ -147,6 +150,8 @@ def submit_video(
             response.status_code,
             response.text[:300],
         )
+        if response.status_code in legacy.GATEWAY_BUSY:
+            raise legacy.SubmitBusy("GEN_SUBMIT_BUSY", BUSY_MESSAGE, kind="gateway")
         raise _submit_error(spec, response.text)
     try:
         task_id = response.json().get("id") or response.json().get("task_id")
@@ -192,6 +197,8 @@ def _submit_error(spec: ModelSpec, text: str) -> EcomVideoError:
 
 
 TEXT_REPLY = legacy.TEXT_REPLY
+SubmitBusy = legacy.SubmitBusy
+BUSY_MESSAGE = "视频线路繁忙，这条视频没有提交成功，积分已退回，请稍后重试。"
 VideoState = legacy.VideoState
 
 

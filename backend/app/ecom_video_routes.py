@@ -1057,7 +1057,7 @@ def generate_video(
                 "ECOM_VIDEO_CHAIN_PREVIOUS",
                 "这一镜要接上一镜：先生成上一镜的视频。",
             )
-        project_billing.hold(session, project, videos=[shot])
+        followers = _hold_with_followers(session, project, shots, shot)
         shot.video_status, shot.video_error = "waiting", None
         session.commit()
         pipeline.release_chain(
@@ -1066,10 +1066,71 @@ def generate_video(
         session.expire_all()
         return _load(request, session, project)
     _check_video(shot)
-    project_billing.hold(session, project, videos=[shot])
+    followers = _hold_with_followers(session, project, shots, shot)
     _start_video(shot)
     session.commit()
+    if followers:
+        pipeline.release_chain(
+            request.app.state.session_factory, request.app.state.settings, project.id
+        )
+        session.expire_all()
     return _load(request, session, project)  # resume_running 启动提交与轮询
+
+
+FOLLOWERS_SHORT = "积分不够，这一镜没有自动接上；充值后点「生成全部视频」。"
+
+
+def _broken_followers(
+    project: EcomVideoProjectRecord,
+    shots: list[EcomVideoShotRecord],
+    shot: EcomVideoShotRecord,
+) -> list[EcomVideoShotRecord]:
+    """Chained shots right after ``shot`` that failed only because it failed."""
+    chain = pipeline.chained(project)
+    index = next(i for i, item in enumerate(shots) if item.id == shot.id)
+    found: list[EcomVideoShotRecord] = []
+    for item in shots[index + 1 :]:
+        if (
+            item.id not in chain
+            or item.video_status != "failed"
+            or item.video_error not in {pipeline.CHAIN_BROKEN, FOLLOWERS_SHORT}
+            or not item.video_prompt.strip()
+        ):
+            break
+        found.append(item)
+    return found
+
+
+def _hold_with_followers(
+    session: Session,
+    project: EcomVideoProjectRecord,
+    shots: list[EcomVideoShotRecord],
+    shot: EcomVideoShotRecord,
+) -> list[EcomVideoShotRecord]:
+    """Hold this shot's clip, and bring back the chained shots it broke.
+
+    The followers go back to ``waiting`` (each with its own hold) and pick up
+    the new tail frame once this shot is ready. If the credits cover only this
+    shot, it still starts; the followers stay failed with a note saying so.
+    Raises 402 only when this shot alone cannot be paid for.
+    """
+    followers = _broken_followers(project, shots, shot)
+    if followers:
+        try:
+            with session.begin_nested():
+                project_billing.hold(session, project, videos=[shot, *followers])
+        except ApiError:
+            followers_ok = False
+        else:
+            followers_ok = True
+        if followers_ok:
+            for item in followers:
+                item.video_status, item.video_error = "waiting", None
+            return followers
+    project_billing.hold(session, project, videos=[shot])
+    for item in followers:
+        item.video_error = FOLLOWERS_SHORT
+    return []
 
 
 def _previous(

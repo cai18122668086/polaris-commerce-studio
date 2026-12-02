@@ -47,7 +47,8 @@ IMAGE = "gen_image"
 VIDEO = "gen_video"
 DEFAULT_IMAGE_MODEL = "gpt-image-2"
 DEFAULT_VIDEO_MODEL = "muse-video"
-AUTO_RETRIES = 2  # 上游文字回复式拒绝：同一镜头最多自动重提几次
+AUTO_RETRIES = 2  # 文字回复式拒绝、网关繁忙、连不上合计：同一镜头最多自动重提几次
+CONNECT_RETRIES = 1  # 其中连不上通道（可能已建任务）最多几次
 
 
 # ------------------------------------------------------------------ models
@@ -222,10 +223,16 @@ def after_change(
         )
 
 
-def bump_retry(session: Session, shot_id: str) -> int | None:
+def bump_retry(session: Session, shot_id: str, kind: str = "") -> int | None:
     """One automatic resubmission of this shot's clip (see ``gen_billing``)."""
     return billing.bump_retries(
-        session, shot_id, owner_type=OWNER_TYPE, action=VIDEO, limit=AUTO_RETRIES
+        session,
+        shot_id,
+        owner_type=OWNER_TYPE,
+        action=VIDEO,
+        limit=AUTO_RETRIES,
+        kind=kind,
+        kind_limit=CONNECT_RETRIES if kind == "connect" else None,
     )
 
 

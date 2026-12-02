@@ -33,6 +33,23 @@ class EcomVideoError(Exception):
         self.message = message
 
 
+class SubmitBusy(EcomVideoError):
+    """A submission that did not get through: worth resubmitting later.
+
+    ``kind`` is ``gateway`` (502/503/504 from the gateway) or ``connect`` (no
+    answer at all; the channel may have created the task anyway).
+    """
+
+    def __init__(self, code: str, message: str, *, kind: str):
+        super().__init__(code, message)
+        self.kind = kind
+
+
+# 网关 502/503/504：通道没接下这次提交
+GATEWAY_BUSY = {502, 503, 504}
+BUSY_MESSAGE = "视频线路繁忙，这个镜头没有提交成功，请稍后重试。"
+
+
 @dataclass(frozen=True)
 class VideoModel:
     id: str
@@ -376,9 +393,11 @@ def submit_video(
             timeout=120,
         )
     except httpx.HTTPError:
-        # 不自动重发：超时的那次可能已经建了任务并计费。
-        raise EcomVideoError(
-            "ECOM_VIDEO_SUBMIT_UNAVAILABLE", "视频服务暂时连不上，请稍后重试。"
+        # 引擎最多自动重发 1 次：超时的那次可能已经建了任务（约 ¥0.2，总控定的取舍）
+        raise SubmitBusy(
+            "ECOM_VIDEO_SUBMIT_UNAVAILABLE",
+            "视频服务暂时连不上，请稍后重试。",
+            kind="connect",
         ) from None
     if response.status_code >= 400:
         logger.warning(
@@ -387,6 +406,8 @@ def submit_video(
             response.status_code,
             response.text[:300],
         )
+        if response.status_code in GATEWAY_BUSY:
+            raise SubmitBusy("ECOM_VIDEO_SUBMIT_BUSY", BUSY_MESSAGE, kind="gateway")
         if (
             "source_fetch_failed" in response.text
             or "reference_images_unreachable" in response.text

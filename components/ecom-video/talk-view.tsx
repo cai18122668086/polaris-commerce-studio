@@ -24,7 +24,7 @@ function ShotCard({ group, project, api, view, locked, onImage, onVideo }: {
   const redo = Boolean(shot) && !working && (view === "ready" || failed);
   const number = group.index + 1;
   const title = [group.kind, group.scale].filter(Boolean).join(" · ") || `镜头 ${number}`;
-  const status = shot ? talkShotStatus(shot, view === "producing") : talkShotStatus({ image_status: "idle", video_status: "idle", seconds: 0 }, view === "producing");
+  const status = talkShotStatus(shot ?? { image_status: "idle", video_status: "idle", seconds: 0 }, view);
   const reason = !shot || !failed ? "" : shot.video_status === "failed"
     ? shot.video_error?.trim() || "视频没有生成出来，可以重试。" : shot.image_error?.trim() || "首帧图没有出来，可以重试。";
   return <article className={`${styles.tile} ${styles.talkTile}`}>
@@ -33,7 +33,7 @@ function ShotCard({ group, project, api, view, locked, onImage, onVideo }: {
         ? <video src={api.file(project.id, shot.video_file)} poster={api.file(project.id, shot.image_file)} controls playsInline preload="metadata" />
         : shot?.image_file
           ? <img src={api.file(project.id, shot.image_file)} alt={`镜头 ${number} 首帧图`} />
-          : <div className={styles.blank}><b>{pad(number)}</b><span>{group.lines.map(line => line.action).filter(Boolean).join("；")}</span></div>}
+          : <div className={styles.blank}><b>{pad(number)}</b>{!working && <span>{group.lines.map(line => line.action).filter(Boolean).join("；")}</span>}</div>}
       {working && <div className={styles.veil}><LoaderCircle size={18} className={styles.spin} /><span>{status}</span></div>}
       {failed && <p className={styles.failStrip} role="status"><CircleAlert size={13} /><span>{reason} 这一镜预扣的积分已退回。</span></p>}
     </div>
@@ -156,16 +156,14 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
             : <button type="button" className={styles.secondary} disabled={Boolean(pending) || !quote} title={quoteDetail(quote) || undefined} onClick={() => run("produce", () => api.talkProduce(project.id))}>{quoteLabel(quote, "重新生成")}</button>)}
           {failure.step === "compose" && <button type="button" className={styles.secondary} disabled={Boolean(pending)} onClick={() => run("compose", () => api.compose(project.id))}>重新合成</button>}
         </div>}
+        {script && project.final_file && (view === "ready" || view === "producing") && <div className={styles.talkFinal}>
+          <div className={styles.mat}><video src={api.file(project.id, project.final_file)} controls playsInline preload="metadata" /></div>
+          <div><strong>成片</strong>
+            <p>{view === "ready" ? `约 ${script.target_seconds} 秒 · 配音${script.subtitles ? "和字幕" : "，不带字幕"}` : "正在更新。这是上一版，新的做好后自动换上。"}</p></div>
+        </div>}
         {script && view !== "writing" && view !== "script_failed" && <div className={styles.board}>
           {groups.map(group => <ShotCard key={group.index} group={group} project={project} api={api} view={view} locked={Boolean(pending)}
             onImage={id => run("shot", () => api.image(project.id, id))} onVideo={id => run("shot", () => api.video(project.id, id))} />)}
-          {project.final_file && <article className={`${styles.tile} ${styles.finalTile} ${styles.talkTile}`}>
-            <div className={styles.mat}><video src={api.file(project.id, project.final_file)} controls playsInline preload="metadata" /></div>
-            <div className={styles.tileMeta}><b>成片</b><strong>{view === "ready" ? `配音${script.subtitles ? " + 字幕" : ""}` : "正在更新"}</strong>
-              {view === "ready"
-                ? <a href={api.file(project.id, project.final_file, true)} download><Download size={13} />下载</a>
-                : <span>这是上一版，新的做好后自动换上</span>}</div>
-          </article>}
         </div>}
       </div>
       {view === "confirm" && script && <ConfirmDock script={script} quote={quote} quoteFailed={quoteFailed} pending={pending} error={error}

@@ -46,8 +46,8 @@ export function ScriptPanel({ project, script, editable, onSaveLine }: {
   const length = talkLength(script);
   return <section className={styles.group}>
     <h3>口播稿<small>{script.chars} 字 · 预计 {length.seconds} 秒</small></h3>
-    <p className={styles.talkLength} data-warn={length.over ? true : undefined}>{length.note}{editable ? "。点句子可以改，画面跟着句子走。" : ""}</p>
-    {script.warnings.length > 0 && <ul className={styles.notes}>{script.warnings.map(item => <li key={item}>{item}</li>)}</ul>}
+    {editable && <p className={styles.talkLength}><span data-warn={length.over ? true : undefined}>{length.note}</span>。点句子可以改，画面跟着句子走。</p>}
+    {editable && script.warnings.length > 0 && <ul className={styles.notes}>{script.warnings.map(item => <li key={item}>{item}</li>)}</ul>}
     {groups.filter(group => group.lines.length > 0).map(group => <div key={group.index} className={styles.talkGroup}>
       <h4>镜头 {group.index + 1}{(group.kind || group.scale) && <span>{[group.kind, group.scale].filter(Boolean).join(" · ")}</span>}</h4>
       <ol className={styles.script}>{group.lines.map(line =>

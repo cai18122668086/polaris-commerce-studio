@@ -144,15 +144,17 @@ test("失败在哪一步：后端给了就用，否则按镜头、成片、配�
 });
 
 test("镜头卡片状态", () => {
-  assert.equal(talkShotStatus(shot(), false), "确认口播稿后生成");
-  assert.equal(talkShotStatus(shot(), true), "排队中");
-  assert.equal(talkShotStatus(shot({ image_status: "running" }), true), "正在出首帧图");
-  assert.equal(talkShotStatus(shot({ image_status: "ready" }), true), "首帧图已出，等出视频");
-  assert.equal(talkShotStatus(shot({ image_status: "ready", video_status: "running", video_stage: "queued" }), true), "视频排队中");
-  assert.equal(talkShotStatus(shot({ image_status: "ready", video_status: "running" }), true), "视频生成中");
-  assert.equal(talkShotStatus(shot({ image_status: "ready", video_status: "ready" }), false), "视频已出 · 8 秒");
-  assert.equal(talkShotStatus(shot({ image_status: "failed" }), true), "首帧图没出来");
-  assert.equal(talkShotStatus(shot({ image_status: "ready", video_status: "failed" }), true), "视频没出来");
+  assert.equal(talkShotStatus(shot(), "confirm"), "确认口播稿后生成");
+  assert.equal(talkShotStatus(shot(), "producing"), "排队中");
+  assert.equal(talkShotStatus(shot(), "failed"), "待生成");
+  assert.equal(talkShotStatus(shot({ image_status: "running" }), "producing"), "正在出首帧图");
+  assert.equal(talkShotStatus(shot({ image_status: "ready" }), "producing"), "首帧图已出，等出视频");
+  assert.equal(talkShotStatus(shot({ image_status: "ready" }), "failed"), "首帧图已出");
+  assert.equal(talkShotStatus(shot({ image_status: "ready", video_status: "running", video_stage: "queued" }), "producing"), "视频排队中");
+  assert.equal(talkShotStatus(shot({ image_status: "ready", video_status: "running" }), "producing"), "视频生成中");
+  assert.equal(talkShotStatus(shot({ image_status: "ready", video_status: "ready" }), "ready"), "视频已出 · 8 秒");
+  assert.equal(talkShotStatus(shot({ image_status: "failed" }), "producing"), "首帧图没出来");
+  assert.equal(talkShotStatus(shot({ image_status: "ready", video_status: "failed" }), "failed"), "视频没出来");
 });
 
 test("等待文案：不报预计时间，按登记表的两个时长换说法，始终说可以先离开", () => {

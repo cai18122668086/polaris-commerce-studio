@@ -398,15 +398,16 @@ export function talkFailure(project: TalkProject): TalkFailure | null {
   return { step, title: TALK_FAIL_TITLE[step], reason };
 }
 
-/** 镜头卡片下面的一句状态。producing = 项目是否在生成中（没轮到的镜头显示「排队中」而不是「待生成」）。 */
-export function talkShotStatus(shot: Pick<EcomShot, "image_status" | "video_status" | "video_stage" | "seconds">, producing: boolean) {
+/** 镜头卡片下面的一句状态；还没轮到的镜头按项目所处的状态说话。 */
+export function talkShotStatus(shot: Pick<EcomShot, "image_status" | "video_status" | "video_stage" | "seconds">, view: TalkView) {
+  const producing = view === "producing";
   if (shot.video_status === "failed") return "视频没出来";
   if (shot.image_status === "failed") return "首帧图没出来";
   if (shot.video_status === "running" || shot.video_status === "waiting") return shot.video_stage === "queued" ? "视频排队中" : "视频生成中";
   if (shot.image_status === "running") return "正在出首帧图";
   if (shot.video_status === "ready") return `视频已出 · ${shot.seconds} 秒`;
   if (shot.image_status === "ready") return producing ? "首帧图已出，等出视频" : "首帧图已出";
-  return producing ? "排队中" : "确认口播稿后生成";
+  return producing ? "排队中" : view === "confirm" ? "确认口播稿后生成" : "待生成";
 }
 
 /**

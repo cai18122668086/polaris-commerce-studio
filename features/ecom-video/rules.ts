@@ -311,7 +311,7 @@ const TALK_COPY: Record<string, TalkCopy> = {
   handheld: HANDHELD_COPY,
   wear: {
     lead: "模特把衣服或鞋穿上身：全身亮相、细节、侧身走两步、回到正面。全程画外音讲解，逐句字幕。",
-    slot: "服装或鞋的图片",
+    slot: "服装或鞋",
     imageHint: "上传服装或鞋的图片，白底图或平铺图都可以。这个功能适合衣服、鞋、包这类穿戴的商品。",
     namePlaceholder: "例如：燕麦色粗针织开衫",
     pointsPlaceholder: "写几条卖点，大白话就行。\n例如：粗针织，软糯不扎；V 领五颗扣，敞着穿、扣上都行；下摆两个贴袋。\n面料成分和尺码写了才会讲，没写的不会编。",

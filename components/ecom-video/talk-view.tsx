@@ -1,0 +1,185 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { CircleAlert, Download, LoaderCircle, RefreshCw } from "lucide-react";
+import type { EcomCatalog, EcomProject, EcomVideoApi, TalkQuote } from "@/features/ecom-video/api";
+import { failureText } from "@/features/ecom-video/errors";
+import { optionsWithCurrent, quoteDetail, quoteLabel, shotFailed, shotWorking, talkBusy, talkFailure, talkGroups, talkShotStatus, talkSteps, talkView, talkWait, voiceName, type TalkGroup, type TalkStepKey, type TalkView as TalkViewState } from "@/features/ecom-video/rules";
+import { useWaitClock } from "@/features/ecom-video/wait-clock";
+import { ConfirmDock, SceneGroup, ScriptPanel } from "./talk-script";
+import styles from "./ecom-video.module.css";
+
+const pad = (value: number) => String(value).padStart(2, "0");
+const DOING: Record<TalkStepKey, string> = { voice: "正在配音", frames: "正在出首帧图", videos: "正在出视频", compose: "正在合成配音和字幕" };
+const REFUND_NOTE = "没做成的部分，预扣的积分已退回。";
+
+/** 一个镜头：有视频放视频，没有放首帧图，都没有时写这一镜要拍的动作。 */
+function ShotCard({ group, project, api, view, locked, onImage, onVideo }: {
+  group: TalkGroup; project: EcomProject; api: EcomVideoApi; view: TalkViewState; locked: boolean; onImage: (shotId: string) => void; onVideo: (shotId: string) => void;
+}) {
+  const shot = group.shot;
+  const working = shot ? shotWorking(shot) : false;
+  const failed = shot ? !working && shotFailed(shot) : false;
+  // 成片后可以单镜重做；失败的镜头随时可以重试
+  const redo = Boolean(shot) && !working && (view === "ready" || failed);
+  const number = group.index + 1;
+  const title = [group.kind, group.scale].filter(Boolean).join(" · ") || `镜头 ${number}`;
+  const status = shot ? talkShotStatus(shot, view === "producing") : talkShotStatus({ image_status: "idle", video_status: "idle", seconds: 0 }, view === "producing");
+  const reason = !shot || !failed ? "" : shot.video_status === "failed"
+    ? shot.video_error?.trim() || "视频没有生成出来，可以重试。" : shot.image_error?.trim() || "首帧图没有出来，可以重试。";
+  return <article className={`${styles.tile} ${styles.talkTile}`}>
+    <div className={styles.mat}>
+      {shot?.video_file
+        ? <video src={api.file(project.id, shot.video_file)} poster={api.file(project.id, shot.image_file)} controls playsInline preload="metadata" />
+        : shot?.image_file
+          ? <img src={api.file(project.id, shot.image_file)} alt={`镜头 ${number} 首帧图`} />
+          : <div className={styles.blank}><b>{pad(number)}</b><span>{group.lines.map(line => line.action).filter(Boolean).join("；")}</span></div>}
+      {working && <div className={styles.veil}><LoaderCircle size={18} className={styles.spin} /><span>{status}</span></div>}
+      {failed && <p className={styles.failStrip} role="status"><CircleAlert size={13} /><span>{reason} 这一镜预扣的积分已退回。</span></p>}
+    </div>
+    <div className={styles.tileMeta}>
+      <b>{pad(number)}</b>
+      <strong>{title}</strong>
+      <span data-warn={failed || undefined}>{status}</span>
+      {redo && shot && <span className={styles.talkActs}>
+        <button type="button" disabled={locked} title="重出这一镜的首帧图，再重出视频，做完自动重新合成；按这一镜的首帧图和视频计积分" onClick={() => onImage(shot.id)}>重出画面</button>
+        {shot.image_status === "ready" && <button type="button" disabled={locked} title="首帧图不变，只重做这一镜的视频，做完自动重新合成；按这一镜的视频计积分" onClick={() => onVideo(shot.id)}>重做视频</button>}
+      </span>}
+    </div>
+  </article>;
+}
+
+/** 手持讲解的项目页：同一页按状态换内容（写稿中 → 确认口播稿 → 生成中 → 成片 / 失败）。 */
+export function TalkView({ project, catalog, api, setProject }: { project: EcomProject; catalog: EcomCatalog; api: EcomVideoApi; setProject: (project: EcomProject) => void }) {
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState("");
+  const [quoteState, setQuoteState] = useState<{ key: string; value?: TalkQuote; failed?: boolean }>();
+  const [quoteTry, setQuoteTry] = useState(0);
+  const run = (key: string, action: () => Promise<EcomProject>) => {
+    if (pending) return;
+    setPending(key); setError("");
+    void action().then(setProject).catch(reason => setError(failureText(reason))).finally(() => setPending(""));
+  };
+
+  const view = talkView(project);
+  // 写稿中、生成中每 4 秒刷新；读不到就下次再试
+  const busy = talkBusy(project);
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setTimeout(() => { void api.get(project.id).then(setProject).catch(() => undefined); }, 4000);
+    return () => clearTimeout(timer);
+  }, [api, busy, project, setProject]);
+
+  const script = project.script ?? undefined;
+  const produce = project.produce;
+  const shots = project.shots;
+  const failure = talkFailure(project);
+  const steps = talkSteps(project);
+  const voices = catalog.voices ?? [];
+
+  // 所需积分：确认稿时、以及整次生成要重来时读；改了句子或配音后重读
+  const restart = view === "failed" && (failure?.step === "voice" || failure?.step === "produce");
+  const quoteKey = view === "confirm" || restart ? `${project.id}:${script?.chars ?? 0}:${script?.voice ?? ""}:${quoteTry}` : "";
+  useEffect(() => {
+    if (!quoteKey) return;
+    let alive = true;
+    void api.talkQuote(project.id).then(value => { if (alive) setQuoteState({ key: quoteKey, value }); }).catch(() => { if (alive) setQuoteState({ key: quoteKey, failed: true }); });
+    return () => { alive = false; };
+  }, [api, project.id, quoteKey]);
+  const quote = quoteState?.key === quoteKey ? quoteState.value : undefined;
+  const quoteFailed = quoteState?.key === quoteKey && Boolean(quoteState.failed);
+
+  const elapsedOf = useWaitClock(`talk:${project.id}`, view === "producing" ? ["produce"] : []);
+  const elapsed = elapsedOf("produce", produce?.started_at);
+
+  const rewrite = () => { if (window.confirm("重写一版会替换现在的口播稿，改过的句子不保留。")) run("rewrite", () => api.talkScript(project.id, "rewrite")); };
+  const changeScene = () => { if (window.confirm("换一个场景，口播稿会按新场景重写，改过的句子不保留。")) run("scene", () => api.talkScript(project.id, "scene")); };
+  const pickVoice = (id: string) => {
+    if (!script || id === script.voice) return;
+    if (view === "ready" && !window.confirm(`换成「${voiceName(voices, id)}」？会重新配音并重新合成，按配音计一次积分；镜头视频不重出。`)) return;
+    run("voice", () => api.talkSettings(project.id, { voice: id }));
+  };
+  const settable = (view === "confirm" || view === "ready") && !pending;
+  const doing = steps.find(step => step.state === "doing");
+  const label = project.scenario_title || "手持讲解";
+  const groups = script ? talkGroups(script.lines, shots) : [];
+  const name = String(project.product.name ?? "");
+  const price = String(project.product.price ?? "");
+
+  return <>
+    <aside className={styles.rail}>
+      <div className={styles.railScroll}>
+        <section className={styles.group}>
+          <h3>商品</h3>
+          <div className={styles.thumbs}>{project.product_images.map((file, index) => <figure key={file}>
+            <img src={api.file(project.id, file)} alt={`商品图 ${index + 1}`} />
+          </figure>)}</div>
+          {(name || price) && <p className={styles.readout}>{[name, price ? `价格 ${price}` : ""].filter(Boolean).join("\n")}</p>}
+        </section>
+        {script && view !== "script_failed" && <>
+          <SceneGroup script={script} editable={view === "confirm"} busy={Boolean(pending)} onChangeScene={changeScene} />
+          <ScriptPanel project={project} script={script} editable={view === "confirm"} onSaveLine={(index, text) => api.talkLine(project.id, index, text).then(setProject)} />
+          <section className={styles.group}>
+            <h3>配音和字幕</h3>
+            <div className={styles.row}><span>配音</span>
+              <select value={script.voice} aria-label="配音" disabled={!settable} onChange={event => pickVoice(event.target.value)}>
+                {optionsWithCurrent(voices.map(item => ({ id: item.id, label: item.name })), script.voice).map(item => <option key={item.id} value={item.id} disabled={item.retired}>{item.label}</option>)}
+              </select></div>
+            <div className={styles.switchRow}>
+              <div><strong>字幕</strong><p className={styles.hint} id={`talk-subtitles-${project.id}`}>按口播逐句显示在画面下方。</p></div>
+              <button type="button" role="switch" aria-checked={script.subtitles} aria-label="字幕" aria-describedby={`talk-subtitles-${project.id}`} className={styles.switch}
+                disabled={!settable} onClick={() => run("subtitles", () => api.talkSettings(project.id, { subtitles: !script.subtitles }))}><span /></button>
+            </div>
+            {view === "ready" && <p className={styles.hint}>换配音会重新配音并重新合成，按配音计一次积分，镜头视频不重出。开关字幕只重新合成，不扣积分。</p>}
+          </section>
+        </>}
+      </div>
+    </aside>
+
+    <section className={styles.canvas} style={{ ["--tile" as string]: "206px" }}>
+      <div className={styles.canvasBar}>
+        <div className={styles.canvasTitle}><h1>{project.title}</h1>
+          <span>{label} · 竖屏{script ? ` · ${shots.length ? `${shots.length} 个镜头，` : ""}约 ${script.target_seconds} 秒` : ""}</span></div>
+        {script && view !== "writing" && view !== "script_failed" && <ol className={styles.progress}>{steps.map(step =>
+          <li key={step.key} data-done={step.state === "done" || undefined}>{step.label}<b data-warn={step.state === "failed" || undefined}>{step.value}</b></li>)}</ol>}
+      </div>
+      <div className={styles.stage}>
+        {view === "writing" && <div className={styles.notice}><LoaderCircle size={20} className={styles.spin} /><div><strong>正在写口播稿</strong><p>通常不到一分钟，这一步不扣费。可以先离开，回来在「生成历史」里继续。</p></div></div>}
+        {view === "script_failed" && <div className={styles.notice} role="alert"><div><strong data-warn>口播稿没有写出来</strong><p>{project.plan_error || "这次没有拿到口播稿，可以重写一版。"}</p></div>
+          <button type="button" className={styles.secondary} disabled={Boolean(pending)} onClick={() => run("rewrite", () => api.talkScript(project.id, "rewrite"))}><RefreshCw size={14} />重写一版</button></div>}
+        {view === "confirm" && script?.dense_text && <p className={styles.talkTip}><CircleAlert size={14} />这类包装上的小字可能走样，效果会差一档。</p>}
+        {view === "producing" && <p className={styles.talkTip} role="status"><LoaderCircle size={14} className={styles.spin} />{talkWait(produce, elapsed)}</p>}
+        {view === "failed" && failure && <div className={`${styles.notice} ${styles.talkNotice}`} role="alert">
+          <div><strong data-warn>{failure.title}</strong><p>{failure.reason} {REFUND_NOTE}{failure.step === "frames" || failure.step === "videos" ? "在下面失败的镜头上重试，做完会自动接着合成。" : ""}</p></div>
+          {restart && (quoteFailed && !quote
+            ? <button type="button" className={styles.secondary} disabled={Boolean(pending)} onClick={() => setQuoteTry(value => value + 1)}>重新读取积分</button>
+            : <button type="button" className={styles.secondary} disabled={Boolean(pending) || !quote} title={quoteDetail(quote) || undefined} onClick={() => run("produce", () => api.talkProduce(project.id))}>{quoteLabel(quote, "重新生成")}</button>)}
+          {failure.step === "compose" && <button type="button" className={styles.secondary} disabled={Boolean(pending)} onClick={() => run("compose", () => api.compose(project.id))}>重新合成</button>}
+        </div>}
+        {script && view !== "writing" && view !== "script_failed" && <div className={styles.board}>
+          {groups.map(group => <ShotCard key={group.index} group={group} project={project} api={api} view={view} locked={Boolean(pending)}
+            onImage={id => run("shot", () => api.image(project.id, id))} onVideo={id => run("shot", () => api.video(project.id, id))} />)}
+          {project.final_file && <article className={`${styles.tile} ${styles.finalTile} ${styles.talkTile}`}>
+            <div className={styles.mat}><video src={api.file(project.id, project.final_file)} controls playsInline preload="metadata" /></div>
+            <div className={styles.tileMeta}><b>成片</b><strong>{view === "ready" ? `配音${script.subtitles ? " + 字幕" : ""}` : "正在更新"}</strong>
+              {view === "ready"
+                ? <a href={api.file(project.id, project.final_file, true)} download><Download size={13} />下载</a>
+                : <span>这是上一版，新的做好后自动换上</span>}</div>
+          </article>}
+        </div>}
+      </div>
+      {view === "confirm" && script && <ConfirmDock script={script} quote={quote} quoteFailed={quoteFailed} pending={pending} error={error}
+        onRewrite={rewrite} onProduce={() => run("produce", () => api.talkProduce(project.id))} onQuoteRetry={() => setQuoteTry(value => value + 1)} />}
+      {view === "producing" && <div className={styles.dock}>
+        {error && <p role="alert" className={styles.error} title={error}>{error}</p>}
+        <span className={styles.dockNote}><LoaderCircle size={14} className={styles.spin} />{doing ? DOING[doing.key] : "生成中"}，可以先离开</span>
+      </div>}
+      {view === "ready" && project.final_file && <div className={styles.dock}>
+        {error && <p role="alert" className={styles.error} title={error}>{error}</p>}
+        <span className={styles.dockNote}>哪个镜头不满意，单独重做那一个</span>
+        <a className={styles.dockPrimary} href={api.file(project.id, project.final_file, true)} download><Download size={15} />下载成片</a>
+      </div>}
+      {error && view !== "confirm" && view !== "producing" && !(view === "ready" && project.final_file) && <p role="alert" className={`${styles.error} ${styles.floatError}`}>{error}</p>}
+    </section>
+  </>;
+}

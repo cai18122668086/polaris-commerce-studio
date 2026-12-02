@@ -1,0 +1,128 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ImagePlus, LoaderCircle, Square, Volume2, X } from "lucide-react";
+import type { EcomCatalog, EcomFeature, EcomProject, EcomVideoApi, EcomVoice } from "@/features/ecom-video/api";
+import { failureText } from "@/features/ecom-video/errors";
+import { acceptImages, TALK_NAME_MAX, TALK_POINTS_MAX, TALK_PRICE_MAX, talkMissing, voiceName } from "@/features/ecom-video/rules";
+import { mediaUrl } from "@/lib/api/base-url";
+import { Options, Pill } from "./create-box";
+import styles from "./ecom-video.module.css";
+
+const MAX_IMAGES_FALLBACK = 5;
+
+const LEADS: Record<string, string> = {
+  handheld: "一只手拿着商品，在桌面上边展示边讲。全程配音，逐句字幕，像在家里用手机拍的。",
+};
+
+function useObjectUrls(files: File[]) {
+  const urls = useMemo(() => files.map(file => URL.createObjectURL(file)), [files]);
+  useEffect(() => () => urls.forEach(url => URL.revokeObjectURL(url)), [urls]);
+  return urls;
+}
+
+/** 音色列表：点名字选中，右边的按钮播目录里现成的试听文件（不调配音、不花钱）。 */
+function VoiceList({ voices, value, onPick }: { voices: EcomVoice[]; value: string; onPick: (id: string) => void }) {
+  const [playing, setPlaying] = useState("");
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const stop = () => { audio.current?.pause(); audio.current = null; setPlaying(""); };
+  useEffect(() => () => { audio.current?.pause(); }, []);
+  const toggle = (voice: EcomVoice) => {
+    const url = mediaUrl(voice.preview_url);
+    if (playing === voice.id || !url) { stop(); return; }
+    audio.current?.pause();
+    const next = new Audio(url);
+    audio.current = next;
+    next.onended = () => setPlaying(current => current === voice.id ? "" : current);
+    setPlaying(voice.id);
+    void next.play().catch(() => setPlaying(""));
+  };
+  return <div className={`${styles.options} ${styles.voices}`}>{voices.map(voice => <div key={voice.id} className={styles.voiceRow}>
+    <button type="button" aria-pressed={voice.id === value} onClick={() => { stop(); onPick(voice.id); }}>{voice.name}</button>
+    {voice.preview_url && <button type="button" aria-label={playing === voice.id ? `停止试听 ${voice.name}` : `试听 ${voice.name}`} onClick={() => toggle(voice)}>
+      {playing === voice.id ? <Square size={12} /> : <Volume2 size={14} />}</button>}
+  </div>)}</div>;
+}
+
+/** 电商视频功能的创作框（第一期：手持讲解）：商品图、商品名、卖点、价格；选项只有时长和配音。 */
+export function TalkCreate({ feature, catalog, api, onCreated }: { feature: EcomFeature; catalog: EcomCatalog; api: EcomVideoApi; onCreated: (project: EcomProject) => void }) {
+  const maxImages = feature.max_images || MAX_IMAGES_FALLBACK;
+  const voices = catalog.voices ?? [];
+  const lengths = feature.seconds.length ? feature.seconds : [feature.default_seconds];
+
+  const [images, setImages] = useState<File[]>([]);
+  const [name, setName] = useState("");
+  const [points, setPoints] = useState("");
+  const [price, setPrice] = useState("");
+  const [seconds, setSeconds] = useState(lengths.includes(feature.default_seconds) ? feature.default_seconds : lengths[0]);
+  const [voice, setVoice] = useState(voices[0]?.id ?? "");
+  const [dragging, setDragging] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [fileNote, setFileNote] = useState("");
+  const previews = useObjectUrls(images);
+
+  const addImages = (list: FileList | File[] | null) => {
+    if (!list) return;
+    const { taken, note } = acceptImages(images.length, Array.from(list), maxImages);
+    setFileNote(note);
+    if (taken.length) setImages(current => [...current, ...taken].slice(0, maxImages));
+  };
+  const missing = talkMissing({ images: images.length, name, points });
+  const submit = async () => {
+    if (busy || missing) return;
+    setBusy(true); setError("");
+    try {
+      onCreated(await api.talkCreate({ feature: feature.id, images, name: name.trim(), points: points.trim(), price: price.trim(), seconds, voice }));
+    } catch (reason) { setError(failureText(reason)); } finally { setBusy(false); }
+  };
+
+  return <section className={styles.create}>
+    <header className={styles.createHead}>
+      <h1>{feature.title}</h1>
+      <p>{LEADS[feature.id] ?? feature.summary}</p>
+    </header>
+
+    <div className={styles.box} data-dragging={dragging || undefined}
+      onDragOver={event => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)}
+      onDrop={event => { event.preventDefault(); setDragging(false); addImages(event.dataTransfer.files); }}>
+      <div className={styles.slots}>
+        {previews.map((url, index) => <figure key={url} className={styles.slot}>
+          <img src={url} alt={`商品图 ${index + 1}`} />
+          {index === 0 && <figcaption>主图</figcaption>}
+          <button type="button" aria-label={`移除商品图 ${index + 1}`} onClick={() => { setFileNote(""); setImages(current => current.filter((_, i) => i !== index)); }}><X size={11} /></button>
+        </figure>)}
+        {images.length < maxImages && <label className={`${styles.slot} ${styles.slotAdd}`}>
+          <ImagePlus size={18} /><span>商品图</span><small>{images.length}/{maxImages} 必填</small>
+          <input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={event => { addImages(event.target.files); event.target.value = ""; }} />
+        </label>}
+      </div>
+      <div className={styles.talkFields}>
+        <label><span>商品名</span>
+          <input value={name} maxLength={TALK_NAME_MAX} placeholder="例如：OLAY 烟酰胺身体乳 260ml" onChange={event => setName(event.target.value)} /></label>
+        <label><span>卖点</span>
+          <textarea rows={4} value={points} maxLength={TALK_POINTS_MAX} placeholder={"写几条卖点，大白话就行。\n例如：按压泵头单手能用；质地轻、吸收快、不粘衣服；香味淡。"} onChange={event => setPoints(event.target.value)} /></label>
+        <label><span>价格</span>
+          <input value={price} maxLength={TALK_PRICE_MAX} placeholder="选填，不填就不讲价格。例如：59 元" onChange={event => setPrice(event.target.value)} /></label>
+      </div>
+      <footer className={styles.boxFoot}>
+        <div className={styles.pills}>
+          {lengths.length > 1
+            ? <Pill label="时长" value={`${seconds} 秒`}>{close => <Options items={lengths} value={seconds} render={item => `${item} 秒`} onPick={item => { setSeconds(item); close(); }} />}</Pill>
+            : <span className={styles.pill} data-static><span>时长</span><b>{seconds} 秒</b></span>}
+          {voices.length > 0
+            ? <Pill label="配音" value={voiceName(voices, voice)}>{close => <VoiceList voices={voices} value={voice} onPick={id => { setVoice(id); close(); }} />}</Pill>
+            : <span className={styles.pill} data-static><span>配音</span><b>默认音色</b></span>}
+        </div>
+        <div className={styles.actions}>
+          <button type="button" className={styles.primary} disabled={busy || Boolean(missing)} title={missing || undefined} onClick={() => void submit()}>
+            {busy ? <><LoaderCircle size={15} className={styles.spin} />正在提交</> : "写口播稿"}
+          </button>
+        </div>
+      </footer>
+    </div>
+    {fileNote && <p className={styles.createNote} role="status">{fileNote}</p>}
+    {error && <p role="alert" className={styles.error}>{error}</p>}
+    <p className={styles.boxNote}>系统先写一份口播稿，这一步不扣费；确认后再出片。竖屏，镜头数由系统定。{missing && <span> · {missing}</span>}</p>
+  </section>;
+}

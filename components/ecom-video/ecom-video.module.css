@@ -361,3 +361,44 @@ a.fnItem:hover { background: var(--soft); }
 /* 接上一镜：不能开时的原因 */
 .chainBlock { margin-top: 6px; color: var(--muted); font-size: 12px; line-height: 1.55; }
 .switchRow[data-blocked] .switch { opacity: .45; }
+
+/* ======================================================================
+   第一期 · 手持讲解：创作框的三个输入、音色列表、口播稿、镜头卡片
+   ====================================================================== */
+.talkFields { display: grid; margin-top: 14px; border-top: 1px solid var(--line); }
+.talkFields label { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: start; gap: 12px; padding: 11px 16px; cursor: text; }
+.talkFields label + label { border-top: 1px solid var(--line); }
+.talkFields label:focus-within { outline: 0; }
+.talkFields label > span { padding-top: 2px; color: var(--muted); font-size: 13px; }
+.page .talkFields input, .page .talkFields textarea { padding: 0; border: 0; border-radius: 0; background: transparent; font-size: 15px; line-height: 1.7; }
+.voices { min-width: 190px; }
+.voiceRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px; }
+.voiceRow button + button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; }
+
+.talkScene { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; }
+.talkScene .linkButton { padding: 0; font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; }
+.page .talkLength { margin-top: -4px; color: var(--muted); font-size: 12.5px; }
+.page .talkLength[data-warn] { color: var(--warn); }
+.talkGroup { display: grid; gap: 6px; }
+.talkGroup + .talkGroup { margin-top: 6px; }
+.talkGroup h4 { margin: 0; font-size: 12px; font-weight: 500; }
+.talkGroup h4 span { margin-left: 8px; font-weight: 400; color: var(--faint); }
+.talkLine { display: grid; gap: 2px; min-width: 0; }
+.page .talkLine textarea { padding: 0; border: 0; border-radius: 0; background: transparent; font-size: 13px; line-height: 1.6; field-sizing: content; }
+.talkLine small { color: var(--faint); font-size: 12px; line-height: 1.5; }
+.talkLine small[data-warn] { color: var(--warn); }
+.script li:focus-within { box-shadow: inset 0 0 0 1px var(--ink); }
+
+.page .talkTip { display: flex; align-items: center; gap: 8px; margin-bottom: 22px; color: var(--muted); font-size: 13px; }
+.talkTip svg { flex: none; }
+.notice.talkNotice { max-width: 720px; margin: 0 0 26px; }
+.talkTile .mat { cursor: default; }
+.talkTile:hover .mat { transform: none; box-shadow: 0 1px 1px rgb(30 27 22 / 5%), 0 10px 28px rgb(30 27 22 / 7%); }
+.talkTile .blank span { padding: 0 16px; line-height: 1.6; text-align: center; }
+.talkActs { grid-column: 2; display: flex; gap: 14px; margin-top: 2px; }
+.page .talkActs button { padding: 0; color: var(--muted); font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; }
+.page .talkActs button:hover:not(:disabled) { color: var(--ink); }
+.dockNote { display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; color: rgb(255 255 255 / 72%); font-size: 12.5px; white-space: nowrap; }
+.page .dock a.dockPrimary { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 18px; border-radius: 999px; background: #fff; color: var(--ink); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.page .dock a.dockPrimary:hover { background: #eceae5; }
+@media (max-width: 860px) { .dockNote { display: none; } }

@@ -62,7 +62,8 @@ def test_suite_mg_policies_cover_supported_templates():
         )
     )
     enabled = {row["id"] for row in catalog["templates"] if row.get("enabled", True)}
-    portraits = set(contract()["styles"])
+    # 开拍人像和金句口播自带整片画面，不接图文动效。
+    portraits = set(contract()["styles"]) | {"jinju-01"}
     assert set(windows.BIHUO_TEMPLATES) | portraits == enabled
     assert set(windows.TEMPLATE_POLICIES) == (enabled - portraits) | {
         windows.APPLE_TEMPLATE

@@ -247,6 +247,10 @@ def compile_request(
     size: Sequence[int] = (1080, 1920),
 ) -> dict[str, Any]:
     del fonts, creative_options
+    from app.config import Settings
+
+    settings = Settings()
+    library = Path(settings.video_editing_library_dir)
     source = Path(source_path)
     if tuple(size) != (1080, 1920) or not source.is_file():
         raise ValueError("金句口播需要 1080 × 1920 的口播原片")
@@ -508,7 +512,18 @@ def compile_request(
         "shots": shots,
         "inserts": inserts,
         "sfx": sfx,
-        "music": {"title": _MUSIC[0], "file": _MUSIC[1], "sha256": _MUSIC[2]},
+        "music": {
+            "title": _MUSIC[0],
+            "path": str(
+                Path(settings.video_editing_tasks_dir) / "_template-audio" / _MUSIC[1]
+            ),
+            "sha256": _MUSIC[2],
+        },
+        "fonts": {
+            "__CAP__": str(library / "assets/fonts" / _CAPTION_FONT),
+            "__LABEL__": str(library / "assets/fonts" / _LABEL_FONT),
+            "__NUM__": str(_NUMBER_FONT),
+        },
         "inputs": {"fps": FPS, "captions": captions, "events": events},
     }
 
@@ -524,15 +539,11 @@ def _run(arguments: list[str]) -> subprocess.CompletedProcess[str]:
     )
 
 
-def _layer(config: dict[str, Any], work: Path, library: Path) -> dict[str, int]:
+def _layer(config: dict[str, Any], work: Path) -> dict[str, int]:
     """Transparent text frames; a frame equal to an earlier one is linked."""
     from playwright.sync_api import sync_playwright
 
-    fonts = {
-        "__CAP__": library / "assets/fonts" / _CAPTION_FONT,
-        "__LABEL__": library / "assets/fonts" / _LABEL_FONT,
-        "__NUM__": _NUMBER_FONT,
-    }
+    fonts = {key: Path(value) for key, value in config["fonts"].items()}
     page_text = (HERE / "layer.html").read_text("utf-8")
     for key, path in fonts.items():
         if not path.is_file():
@@ -602,10 +613,6 @@ def _loudness(ffmpeg: str, path: Path, before: list[str]) -> float | None:
 def render_mp4(config: dict[str, Any], output_dir: str | Path) -> Path:
     if config.get("schema") != SCHEMA:
         raise ValueError("Unknown 金句口播 render input")
-    from app.config import Settings
-
-    settings = Settings()
-    library = Path(settings.video_editing_library_dir)
     ffmpeg = config["ffmpeg"]
     source = Path(config["source"])
     for item in config["inserts"]:
@@ -615,7 +622,7 @@ def render_mp4(config: dict[str, Any], output_dir: str | Path) -> Path:
     output.mkdir(parents=True, exist_ok=True)
     work = output / "work"
     work.mkdir()
-    layer = _layer(config, work, library)
+    layer = _layer(config, work)
 
     fps, (width, height) = config["fps"], config["size"]
     total, duration = config["total_frames"], config["duration"]
@@ -700,7 +707,7 @@ def render_mp4(config: dict[str, Any], output_dir: str | Path) -> Path:
     )
     voice, bed, mixed = "[voice]", "", len(sfx) + 1
     music = None
-    track = Path(settings.video_editing_tasks_dir) / "_template-audio" / _MUSIC[1]
+    track = Path(config["music"]["path"])
     if (
         track.is_file()
         and not track.is_symlink()

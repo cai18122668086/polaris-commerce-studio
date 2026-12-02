@@ -39,6 +39,12 @@ ID_PATTERNS: dict[str, str] = {
 }
 # Hosts a signed short-video file may be downloaded from for our own ASR.
 MEDIA_HOST_SUFFIXES = (".xhscdn.com", ".rednotecdn.com", ".xiaohongshu.com")
+# 抖音搜索：供应商自 2026-12-07 起拒收 limit 参数（422）。不带 limit 时每页
+# 实测 11–17 条、约 ¥0.06；原先带 limit=20 是一页约 ¥0.12。一次站内搜索仍以
+# 20 条为目标，不够就按 next_page_token 续翻，最多 2 页：两页最少也有 22 条，
+# 花费不超过改动前的一页（¥0.12）。
+DOUYIN_SEARCH_TARGET_ROWS = 20
+DOUYIN_SEARCH_MAX_PAGES = 2
 
 
 def label(value: Any, limit: int) -> str:
@@ -192,7 +198,6 @@ def search_body(
             "sort": "most_liked",
             "publish_time": publish_time,
             "page_token": page_token,
-            "limit": 20,
         }
     elif platform == "xiaohongshu":
         params = {"keyword": keyword, "sort": "most_liked", "content_type": "video"}
@@ -203,6 +208,69 @@ def search_body(
     if page_token and platform != "douyin":
         params["page_token"] = page_token
     return {"platform": platform, "action": "search", "params": params}
+
+
+def next_token(data: dict[str, Any], sent: str) -> str | None:
+    """A supplier page's usable next-page token, or None when there is none."""
+    token = data.get("next_page_token")
+    if not isinstance(token, str) or not token.strip() or token == sent:
+        return None
+    return token
+
+
+def row_key(row: Any) -> str | None:
+    post = row.get("id") if isinstance(row, dict) else None
+    return str(post) if type(post) in {int, str} and str(post) else None
+
+
+def unique_rows(pages: list[dict[str, Any]]) -> list[Any]:
+    """Rows of several supplier pages in order; a repeated post id is kept once.
+
+    Rows without a usable id are kept as they are so the page normalizer can
+    still count and diagnose them.
+    """
+    seen: set[str] = set()
+    rows: list[Any] = []
+    for page in pages:
+        found = page.get("results")
+        for row in found if isinstance(found, list) else []:
+            key = row_key(row)
+            if key is not None:
+                if key in seen:
+                    continue
+                seen.add(key)
+            rows.append(row)
+    return rows
+
+
+def merge_search_pages(pages: list[dict[str, Any]]) -> dict[str, Any]:
+    """Several supplier pages as one page of the same shape.
+
+    Identity fields come from the first page, the next-page token from the
+    last one, and the charged amounts are added up.
+    """
+    if len(pages) == 1:
+        return pages[0]
+    merged = {**pages[0], "results": unique_rows(pages)}
+    merged.pop("next_page_token", None)
+    if "next_page_token" in pages[-1]:
+        merged["next_page_token"] = pages[-1]["next_page_token"]
+    bills = [page["billing"] for page in pages if isinstance(page.get("billing"), dict)]
+    if bills:
+        billing = {**bills[-1]}
+        if any("charged" in bill for bill in bills):
+            billing["charged"] = any(bill.get("charged") is True for bill in bills)
+        for key in ("charged_usd", "cny"):
+            amounts = [
+                bill[key]
+                for bill in bills
+                if isinstance(bill.get(key), (int, float))
+                and not isinstance(bill[key], bool)
+            ]
+            if amounts:
+                billing[key] = round(sum(amounts), 6)
+        merged["billing"] = billing
+    return merged
 
 
 def detail_body(platform: str, url: str) -> dict[str, Any]:

@@ -114,6 +114,7 @@ def environment(settings: Settings) -> dict[str, str]:
         "TMP",
         "PATH",
         "PLAYWRIGHT_BROWSERS_PATH",
+        "POLARIS_KAIPAI_FONTS_DIR",
     }
     env = {k: v for k, v in os.environ.items() if k.upper() in keep}
     tool_dirs = [

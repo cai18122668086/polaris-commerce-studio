@@ -14,6 +14,8 @@ from PIL import Image, ImageDraw
 from app import ecom_video_pipeline as pipeline
 from app import ecom_video_provider as provider
 from app import ecom_video_scenarios as scenarios
+from app import gen_catalog
+from app import gen_project_billing as project_billing
 from app.ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
 from app.main import create_app
 from app.models import WorkspaceCreditAccountRecord
@@ -279,6 +281,15 @@ def test_catalog_lists_scenarios_and_local_frame_models(ecom):
     assert body["max_product_images"] == 9
     local = {m["id"]: m["local_frames"] for m in body["video_models"]}
     assert local["muse-video"] is True and local["Muse-15秒"] is False
+    assert body["video_models"][0]["id"] == project_billing.DEFAULT_VIDEO_MODEL
+    # 能力与单价来自登记表（合同 3），页面只认这些字段
+    for item in body["video_models"]:
+        spec = gen_catalog.for_upstream("video", item["id"])
+        assert spec is not None
+        assert item["caps"]["first_frame"] is spec.caps.first_frame
+        assert item["caps"]["audio_out"] is spec.caps.audio_out
+        assert item["credits"]["per_second"] == spec.credits.per_second
+        assert item["note"]
 
 
 def test_scenario_project_plans_with_the_scenario_rules_and_voiceover(ecom):

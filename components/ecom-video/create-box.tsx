@@ -5,7 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import { ArrowUpRight, ChevronDown, Film, ImagePlus, LoaderCircle, Wand2, X } from "lucide-react";
 import { type EcomCatalog, type EcomProject, type EcomScenario, type EcomVideoApi } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
-import { acceptImages, missingInput, modelFor, nearest, shotCountFor } from "@/features/ecom-video/rules";
+import { acceptImages, audioBlock, missingInput, modelBlock, modelLine, nearest, secondsBlock, secondsFor, secondsHint, shotCountFor, uploadFrameBlock } from "@/features/ecom-video/rules";
 import { DIGITAL_HUMAN_ROUTE } from "./sections";
 import styles from "./ecom-video.module.css";
 
@@ -40,8 +40,16 @@ function Pill({ label, value, children, wide }: { label: string; value: string; 
   </div>;
 }
 
-function Options<T extends string | number>({ items, value, onPick, render }: { items: T[]; value: T; onPick: (item: T) => void; render?: (item: T) => ReactNode }) {
-  return <div className={styles.options}>{items.map(item => <button key={String(item)} type="button" aria-pressed={item === value} onClick={() => onPick(item)}>{render ? render(item) : String(item)}</button>)}</div>;
+/** 选项列表；blocked 返回非空时这一项置灰，原因写在这一项下面（quiet 时只放在悬停提示里，由弹层统一说明）。 */
+function Options<T extends string | number>({ items, value, onPick, render, blocked, quiet }: {
+  items: T[]; value: T; onPick: (item: T) => void; render?: (item: T) => ReactNode; blocked?: (item: T) => string; quiet?: boolean;
+}) {
+  return <div className={styles.options}>{items.map(item => {
+    const reason = blocked?.(item) ?? "";
+    return <button key={String(item)} type="button" aria-pressed={item === value} disabled={Boolean(reason)} title={reason || undefined} onClick={() => onPick(item)}>
+      {render ? render(item) : String(item)}{reason && !quiet && <small className={styles.optionBlock}>{reason}</small>}
+    </button>;
+  })}</div>;
 }
 
 export type CreateFeature = { kind: "free" } | { kind: "scenario"; scenario: EcomScenario };
@@ -51,10 +59,13 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
   const free = feature.kind === "free";
   const scenario = feature.kind === "scenario" ? feature.scenario : undefined;
   const maxImages = catalog.max_product_images || MAX_IMAGES_FALLBACK;
-  // 可选模型完全由 catalog 决定（后端只放开放的模型，默认的排第一个）
+  // 可选模型完全由 catalog 决定（后端只放启用的模型，默认的排第一个）；能不能选、能选什么只看 catalog 字段
   const models = catalog.video_models;
   const lengths = useMemo(() => [...new Set(models.flatMap(item => item.seconds))].sort((a, b) => a - b), [models]);
   const segmentChoices = useMemo(() => { const list = SEGMENTS.filter(item => lengths.includes(item)); return list.length ? list : lengths; }, [lengths]);
+  // 两种模式都要用图作首帧（上传的图或分镜图）：不收首帧图的模型置灰
+  const usable = (item: (typeof models)[number]) => !modelBlock(item, { firstFrame: true });
+  const fallbackModel = models.find(usable) ?? models[0];
   const middle = scenario ? (scenario.seconds[0] + scenario.seconds[1]) / 2 : 20;
 
   const [images, setImages] = useState<File[]>([]);
@@ -62,8 +73,9 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
   const [consent, setConsent] = useState(false);
   const [text, setText] = useState("");
   const [aspect, setAspect] = useState(catalog.aspects[0] ?? "9:16");
-  const [clipSeconds, setClipSeconds] = useState(nearest(lengths, 8));
-  const [segment, setSegment] = useState(nearest(segmentChoices, 5));
+  const [pickedModel, setPickedModel] = useState("");
+  const [clipSeconds, setClipSeconds] = useState(() => nearest(fallbackModel?.seconds ?? lengths, 8));
+  const [segment, setSegment] = useState(() => secondsFor(fallbackModel, nearest(segmentChoices, 5), segmentChoices));
   const [total, setTotal] = useState(nearest(TOTALS, middle));
   const [firstFrame, setFirstFrame] = useState<"upload" | "generate">("upload");
   const [audio, setAudio] = useState(true);
@@ -74,15 +86,22 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
   const [fileNote, setFileNote] = useState("");
   const previews = useObjectUrls(images);
 
-  const seconds = free ? clipSeconds : segment;
-  const model = modelFor(models, seconds);
-  const modelChoices = models.filter(item => item.seconds.includes(seconds));
-  const [pickedModel, setPickedModel] = useState("");
-  const videoModel = modelChoices.some(item => item.id === pickedModel) ? pickedModel : model?.id ?? "";
-  const local = Boolean(models.find(item => item.id === videoModel)?.local_frames);
-  const totals = TOTALS.filter(item => item >= segment);
-  const target = totals.includes(total) ? total : totals[0] ?? segment;
-  const shotCount = shotCountFor(target, segment, catalog.max_shots);
+  const model = models.find(item => item.id === pickedModel) ?? fallbackModel;
+  const seconds = free ? secondsFor(model, clipSeconds) : secondsFor(model, segment, segmentChoices);
+  const pickModel = (id: string) => {
+    const next = models.find(item => item.id === id);
+    setPickedModel(id);
+    // 新模型没有当前时长档时换到最接近的
+    if (free) setClipSeconds(current => secondsFor(next, current)); else setSegment(current => secondsFor(next, current, segmentChoices));
+  };
+  const secondsReason = (item: number) => secondsBlock(model, item, models);
+  const audioReason = audioBlock(model);
+  const frameReason = uploadFrameBlock(model);
+  const withAudio = audio && !audioReason;
+  const firstFrameUsed = frameReason ? "generate" : firstFrame;
+  const totals = TOTALS.filter(item => item >= seconds);
+  const target = totals.includes(total) ? total : totals[0] ?? seconds;
+  const shotCount = shotCountFor(target, seconds, catalog.max_shots);
 
   const addImages = (list: FileList | File[] | null) => {
     if (!list) return;
@@ -106,8 +125,8 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
       onCreated(await api.create({
         mode: free ? "single" : reference ? "benchmark" : "auto",
         images, reference: free ? undefined : reference, name: "", info: text.trim(), extra: "",
-        aspect, shotCount: free ? 1 : shotCount, shotSeconds: seconds, videoModel,
-        scenario: scenario?.id, firstFrame: free ? (local ? firstFrame : "generate") : undefined, audio,
+        aspect, shotCount: free ? 1 : shotCount, shotSeconds: seconds, videoModel: model?.id ?? "",
+        scenario: scenario?.id, firstFrame: free ? firstFrameUsed : undefined, audio: withAudio,
       }));
     } catch (reason) { setError(failureText(reason)); } finally { setBusy(false); }
   };
@@ -158,21 +177,35 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
       <footer className={styles.boxFoot}>
         <div className={styles.pills}>
           <Pill label="画幅" value={aspect}>{close => <Options items={catalog.aspects} value={aspect} render={aspectLabel} onPick={item => { setAspect(item); close(); }} />}</Pill>
+          {/* 只有一个模型时不给下拉，只显示它是谁；catalog 多于一个时自动变成可选 */}
+          {models.length > 1
+            ? <Pill label="模型" value={model?.label ?? ""} wide>{close => <Options items={models.map(item => item.id)} value={model?.id ?? ""}
+              blocked={id => { const item = models.find(entry => entry.id === id); return item ? modelBlock(item, { firstFrame: true }) : ""; }}
+              render={id => { const item = models.find(entry => entry.id === id); return item ? <><b className={styles.optionName}>{item.label}</b><small className={styles.optionNote}>{modelLine(item)}</small></> : id; }}
+              onPick={id => { pickModel(id); close(); }} />}</Pill>
+            : model && <span className={styles.pill} data-static title={modelLine(model)}><span>模型</span><b>{model.label}</b></span>}
           {free
-            ? <Pill label="时长" value={`${clipSeconds} 秒`}>{close => <Options items={lengths} value={clipSeconds} render={item => `${item} 秒`} onPick={item => { setClipSeconds(item); close(); }} />}</Pill>
+            ? <Pill label="时长" value={`${seconds} 秒`} wide={lengths.some(secondsReason)}>{close => <>
+              <Options items={lengths} value={seconds} render={item => `${item} 秒`} blocked={secondsReason} quiet onPick={item => { setClipSeconds(item); close(); }} />
+              {secondsHint(model, lengths, models) && <p className={styles.hint}>{secondsHint(model, lengths, models)}</p>}
+            </>}</Pill>
             : <>
               <Pill label="成片" value={`${target} 秒`}>{close => <Options items={totals} value={target} render={item => `${item} 秒`} onPick={item => { setTotal(item); close(); }} />}</Pill>
-              <Pill label="单段" value={`${segment} 秒`}>{close => <Options items={segmentChoices} value={segment} render={item => `${item} 秒`} onPick={item => { setSegment(item); close(); }} />}</Pill>
+              <Pill label="单段" value={`${seconds} 秒`} wide={segmentChoices.some(secondsReason)}>{close => <>
+                <Options items={segmentChoices} value={seconds} render={item => `${item} 秒`} blocked={secondsReason} quiet onPick={item => { setSegment(item); close(); }} />
+                {secondsHint(model, segmentChoices, models) && <p className={styles.hint}>{secondsHint(model, segmentChoices, models)}</p>}
+              </>}</Pill>
             </>}
-          {free && local && <Pill label="首帧" value={firstFrame === "upload" ? "用这张图" : "AI 重新构图"} wide>{close => <>
-            <Options items={["upload", "generate"] as ("upload" | "generate")[]} value={firstFrame} render={item => item === "upload" ? "直接用第一张图" : "按描述重新构图"} onPick={item => { setFirstFrame(item); close(); }} />
+          {free && <Pill label="首帧" value={firstFrameUsed === "upload" ? "用这张图" : "AI 重新构图"} wide>{close => <>
+            <Options items={["upload", "generate"] as ("upload" | "generate")[]} value={firstFrameUsed} render={item => item === "upload" ? "直接用第一张图" : "按描述重新构图"}
+              blocked={item => item === "upload" ? frameReason : ""} onPick={item => { setFirstFrame(item); close(); }} />
             <p className={styles.hint}>直接用图最快；重新构图会先按描述出一张首帧（约 30 秒），商品放进描述里的场景。</p>
           </>}</Pill>}
-          <Pill label="声音" value={audio ? "环境音" : "静音"} wide>{close => <>
-            <Options items={["on", "off"]} value={audio ? "on" : "off"} render={item => item === "on" ? "保留环境音" : "静音，后期配乐"} onPick={item => { setAudio(item === "on"); close(); }} />
-            <p className={styles.hint}>模型只生成环境音，不生成人声和口播。</p>
+          <Pill label="声音" value={withAudio ? "环境音" : "静音"} wide>{close => <>
+            <Options items={["on", "off"]} value={withAudio ? "on" : "off"} render={item => item === "on" ? "保留环境音" : "静音，后期配乐"}
+              blocked={item => item === "on" ? audioReason : ""} onPick={item => { setAudio(item === "on"); close(); }} />
+            <p className={styles.hint}>人物不说话、不对口型；保留的只是环境音，口播要后期配。</p>
           </>}</Pill>
-          {modelChoices.length > 1 && <Pill label="模型" value={models.find(item => item.id === videoModel)?.label ?? ""} wide>{close => <Options items={modelChoices.map(item => item.id)} value={videoModel} render={id => models.find(item => item.id === id)?.label ?? id} onPick={item => { setPickedModel(item); close(); }} />}</Pill>}
         </div>
         <div className={styles.actions}>
           <button type="button" className={styles.ghost} disabled={polishing || !text.trim()} onClick={() => void polish()}>{polishing ? <LoaderCircle size={14} className={styles.spin} /> : <Wand2 size={14} />}AI 润色</button>
@@ -185,10 +218,8 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
     {fileNote && <p className={styles.createNote} role="status">{fileNote}</p>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     <p className={styles.boxNote}>{free
-      ? (local
-        ? `一个镜头，约 2–3 分钟出片。${firstFrame === "upload" ? "第一张图就是视频首帧，比例不同会补边。" : ""}`
-        : `${seconds} 秒档会先按描述出一张首帧，再出视频。`)
-      : `将规划 ${shotCount} 段 × ${segment} 秒，共约 ${shotCount * segment} 秒。这一步只出分镜脚本，确认后再出分镜图和视频。`}
+      ? `一个镜头。${frameReason ? `${frameReason}。` : firstFrameUsed === "upload" ? "第一张图就是视频首帧，比例不同会补边。" : "先按描述出一张首帧，再出视频。"}`
+      : `将规划 ${shotCount} 段 × ${seconds} 秒，共约 ${shotCount * seconds} 秒。这一步只出分镜脚本，确认后再出分镜图和视频。`}
       {missing && <span> · {missing}</span>}</p>
   </section>;
 }

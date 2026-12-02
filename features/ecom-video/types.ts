@@ -21,9 +21,25 @@ export type EcomScenario = {
   placeholder: string;
 };
 
-export type EcomVideoModel = Generated["EcomVideoModelOption"] & {
+/** 登记表（合同 3）里的模型能力；页面只按这些判断选项能不能用。 */
+export type EcomVideoCaps = {
+  text_only: boolean;
+  first_frame: boolean;
+  last_frame: boolean;
+  max_ref_images: number;
+  max_ref_videos: number;
+  max_ref_audios: number;
+  audio_out: boolean;
+};
+
+export type EcomVideoCredits = { base: number; per_second: number; per_item: number };
+
+export type EcomVideoModel = Omit<Generated["EcomVideoModelOption"], "caps" | "credits"> & {
   /** 本机图片可直接作首帧（宫格分镜图、上一镜尾帧、上传的图） */
   local_frames?: boolean;
+  /** 登记表查不到的模型没有 caps，按只收首帧处理 */
+  caps?: EcomVideoCaps | null;
+  credits?: EcomVideoCredits | null;
 };
 
 export type EcomCatalog = Omit<Generated["EcomVideoCatalog"], "video_models"> & {

@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session, object_session
 from . import ecom_video_pipeline as pipeline
 from . import ecom_video_provider as provider
 from . import ecom_video_scenarios as scenarios
+from . import gen_catalog
 from . import gen_project_billing as project_billing
 from .auth import SessionDependency, WorkspaceContext, require_workspace_write
 from .config import Settings
@@ -361,6 +362,24 @@ async def _store(upload: UploadFile, target: Path, limit: int, too_large: str) -
 # ------------------------------------------------------------------ 目录与项目
 
 
+class EcomVideoModelCaps(StrictVideoModel):
+    """登记表（合同 3）里的能力；页面只按这些判断选项能不能用，不认模型名。"""
+
+    text_only: bool = True
+    first_frame: bool = False
+    last_frame: bool = False
+    max_ref_images: int = 0
+    max_ref_videos: int = 0
+    max_ref_audios: int = 0
+    audio_out: bool = False
+
+
+class EcomVideoModelCredits(StrictVideoModel):
+    base: int = 0
+    per_second: int = 0
+    per_item: int = 0
+
+
 class EcomVideoModelOption(StrictVideoModel):
     id: str
     label: str
@@ -370,6 +389,9 @@ class EcomVideoModelOption(StrictVideoModel):
     # 本机图片可直接作首帧（宫格裁出的分镜图、上一镜尾帧、上传的图）；
     # false 的模型只收通道托管的公网图片地址，只能用逐张出的分镜图
     local_frames: bool = False
+    # 视频模型才有：来自登记表；登记表里查不到时为空，页面按「只收首帧」处理
+    caps: EcomVideoModelCaps | None = None
+    credits: EcomVideoModelCredits | None = None
 
 
 class EcomVideoScenario(StrictVideoModel):
@@ -415,16 +437,13 @@ def catalog(request: Request, workspace: VideoWorkspace) -> dict[str, Any]:
     settings: Settings = request.app.state.settings
     return {
         "enabled": settings.ecom_video_enabled,
+        # 默认模型排第一个：创作框不选时就用它
         "video_models": [
-            {
-                "id": model.id,
-                "label": model.label,
-                "note": model.note,
-                "seconds": list(model.seconds),
-                "resolutions": list(model.resolutions),
-                "local_frames": model.reference == "data",
-            }
-            for model in provider.VIDEO_MODELS
+            _video_model_option(model)
+            for model in sorted(
+                provider.VIDEO_MODELS,
+                key=lambda item: item.id != project_billing.DEFAULT_VIDEO_MODEL,
+            )
             if project_billing.video_enabled(model.id)
         ],
         "scenarios": scenarios.catalog(),
@@ -444,6 +463,31 @@ def catalog(request: Request, workspace: VideoWorkspace) -> dict[str, Any]:
         "max_product_images": MAX_PRODUCT_IMAGES,
         "max_shots": pipeline.MAX_SHOTS,
     }
+
+
+def _video_model_option(model: provider.VideoModel) -> dict[str, Any]:
+    """One video model for the create box / shot inspector.
+
+    Seconds and resolutions are what the project flow submits with; note, caps and
+    credits come from the registry (合同 3), so the page never branches on a name.
+    """
+    option: dict[str, Any] = {
+        "id": model.id,
+        "label": model.label,
+        "note": model.note,
+        "seconds": list(model.seconds),
+        "resolutions": list(model.resolutions),
+        "local_frames": model.reference == "data",
+    }
+    spec = gen_catalog.for_upstream("video", model.id)
+    if spec is not None:
+        entry = gen_catalog.public(spec)
+        option.update(
+            note=entry["note"] or model.note,
+            caps=entry["caps"],
+            credits=entry["credits"],
+        )
+    return option
 
 
 def _local_frames(model_id: str) -> bool:

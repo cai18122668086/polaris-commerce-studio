@@ -105,7 +105,12 @@ def test_put_get_list_delete(canvas):
         "node_count": 1,
         "node_kinds": {"image": 1},
         "cover_key": "image:0",
+        "cover_asset_id": None,
     }
+    # 上传原件的封面经 blobs 换成资产 id，列表页直接取缩略图
+    client.put(f"{root}/storage/blobs/image:0", json={"value": {"asset_id": "ast_c0"}})
+    summary = client.get(f"{root}/storage/projects?summary=true").json()[0]["value"]
+    assert summary["cover_asset_id"] == "ast_c0"
 
     assert client.delete(f"{root}/storage/projects/p1").status_code == 204
     assert client.get(f"{root}/storage/projects").json() == []

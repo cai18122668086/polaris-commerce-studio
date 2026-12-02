@@ -52,6 +52,7 @@ COLLECTIONS = frozenset(
     }
 )
 KEY_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9:_.\-]{0,199}$")
+ASSET_KEY = re.compile(r"^ast_[A-Za-z0-9]+$")
 MAX_VALUE_BYTES = 5 * 1024 * 1024
 MAX_RECORDS = 20_000  # 每人每个集合
 TEMPLATE_DIR = Path(__file__).parent / "data" / "canvas_templates"
@@ -152,6 +153,28 @@ def project_summary(value: Any) -> dict[str, Any] | None:
     }
 
 
+def _cover_assets(
+    session: Any, workspace: WorkspaceContext, summaries: list[dict[str, Any] | None]
+) -> dict[str, str]:
+    """封面键 → 资产 id：生成结果的键本身就是资产 id，上传原件要查 blobs。"""
+    keys = {str(item["cover_key"]) for item in summaries if item and item["cover_key"]}
+    out = {key: key for key in keys if ASSET_KEY.fullmatch(key)}
+    pending = keys - set(out)
+    if pending:
+        rows = session.scalars(
+            select(EcomCanvasRecord).where(
+                *_scope(workspace, "blobs"),
+                EcomCanvasRecord.key.in_(pending),
+                EcomCanvasRecord.deleted_at.is_(None),
+            )
+        ).all()
+        for row in rows:
+            asset = row.value.get("asset_id") if isinstance(row.value, dict) else None
+            if isinstance(asset, str) and ASSET_KEY.fullmatch(asset):
+                out[row.key] = asset
+    return out
+
+
 # ---------------------------------------------------------------- 存储
 
 
@@ -173,7 +196,12 @@ def list_records(
         query.order_by(EcomCanvasRecord.updated_at.desc(), EcomCanvasRecord.key)
     ).all()
     if summary and collection == "projects":
-        return [_out(row, project_summary(row.value)) for row in rows]
+        summaries = [project_summary(row.value) for row in rows]
+        covers = _cover_assets(session, workspace, summaries)
+        for item in summaries:
+            if item is not None:
+                item["cover_asset_id"] = covers.get(str(item.get("cover_key") or ""))
+        return [_out(row, item) for row, item in zip(rows, summaries, strict=True)]
     return [_out(row) for row in rows]
 
 

@@ -6,10 +6,14 @@
 1. 每镜裁到配音需要的长度，**只裁不补**。片段略短于配音时整体放慢，上限 6%；
    再短抛 ``EcomVideoError("ECOM_TALK_CLIP_SHORT", …)``。
 2. 裁掉片头静止：裁掉的长度 = min(检测到的静止时长, 片段比配音多出的部分,
-   ``trim_static_head``)。片段没有富余就不裁。
-3. 混音：片段自带的环境音压到 ``ambient``，配音每句按起始时间叠上去，加限幅。
-4. 字幕：每句按 ``start``–``end`` 显示，画成透明 PNG 再叠加（不依赖 libass）；
-   超过 14 个字的句子分页、按字数分时间。``captions=None`` 就是不要字幕。
+   ``trim_static_head``)。片段没有富余就不裁，所以画面永远不短于配音。
+   静止的判定见 ``FREEZE_NOISE`` 旁边的说明（按 16 个真实片段量出来的）。
+3. 混音：配音每句按起始时间叠好后整体规整到 ``VOICE_LOUDNESS``（约 −16 LUFS，
+   短视频常见的响度），再叠上压到 ``ambient`` 的片段环境音，限幅到 −1.5 dB 以内。
+4. 字幕：每句按 ``start``–``end`` 显示，画成透明 PNG 再叠加（不依赖 libass）。
+   字号是画面宽度的 6%（和 ``ecom_ref_make.render_caption`` 一致），带描边；
+   一行最多 14 个字，长句折成两行居中，两行还放不下才分页、按字数分时间；
+   渲染出来比画面宽就缩字号，不会出画。``captions=None`` 就是不要字幕。
 
 整个合成是一次 ffmpeg 调用，同一进程里同时只跑一个（内存紧，见设计 2.7）。
 """
@@ -26,8 +30,10 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from PIL import Image, ImageDraw, ImageFont
+
 from .config import Settings
-from .ecom_ref_make import caption_pages, render_caption
+from .ecom_ref_make import caption_font
 from .ecom_video_provider import EcomVideoError
 
 logger = logging.getLogger(__name__)
@@ -35,10 +41,23 @@ logger = logging.getLogger(__name__)
 MAX_STRETCH = 1.06  # 片段不够长时最多放慢这么多
 STRETCH_SLACK = 0.04  # 放慢时多留的一点，免得最后差一帧
 SHORT_BY = 0.02  # 片段富余不到这么多就算「不够长」
-CAPTION_LIMIT = 14  # 一页字幕最多几个字
-FREEZE_NOISE = "-60dB"
+CAPTION_LIMIT = 14  # 字幕一行最多几个字（6% 字号时约占画面宽度的 84%）
+CAPTION_LINES = 2  # 一页最多几行
+CAPTION_SIZE = 0.06  # 字号 = 画面宽度的 6%，和 ecom_ref_make.render_caption 一致
+CAPTION_MAX_WIDTH = 0.92  # 字幕图最宽占画面宽度的多少，再宽就缩字号
+CAPTION_CENTER = 0.80  # 字幕块的中心在画面高度的哪里（商品在画面中部，不压住）
+CAPTION_FLOOR = 0.90  # 字幕块的下沿最低到画面高度的哪里
+# 片头静止的判定。拿预览站 4 条真实成片的 16 个 Muse 片段量过（修复轮，
+# ~/work/ecomvideo/fix-run/freeze-measure.json）：真实片段有编码噪点，
+# -60dB 只有 1 个片段量得到片头静止；-50dB 有 5 个（0.21–0.5 秒），同时
+# 镜头中段被判成静止的只有 1 处 0.25 秒；-45dB 片头多量到 2 个，但中段正常的
+# 慢动作有 9 处被判成静止，分不开了。所以取 -50dB。
+FREEZE_NOISE = "-50dB"
 FREEZE_MIN = 0.2  # 静止不到这么久不算
-HEAD_AT = 0.05  # 静止从这个时间点之前开始才算片头静止
+HEAD_AT = 0.15  # 静止从这个时间点之前开始才算片头静止（真实片段常先动两三帧）
+HEAD_JOIN = 0.1  # 片头静止中间隔着一两帧噪点时，接着算同一段
+VOICE_LOUDNESS = -16.0  # 配音规整到的响度（LUFS），短视频平台常见水平
+VOICE_PEAK = -1.5  # 成片峰值上限（dB）
 FPS = 30
 _ONE_AT_A_TIME = threading.Lock()
 
@@ -96,7 +115,7 @@ def compose_talk(
                 timeline = _caption_timeline(captions, total)
                 for number, (start, end, text) in enumerate(timeline):
                     image = work / f"cap-{number:03d}.png"
-                    width, height = render_caption(text, size[0], image)
+                    width, height = render_caption(text.split("\n"), size[0], image)
                     pages.append((start, end, image, width, height))
             args = _args(
                 settings, clips, plans, voice, pages, size, total, ambient, partial
@@ -202,16 +221,29 @@ def _inspect(settings: Settings, video: Path, *, freezes: bool) -> dict[str, Any
         (start, ends[index] if index < len(ends) else None)
         for index, start in enumerate(starts)
     ]
-    head = 0.0
-    if found and found[0][0] <= HEAD_AT:
-        end = found[0][1]
-        head = seconds if end is None else end
     return {
         "seconds": seconds,
         "has_audio": bool(re.search(r"Stream #\S+.*Audio:", text)),
         "freezes": found,
-        "head_static": head,
+        "head_static": head_static(found, seconds),
     }
+
+
+def head_static(found: list[tuple[float, float | None]], seconds: float) -> float:
+    """Where the frozen picture at the very start ends; 0.0 when it starts moving.
+
+    Stretches separated by a frame or two of noise count as one.
+    """
+    if not found or found[0][0] > HEAD_AT:
+        return 0.0
+    reach = 0.0
+    for index, (start, end) in enumerate(found):
+        if index and start - reach > HEAD_JOIN:
+            break
+        if end is None:
+            return seconds
+        reach = end
+    return reach
 
 
 def _run(args: list[str], timeout: int, what: str) -> subprocess.CompletedProcess[str]:
@@ -233,30 +265,162 @@ def _run(args: list[str], timeout: int, what: str) -> subprocess.CompletedProces
 # ------------------------------------------------------------------ 字幕
 
 
+_BREAK = re.compile(r"[，,。！？!?；;、：:\s]+")
+_WORD = re.compile(r"[A-Za-z0-9.+\-]")
+_AFTER = "的了呢吧啊嘛"  # 折行优先落在这些字后面，少把词拆开
+
+
+def _halves(text: str, parts: int) -> list[str]:
+    """Cut ``text`` into ``parts`` nearly equal pieces, not inside a Latin word."""
+    pieces: list[str] = []
+    rest = text
+    for left in range(parts, 1, -1):
+        middle = round(len(rest) / left)
+        best = middle
+        for shift in (0, -1, 1, -2, 2):
+            at = middle + shift
+            if not 0 < at < len(rest):
+                continue
+            if _WORD.match(rest[at - 1]) and _WORD.match(rest[at]):
+                continue
+            if rest[at - 1] in _AFTER or shift == 0:
+                best = at
+                if rest[at - 1] in _AFTER:
+                    break
+        else:
+            while (
+                0 < best < len(rest)
+                and _WORD.match(rest[best - 1])
+                and _WORD.match(rest[best])
+            ):
+                best += 1
+        pieces.append(rest[:best])
+        rest = rest[best:]
+    pieces.append(rest)
+    return [piece for piece in pieces if piece]
+
+
+def caption_lines(text: str, limit: int = CAPTION_LIMIT) -> list[str]:
+    """One spoken line → on-screen rows of at most ``limit`` characters.
+
+    Punctuation is dropped (a space is left inside a row). Up to two rows are
+    balanced: the break goes to the punctuation nearest the middle, otherwise
+    to the middle of the text.
+    """
+    clauses = [clause for clause in _BREAK.split(text.strip()) if clause]
+    if not clauses:
+        return []
+    joined = " ".join(clauses)
+    if len(joined) <= limit:
+        return [joined]
+    best: tuple[int, list[str]] | None = None
+    for cut in range(1, len(clauses)):
+        first, second = " ".join(clauses[:cut]), " ".join(clauses[cut:])
+        if len(first) <= limit and len(second) <= limit:
+            gap = abs(len(first) - len(second))
+            if best is None or gap < best[0]:
+                best = (gap, [first, second])
+    if best is not None:
+        return best[1]
+    if len(joined) <= limit * 2:
+        halves = [half.strip() for half in _halves(joined, 2)]
+        if len(halves) == 2 and all(0 < len(half) <= limit for half in halves):
+            return halves
+    rows: list[str] = []
+    for clause in clauses:
+        for piece in _halves(clause, -(-len(clause) // limit)):
+            if rows and piece == clause and len(rows[-1]) + 1 + len(piece) <= limit:
+                rows[-1] += " " + piece
+            else:
+                rows.append(piece)
+    return rows
+
+
 def _caption_timeline(
     captions: list[tuple[float, float, str]], total: float
 ) -> list[tuple[float, float, str]]:
-    """``(start, end, line)`` → ``(start, end, page)``: long lines are paged."""
+    """``(start, end, line)`` → ``(start, end, page)``; a page is 1–2 rows.
+
+    Rows of a page are joined with a newline. A line that needs more than two
+    rows is paged, and the pages share its time by their length.
+    """
     timeline: list[tuple[float, float, str]] = []
     for start, end, line in captions:
-        text = line.strip()
         start, end = max(0.0, start), min(end, total)
-        if not text or end - start < 0.05:
+        rows = caption_lines(line)
+        if not rows or end - start < 0.05:
             continue
-        pages = caption_pages(text, CAPTION_LIMIT) if len(text) > CAPTION_LIMIT else []
-        pages = pages or [text]
-        chars = sum(len(page) for page in pages)
+        pages = [
+            rows[at : at + CAPTION_LINES] for at in range(0, len(rows), CAPTION_LINES)
+        ]
+        chars = sum(len(row) for row in rows)
         cursor = start
         for page in pages:
-            share = (end - start) * len(page) / chars
-            timeline.append((round(cursor, 3), round(cursor + share, 3), page))
+            share = (end - start) * sum(len(row) for row in page) / chars
+            timeline.append(
+                (round(cursor, 3), round(cursor + share, 3), "\n".join(page))
+            )
             cursor += share
     return timeline
+
+
+def render_caption(rows: list[str], width: int, target: Path) -> tuple[int, int]:
+    """One caption page (1–2 centred rows) as a transparent PNG; returns its size.
+
+    Same look as ``ecom_ref_make.render_caption``: white, dark outline, 6% of the
+    picture's width. Shrinks the type when the page would not fit the picture.
+    """
+    font_path = caption_font()
+    text = "\n".join(rows)
+    size = max(24, round(width * CAPTION_SIZE))
+    probe = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
+    while True:
+        font = (
+            ImageFont.truetype(font_path, size)
+            if font_path
+            else ImageFont.load_default(size=size)
+        )
+        stroke = max(2, size // 9)
+        spacing = round(size * 0.28)
+        left, top, right, bottom = (
+            int(value)
+            for value in probe.multiline_textbbox(
+                (0, 0),
+                text,
+                font=font,
+                stroke_width=stroke,
+                spacing=spacing,
+                align="center",
+            )
+        )
+        w, h = right - left + 8, bottom - top + 8
+        if w <= width * CAPTION_MAX_WIDTH or size <= 16:
+            break
+        size = max(16, int(size * 0.92))
+    image = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ImageDraw.Draw(image).multiline_text(
+        (4 - left, 4 - top),
+        text,
+        font=font,
+        fill=(255, 255, 255, 255),
+        stroke_width=stroke,
+        stroke_fill=(20, 20, 20, 230),
+        spacing=spacing,
+        align="center",
+    )
+    image.save(target, "PNG")
+    return w, h
 
 
 # ------------------------------------------------------------------ ffmpeg 参数
 
 _AUDIO = "aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo"
+
+
+def caption_top(height: int, caption_height: int) -> int:
+    """Top edge of a caption page: centred at 80% of the height, never too low."""
+    top = round(height * CAPTION_CENTER - caption_height / 2)
+    return max(0, min(top, round(height * CAPTION_FLOOR) - caption_height))
 
 
 def _args(
@@ -301,28 +465,33 @@ def _args(
         "".join(f"[v{i}][a{i}]" for i in range(count))
         + f"concat=n={count}:v=1:a=1[base][amb]"
     )
-    # 混音：环境音压低，配音每句按起始时间叠上去，限幅
+    # 混音：配音每句按起始时间叠好、整体规整响度，再叠上压低的环境音，限幅
     filters.append(f"[amb]volume={max(0.0, ambient):.3f}[bg]")
     spoken = [(file, start) for file, start in voice if start < total]
     for number, (file, start) in enumerate(spoken):
         args += ["-i", str(file)]
         delay = max(0, round(start * 1000))
         filters.append(f"[{count + number}:a]{_AUDIO},adelay={delay}:all=1[s{number}]")
+    # 限幅留一点余量：AAC 编码后的峰值会比限幅值略高
+    ceiling = 10 ** ((VOICE_PEAK - 0.5) / 20)
+    limit = f"alimiter=limit={ceiling:.3f}:level=disabled"
     if spoken:
+        said = "".join(f"[s{n}]" for n in range(len(spoken)))
         filters.append(
-            "[bg]"
-            + "".join(f"[s{n}]" for n in range(len(spoken)))
-            + f"amix=inputs={len(spoken) + 1}:normalize=0:duration=first,"
-            "alimiter=limit=0.95[mix]"
+            f"{said}amix=inputs={len(spoken)}:normalize=0:duration=longest,"
+            f"loudnorm=I={VOICE_LOUDNESS:g}:TP={VOICE_PEAK:g}:LRA=11,{_AUDIO}[said]"
+        )
+        filters.append(
+            f"[bg][said]amix=inputs=2:normalize=0:duration=first,{limit}[mix]"
         )
     else:
-        filters.append("[bg]alimiter=limit=0.95[mix]")
+        filters.append(f"[bg]{limit}[mix]")
     last = "base"
     first_page = count + len(spoken)
     for number, (start, end, image, w, h) in enumerate(pages):
         args += ["-i", str(image)]
         x = f"({width}-{w})/2"
-        y = f"{round(height * 0.80)}-{h}/2"
+        y = str(caption_top(height, h))
         filters.append(
             f"[{last}][{first_page + number}:v]overlay={x}:{y}:"
             f"enable='between(t,{start:.3f},{end:.3f})'[c{number}]"

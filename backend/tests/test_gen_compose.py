@@ -211,15 +211,26 @@ def test_captions_can_be_on_or_off(settings, material, tmp_path):
         a = frame(with_captions.file, at, tmp_path / "a.png")
         b = frame(without.file, at, tmp_path / "b.png")
         assert differs(a, b) is shown, at
-    # 超过 14 个字的那一句分了页：前后两页的字不一样
-    early = frame(with_captions.file, 2.9, tmp_path / "a.png")
-    late = frame(with_captions.file, 4.05, tmp_path / "b.png")
-    band = (0, 440, 360, 580)  # 字幕所在的横条
-    plain_early = frame(without.file, 2.9, tmp_path / "c.png")
-    plain_late = frame(without.file, 4.05, tmp_path / "d.png")
-    page_one = ImageChops.difference(early.crop(band), plain_early.crop(band))
-    page_two = ImageChops.difference(late.crop(band), plain_late.crop(band))
-    assert differs(page_one, page_two)
+    # 超过 14 个字的那一句折成两行，整句时间里都在：字幕占的高度比单行的那句高
+
+    def caption_height(at: float) -> int:
+        a = frame(with_captions.file, at, tmp_path / "a.png")
+        b = frame(without.file, at, tmp_path / "b.png")
+        box = (
+            ImageChops.difference(a, b)
+            .convert("L")
+            .point(lambda value: 255 if value > 60 else 0)
+            .getbbox()
+        )
+        assert box is not None
+        # 不出画，也不压到画面中部的商品
+        assert box[0] >= 0 and box[2] <= SIZE[0] and box[1] > SIZE[1] * 0.6
+        assert box[3] <= SIZE[1] * 0.92
+        return box[3] - box[1]
+
+    single = caption_height(1.2)
+    assert caption_height(2.9) > single * 1.6
+    assert caption_height(4.05) > single * 1.6
 
 
 def test_frozen_head_is_cut_only_as_far_as_the_clip_can_spare(
@@ -315,3 +326,160 @@ def test_mock_voice_track_goes_straight_into_the_film(settings, material, tmp_pa
     assert composed.seconds == pytest.approx(track.total, abs=0.1)
     assert [clip["stretch"] for clip in composed.clips] == [1.0, 1.0]
     assert [clip["used"] for clip in composed.clips] == track.shot_seconds
+
+
+# ------------------------------------------------------------------ 修复轮
+
+
+def test_caption_rows_fold_long_lines_in_two_and_never_overflow(tmp_path):
+    rows = gen_compose.caption_lines
+    assert rows("喜欢可以去看看") == ["喜欢可以去看看"]
+    assert rows("好，行。") == ["好 行"]
+    # 有标点：在最靠中间的标点处折行
+    assert rows("奶白色头戴式蓝牙耳机，选它是图什么？") == [
+        "奶白色头戴式蓝牙耳机",
+        "选它是图什么",
+    ]
+    assert rows("推开以后几秒钟就吸收了，一点也不黏，秋冬天用刚好") == [
+        "推开以后几秒钟就吸收了",
+        "一点也不黏 秋冬天用刚好",
+    ]
+    # 没有合适的标点：从中间折，两行差不多长，不把英文词拆开
+    two = rows("没想到这只手提包还能腾出我的手真的很方便日常通勤")
+    assert len(two) == 2 and abs(len(two[0]) - len(two[1])) <= 4
+    assert rows("我特意看了一下是USB-C口还挺方便的")[0].endswith("USB-C")
+    for text in ("没想到这只手提包还能腾出我的手真的很方便日常通勤", "长" * 61):
+        assert all(len(row) <= gen_compose.CAPTION_LIMIT for row in rows(text))
+        assert "".join(rows(text)) == text
+    # 两行放不下才分页，按字数分时间
+    pages = gen_compose._caption_timeline([(1.0, 7.0, "长" * 42)], 10.0)
+    assert [page.count("\n") + 1 for _, _, page in pages] == [2, 1]
+    assert pages[0][0] == 1.0 and pages[-1][1] == pytest.approx(7.0)
+    assert pages[0][1] == pytest.approx(5.0)  # 28 个字占 6 秒里的 4 秒
+    assert gen_compose._caption_timeline([(1.0, 3.0, "，。")], 10.0) == []
+
+
+def test_caption_is_six_percent_wide_like_the_reference_remake(tmp_path):
+    from app import ecom_ref_make
+
+    width = 720
+    theirs = ecom_ref_make.render_caption("选它是图什么", width, tmp_path / "a.png")
+    ours = gen_compose.render_caption(["选它是图什么"], width, tmp_path / "b.png")
+    assert ours == theirs  # 单行和对标做同款的字幕一模一样大
+    # 一个字约是画面宽度的 6%
+    assert ours[0] / 6 == pytest.approx(width * 0.06, rel=0.2)
+    # 带描边：字的外面有一圈深色
+    with Image.open(tmp_path / "b.png") as image:
+        colors = {color for _, color in image.convert("RGBA").getcolors(1 << 20)}
+    assert (255, 255, 255, 255) in colors and (20, 20, 20, 230) in colors
+    # 两行：更高，宽度不超过画面
+    full = ["这" * gen_compose.CAPTION_LIMIT, "那" * gen_compose.CAPTION_LIMIT]
+    two = gen_compose.render_caption(full, width, tmp_path / "c.png")
+    assert two[1] > ours[1] * 1.8 and two[0] <= width * gen_compose.CAPTION_MAX_WIDTH
+    # 比画面宽的一行会缩字号，不出画
+    wide = gen_compose.render_caption(["宽" * 30], width, tmp_path / "d.png")
+    assert wide[0] <= width * gen_compose.CAPTION_MAX_WIDTH and wide[1] < ours[1]
+    # 位置：中心在 80%，下沿不低于 90%
+    assert gen_compose.caption_top(1280, 60) == 994
+    assert gen_compose.caption_top(1280, 400) == 1152 - 400
+
+
+def test_head_static_reads_real_clip_measurements():
+    head = gen_compose.head_static
+    # 下面几组是真实 Muse 片段在 -50dB 下量到的静止段（修复轮的离线测量）
+    assert head([(0.0, 0.21), (0.21, 0.46)], 8.0) == 0.46  # 中间隔一帧噪点，算一段
+    assert head([(0.12, 0.54), (3.67, 3.92)], 8.0) == 0.54  # 先动了三帧才停住
+    assert head([(0.0, 0.25)], 10.0) == 0.25
+    # 不在片头的静止不算；镜头中段、末尾的更不算
+    assert head([(0.33, 0.54)], 8.0) == 0.0
+    assert head([(6.5, 6.75), (7.67, None)], 8.0) == 0.0
+    assert head([], 8.0) == 0.0
+    # 整段都不动
+    assert head([(0.0, None)], 8.0) == 8.0
+    assert gen_compose.FREEZE_NOISE == "-50dB"
+
+
+def test_noisy_frozen_head_is_cut_but_the_picture_never_ends_before_the_voice(
+    settings, material, tmp_path
+):
+    # 真实片段的片头静止带编码噪点：-60dB 量不到，-50dB 量得到
+    noisy = tmp_path / "noisy.mp4"
+    ffmpeg(
+        "-f",
+        "lavfi",
+        "-i",
+        f"{MOVING}:d=2.6,tpad=start_mode=clone:start_duration=0.6,noise=alls=3:allf=t:all_seed=7",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-crf",
+        "18",
+        "-pix_fmt",
+        "yuv420p",
+        "-t",
+        "3.2",
+        str(noisy),
+    )
+    strict = ffmpeg(
+        "-i", str(noisy), "-vf", "freezedetect=n=-60dB:d=0.2", "-an", "-f", "null", "-"
+    )
+    assert "freeze_start" not in strict
+    found = gen_compose.freezes(settings, noisy)
+    assert found and found[0][0] <= gen_compose.HEAD_AT
+
+    def one(need):
+        return compose_talk(
+            settings,
+            clips=[Clip(noisy, need)],
+            voice=[],
+            captions=None,
+            size=SIZE,
+            target=tmp_path / "one.mp4",
+        )
+
+    cut = one(2.0)
+    assert cut.clips[0]["trim_head"] == pytest.approx(0.5, abs=0.06)
+    # 富余只有 0.2 秒：只裁 0.2 秒，成片仍然和配音一样长，没有放慢也没有补帧
+    tight = one(3.0)
+    assert tight.clips[0]["trim_head"] == pytest.approx(0.2, abs=0.04)
+    assert tight.clips[0]["stretch"] == 1.0
+    assert tight.seconds == pytest.approx(3.0, abs=0.1)
+    assert not [f for f in gen_compose.freezes(settings, tight.file) if f[1] is None]
+
+
+def loudness(video: Path) -> tuple[float, float]:
+    """(integrated LUFS, peak dB) of the film's sound."""
+    text = ffmpeg("-i", str(video), "-vn", "-af", "ebur128", "-f", "null", "-")
+    found = re.findall(r"I:\s+(-?[\d.]+) LUFS", text)
+    assert found, text[-400:]
+    return float(found[-1]), loudest(video, 0.0, 600.0)
+
+
+@pytest.mark.parametrize("gain", [0.03, 0.9])
+def test_voice_is_brought_to_short_video_loudness(settings, material, tmp_path, gain):
+    # 配音原本很小声（真实通道平均约 -27 dB）或很大声，成片都规整到约 -16 LUFS
+    voice = tmp_path / "voice.wav"
+    ffmpeg(
+        "-f",
+        "lavfi",
+        "-i",
+        "anoisesrc=d=5.6:c=pink:a=0.5:r=44100,"
+        f"volume='{gain}*(0.6+0.4*sin(2*PI*3*t))':eval=frame",
+        str(voice),
+    )
+    composed = compose_talk(
+        settings,
+        clips=[Clip(material["plain"], 2.9), Clip(material["still_head"], 2.9)],
+        voice=[(voice, 0.1)],
+        captions=None,
+        size=SIZE,
+        target=tmp_path / "loud.mp4",
+    )
+    integrated, peak = loudness(composed.file)
+    assert (
+        gen_compose.VOICE_LOUDNESS - 2.0
+        <= integrated
+        <= gen_compose.VOICE_LOUDNESS + 2.0
+    )
+    assert peak <= gen_compose.VOICE_PEAK + 0.2

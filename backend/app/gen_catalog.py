@@ -108,6 +108,9 @@ class ModelSpec:
     # 通常多久出片（秒，取实测的上沿；没实测过为 None）。前端拿它判断「线路繁忙」，
     # 为空时自己兜底
     typical_seconds: int | None = None
+    # 实测最慢的一次（秒；没有就是 None）。过了 typical 是「比平时慢，还在生成」，
+    # 过了它才算「线路繁忙」：出片时间波动大的型号只靠一个阈值会早早报繁忙
+    slow_seconds: int | None = None
     # ---- 以下只在后端用 ----
     # main = ecom_video_base_url（new-api /v1/videos：seconds / aspect_ratio /
     # input_reference）；wuye = 无夜（duration / ratio / referenceImages）；
@@ -151,7 +154,9 @@ MODELS: tuple[ModelSpec, ...] = (
         Credits(per_second=2),
         seconds=(3, 4, 5, 6, 8, 10),
         default_seconds=5,
-        typical_seconds=210,
+        # 12-02 小样 12 条：单镜 1.5–17 分钟。原来登记的 210 偏乐观
+        typical_seconds=600,
+        slow_seconds=1020,
         aspects=VIDEO_ASPECTS,
         resolutions=("720p",),
         channel="main",
@@ -175,7 +180,8 @@ MODELS: tuple[ModelSpec, ...] = (
             Credits(per_second=1),
             seconds=(length,),
             default_seconds=length,
-            typical_seconds=180 if length == 15 else None,
+            # 15 秒约 3 分钟；30 秒 12-02 实测 5–11 分钟；60 秒没实测
+            typical_seconds={15: 180, 30: 660}.get(length),
             aspects=("9:16", "16:9"),
             resolutions=("720p",),
             channel="wuye",
@@ -664,6 +670,7 @@ def public(spec: ModelSpec, mock: bool = False) -> dict[str, Any]:
         "resolutions": list(spec.resolutions),
         "max_count": spec.max_count,
         "typical_seconds": spec.typical_seconds,
+        "slow_seconds": spec.slow_seconds,
         "credits": {
             "base": spec.credits.base,
             "per_second": spec.credits.per_second,

@@ -1,0 +1,280 @@
+{
+  "id": "tpl-four-shots",
+  "order": 3,
+  "title": "四镜头带货短片",
+  "category": "短视频带货",
+  "summary": "开场钩子、卖点、场景、行动号召四个镜头，每镜先出分镜图再出视频，拼成一条带货短片。",
+  "steps": [
+    "上传商品图",
+    "四张分镜图",
+    "四段镜头视频",
+    "导出后拼接"
+  ],
+  "cover": null,
+  "document": {
+    "schemaVersion": 1,
+    "id": "tpl-four-shots",
+    "title": "四镜头带货短片",
+    "createdAt": "2026-12-02T00:00:00.000Z",
+    "updatedAt": "2026-12-02T00:00:00.000Z",
+    "nodes": [
+      {
+        "id": "script",
+        "type": "text",
+        "title": "脚本（四镜）",
+        "position": {
+          "x": 0,
+          "y": -320
+        },
+        "width": 340,
+        "height": 300,
+        "metadata": {
+          "content": "四镜结构：\n镜1 开场钩子（3–5 秒）\n镜2 卖点展示（5 秒）\n镜3 使用场景（5 秒）\n镜4 行动号召（3–5 秒）\n\n先在「商品图」上传商品，再按镜头顺序逐个运行：先出分镜图，满意后再出视频。口播文案可以在这个节点里写。",
+          "status": "success",
+          "fontSize": 14
+        }
+      },
+      {
+        "id": "product",
+        "type": "image",
+        "title": "商品图（上传）",
+        "position": {
+          "x": 0,
+          "y": 120
+        },
+        "width": 280,
+        "height": 280,
+        "metadata": {
+          "content": "",
+          "status": "idle"
+        }
+      },
+      {
+        "id": "frame-1",
+        "type": "image",
+        "title": "镜1 · 开场钩子 · 分镜图",
+        "position": {
+          "x": 420,
+          "y": -460
+        },
+        "width": 240,
+        "height": 320,
+        "metadata": {
+          "content": "",
+          "composerContent": "把参考图里的商品原样放在画面中央，大特写，背景简洁有张力，强对比光，商业广告质感，商品外形、颜色、文字保持不变",
+          "prompt": "把参考图里的商品原样放在画面中央，大特写，背景简洁有张力，强对比光，商业广告质感，商品外形、颜色、文字保持不变",
+          "status": "idle",
+          "generationType": "edit",
+          "model": "polaris::gpt-image-2",
+          "size": "9:16",
+          "quality": "auto",
+          "count": 1
+        }
+      },
+      {
+        "id": "clip-1",
+        "type": "video",
+        "title": "镜1 · 开场钩子 · 视频",
+        "position": {
+          "x": 760,
+          "y": -500
+        },
+        "width": 236,
+        "height": 420,
+        "metadata": {
+          "content": "",
+          "composerContent": "商品特写从画面一侧滑入，节奏利落，引起注意，画面稳定，不出现文字",
+          "prompt": "商品特写从画面一侧滑入，节奏利落，引起注意，画面稳定，不出现文字",
+          "status": "idle",
+          "model": "polaris::muse-video",
+          "size": "720x1280",
+          "seconds": "5",
+          "vquality": "720",
+          "generateAudio": "true",
+          "watermark": "false",
+          "videoMode": "frames"
+        }
+      },
+      {
+        "id": "frame-2",
+        "type": "image",
+        "title": "镜2 · 卖点展示 · 分镜图",
+        "position": {
+          "x": 420,
+          "y": 10
+        },
+        "width": 240,
+        "height": 320,
+        "metadata": {
+          "content": "",
+          "composerContent": "参考图里的商品原样展示核心细节，微距视角，质感清晰，柔和侧光，商品外形、颜色、文字保持不变",
+          "prompt": "参考图里的商品原样展示核心细节，微距视角，质感清晰，柔和侧光，商品外形、颜色、文字保持不变",
+          "status": "idle",
+          "generationType": "edit",
+          "model": "polaris::gpt-image-2",
+          "size": "9:16",
+          "quality": "auto",
+          "count": 1
+        }
+      },
+      {
+        "id": "clip-2",
+        "type": "video",
+        "title": "镜2 · 卖点展示 · 视频",
+        "position": {
+          "x": 760,
+          "y": -30
+        },
+        "width": 236,
+        "height": 420,
+        "metadata": {
+          "content": "",
+          "composerContent": "镜头环绕商品缓慢移动，突出材质和细节，画面稳定，不出现文字",
+          "prompt": "镜头环绕商品缓慢移动，突出材质和细节，画面稳定，不出现文字",
+          "status": "idle",
+          "model": "polaris::muse-video",
+          "size": "720x1280",
+          "seconds": "5",
+          "vquality": "720",
+          "generateAudio": "true",
+          "watermark": "false",
+          "videoMode": "frames"
+        }
+      },
+      {
+        "id": "frame-3",
+        "type": "image",
+        "title": "镜3 · 使用场景 · 分镜图",
+        "position": {
+          "x": 420,
+          "y": 480
+        },
+        "width": 240,
+        "height": 320,
+        "metadata": {
+          "content": "",
+          "composerContent": "一个人在真实的生活场景里使用参考图里的商品，自然光，生活方式摄影，商品外形、颜色、文字保持不变",
+          "prompt": "一个人在真实的生活场景里使用参考图里的商品，自然光，生活方式摄影，商品外形、颜色、文字保持不变",
+          "status": "idle",
+          "generationType": "edit",
+          "model": "polaris::gpt-image-2",
+          "size": "9:16",
+          "quality": "auto",
+          "count": 1
+        }
+      },
+      {
+        "id": "clip-3",
+        "type": "video",
+        "title": "镜3 · 使用场景 · 视频",
+        "position": {
+          "x": 760,
+          "y": 440
+        },
+        "width": 236,
+        "height": 420,
+        "metadata": {
+          "content": "",
+          "composerContent": "人物在真实生活场景里自然地使用商品，画面稳定，不出现文字",
+          "prompt": "人物在真实生活场景里自然地使用商品，画面稳定，不出现文字",
+          "status": "idle",
+          "model": "polaris::muse-video",
+          "size": "720x1280",
+          "seconds": "5",
+          "vquality": "720",
+          "generateAudio": "true",
+          "watermark": "false",
+          "videoMode": "frames"
+        }
+      },
+      {
+        "id": "frame-4",
+        "type": "image",
+        "title": "镜4 · 行动号召 · 分镜图",
+        "position": {
+          "x": 420,
+          "y": 950
+        },
+        "width": 240,
+        "height": 320,
+        "metadata": {
+          "content": "",
+          "composerContent": "参考图里的商品原样放在干净的浅色背景中央，留出上方空白，商品完整清晰，商品外形、颜色、文字保持不变",
+          "prompt": "参考图里的商品原样放在干净的浅色背景中央，留出上方空白，商品完整清晰，商品外形、颜色、文字保持不变",
+          "status": "idle",
+          "generationType": "edit",
+          "model": "polaris::gpt-image-2",
+          "size": "9:16",
+          "quality": "auto",
+          "count": 1
+        }
+      },
+      {
+        "id": "clip-4",
+        "type": "video",
+        "title": "镜4 · 行动号召 · 视频",
+        "position": {
+          "x": 760,
+          "y": 910
+        },
+        "width": 236,
+        "height": 420,
+        "metadata": {
+          "content": "",
+          "composerContent": "商品回到画面中央，镜头缓慢拉远，画面干净收尾，画面稳定，不出现文字",
+          "prompt": "商品回到画面中央，镜头缓慢拉远，画面干净收尾，画面稳定，不出现文字",
+          "status": "idle",
+          "model": "polaris::muse-video",
+          "size": "720x1280",
+          "seconds": "5",
+          "vquality": "720",
+          "generateAudio": "true",
+          "watermark": "false",
+          "videoMode": "frames"
+        }
+      }
+    ],
+    "connections": [
+      {
+        "id": "product--frame-1",
+        "fromNodeId": "product",
+        "toNodeId": "frame-1"
+      },
+      {
+        "id": "frame-1--clip-1",
+        "fromNodeId": "frame-1",
+        "toNodeId": "clip-1"
+      },
+      {
+        "id": "product--frame-2",
+        "fromNodeId": "product",
+        "toNodeId": "frame-2"
+      },
+      {
+        "id": "frame-2--clip-2",
+        "fromNodeId": "frame-2",
+        "toNodeId": "clip-2"
+      },
+      {
+        "id": "product--frame-3",
+        "fromNodeId": "product",
+        "toNodeId": "frame-3"
+      },
+      {
+        "id": "frame-3--clip-3",
+        "fromNodeId": "frame-3",
+        "toNodeId": "clip-3"
+      },
+      {
+        "id": "product--frame-4",
+        "fromNodeId": "product",
+        "toNodeId": "frame-4"
+      },
+      {
+        "id": "frame-4--clip-4",
+        "fromNodeId": "frame-4",
+        "toNodeId": "clip-4"
+      }
+    ]
+  }
+}

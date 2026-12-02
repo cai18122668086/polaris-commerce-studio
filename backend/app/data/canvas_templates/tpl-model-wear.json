@@ -1,0 +1,132 @@
+{
+  "id": "tpl-model-wear",
+  "order": 2,
+  "title": "商品图 + 模特图 → 上身图 → 展示视频",
+  "category": "服饰穿搭",
+  "summary": "商品图和模特图一起参考，生成模特上身图，再让模特动起来做展示视频。",
+  "steps": [
+    "上传商品图",
+    "上传模特图",
+    "生成上身图",
+    "生成展示视频"
+  ],
+  "cover": null,
+  "document": {
+    "schemaVersion": 1,
+    "id": "tpl-model-wear",
+    "title": "商品图 + 模特图 → 上身图 → 展示视频",
+    "createdAt": "2026-12-02T00:00:00.000Z",
+    "updatedAt": "2026-12-02T00:00:00.000Z",
+    "nodes": [
+      {
+        "id": "note",
+        "type": "text",
+        "title": "怎么用",
+        "position": {
+          "x": 0,
+          "y": -320
+        },
+        "width": 340,
+        "height": 240,
+        "metadata": {
+          "content": "1. 分别上传商品图和模特图（正面、全身或半身都可以）。\n2. 「上身图」节点会同时参考两张图，提示词里写清楚穿法或佩戴位置。\n3. 上身图满意后运行视频节点，模特会按提示词动起来。",
+          "status": "success",
+          "fontSize": 14
+        }
+      },
+      {
+        "id": "product",
+        "type": "image",
+        "title": "商品图（上传）",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "width": 280,
+        "height": 280,
+        "metadata": {
+          "content": "",
+          "status": "idle"
+        }
+      },
+      {
+        "id": "model",
+        "type": "image",
+        "title": "模特图（上传）",
+        "position": {
+          "x": 0,
+          "y": 340
+        },
+        "width": 280,
+        "height": 280,
+        "metadata": {
+          "content": "",
+          "status": "idle"
+        }
+      },
+      {
+        "id": "wear",
+        "type": "image",
+        "title": "上身图",
+        "position": {
+          "x": 420,
+          "y": 120
+        },
+        "width": 240,
+        "height": 320,
+        "metadata": {
+          "content": "",
+          "composerContent": "让第二张参考图里的模特穿上第一张参考图里的商品，保持模特的脸、发型、身材不变，保持商品的款式、颜色、图案不变，自然站姿，干净的浅色背景，时尚电商主图质感",
+          "prompt": "让第二张参考图里的模特穿上第一张参考图里的商品，保持模特的脸、发型、身材不变，保持商品的款式、颜色、图案不变，自然站姿，干净的浅色背景，时尚电商主图质感",
+          "status": "idle",
+          "generationType": "edit",
+          "model": "polaris::gpt-image-2",
+          "size": "3:4",
+          "quality": "auto",
+          "count": 1
+        }
+      },
+      {
+        "id": "show",
+        "type": "video",
+        "title": "展示视频（首帧）",
+        "position": {
+          "x": 780,
+          "y": 70
+        },
+        "width": 236,
+        "height": 420,
+        "metadata": {
+          "content": "",
+          "composerContent": "模特面向镜头自然转身一圈，再回到正面微笑，衣服随动作自然摆动，镜头固定，光线柔和，不出现文字",
+          "prompt": "模特面向镜头自然转身一圈，再回到正面微笑，衣服随动作自然摆动，镜头固定，光线柔和，不出现文字",
+          "status": "idle",
+          "model": "polaris::muse-video",
+          "size": "720x1280",
+          "seconds": "6",
+          "vquality": "720",
+          "generateAudio": "true",
+          "watermark": "false",
+          "videoMode": "frames"
+        }
+      }
+    ],
+    "connections": [
+      {
+        "id": "product--wear",
+        "fromNodeId": "product",
+        "toNodeId": "wear"
+      },
+      {
+        "id": "model--wear",
+        "fromNodeId": "model",
+        "toNodeId": "wear"
+      },
+      {
+        "id": "wear--show",
+        "fromNodeId": "wear",
+        "toNodeId": "show"
+      }
+    ]
+  }
+}

@@ -29,6 +29,8 @@ export default function NewCanvasPage() {
             const id = nanoid();
             const now = new Date().toISOString();
             await storage.projects.setItem(id, { ...source, id, title: title || source.title, createdAt: now, updatedAt: now });
+            // 模板一般比一屏大：按节点范围算好缩放，打开就能看到全貌（视角是设备偏好，存在本机）
+            await storage.preferences.setItem(id, { viewport: fitViewport(source.nodes), backgroundMode: "lines", showImageInfo: false }).catch(() => undefined);
             // 画布列表在启动时读取，整页重新载入后直接打开新工程
             location.replace(`${location.pathname}${location.search}#/canvas/${encodeURIComponent(id)}`);
             location.reload();
@@ -43,4 +45,16 @@ export default function NewCanvasPage() {
             <button type="button" className="rounded-md border px-3 py-1.5" onClick={() => notifyHost({ type: "polaris-canvas:back" })}>返回画布列表</button>
         </div> : "正在准备画布…"}
     </div>;
+}
+
+function fitViewport(nodes: CanvasDocument["nodes"]) {
+    if (!nodes.length) return { x: 0, y: 0, k: 1 };
+    const left = Math.min(...nodes.map((node) => node.position.x));
+    const top = Math.min(...nodes.map((node) => node.position.y));
+    const right = Math.max(...nodes.map((node) => node.position.x + node.width));
+    const bottom = Math.max(...nodes.map((node) => node.position.y + node.height));
+    // 上方留出标题栏、下方留出工具栏
+    const width = window.innerWidth - 120, height = window.innerHeight - 200;
+    const k = Math.max(0.2, Math.min(1, width / (right - left), height / (bottom - top)));
+    return { x: (window.innerWidth - (right - left) * k) / 2 - left * k, y: 80 + (height - (bottom - top) * k) / 2 - top * k, k };
 }

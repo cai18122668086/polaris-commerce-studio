@@ -56,7 +56,10 @@ TEXT_LEASE = timedelta(minutes=5)
 AUDIO_LEASE = timedelta(minutes=3)
 MAX_DOWNLOAD_ATTEMPTS = 4
 MAX_RERUNS = 2  # 图片/音频步骤被进程重启打断后最多再跑几次
-AUTO_RETRIES = 2  # 上游文字回复式拒绝：同一任务最多自动重提几次
+AUTO_RETRIES = 2  # 文字回复式拒绝、网关繁忙、连不上合计：同一任务最多自动重提几次
+CONNECT_RETRIES = 1  # 其中连不上通道（可能已建任务）最多几次
+# 提交没送达后，第 1、2 次自动重提前各等多久
+RESUBMIT_AFTER = (timedelta(seconds=20), timedelta(seconds=60))
 IMAGE_CONCURRENCY = 8
 BATCH = 400
 DEFAULT_SYSTEM = (
@@ -414,13 +417,20 @@ class GenEngine:
             spec = MODEL_IDS[job["model"]]
             prepared = files.work_dir(self.settings, job_id) / "first-frame.jpg"
             if task_id is None:
-                self._submit(job, spec, frame, frame_url, prepared)
+                try:
+                    self._submit(job, spec, frame, frame_url, prepared)
+                except provider.SubmitBusy as exc:
+                    if self._auto_retry(job_id, None, kind=exc.kind):
+                        return
+                    if exc.kind == "gateway":
+                        raise EcomVideoError(exc.code, provider.BUSY_MESSAGE) from None
+                    raise
                 return
             result = provider.video_result(self.settings, spec, task_id, ref=job_id)
             state = result.state
             if state == "failed":
                 if result.code == provider.TEXT_REPLY:
-                    if self._auto_retry(job_id, task_id):
+                    if self._auto_retry(job_id, task_id, kind="text_reply"):
                         return
                     raise EcomVideoError(
                         "GEN_GENERATION_FAILED",
@@ -444,25 +454,36 @@ class GenEngine:
         except Exception as exc:
             self._fail(job_id, task_id, exc)
 
-    def _auto_retry(self, job_id: str, task_id: str) -> bool:
-        """Resubmit a clip the upstream model refused with a text reply.
+    def _auto_retry(self, job_id: str, task_id: str | None, *, kind: str) -> bool:
+        """Resubmit the clip later, on the same hold (no new charge).
 
-        Same hold (no new charge); the counter lives on the hold. False once
-        ``AUTO_RETRIES`` are used up.
+        ``text_reply`` resubmits right away; ``gateway`` / ``connect`` (the
+        submission did not get through) wait ``RESUBMIT_AFTER`` first. False
+        once the retries on the hold are used up.
         """
         job = GenJobRecord
         with self.factory() as session:
-            attempt = billing.bump_retries(session, job_id, limit=AUTO_RETRIES)
+            attempt = billing.bump_retries(
+                session,
+                job_id,
+                limit=AUTO_RETRIES,
+                kind=kind,
+                kind_limit=CONNECT_RETRIES if kind == "connect" else None,
+            )
             if attempt is None:
                 return False
+            lease = None
+            if kind != "text_reply":
+                lease = _now() + RESUBMIT_AFTER[min(attempt, len(RESUBMIT_AFTER)) - 1]
+            same_task = (
+                job.provider_task_id.is_(None)
+                if task_id is None
+                else job.provider_task_id == task_id
+            )
             reset = session.execute(
                 update(job)
-                .where(
-                    job.id == job_id,
-                    job.status == "running",
-                    job.provider_task_id == task_id,
-                )
-                .values(provider_task_id=None, stage="submitting", lease_until=None)
+                .where(job.id == job_id, job.status == "running", same_task)
+                .values(provider_task_id=None, stage="submitting", lease_until=lease)
                 .execution_options(synchronize_session=False)
             )
             if reset.rowcount != 1:  # type: ignore[attr-defined]
@@ -470,9 +491,10 @@ class GenEngine:
                 return True
             session.commit()
         logger.info(
-            "gen video auto resubmit job=%s task=%s attempt=%s",
+            "gen video auto resubmit job=%s task=%s reason=%s attempt=%s",
             job_id,
             task_id,
+            kind,
             attempt,
         )
         return True

@@ -6,6 +6,7 @@ The engine is created unstarted, so each test drives it by hand with
 
 import io
 import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
 
 import imageio_ffmpeg
@@ -17,7 +18,7 @@ from sqlalchemy import select, update
 from app import gen_engine, gen_provider, services
 from app.ecom_video_provider import EcomVideoError
 from app.gen_assets import fit_first_frame
-from app.gen_engine import GenEngine
+from app.gen_engine import GenEngine, _aware
 from app.gen_models import GenJobRecord
 from app.main import create_app
 from app.models import (
@@ -785,3 +786,69 @@ def test_other_channel_failures_are_not_resubmitted(gen, monkeypatch):
     drive(client, engine)
     failed = client.get(root + f"/jobs/{job['id']}").json()
     assert failed["error_code"] == "GEN_GENERATION_FAILED" and len(submits) == 1
+
+
+BUSY = gen_provider.SubmitBusy(
+    "GEN_SUBMIT_BUSY", gen_provider.BUSY_MESSAGE, kind="gateway"
+)
+NO_LINE = gen_provider.SubmitBusy("GEN_SUBMIT_UNAVAILABLE", "连不上", kind="connect")
+
+
+def submits_failing(monkeypatch, *errors):
+    """The first submissions raise ``errors`` in turn, then they go through."""
+    queue = list(errors)
+    calls = []
+    real = gen_provider.submit_video
+
+    def submit(*args, **kwargs):
+        calls.append(1)
+        if queue:
+            raise queue.pop(0)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(gen_provider, "submit_video", submit)
+    return calls
+
+
+def test_busy_gateway_on_submit_is_resubmitted_later(gen, monkeypatch):
+    client, engine, root, workspace = gen
+    calls = submits_failing(monkeypatch, BUSY)
+    job = client.post(root + "/jobs", json=video_body()).json()
+    engine.tick(dispatch=False)
+    engine.step(job["id"])  # 504：不判失败，等约 20 秒再提
+    with client.app.state.session_factory() as session:
+        row = session.get(GenJobRecord, job["id"])
+        assert row.status == "running" and row.provider_task_id is None
+        wait = (_aware(row.lease_until) - datetime.now(UTC)).total_seconds()
+        assert 10 < wait <= 20
+    drive(client, engine, rounds=8)
+    done = client.get(root + f"/jobs/{job['id']}").json()
+    assert done["status"] == "ready", done
+    assert len(calls) == 2
+    assert account(client, workspace) == (990, 0)
+    assert ledger(client, workspace) == [("reserve", 0, 10), ("settle", -10, -10)]
+
+
+def test_busy_gateway_three_times_fails_and_refunds(gen, monkeypatch):
+    client, engine, root, workspace = gen
+    calls = submits_failing(monkeypatch, BUSY, BUSY, BUSY, BUSY)
+    job = client.post(root + "/jobs", json=video_body()).json()
+    drive(client, engine, rounds=8)
+    failed = client.get(root + f"/jobs/{job['id']}").json()
+    assert failed["status"] == "failed"
+    assert failed["error_code"] == "GEN_SUBMIT_BUSY"
+    assert failed["error"] == gen_provider.BUSY_MESSAGE
+    assert len(calls) == 3  # 第一次 + 自动重提 2 次
+    assert account(client, workspace) == (1000, 0)
+
+
+def test_no_connection_on_submit_is_resubmitted_only_once(gen, monkeypatch):
+    client, engine, root, workspace = gen
+    calls = submits_failing(monkeypatch, NO_LINE, NO_LINE)
+    job = client.post(root + "/jobs", json=video_body()).json()
+    drive(client, engine, rounds=8)
+    failed = client.get(root + f"/jobs/{job['id']}").json()
+    assert failed["status"] == "failed"
+    assert failed["error_code"] == "GEN_SUBMIT_UNAVAILABLE"
+    assert len(calls) == 2
+    assert account(client, workspace) == (1000, 0)

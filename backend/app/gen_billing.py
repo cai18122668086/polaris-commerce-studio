@@ -306,6 +306,8 @@ def bump_retries(
     owner_type: str = OWNER_TYPE,
     action: str | None = None,
     limit: int,
+    kind: str = "",
+    kind_limit: int | None = None,
 ) -> int | None:
     """Count one automatic resubmission on the live hold; None once used up.
 
@@ -320,6 +322,12 @@ def bump_retries(
     used = int(snapshot.get("auto_retries") or 0)
     if used >= limit:
         return None
+    if kind and kind_limit is not None:
+        # 某一类原因另有更小的上限（连不上通道：最多 1 次）
+        key = f"auto_retries_{kind}"
+        if int(snapshot.get(key) or 0) >= kind_limit:
+            return None
+        snapshot[key] = int(snapshot.get(key) or 0) + 1
     snapshot["auto_retries"] = used + 1
     reservation.pricing_snapshot = snapshot
     session.flush()

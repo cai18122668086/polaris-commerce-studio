@@ -5,6 +5,7 @@ pushed by calling ``EcomVideoEngine.step`` by hand.
 """
 
 import logging
+from datetime import UTC, datetime
 
 import httpx
 import pytest
@@ -440,3 +441,259 @@ def test_chained_shot_keeps_the_tail_frame_while_it_is_resubmitted(
         assert [(r.status, r.pricing_snapshot.get("auto_retries")) for r in rows] == [
             ("settled", 1)
         ]
+
+
+# ------------------------------------------------------------------ 第三轮：提交没送达
+
+
+def test_provider_sorts_submit_failures(monkeypatch):
+    class Answer:
+        def __init__(self, code, text="<html>504 Gateway Time-out nginx</html>"):
+            self.status_code, self.text = code, text
+
+    settings = Settings(_env_file=None).model_copy(update={"ecom_video_mock": False})
+    monkeypatch.setattr(provider, "video_gateway", lambda *a: ("https://gw", "k"))
+    args = dict(
+        model="muse-video",
+        prompt="p",
+        seconds=5,
+        aspect="9:16",
+        resolution="720p",
+        reference=None,
+    )
+    for code in (502, 503, 504):
+        monkeypatch.setattr(httpx, "post", lambda *a, _c=code, **k: Answer(_c))
+        with pytest.raises(provider.SubmitBusy) as busy:
+            provider.submit_video(settings, **args)
+        assert busy.value.kind == "gateway"
+        assert busy.value.message == provider.BUSY_MESSAGE
+
+    def no_line(*a, **k):
+        raise httpx.ConnectTimeout("timed out")
+
+    monkeypatch.setattr(httpx, "post", no_line)
+    with pytest.raises(provider.SubmitBusy) as busy:
+        provider.submit_video(settings, **args)
+    assert busy.value.kind == "connect"
+
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: Answer(400, "bad request"))
+    with pytest.raises(provider.EcomVideoError) as plain:
+        provider.submit_video(settings, **args)
+    assert not isinstance(plain.value, provider.SubmitBusy)
+
+
+def busy_submits(monkeypatch, *errors):
+    """The first submissions raise ``errors`` in turn, then they go through."""
+    queue = list(errors)
+    calls = []
+    real = provider.submit_video
+
+    def submit(*args, **kwargs):
+        calls.append(1)
+        if queue:
+            raise queue.pop(0)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(provider, "submit_video", submit)
+    monkeypatch.setattr(
+        provider, "video_result", lambda *a, **k: provider.VideoState("done")
+    )
+    return calls
+
+
+BUSY = provider.SubmitBusy(
+    "ECOM_VIDEO_SUBMIT_BUSY", provider.BUSY_MESSAGE, kind="gateway"
+)
+
+
+def test_busy_gateway_on_submit_waits_and_resubmits_once_charged(
+    ecom,  # noqa: F811
+    monkeypatch,
+):
+    client, root, app, *_ = ecom
+    set_balance(app, root, 1000)
+    project = _create(client, root, mode="single", info="杯子在晨光里转一圈").json()
+    shot_id = project["shots"][0]["id"]
+    calls = busy_submits(monkeypatch, BUSY)
+    engine = EcomVideoEngine(app.state.session_factory, app.state.settings)
+    engine.step(shot_id)  # 504
+    with app.state.session_factory() as session:
+        row = session.get(EcomVideoShotRecord, shot_id)
+        assert row.video_status == "running" and row.video_task_id is None
+        lease = row.video_lease_until.replace(tzinfo=UTC)
+        assert 10 < (lease - datetime.now(UTC)).total_seconds() <= 20
+    assert engine.tick() == 0  # 退避期内不会被取走
+    engine.step(shot_id)  # 重提
+    engine.step(shot_id)  # 出片
+    shot = project_of(client, root, project["id"])["shots"][0]
+    assert shot["video_status"] == "ready"
+    assert len(calls) == 2
+    assert holds(app) == [("gen_video", "settled", 10)]
+    assert account(app, root) == (990, 0)
+
+
+def test_busy_gateway_used_up_fails_with_a_busy_reason(ecom, monkeypatch):  # noqa: F811
+    client, root, app, *_ = ecom
+    set_balance(app, root, 1000)
+    project = _create(client, root, mode="single", info="杯子在晨光里转一圈").json()
+    shot_id = project["shots"][0]["id"]
+    calls = busy_submits(monkeypatch, BUSY, BUSY, BUSY, BUSY)
+    engine = EcomVideoEngine(app.state.session_factory, app.state.settings)
+    for _ in range(4):
+        engine.step(shot_id)
+    shot = project_of(client, root, project["id"])["shots"][0]
+    assert shot["video_status"] == "failed"
+    assert shot["video_error"] == "视频线路繁忙，这个镜头没有提交成功，请稍后重试。"
+    assert len(calls) == 3
+    assert holds(app) == [("gen_video", "released", 0)]
+    assert account(app, root) == (1000, 0)
+
+
+def test_text_reply_and_busy_share_the_two_retries(ecom, monkeypatch):  # noqa: F811
+    client, root, app, *_ = ecom
+    set_balance(app, root, 1000)
+    project = _create(client, root, mode="single", info="杯子在晨光里转一圈").json()
+    shot_id = project["shots"][0]["id"]
+    calls = busy_submits(monkeypatch, BUSY)
+    monkeypatch.setattr(provider, "video_result", lambda *a, **k: TEXT_REPLY)
+    engine = EcomVideoEngine(app.state.session_factory, app.state.settings)
+    engine.step(shot_id)  # 504 → 重提 1
+    engine.step(shot_id)  # 提交成功
+    engine.step(shot_id)  # 文字回复 → 重提 2
+    engine.step(shot_id)  # 提交
+    engine.step(shot_id)  # 文字回复：次数用完
+    shot = project_of(client, root, project["id"])["shots"][0]
+    assert shot["video_status"] == "failed" and len(calls) == 3
+    assert account(app, root) == (1000, 0)
+
+
+def test_no_connection_on_submit_is_resubmitted_only_once(ecom, monkeypatch):  # noqa: F811
+    client, root, app, *_ = ecom
+    set_balance(app, root, 1000)
+    project = _create(client, root, mode="single", info="杯子在晨光里转一圈").json()
+    shot_id = project["shots"][0]["id"]
+    line = provider.SubmitBusy(
+        "ECOM_VIDEO_SUBMIT_UNAVAILABLE", "连不上", kind="connect"
+    )
+    calls = busy_submits(monkeypatch, line, line)
+    engine = EcomVideoEngine(app.state.session_factory, app.state.settings)
+    engine.step(shot_id)
+    engine.step(shot_id)
+    shot = project_of(client, root, project["id"])["shots"][0]
+    assert shot["video_status"] == "failed" and shot["video_error"] == "连不上"
+    assert len(calls) == 2
+    assert account(app, root) == (1000, 0)
+
+
+# ------------------------------------------------------------------ 第三轮：接镜联动
+
+
+def chained_project(client, root, app):
+    """Three shots; 2 and 3 follow on from the shot before. Clips started."""
+    project = _create(client, root, mode="auto", scenario="demo").json()
+    path = root + f"/projects/{project['id']}"
+    shots = project_of(client, root, project["id"])["shots"]
+    for shot in shots[1:]:
+        client.patch(path + f"/shots/{shot['id']}", json={"chain_previous": True})
+    client.post(path + "/images")
+    body = client.post(path + "/videos").json()
+    assert [s["video_status"] for s in body["shots"]] == [
+        "running",
+        "waiting",
+        "waiting",
+    ]
+    return project["id"], path, [s["id"] for s in shots]
+
+
+def statuses(client, root, project_id):
+    shots = project_of(client, root, project_id)["shots"]
+    return [(s["video_status"], s["video_error"]) for s in shots]
+
+
+def holds_of(app, shot_id):
+    with app.state.session_factory() as session:
+        rows = session.scalars(
+            select(CreditReservationRecord)
+            .where(
+                CreditReservationRecord.owner_type == "ecom_shot",
+                CreditReservationRecord.owner_id == shot_id,
+                CreditReservationRecord.charge_action == "gen_video",
+            )
+            .order_by(CreditReservationRecord.created_at)
+        ).all()
+        return [r.status for r in rows]
+
+
+BROKEN = "上一镜没有生成成功，接不上；先重试上一镜。"
+
+
+@pytest.mark.skipif(FFMPEG is None, reason="ffmpeg not available")
+def test_retrying_the_first_shot_brings_the_chained_shots_back(ecom, monkeypatch):  # noqa: F811
+    client, root, app, *_ = ecom
+    set_balance(app, root, 1000)
+    project_id, path, (one, two, three) = chained_project(client, root, app)
+    push(app, one, monkeypatch, provider.VideoState("failed", "other", "x"))
+    assert statuses(client, root, project_id)[1:] == [("failed", BROKEN)] * 2
+    assert holds_of(app, two) == holds_of(app, three) == ["released"]
+    paid = account(app, root)[0]
+    assert account(app, root)[1] == 0
+
+    # 重试第 1 镜：2、3 镜自动回到等待，各自重新预扣
+    response = client.post(path + f"/shots/{one}/video")
+    assert response.status_code == 200
+    assert [s["video_status"] for s in response.json()["shots"]] == [
+        "running",
+        "waiting",
+        "waiting",
+    ]
+    assert holds_of(app, two) == holds_of(app, three) == ["released", "active"]
+
+    for shot_id in (one, two, three):
+        push(app, shot_id, monkeypatch, provider.VideoState("done"))
+    shots = project_of(client, root, project_id)["shots"]
+    assert [s["video_status"] for s in shots] == ["ready"] * 3
+    for shot_id in (one, two, three):
+        assert holds_of(app, shot_id)[-1] == "settled"
+        assert holds_of(app, shot_id).count("settled") == 1
+    price = sum(2 * s["seconds"] for s in shots)
+    assert account(app, root) == (paid - price, 0)
+
+
+@pytest.mark.skipif(FFMPEG is None, reason="ffmpeg not available")
+def test_short_credits_retry_only_the_first_shot_then_generate_all(
+    ecom,  # noqa: F811
+    monkeypatch,
+):
+    client, root, app, *_ = ecom
+    set_balance(app, root, 1000)
+    project_id, path, (one, two, three) = chained_project(client, root, app)
+    push(app, one, monkeypatch, provider.VideoState("failed", "other", "x"))
+    first = project_of(client, root, project_id)["shots"][0]
+    set_balance(app, root, 2 * first["seconds"])  # 只够第 1 镜
+
+    response = client.post(path + f"/shots/{one}/video")
+    assert response.status_code == 200  # 第 1 镜照样重试
+    after = statuses(client, root, project_id)
+    assert after[0] == ("running", None)
+    short = "积分不够，这一镜没有自动接上；充值后点「生成全部视频」。"
+    assert after[1:] == [("failed", short)] * 2
+    assert holds_of(app, two) == holds_of(app, three) == ["released"]
+
+    push(app, one, monkeypatch, provider.VideoState("done"))
+    set_balance(app, root, 1000)
+    # 「生成全部视频」把这两镜重新带起来
+    body = client.post(path + "/videos").json()
+    assert [s["video_status"] for s in body["shots"]][1:] == ["running", "waiting"]
+    assert holds_of(app, two) == holds_of(app, three) == ["released", "active"]
+
+
+def test_first_shot_alone_unaffordable_is_still_402(ecom, monkeypatch):  # noqa: F811
+    client, root, app, *_ = ecom
+    set_balance(app, root, 1000)
+    project_id, path, (one, two, three) = chained_project(client, root, app)
+    push(app, one, monkeypatch, provider.VideoState("failed", "other", "x"))
+    set_balance(app, root, 1)
+    response = client.post(path + f"/shots/{one}/video")
+    assert response.status_code == 402
+    assert response.json()["error"]["code"] == "GEN_CREDITS_INSUFFICIENT"
+    assert statuses(client, root, project_id)[1:] == [("failed", BROKEN)] * 2

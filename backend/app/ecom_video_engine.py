@@ -38,6 +38,8 @@ TICK_SECONDS = 3.0
 POLL_EVERY = timedelta(seconds=10)
 STEP_LEASE = timedelta(seconds=150)  # 一次提交或查询最多占用这么久
 DOWNLOAD_LEASE = timedelta(minutes=12)
+# 提交没送达（网关繁忙/连不上）后，第 1、2 次自动重提前各等多久
+RESUBMIT_AFTER = (timedelta(seconds=20), timedelta(seconds=60))
 BATCH = 400
 SWEEP_EVERY = 20  # 约 1 分钟
 
@@ -179,7 +181,12 @@ class EcomVideoEngine:
             }
         try:
             if task_id is None:
-                new_task = provider.submit_video(self.settings, **snapshot)
+                try:
+                    new_task = provider.submit_video(self.settings, **snapshot)
+                except provider.SubmitBusy as exc:
+                    if self._auto_retry(shot_id, None, kind=exc.kind):
+                        return
+                    raise
                 self._write(
                     shot_id,
                     None,
@@ -194,7 +201,7 @@ class EcomVideoEngine:
             state = result.state
             if state == "failed":
                 if result.code == provider.TEXT_REPLY:
-                    if self._auto_retry(shot_id, task_id):
+                    if self._auto_retry(shot_id, task_id, kind="text_reply"):
                         return
                     raise EcomVideoError(
                         "ECOM_VIDEO_GENERATION_FAILED",
@@ -258,27 +265,34 @@ class EcomVideoEngine:
         # 这一镜有了结果：等着「接上一镜」的下一镜可以取尾帧开始，或随之失败
         pipeline.release_chain(self.factory, self.settings, project_id)
 
-    def _auto_retry(self, shot_id: str, task_id: str) -> bool:
-        """Resubmit a clip the upstream model refused with a text reply.
+    def _auto_retry(self, shot_id: str, task_id: str | None, *, kind: str) -> bool:
+        """Resubmit the clip later, on the same hold (no new charge).
 
-        Clears the task so the next tick submits the shot again (same hold, no
-        new charge). False once ``AUTO_RETRIES`` are used up.
+        ``kind``: ``text_reply`` (the upstream model answered with text; resubmit
+        right away), ``gateway`` / ``connect`` (the submission did not get
+        through; wait ``RESUBMIT_AFTER`` first). The shot stays ``running`` with
+        no task, so ``release_chain`` is not triggered and a chained shot keeps
+        its tail frame. False once the retries on the hold are used up.
         """
         shot = EcomVideoShotRecord
         with self.factory() as session:
-            attempt = project_billing.bump_retry(session, shot_id)
+            attempt = project_billing.bump_retry(session, shot_id, kind)
             if attempt is None:
                 return False
+            lease = None
+            if kind != "text_reply":
+                lease = _now() + RESUBMIT_AFTER[min(attempt, len(RESUBMIT_AFTER)) - 1]
+            same_task = (
+                shot.video_task_id.is_(None)
+                if task_id is None
+                else shot.video_task_id == task_id
+            )
             reset = session.execute(
                 update(shot)
-                .where(
-                    shot.id == shot_id,
-                    shot.video_status == "running",
-                    shot.video_task_id == task_id,
-                )
+                .where(shot.id == shot_id, shot.video_status == "running", same_task)
                 .values(
                     video_task_id=None,
-                    video_lease_until=None,
+                    video_lease_until=lease,
                     video_started_at=_now(),
                 )
                 .execution_options(synchronize_session=False)
@@ -288,9 +302,10 @@ class EcomVideoEngine:
                 return True
             session.commit()
         logger.info(
-            "ecom video auto resubmit shot=%s task=%s attempt=%s",
+            "ecom video auto resubmit shot=%s task=%s reason=%s attempt=%s",
             shot_id,
             task_id,
+            kind,
             attempt,
         )
         return True

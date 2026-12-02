@@ -8,14 +8,16 @@
 2. 裁掉片头静止：裁掉的长度 = min(检测到的静止时长, 片段比配音多出的部分,
    ``trim_static_head``)。片段没有富余就不裁，所以画面永远不短于配音。
    静止的判定见 ``FREEZE_NOISE`` 旁边的说明（按 16 个真实片段量出来的）。
-3. 混音：配音每句按起始时间叠好后整体规整到 ``VOICE_LOUDNESS``（约 −16 LUFS，
-   短视频常见的响度），再叠上压到 ``ambient`` 的片段环境音，限幅到 −1.5 dB 以内。
+3. 混音：先量一遍整条配音的响度，整体加一个固定增益规整到 ``VOICE_LOUDNESS``
+   （约 −16 LUFS，短视频常见的响度；固定增益不会像动态规整那样在开头冲高），
+   再叠上压到 ``ambient`` 的片段环境音，限幅到 −1.5 dB 以内。
 4. 字幕：每句按 ``start``–``end`` 显示，画成透明 PNG 再叠加（不依赖 libass）。
    字号是画面宽度的 6%（和 ``ecom_ref_make.render_caption`` 一致），带描边；
    一行最多 14 个字，长句折成两行居中，两行还放不下才分页、按字数分时间；
    渲染出来比画面宽就缩字号，不会出画。``captions=None`` 就是不要字幕。
 
-整个合成是一次 ffmpeg 调用，同一进程里同时只跑一个（内存紧，见设计 2.7）。
+合成是一次 ffmpeg 调用（之前量响度的那一遍只解码配音），同一进程里同时只跑
+一个（内存紧，见设计 2.7）。
 """
 
 from __future__ import annotations
@@ -58,6 +60,7 @@ HEAD_AT = 0.15  # 静止从这个时间点之前开始才算片头静止（真�
 HEAD_JOIN = 0.1  # 片头静止中间隔着一两帧噪点时，接着算同一段
 VOICE_LOUDNESS = -16.0  # 配音规整到的响度（LUFS），短视频平台常见水平
 VOICE_PEAK = -1.5  # 成片峰值上限（dB）
+VOICE_GAIN_RANGE = (-20.0, 25.0)  # 规整响度时最多减、加多少 dB
 FPS = 30
 _ONE_AT_A_TIME = threading.Lock()
 
@@ -117,8 +120,18 @@ def compose_talk(
                     image = work / f"cap-{number:03d}.png"
                     width, height = render_caption(text.split("\n"), size[0], image)
                     pages.append((start, end, image, width, height))
+            gain = voice_gain(settings, voice, total)
             args = _args(
-                settings, clips, plans, voice, pages, size, total, ambient, partial
+                settings,
+                clips,
+                plans,
+                voice,
+                pages,
+                size,
+                total,
+                ambient,
+                partial,
+                gain=gain,
             )
             _run(args, 1200, "compose")
             if not partial.is_file():
@@ -417,6 +430,42 @@ def render_caption(rows: list[str], width: int, target: Path) -> tuple[int, int]
 _AUDIO = "aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo"
 
 
+_LOUDNESS = re.compile(r"I:\s+(-?\d+(?:\.\d+)?) LUFS")
+
+
+def voice_gain(
+    settings: Settings, voice: list[tuple[Path, float]], total: float
+) -> float:
+    """How many dB the whole voice-over is turned up (or down) to ``VOICE_LOUDNESS``.
+
+    One audio-only pass measures the integrated loudness of the lines laid on
+    the timeline. 0.0 when there is nothing to measure (no voice, silence, the
+    mock's silent files) or the measurement fails: the film is still made.
+    """
+    spoken = [(file, start) for file, start in voice if start < total]
+    if not spoken:
+        return 0.0
+    args = [settings.video_editing_ffmpeg, "-hide_banner", "-nostdin"]
+    filters: list[str] = []
+    for number, (file, start) in enumerate(spoken):
+        args += ["-i", str(file)]
+        delay = max(0, round(start * 1000))
+        filters.append(f"[{number}:a]{_AUDIO},adelay={delay}:all=1[s{number}]")
+    filters.append(
+        "".join(f"[s{n}]" for n in range(len(spoken)))
+        + f"amix=inputs={len(spoken)}:normalize=0:duration=longest,ebur128[out]"
+    )
+    args += ["-filter_complex", ";".join(filters), "-map", "[out]", "-f", "null", "-"]
+    try:
+        found = _LOUDNESS.findall(_run(args, 300, "loudness").stderr)
+    except EcomVideoError:
+        return 0.0
+    if not found or float(found[-1]) < -60:
+        return 0.0
+    low, high = VOICE_GAIN_RANGE
+    return round(min(high, max(low, VOICE_LOUDNESS - float(found[-1]))), 2)
+
+
 def caption_top(height: int, caption_height: int) -> int:
     """Top edge of a caption page: centred at 80% of the height, never too low."""
     top = round(height * CAPTION_CENTER - caption_height / 2)
@@ -433,6 +482,8 @@ def _args(
     total: float,
     ambient: float,
     target: Path,
+    *,
+    gain: float = 0.0,
 ) -> list[str]:
     width, height = size
     args = [settings.video_editing_ffmpeg, "-hide_banner", "-nostdin", "-y"]
@@ -479,7 +530,7 @@ def _args(
         said = "".join(f"[s{n}]" for n in range(len(spoken)))
         filters.append(
             f"{said}amix=inputs={len(spoken)}:normalize=0:duration=longest,"
-            f"loudnorm=I={VOICE_LOUDNESS:g}:TP={VOICE_PEAK:g}:LRA=11,{_AUDIO}[said]"
+            f"volume={gain:.2f}dB[said]"
         )
         filters.append(
             f"[bg][said]amix=inputs=2:normalize=0:duration=first,{limit}[mix]"

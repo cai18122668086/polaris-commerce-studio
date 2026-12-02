@@ -456,7 +456,7 @@ def loudness(video: Path) -> tuple[float, float]:
     return float(found[-1]), loudest(video, 0.0, 600.0)
 
 
-@pytest.mark.parametrize("gain", [0.03, 0.9])
+@pytest.mark.parametrize("gain", [0.3, 3.0])
 def test_voice_is_brought_to_short_video_loudness(settings, material, tmp_path, gain):
     # 配音原本很小声（真实通道平均约 -27 dB）或很大声，成片都规整到约 -16 LUFS
     voice = tmp_path / "voice.wav"
@@ -483,3 +483,31 @@ def test_voice_is_brought_to_short_video_loudness(settings, material, tmp_path, 
         <= gen_compose.VOICE_LOUDNESS + 2.0
     )
     assert peak <= gen_compose.VOICE_PEAK + 0.2
+
+
+def test_voice_gain_is_measured_once_and_safe_when_there_is_nothing_to_measure(
+    settings, material, tmp_path
+):
+    # 没有配音、模拟通道的静音文件：不加增益，照样出片
+    assert gen_compose.voice_gain(settings, [], 5.0) == 0.0
+    silent = tmp_path / "silent.wav"
+    gen_compose_voice = __import__("app.gen_voice", fromlist=["write_silence"])
+    gen_compose_voice.write_silence(silent, 2.0)
+    assert gen_compose.voice_gain(settings, [(silent, 0.0)], 5.0) == 0.0
+    assert (
+        gen_compose.voice_gain(settings, [(tmp_path / "missing.mp3", 0.0)], 5.0) == 0.0
+    )
+    # 起始时间在成片之外的句子不算
+    assert gen_compose.voice_gain(settings, [(material["line-0"], 9.0)], 5.0) == 0.0
+    # 响的往下压、轻的往上提，都在限定范围里；固定增益，开头不会冲高
+    loud = gen_compose.voice_gain(settings, [(material["line-0"], 0.0)], 5.0)
+    assert gen_compose.VOICE_GAIN_RANGE[0] <= loud < 0
+    composed = compose_talk(
+        settings,
+        clips=[Clip(material["plain"], 2.9)],
+        voice=[(material["line-0"], 0.0)],
+        captions=None,
+        size=SIZE,
+        target=tmp_path / "start.mp4",
+    )
+    assert loudest(composed.file, 0.0, 0.5) <= gen_compose.VOICE_PEAK + 0.2

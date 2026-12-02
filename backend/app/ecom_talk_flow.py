@@ -65,6 +65,8 @@ MOCK_FAIL = "[mock:fail]"  # 模拟通道：首帧提示词或口播里带它，
 SECONDS = (30,)  # 第一期只开 30 秒（合同第 1 节第 2 条）
 MAX_IMAGES = 5
 STEPS_NEEDED = (6, 8, 10)
+# 镜头至少比这一镜的配音长出这么多（秒）：片段正好是整秒，合成要一点富余才不用放慢
+CLIP_MARGIN = 0.1
 
 # 给手持讲解用的音色（音色目录的 key；第一个是默认）
 VOICE_IDS = (
@@ -297,7 +299,11 @@ def _lock(project_id: str) -> threading.Lock:
 
 
 def planned_seconds(script: dict[str, Any], model: str) -> list[int | None]:
-    """每镜提交多少秒：按字数估配音时长，取不短于它的档位；最长档都不够是 None。"""
+    """点「生成」时每镜先按多少秒预扣：按字数估配音时长，取不短于它的档位。
+
+    最长档都不够是 None。这只是报价和预扣用的上限；配音出来以后
+    ``fit_seconds`` 按真实时长改成够用的最小档位，多扣的退回。
+    """
     lines = script.get("lines") or []
     result: list[int | None] = []
     for spec in script.get("shots") or []:
@@ -305,6 +311,52 @@ def planned_seconds(script: dict[str, Any], model: str) -> list[int | None]:
         estimate = scripts.estimate_seconds(chars, len(spec["lines"]))
         result.append(provider.seconds_at_least(model, estimate))
     return result
+
+
+def seconds_for_voice(model: str, need: float, planned: int) -> int:
+    """这一镜真正提交多少秒：不短于配音（加一点富余）的最小档位，不超过预扣的档位。"""
+    try:
+        fitted = provider.seconds_at_least(model, need + CLIP_MARGIN)
+    except EcomVideoError:
+        return planned
+    return min(planned, fitted) if fitted else planned
+
+
+def fit_seconds(
+    session: Session,
+    project: EcomVideoProjectRecord,
+    shots: list[EcomVideoShotRecord],
+    needs: list[float],
+) -> None:
+    """配音出来了：还没出片的镜头按真实配音时长改档位，预扣跟着改小。
+
+    只会改短（配音是按预扣档位减 0.3 秒的上限配的），所以不会多扣；
+    视频仍然不短于配音，合成时不用补帧。
+    """
+    changed: list[EcomVideoShotRecord] = []
+    for shot, need in zip(shots, needs, strict=True):
+        if shot.video_status != "idle" or shot.video_file:
+            continue
+        fitted = seconds_for_voice(str(shot.video_model), need, int(shot.seconds))
+        if fitted != int(shot.seconds):
+            shot.seconds = fitted
+            changed.append(shot)
+    if not changed:
+        return
+    session.flush()
+    for shot in changed:
+        billing.release(
+            session,
+            shot.id,
+            owner_type=project_billing.OWNER_TYPE,
+            action=project_billing.VIDEO,
+        )
+    try:
+        with session.begin_nested():
+            project_billing.hold(session, project, videos=changed)
+    except ApiError:
+        # 这里没扣上不要紧：镜头开始出片时 _start_clip 会再扣一次
+        logger.warning("ecom talk re-hold after voice failed project=%s", project.id)
 
 
 def _video_price(model: str, seconds: int) -> int:
@@ -866,7 +918,10 @@ def _run_voice(
         target = float(
             options.get("target_seconds") or script.get("target_seconds") or 30
         )
-        limits = [max(1.0, int(shot.seconds) - 0.3) for shot in shots]
+        # 第一次配音：镜头档位还是估的，留 0.3 秒；换音色：片段已经出好、长度是
+        # 整秒，新配音只要不超过片段（留合成要的那点富余）
+        margin = CLIP_MARGIN if produce.get("revoice") else 0.3
+        limits = [max(1.0, int(shot.seconds) - margin) for shot in shots]
         lines = [
             line_type(text=str(line["text"]), shot=int(line["shot"]))
             for line in script["lines"]
@@ -881,7 +936,7 @@ def _run_voice(
             lines=lines,
             directory=directory,
             target_seconds=target,
-            shot_limits=limits,  # 硬上限：档位减 0.3 秒的余量在上面减过了
+            shot_limits=limits,  # 硬上限：余量在上面减过了
         )  # 起步语速档由 speak_lines 自己记（每个音色上次校进去的那一档）
     except EcomVideoError as exc:
         error = exc.message
@@ -951,6 +1006,9 @@ def _run_voice(
             },
         )
         if not revoice:
+            fit_seconds(
+                session, project, shots, [float(spec["need"]) for spec in specs]
+            )
             for position, shot in enumerate(shots):
                 shot.video_prompt = scripts.beat_prompt(
                     script, position, int(shot.seconds)

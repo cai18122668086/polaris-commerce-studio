@@ -3,6 +3,7 @@
 模拟通道 + 文字模型打桩；配音、合成、扣费用 E1 的真实现（合成真跑 ffmpeg）。
 """
 
+import re
 from datetime import timedelta
 
 import pytest
@@ -62,6 +63,20 @@ def run_clips(app, monkeypatch, project_id, fail=()):
         engine.step(shot_id)  # 查询 → 下载 / 失败 → 编排的 advance
 
 
+def clip_prices(app, project_id):
+    """What each shot's clip costs at the length it is really submitted with."""
+    with app.state.session_factory() as session:
+        return [
+            flow._video_price(str(shot.video_model), int(shot.seconds))
+            for shot in flow._ordered(session, project_id)
+        ]
+
+
+def saved(app, project_id, quote):
+    """报价按字数估的档位算；配音出来后按真实时长取档位，省下的这部分退回。"""
+    return quote["parts"]["videos"] - sum(clip_prices(app, project_id))
+
+
 def produce(client, root, project_id):
     return client.post(root + f"/projects/{project_id}/produce")
 
@@ -96,14 +111,30 @@ def test_produce_runs_to_the_finished_film_without_any_further_action(
     assert body["produce"]["started_at"] and body["produce"]["typical_seconds"]
     assert [s["image_status"] for s in body["shots"]] == ["ready"] * 4
     assert [s["video_status"] for s in body["shots"]] == ["running"] * 4
-    assert [s["seconds"] for s in body["shots"]] == [10] * 4
+    # 每镜提交的秒数按真实配音时长取最小档位（不是按字数估的 10 秒），不短于配音
+    seconds = [s["seconds"] for s in body["shots"]]
+    with app.state.session_factory() as session:
+        record = session.get(EcomVideoProjectRecord, pid)
+        needs = [spec["need"] for spec in record.analysis["script"]["shots"]]
+        model = record.settings["video_model"]
+    assert seconds == [
+        provider.seconds_at_least(model, need + flow.CLIP_MARGIN) for need in needs
+    ]
+    assert all(need < value for need, value in zip(needs, seconds, strict=True))
+    assert sum(seconds) < 40 and max(seconds) <= 10
+    assert saved(app, pid, quote) > 0
     assert all(line["start"] is not None for line in body["script"]["lines"])
     assert body["script"]["lines"][0]["start"] == 0
-    # 预扣一次下完：配音已结算，首帧已结算，片段还挂着；合计就是报价
+    # 预扣一次下完：配音已结算，首帧已结算，片段还挂着（已按真实档位改小，多的退了）
     assert account(app, root) == (
         START - quote["parts"]["voice"] - quote["parts"]["images"],
-        quote["parts"]["videos"],
+        sum(clip_prices(app, pid)),
     )
+    assert len([hold for hold in live(app) if hold[1] == "gen_video"]) == 4
+    # 提示词里的动作时间不超过提交的秒数
+    for shot in body["shots"]:
+        ends = [int(end) for end in re.findall(r"–(\d+) 秒：", shot["video_prompt"])]
+        assert ends and max(ends) <= shot["seconds"]
     # 第 2 镜起带第 1 镜首帧做参考
     assert body["shots"][1]["image_prompt"].startswith(flow.scripts.FOLLOW)
     assert not body["shots"][0]["image_prompt"].startswith(flow.scripts.FOLLOW)
@@ -120,7 +151,7 @@ def test_produce_runs_to_the_finished_film_without_any_further_action(
     assert done["produce"]["stage"] == "ready", done["produce"]
     assert done["final_status"] == "ready" and done["final_file"]
     assert [s["video_status"] for s in done["shots"]] == ["ready"] * 4
-    assert account(app, root) == (START - quote["credits"], 0)
+    assert account(app, root) == (START - quote["credits"] + saved(app, pid, quote), 0)
     assert live(app) == []
     assert len(writer.calls) == calls  # 生成阶段不再调文字模型
     film = client.get(root + f"/projects/{pid}/files/" + done["final_file"])
@@ -175,7 +206,6 @@ def test_one_failed_clip_only_costs_that_shot_and_can_be_retried(
     project = scripted(client, root)
     pid = project["id"]
     quote = client.get(root + f"/projects/{pid}/quote").json()
-    per_clip = quote["parts"]["videos"] // 4
     assert produce(client, root, pid).status_code == 200
     run_clips(app, monkeypatch, pid, fail={2})
     failed = get(client, root, pid)
@@ -190,7 +220,11 @@ def test_one_failed_clip_only_costs_that_shot_and_can_be_retried(
     assert failed["produce"]["failed_stage"] == "videos"
     assert failed["final_status"] == "idle"
     # 只退这一镜
-    assert account(app, root) == (START - quote["credits"] + per_clip, 0)
+    per_clip = clip_prices(app, pid)[2]
+    assert account(app, root) == (
+        START - quote["credits"] + saved(app, pid, quote) + per_clip,
+        0,
+    )
     assert live(app) == []
     # 单独重试这一镜（沿用旧的单镜接口）：好了以后自动合成
     shot = failed["shots"][2]["id"]
@@ -200,7 +234,7 @@ def test_one_failed_clip_only_costs_that_shot_and_can_be_retried(
     run_clips(app, monkeypatch, pid)
     done = get(client, root, pid)
     assert done["produce"]["stage"] == "ready" and done["final_status"] == "ready"
-    assert account(app, root) == (START - quote["credits"], 0)
+    assert account(app, root) == (START - quote["credits"] + saved(app, pid, quote), 0)
 
 
 def test_failed_frame_of_a_later_shot_only_stops_that_shot(talk, monkeypatch):  # noqa: F811
@@ -209,7 +243,6 @@ def test_failed_frame_of_a_later_shot_only_stops_that_shot(talk, monkeypatch):  
     pid = project["id"]
     quote = client.get(root + f"/projects/{pid}/quote").json()
     per_image = quote["parts"]["images"] // 4
-    per_clip = quote["parts"]["videos"] // 4
     with app.state.session_factory() as session:
         shot = session.get(EcomVideoShotRecord, project["shots"][1]["id"])
         shot.image_prompt += flow.MOCK_FAIL
@@ -232,7 +265,11 @@ def test_failed_frame_of_a_later_shot_only_stops_that_shot(talk, monkeypatch):  
     assert failed["produce"]["stage"] == "failed"
     assert "第 2 个镜头的首帧图没有生成成功" in failed["produce"]["error"]
     assert failed["produce"]["failed_stage"] == "frames"
-    assert account(app, root) == (START - quote["credits"] + per_image + per_clip, 0)
+    per_clip = clip_prices(app, pid)[1]
+    assert account(app, root) == (
+        START - quote["credits"] + saved(app, pid, quote) + per_image + per_clip,
+        0,
+    )
     # 「重出画面」：首帧 → 这一镜的视频 → 成片，全自动
     with app.state.session_factory() as session:
         shot = session.get(EcomVideoShotRecord, project["shots"][1]["id"])
@@ -246,7 +283,7 @@ def test_failed_frame_of_a_later_shot_only_stops_that_shot(talk, monkeypatch):  
     run_clips(app, monkeypatch, pid)
     done = get(client, root, pid)
     assert done["produce"]["stage"] == "ready"
-    assert account(app, root) == (START - quote["credits"], 0)
+    assert account(app, root) == (START - quote["credits"] + saved(app, pid, quote), 0)
 
 
 @pytest.mark.parametrize("via", ["produce", "shot"])
@@ -278,7 +315,10 @@ def test_failed_first_frame_stops_the_stage_and_refunds_the_rest(
         session.commit()
     again = client.get(root + f"/projects/{pid}/quote").json()
     assert again["parts"]["voice"] == 0
-    assert again["credits"] == quote["credits"] - quote["parts"]["voice"]
+    # 配音已经有了：片段按真实配音时长的档位报价，比第一次按字数估的少
+    assert again["credits"] == (
+        quote["credits"] - quote["parts"]["voice"] - saved(app, pid, quote)
+    )
     if via == "produce":
         assert produce(client, root, pid).status_code == 200
     else:  # 在第 1 镜上点重试：一样把其余镜头接着做完
@@ -287,7 +327,7 @@ def test_failed_first_frame_stops_the_stage_and_refunds_the_rest(
     run_clips(app, monkeypatch, pid)
     done = get(client, root, pid)
     assert done["produce"]["stage"] == "ready"
-    assert account(app, root) == (START - quote["credits"], 0)
+    assert account(app, root) == (START - quote["credits"] + saved(app, pid, quote), 0)
 
 
 def test_voice_that_does_not_fit_refunds_everything(talk, monkeypatch):  # noqa: F811
@@ -380,7 +420,7 @@ def test_a_restarted_process_picks_the_project_up_where_it_stopped(
     flow.sweep(factory, settings)
     done = get(client, root, pid)
     assert done["produce"]["stage"] == "ready" and done["final_status"] == "ready"
-    assert account(app, root) == (START - quote["credits"], 0)
+    assert account(app, root) == (START - quote["credits"] + saved(app, pid, quote), 0)
     # 做完以后 sweep 和 advance 随便调都不再动它
     flow.sweep(factory, settings)
     flow.advance(factory, settings, pid)
@@ -565,3 +605,47 @@ def test_stand_in_voice_follows_the_contract(tmp_path):
             target_seconds=5,
             shot_limits=[9.7, 9.7],
         )
+
+
+def test_clip_length_follows_the_real_voice_not_the_estimate(talk, monkeypatch):  # noqa: F811
+    """修复轮：配音在出视频之前就有了，镜头按真实配音时长取 Muse 收的最小档位。"""
+    model = flow.pick_model()
+    pick = flow.seconds_for_voice
+    # Muse 收 3/4/5/6/8/10：取不短于「配音 + 0.1 秒」的最小档位
+    assert [
+        pick(model, need, 10) for need in (2.5, 3.6, 4.85, 5.8, 5.95, 7.6, 7.95)
+    ] == [
+        3,
+        4,
+        5,
+        6,
+        8,
+        8,
+        10,
+    ]
+    # 不会超过点生成时预扣的档位（配音就是按那个档位的上限配的）
+    assert pick(model, 8.4, 8) == 8 and pick(model, 99.0, 10) == 10
+    client, root, app, _ = talk
+    project = scripted(client, root)
+    pid = project["id"]
+    quote = client.get(root + f"/projects/{pid}/quote").json()
+    assert produce(client, root, pid).status_code == 200
+    with app.state.session_factory() as session:
+        record = session.get(EcomVideoProjectRecord, pid)
+        needs = [spec["need"] for spec in record.analysis["script"]["shots"]]
+        shots = flow._ordered(session, pid)
+        planned = flow.planned_seconds(record.analysis["script"], model)
+        submitted = [int(shot.seconds) for shot in shots]
+    assert all(a <= b for a, b in zip(submitted, planned, strict=True))
+    assert sum(submitted) < sum(planned)
+    # 视频不短于配音，合成不用放慢、不用补帧
+    run_clips(app, monkeypatch, pid)
+    done = get(client, root, pid)
+    assert done["produce"]["stage"] == "ready"
+    with app.state.session_factory() as session:
+        script = session.get(EcomVideoProjectRecord, pid).analysis["script"]
+    for spec, need, length in zip(script["shots"], needs, submitted, strict=True):
+        assert need + flow.CLIP_MARGIN <= length and spec["stretch"] == 1.0
+    # 少提交的秒数，钱也少扣
+    assert account(app, root) == (START - quote["credits"] + saved(app, pid, quote), 0)
+    assert saved(app, pid, quote) > 0 and live(app) == []

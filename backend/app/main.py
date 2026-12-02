@@ -49,6 +49,7 @@ from .ecommerce_routes import router as ecommerce_router
 from .ecommerce_session import EcommerceSessionManager
 from .ecommerce_worker_routes import router as ecommerce_worker_router
 from .errors import ApiError
+from .gen_catalog import configure as configure_video_models
 from .gen_routes import router as gen_router
 from .growth_center_routes import router as growth_center_router
 from .growth_routes import router as growth_router
@@ -231,6 +232,7 @@ def create_app(
     set_credit_enforcement_enabled(app_settings.workspace_credit_enforcement_enabled)
     set_user_active_image_job_limit(app_settings.user_active_image_job_limit)
     set_credit_pilot_workspaces(app_settings.workspace_credit_pilot_ids)
+    configure_video_models(app_settings.gen_enabled_video_models)
     auth_backend = external_auth_backend
     if app_settings.auth_mode == "external":
         auth_backend = auth_backend or SuperTokensAuthAdapter(app_settings)

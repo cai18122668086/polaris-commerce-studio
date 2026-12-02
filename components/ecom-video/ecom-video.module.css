@@ -143,7 +143,7 @@
 .dock button:hover:not(:disabled) { background: rgb(255 255 255 / 10%); color: #fff; }
 .page .dock .dockPrimary { background: #fff; color: var(--ink); font-weight: 500; }
 .page .dock .dockPrimary:hover:not(:disabled) { background: #eceae5; color: var(--ink); }
-.dock .error { padding: 0 12px; color: #ffb9a3; }
+.dock .error { max-width: 360px; overflow: hidden; padding: 0 12px; color: #ffb9a3; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 视频创作入口：两大板块 */
 .hub { max-width: 1080px; margin: 0 auto; padding-top: clamp(40px, 9vh, 96px); }
@@ -339,3 +339,13 @@ a.fnItem:hover { background: var(--soft); }
   .center { overflow: visible; padding: 24px 16px 48px; }
 }
 @media (prefers-reduced-motion: reduce) { .popover { animation: none; } .history { transition: none; } }
+
+/* 失败态：格子顶部一条说明（不盖住视频控件），顶栏成片失败标色 */
+.failStrip { position: absolute; top: 7px; left: 7px; right: 7px; display: flex; gap: 6px; align-items: flex-start; margin: 0; padding: 8px 10px; border-radius: 10px 10px 0 0; background: rgb(255 255 255 / 94%); color: var(--warn); font-size: 12px; line-height: 1.45; pointer-events: none; }
+.failStrip svg { flex: none; margin-top: 2px; }
+.failStrip span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.progress b[data-warn] { color: var(--warn); }
+.inspectorBody .hint svg { vertical-align: -2px; }
+.createNote { margin-top: 8px; color: var(--muted); font-size: 12px; }
+.page .historyRetry { margin-top: 10px; }
+.pageRetry { display: grid; justify-items: center; gap: 12px; padding: 80px 20px; color: var(--muted); font-size: 14px; }

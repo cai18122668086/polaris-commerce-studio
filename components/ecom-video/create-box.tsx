@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, ChevronDown, Film, ImagePlus, LoaderCircle, Wand2, X } from "lucide-react";
-import { errorMessage } from "@/lib/api/request";
-import { CREATE_VIDEO_MODELS, type EcomCatalog, type EcomProject, type EcomScenario, type EcomVideoApi, type EcomVideoModel } from "@/features/ecom-video/api";
+import { CREATE_VIDEO_MODELS, type EcomCatalog, type EcomProject, type EcomScenario, type EcomVideoApi } from "@/features/ecom-video/api";
+import { failureText } from "@/features/ecom-video/errors";
+import { acceptImages, missingInput, modelFor, nearest, shotCountFor } from "@/features/ecom-video/rules";
 import { DIGITAL_HUMAN_ROUTE } from "./sections";
 import styles from "./ecom-video.module.css";
 
@@ -43,16 +44,6 @@ function Options<T extends string | number>({ items, value, onPick, render }: { 
   return <div className={styles.options}>{items.map(item => <button key={String(item)} type="button" aria-pressed={item === value} onClick={() => onPick(item)}>{render ? render(item) : String(item)}</button>)}</div>;
 }
 
-/** 单段时长 → 用哪个模型：优先能直接用本机首帧的。 */
-function modelFor(models: EcomVideoModel[], seconds: number) {
-  const fits = models.filter(item => item.seconds.includes(seconds));
-  return fits.find(item => item.local_frames) ?? fits[0] ?? models[0];
-}
-
-function nearest(items: number[], wanted: number) {
-  return items.reduce((best, item) => Math.abs(item - wanted) < Math.abs(best - wanted) ? item : best, items[0]);
-}
-
 export type CreateFeature = { kind: "free" } | { kind: "scenario"; scenario: EcomScenario };
 
 /** 中间的创作框：素材槽位 + 描述（AI 润色）+ 偏好胶囊 + 生成。 */
@@ -82,6 +73,7 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
   const [busy, setBusy] = useState(false);
   const [polishing, setPolishing] = useState(false);
   const [error, setError] = useState("");
+  const [fileNote, setFileNote] = useState("");
   const previews = useObjectUrls(images);
 
   const seconds = free ? clipSeconds : segment;
@@ -92,19 +84,23 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
   const local = Boolean(models.find(item => item.id === videoModel)?.local_frames);
   const totals = TOTALS.filter(item => item >= segment);
   const target = totals.includes(total) ? total : totals[0] ?? segment;
-  const shotCount = Math.max(1, Math.min(catalog.max_shots, Math.round(target / segment)));
+  const shotCount = shotCountFor(target, segment, catalog.max_shots);
 
   const addImages = (list: FileList | File[] | null) => {
     if (!list) return;
-    const picked = Array.from(list).filter(file => /^image\/(jpeg|png|webp)$/.test(file.type));
-    setImages(current => [...current, ...picked].slice(0, maxImages));
+    const { taken, note } = acceptImages(images.length, Array.from(list), maxImages);
+    setFileNote(note);
+    if (taken.length) setImages(current => [...current, ...taken].slice(0, maxImages));
   };
   const onDrop = (files: FileList) => {
-    const video = Array.from(files).find(file => file.type.startsWith("video/"));
+    const all = Array.from(files);
+    const video = all.find(file => file.type.startsWith("video/"));
     if (video && !free) { setReference(video); setConsent(false); }
-    addImages(files);
+    // 自由创作不收视频；场景页的视频已作参考视频，不再当成「不是图片」提示
+    const rest = all.filter(file => !(file === video && !free));
+    if (rest.length) addImages(rest); else setFileNote("");
   };
-  const missing = !images.length ? (free ? "先放一张图" : "先上传商品图") : !text.trim() ? "写一句想要的画面" : reference && !consent ? "先勾选参考视频的授权确认" : "";
+  const missing = missingInput({ free, images: images.length, text, reference: Boolean(reference), consent });
   const submit = async () => {
     if (busy || missing) return;
     setBusy(true); setError("");
@@ -115,12 +111,12 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
         aspect, shotCount: free ? 1 : shotCount, shotSeconds: seconds, videoModel,
         scenario: scenario?.id, firstFrame: free ? (local ? firstFrame : "generate") : undefined, audio,
       }));
-    } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); }
+    } catch (reason) { setError(failureText(reason)); } finally { setBusy(false); }
   };
   const polish = async () => {
     if (polishing || !text.trim()) return;
     setPolishing(true); setError("");
-    try { setText(await api.polish(free ? "free" : "brief", text.trim())); } catch (reason) { setError(errorMessage(reason)); } finally { setPolishing(false); }
+    try { setText(await api.polish(free ? "free" : "brief", text.trim())); } catch (reason) { setError(failureText(reason)); } finally { setPolishing(false); }
   };
 
   const title = free ? "自由创作" : scenario!.title;
@@ -142,7 +138,7 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
         {previews.map((url, index) => <figure key={url} className={styles.slot}>
           <img src={url} alt={`图片 ${index + 1}`} />
           {index === 0 && <figcaption>{free ? "首帧" : "主图"}</figcaption>}
-          <button type="button" aria-label={`移除图片 ${index + 1}`} onClick={() => setImages(current => current.filter((_, i) => i !== index))}><X size={11} /></button>
+          <button type="button" aria-label={`移除图片 ${index + 1}`} onClick={() => { setFileNote(""); setImages(current => current.filter((_, i) => i !== index)); }}><X size={11} /></button>
         </figure>)}
         {images.length < maxImages && <label className={`${styles.slot} ${styles.slotAdd}`}>
           <ImagePlus size={18} /><span>{free ? "图片" : "商品图"}</span><small>{images.length}/{maxImages} 必填</small>
@@ -183,11 +179,12 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
         <div className={styles.actions}>
           <button type="button" className={styles.ghost} disabled={polishing || !text.trim()} onClick={() => void polish()}>{polishing ? <LoaderCircle size={14} className={styles.spin} /> : <Wand2 size={14} />}AI 润色</button>
           <button type="button" className={styles.primary} disabled={busy || Boolean(missing)} title={missing || undefined} onClick={() => void submit()}>
-            {busy ? <><LoaderCircle size={15} className={styles.spin} />正在上传</> : free ? "生成视频" : reference ? "反推并生成分镜" : "生成分镜脚本"}
+            {busy ? <><LoaderCircle size={15} className={styles.spin} />{reference ? "正在上传参考视频" : "正在提交"}</> : free ? "生成视频" : reference ? "反推并生成分镜" : "生成分镜脚本"}
           </button>
         </div>
       </footer>
     </div>
+    {fileNote && <p className={styles.createNote} role="status">{fileNote}</p>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     <p className={styles.boxNote}>{free
       ? (local

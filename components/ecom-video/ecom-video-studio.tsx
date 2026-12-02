@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, History, LoaderCircle } from "lucide-react";
-import { errorMessage } from "@/lib/api/request";
+import { failureText } from "@/features/ecom-video/errors";
 import { ecomVideoApi, type EcomCatalog, type EcomProject, type EcomSummary } from "@/features/ecom-video/api";
 import { CreateBox, type CreateFeature } from "./create-box";
 import { ProjectView } from "./project-view";
@@ -29,18 +29,22 @@ export function EcomVideoStudio({ workspaceId }: { workspaceId: string }) {
   const [catalog, setCatalog] = useState<EcomCatalog>();
   const [items, setItems] = useState<EcomSummary[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [listFailed, setListFailed] = useState(false);
   // 页面只在浏览器里渲染（权限闸门在客户端判定），可以直接读地址栏
   const [feature, setFeature] = useState(() => readLocation().feature);
   const [project, setProject] = useState<EcomProject>();
   const [drawer, setDrawer] = useState(false);
   const [error, setError] = useState("");
-  const refreshList = useCallback(() => { void api.list().then(list => { setItems(list); setLoaded(true); }).catch(() => setLoaded(true)); }, [api]);
+  // 读不到历史时保留已有卡片，只在一张都没有时显示「重新读取」
+  const refreshList = useCallback(() => {
+    void api.list().then(list => { setItems(list); setListFailed(false); setLoaded(true); }).catch(() => { setListFailed(true); setLoaded(true); });
+  }, [api]);
   const openProject = useCallback((id: string) => {
-    void api.get(id).then(value => { setError(""); setProject(value); }).catch(reason => setError(errorMessage(reason)));
+    void api.get(id).then(value => { setError(""); setProject(value); }).catch(reason => setError(failureText(reason)));
   }, [api]);
 
   useEffect(() => {
-    void api.catalog().then(setCatalog).catch(reason => setError(errorMessage(reason)));
+    void api.catalog().then(setCatalog).catch(reason => setError(failureText(reason)));
     refreshList();
     const projectId = readLocation().projectId;
     if (projectId) openProject(projectId);
@@ -86,7 +90,9 @@ export function EcomVideoStudio({ workspaceId }: { workspaceId: string }) {
           <History size={15} />生成历史{generating > 0 && <em>{generating} 个生成中</em>}</button>
         : <span />}
     </header>
-    {error && <p role="alert" className={`${styles.error} ${styles.pageError}`}>{error}</p>}
+    {error && catalog && <p role="alert" className={`${styles.error} ${styles.pageError}`}>{error}</p>}
+    {error && !catalog && <div className={styles.pageRetry} role="alert"><p>{error}</p>
+      <button type="button" className={styles.secondary} onClick={() => { setError(""); void api.catalog().then(setCatalog).catch(reason => setError(failureText(reason))); }}>重新加载</button></div>}
     {!catalog && !error && <div className={styles.loading}><LoaderCircle size={22} className={styles.spin} /></div>}
     {catalog && !catalog.enabled && <div className={styles.loading}><p>电商视频生成暂未开放，功能正在准备中。</p></div>}
     {catalog?.enabled && (project
@@ -94,7 +100,7 @@ export function EcomVideoStudio({ workspaceId }: { workspaceId: string }) {
       : <div className={styles.studio}>
         <FunctionRail active={currentId} available={available} onPick={pick} />
         <div className={styles.center}><CreateBox key={currentId} feature={current} catalog={catalog} api={api} onCreated={show} /></div>
-        <HistoryPanel items={items} loaded={loaded} api={api} open={drawer} onClose={() => setDrawer(false)} onOpen={openFromHistory} onRemoved={refreshList} />
+        <HistoryPanel items={items} loaded={loaded} failed={listFailed} api={api} open={drawer} onClose={() => setDrawer(false)} onOpen={openFromHistory} onRemoved={refreshList} onRetry={refreshList} />
       </div>)}
   </main>;
 }

@@ -21,6 +21,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // 开源画布（vendor/infinite-canvas）有自己的 tsconfig 和构建，不进主站检查
     "vendor/**",
+    // 画布构建产物（vendor/infinite-canvas/apps/polaris/build-to-public.sh 拷进来，不入库）
+    "public/canvas-studio/**",
   ]),
 ]);
 

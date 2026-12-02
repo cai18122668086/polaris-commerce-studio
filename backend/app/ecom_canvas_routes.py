@@ -17,12 +17,14 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Query, Request
+from fastapi.responses import FileResponse, Response
 from pydantic import Field
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from .auth import SessionDependency, WorkspaceContext, require_workspace_write
 from .config import Settings
+from .ecom_canvas_covers import template_cover_svg
 from .ecom_canvas_models import EcomCanvasRecord
 from .errors import ApiError
 from .models import utc_now
@@ -56,6 +58,19 @@ ASSET_KEY = re.compile(r"^ast_[A-Za-z0-9]+$")
 MAX_VALUE_BYTES = 5 * 1024 * 1024
 MAX_RECORDS = 20_000  # 每人每个集合
 TEMPLATE_DIR = Path(__file__).parent / "data" / "canvas_templates"
+COVER_DIR = TEMPLATE_DIR / "covers"
+COVER_TYPES = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+}
+# 封面只是图：不许跑脚本、不许引外部资源
+COVER_HEADERS = {
+    "Cache-Control": "private, max-age=3600",
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+    "X-Content-Type-Options": "nosniff",
+}
 
 
 class CanvasRecordOut(StrictVideoModel):
@@ -383,3 +398,33 @@ def get_template(
         raise ApiError(404, "CANVAS_TEMPLATE_NOT_FOUND", "没有找到这个模板。")
     document: dict[str, Any] = json.loads(json.dumps(data["document"]))
     return document
+
+
+@router.get("/templates/{template_id}/cover", response_model=None)
+def get_template_cover(
+    request: Request, template_id: str, workspace: VideoWorkspace
+) -> Response:
+    """模板封面。
+
+    模板 JSON 的 ``cover`` 指定了 covers/ 里的图片就用图片，否则按节点布局画缩略图。
+    """
+    _settings(request)
+    data = _templates().get(template_id)
+    if data is None:
+        raise ApiError(404, "CANVAS_TEMPLATE_NOT_FOUND", "没有找到这个模板。")
+    name = data.get("cover")
+    if isinstance(name, str) and name:
+        path = (COVER_DIR / name).resolve()
+        media_type = COVER_TYPES.get(path.suffix.lower())
+        if media_type and path.parent == COVER_DIR.resolve() and path.is_file():
+            return FileResponse(path, media_type=media_type, headers=COVER_HEADERS)
+    return Response(
+        _cover_svg(template_id),
+        media_type="image/svg+xml",
+        headers=COVER_HEADERS,
+    )
+
+
+@lru_cache(maxsize=32)
+def _cover_svg(template_id: str) -> str:
+    return template_cover_svg(_templates()[template_id]["document"])

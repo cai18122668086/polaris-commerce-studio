@@ -8,6 +8,7 @@ import type { ModelCall } from "@infinite-canvas/shared/model-execution";
 import { storedAssetFromUrl } from "@workbench/lib/media-source";
 import type { ModelAdapter, ModelRequestOptions } from "@workbench/services/api/models/types";
 import { observeModels } from "@workbench/services/api/models/observe";
+import { setTaskHint } from "@workbench/lib/canvas/task-hints";
 import { hostFetch, hostJson, notifyHost, paths, readApiError } from "../host";
 import { assetIdForKey, uploadAsset } from "./storage";
 import { catalogModel, nearestSeconds, pickAspect, pickResolution, type CatalogModel } from "./catalog";
@@ -18,6 +19,9 @@ type GenJob = {
     id: string; kind: "text" | "image" | "video" | "audio"; model: string; status: JobStatus; stage: string | null;
     error_code: string | null; error: string | null; outputs: string[]; output_assets?: GenAsset[];
     created_at: string; started_at: string | null; finished_at: string | null;
+    /** 服务器已自动重提几次（重提期间 status=running、stage=submitting） */
+    auto_retries?: number;
+    source?: { kind: string; id: string; ref?: string | null } | null;
 };
 type GenInput = { role: "first_frame" | "last_frame" | "reference_image" | "reference_video" | "reference_audio" | "text"; asset_id?: string; text?: string };
 type TaskLink = { job_id: string; action: ModelTask["action"]; model: string; target?: ModelTaskTarget; created_at: number };
@@ -29,18 +33,49 @@ const TASKS = "tasks";
 const links = new Map<string, TaskLink>();
 async function saveLink(taskId: string, link: TaskLink) {
     links.set(taskId, link);
-    await hostFetch(paths.storage(TASKS, taskId), { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ value: link }) }).catch(() => undefined);
+    // 任务已经建好并扣了积分：对应关系写不进去的话刷新后就续查不到了，多试几次
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+        try {
+            const response = await hostFetch(paths.storage(TASKS, taskId), { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ value: link }) });
+            if (response.ok) return;
+        } catch { /* 网络抖动，下面重试 */ }
+        await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)));
+    }
 }
-async function readLink(taskId: string): Promise<TaskLink> {
+/** 任务来源里带上画布任务号：对应关系没来得及写（提交途中刷新了页面）时，能按画布找回任务 */
+function sourceRef(nodeId: string, taskId: string) {
+    const ref = `${nodeId}/${taskId}`;
+    return ref.length <= 80 ? ref : taskId;
+}
+
+async function recoverLink(taskId: string, target?: ModelTaskTarget): Promise<TaskLink | null> {
+    if (target?.page !== "canvas") return null;
+    const query = new URLSearchParams({ source_kind: "canvas", source_id: target.projectId, limit: "100" });
+    const jobs = await hostJson<GenJob[]>(`${paths.jobs()}?${query}`);
+    const job = jobs.find((item) => item.source?.ref === taskId || item.source?.ref?.endsWith(`/${taskId}`));
+    if (!job) return null;
+    const link: TaskLink = { job_id: job.id, action: job.kind, model: job.model, target, created_at: Date.parse(job.created_at) || Date.now() };
+    await saveLink(taskId, link);
+    return link;
+}
+
+async function readLink(taskId: string, target?: ModelTaskTarget): Promise<TaskLink> {
     const cached = links.get(taskId);
     if (cached) return cached;
     const response = await hostFetch(paths.storage(TASKS, taskId));
     if (response.ok) {
         const row = await response.json() as { value: TaskLink | null; deleted_at: string | null };
         if (row.value && !row.deleted_at) { links.set(taskId, row.value); return row.value; }
+    } else if (response.status !== 404) {
+        // 服务器暂时不可用：不能当成任务不存在，留着下次再查
+        throw new ModelExecutionError("MODEL_UNAVAILABLE", "暂时连不上服务器，稍后会自动继续查询。");
     }
-    throw new ModelExecutionError("MODEL_TASK_MISSING");
+    const recovered = await recoverLink(taskId, target);
+    if (recovered) return recovered;
+    throw new ModelExecutionError("MODEL_TASK_MISSING", NOT_SUBMITTED);
 }
+
+const NOT_SUBMITTED = "这次生成没有提交出去（点生成后页面被关闭或刷新），没有扣积分，可以直接重试。";
 
 /* ---------- 任务快照 ---------- */
 
@@ -52,11 +87,19 @@ function modelAsset(asset: GenAsset): ModelAsset {
     return { collection: asset.kind === "image" ? "images" : "media", key: asset.id, mimeType: mimeOf(asset) };
 }
 
+/** 等待从任务建好时算起：服务器自动重提不会新建任务，所以重提期间不归零 */
+function updateHint(taskId: string, link: TaskLink, job: GenJob) {
+    const running = job.status === "queued" || job.status === "running";
+    const since = Date.parse(/(?:[zZ]|[+-]\d\d:?\d\d)$/.test(job.created_at) ? job.created_at : `${job.created_at}Z`);
+    setTaskHint(taskId, running && Number.isFinite(since) ? { action: link.action, since, queued: job.status === "queued", retries: job.auto_retries ?? 0 } : null);
+}
+
 function snapshot(taskId: string, link: TaskLink, job: GenJob): ModelTask {
+    updateHint(taskId, link, job);
     const status: ModelTask["status"] = job.status === "ready" ? "completed" : job.status === "failed" ? "failed" : job.status === "canceled" ? "cancelled" : "running";
     const base: ModelTask = {
         taskId, action: link.action, status, model: link.model, target: link.target,
-        revision: `${job.status}:${job.stage ?? ""}:${job.finished_at ?? job.started_at ?? ""}`,
+        revision: `${job.status}:${job.stage ?? ""}:${job.auto_retries ?? 0}:${job.finished_at ?? job.started_at ?? ""}`,
         createdAt: link.created_at, updatedAt: Date.parse(job.finished_at ?? job.started_at ?? job.created_at) || link.created_at,
     };
     if (status === "failed") return { ...base, code: "MODEL_FAILED", message: job.error || "生成失败，积分已退回，请调整内容后重试。" };
@@ -70,8 +113,8 @@ function snapshot(taskId: string, link: TaskLink, job: GenJob): ModelTask {
     return { ...base, result: modelAsset(media) };
 }
 
-async function readTask(taskId: string, signal?: AbortSignal) {
-    const link = await readLink(taskId);
+async function readTask(taskId: string, signal?: AbortSignal, target?: ModelTaskTarget) {
+    const link = await readLink(taskId, target);
     const job = await hostJson<GenJob>(paths.job(link.job_id), { signal });
     return snapshot(taskId, link, job);
 }
@@ -124,8 +167,16 @@ function waitForChange(task: ModelTask, signal?: AbortSignal) {
 
 const tasks: NonNullable<ModelAdapter["tasks"]> = {
     read: readTask,
-    async wait(taskId, { signal, onText, onTerminalFailure } = {}) {
-        let current = await readTask(taskId, signal);
+    async wait(taskId, { signal, target, onText, onTerminalFailure } = {}) {
+        let current: ModelTask;
+        try { current = await readTask(taskId, signal, target); }
+        catch (error) {
+            if (!(error instanceof ModelExecutionError) || error.code !== "MODEL_TASK_MISSING") throw error;
+            // 服务器上没有这个任务：没提交出去，也没扣积分。按已结束处理，节点上给「重试」而不是「查询原任务」
+            const now = Date.now();
+            onTerminalFailure?.({ taskId, action: "video", status: "failed", revision: "missing", createdAt: now, updatedAt: now, model: "", target, code: "MODEL_TASK_MISSING", message: NOT_SUBMITTED });
+            throw error;
+        }
         for (;;) {
             signal?.throwIfAborted();
             if (current.text !== undefined) onText?.(current.text, current);
@@ -176,13 +227,14 @@ async function submit(taskId: string, action: TaskLink["action"], call: ModelCal
     await options?.beforeSubmit?.();
     options?.signal?.throwIfAborted();
     const target = options?.target;
-    const source = target?.page === "canvas" ? { kind: "canvas", id: target.projectId, ref: target.nodeId } : { kind: "canvas", id: "canvas", ref: taskId };
+    const source = target?.page === "canvas" ? { kind: "canvas", id: target.projectId, ref: sourceRef(target.nodeId, taskId) } : { kind: "canvas", id: "canvas", ref: taskId };
     const response = await hostFetch(paths.jobs(), {
         method: "POST", headers: { "content-type": "application/json" }, signal: options?.signal,
         body: JSON.stringify({ kind: action, model: call.model, params: body.params, inputs: body.inputs, source }),
     });
     if (!response.ok) {
         const error = await readApiError(response);
+        options?.onTerminal?.();
         if (response.status === 402 || error.code === "GEN_CREDITS_INSUFFICIENT") {
             notifyHost({ type: "polaris-canvas:recharge", reason: error.message });
             throw new ModelExecutionError("MODEL_LIMITED", error.message || "积分不足，请先充值后再生成。");

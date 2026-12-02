@@ -40,7 +40,15 @@ export function canvasCoverUrl(workspaceId: string, assetId: string) {
   return apiUrl(`/api/v1/gen/workspaces/${encodeURIComponent(workspaceId)}/assets/${encodeURIComponent(assetId)}/thumb`);
 }
 
-/** 画布页地址：同源静态文件 /canvas-studio/，参数放查询串，画布内路由走 # */
+/** 模板封面（后端按模板节点布局画的缩略图，或模板指定的封面图） */
+export function canvasTemplateCoverUrl(workspaceId: string, templateId: string) {
+  return apiUrl(`${canvasRoot(workspaceId)}/templates/${encodeURIComponent(templateId)}/cover`);
+}
+
+/**
+ * 画布页地址：同源静态文件 /canvas-studio/index.html，参数放查询串，画布内路由走 #。
+ * 必须带 index.html：主站生产服务（vinext）不做目录首页，/canvas-studio/ 会被重定向后 404。
+ */
 export function canvasStudioUrl(workspaceId: string, target: CanvasTarget) {
   const query = new URLSearchParams({ ws: workspaceId });
   if (API_BASE_URL) query.set("api", API_BASE_URL);
@@ -48,7 +56,7 @@ export function canvasStudioUrl(workspaceId: string, target: CanvasTarget) {
   const hash = target.kind === "open" ? `/canvas/${encodeURIComponent(target.id)}`
     : target.kind === "template" ? `/new?template=${encodeURIComponent(target.id)}`
     : "/new";
-  return `${withBasePath("/canvas-studio/")}?${query.toString()}#${hash}`;
+  return `${withBasePath("/canvas-studio/index.html")}?${query.toString()}#${hash}`;
 }
 
 export const CANVAS_LIST_ROUTE = "/ecom-video/canvas";

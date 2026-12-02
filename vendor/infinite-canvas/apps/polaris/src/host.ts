@@ -2,7 +2,7 @@
  * 极光宿主：画布作为 iframe 嵌在极光页面里（同源），从地址栏读取工作区与接口前缀，
  * 请求统一走 hostFetch，和父页面互发消息。
  *
- * 地址格式：/canvas-studio/?ws=<工作区id>[&api=<接口前缀>][&dev=<开发用户id>]#/canvas/<工程id>
+ * 地址格式：/canvas-studio/index.html?ws=<工作区id>[&api=<接口前缀>][&dev=<开发用户id>]#/canvas/<工程id>
  */
 
 const params = new URLSearchParams(location.search);

@@ -392,6 +392,8 @@ class EcomVideoModelOption(StrictVideoModel):
     # 视频模型才有：来自登记表；登记表里查不到时为空，页面按「只收首帧」处理
     caps: EcomVideoModelCaps | None = None
     credits: EcomVideoModelCredits | None = None
+    # 通常多久出片（秒，登记表的实测上沿）；为空时前端按 4 分钟兜底判断线路繁忙
+    typical_seconds: int | None = None
 
 
 class EcomVideoScenario(StrictVideoModel):
@@ -439,12 +441,7 @@ def catalog(request: Request, workspace: VideoWorkspace) -> dict[str, Any]:
         "enabled": settings.ecom_video_enabled,
         # 默认模型排第一个：创作框不选时就用它
         "video_models": [
-            _video_model_option(model)
-            for model in sorted(
-                provider.VIDEO_MODELS,
-                key=lambda item: item.id != project_billing.DEFAULT_VIDEO_MODEL,
-            )
-            if project_billing.video_enabled(model.id)
+            _video_model_option(model) for model in provider.enabled_video_models()
         ],
         "scenarios": scenarios.catalog(),
         "image_models": [
@@ -486,6 +483,7 @@ def _video_model_option(model: provider.VideoModel) -> dict[str, Any]:
             note=entry["note"] or model.note,
             caps=entry["caps"],
             credits=entry["credits"],
+            typical_seconds=entry["typical_seconds"],
         )
     return option
 
@@ -598,7 +596,7 @@ async def create_project(
         or scenarios.from_legacy(film_type)
         or (scenarios.resolve(None) if mode == "auto" else None)
     )
-    model_id = video_model or project_billing.DEFAULT_VIDEO_MODEL
+    model_id = video_model or project_billing.default_video_model()
     project_id = str(uuid4())
     directory = pipeline.project_dir(settings, project_id)
     directory.mkdir(parents=True)
@@ -892,7 +890,7 @@ def add_shot(
             role="新镜头",
             seconds=5,
             video_model=(project.settings or {}).get("video_model")
-            or project_billing.DEFAULT_VIDEO_MODEL,
+            or project_billing.default_video_model(),
         )
     )
     if project.plan_status in {"draft", "failed"}:

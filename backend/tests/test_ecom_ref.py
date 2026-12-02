@@ -765,7 +765,8 @@ def test_generation_switch_off_keeps_breakdown_and_prompts(ref, monkeypatch):
     assert catalog["generate_enabled"] is False
     # 模型取登记表，默认排第一，不再只限 Muse
     ids = [m["id"] for m in catalog["video_models"]]
-    assert ids[0] == "muse-video" and len(ids) == len(provider.VIDEO_MODELS)
+    # 启用清单里能用首帧的模型，按清单顺序（第一个即默认）；不再写死模型名
+    assert ids == [m.id for m in provider.enabled_video_models()]
     analysis = _upload(ref).json()
     assert (
         ref["client"]

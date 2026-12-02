@@ -164,7 +164,7 @@ def video_body(**overrides):
 # ------------------------------------------------------------------ catalog / quote
 
 
-def test_catalog_enables_only_muse_video_and_hides_channels(gen):
+def test_catalog_enables_muse_by_default_and_hides_channels(gen):
     client, _, root, _ = gen
     response = client.get(root + "/catalog")
     assert response.status_code == 200, response.text
@@ -183,7 +183,7 @@ def test_catalog_enables_only_muse_video_and_hides_channels(gen):
         "max_ref_audios": 0,
         "audio_out": True,
     }
-    assert muse["seconds"] == list(range(1, 11))
+    assert muse["seconds"] == [3, 4, 5, 6, 8, 10]  # 以旧通道清单为准
     assert models["Muse-30秒"]["seconds"] == [30]
     assert {a["id"] for a in data["aspects"]} >= {"9:16", "16:9", "1:1"}
     for secret in ("upstream", "channel", "wuye", "-r2", "data URI", "multipart"):

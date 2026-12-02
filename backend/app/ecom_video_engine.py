@@ -176,8 +176,8 @@ class EcomVideoEngine:
                 "seconds": shot.seconds,
                 "aspect": options.get("aspect", "9:16"),
                 "resolution": options.get("resolution", "720p"),
-                "reference": image,
-                "reference_url": shot.image_url,
+                # 按角色传参；项目流程目前只有首帧一个参考位
+                "first_frame": (image, shot.image_url) if image else None,
             }
         try:
             if task_id is None:
@@ -200,7 +200,7 @@ class EcomVideoEngine:
             )
             state = result.state
             if state == "failed":
-                if result.code == provider.TEXT_REPLY:
+                if result.code in provider.RETRY_CODES:
                     if self._auto_retry(shot_id, task_id, kind="text_reply"):
                         return
                     raise EcomVideoError(

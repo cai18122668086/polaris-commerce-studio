@@ -98,8 +98,16 @@ def submit_video(
     resolution: str,
     first_frame: Path | None,
     first_frame_url: str | None = None,
+    extras: dict[str, list[tuple[Path, str | None]]] | None = None,
 ) -> str:
-    """Create the provider task; never retried (a timed-out POST may be billed)."""
+    """Create the provider task; never retried (a timed-out POST may be billed).
+
+    ``extras``: the other slots the job filled (``last_frame``,
+    ``reference_image``, ``reference_video``, ``reference_audio``), each a list
+    of (file, public URL or None). What a model may take was checked against
+    its caps; how a slot travels comes from the registry (``reference`` and
+    ``wire``), never from the model's name.
+    """
     if settings.ecom_video_mock:
         if MOCK_BUSY in prompt:
             raise SubmitBusy("GEN_SUBMIT_BUSY", BUSY_MESSAGE, kind="gateway")
@@ -108,36 +116,19 @@ def submit_video(
     headers = {"Authorization": f"Bearer {key}"}
     try:
         if spec.channel == "wuye":
-            fields: dict[str, Any] = {
-                "model": spec.upstream,
-                "prompt": ("以参考图1作为视频首帧。" if first_frame else "") + prompt,
-                "duration": str(seconds),
-                "ratio": aspect,
-                "resolution": resolution,
-            }
-            if first_frame is not None and not first_frame_url:
-                # 上传的素材没有公网地址：以表单文件提交（无夜实测接受）
-                response = httpx.post(
-                    base + "/v1/videos",
-                    headers=headers,
-                    data=fields,
-                    files=[
-                        (
-                            "referenceImages",
-                            (first_frame.name, first_frame.read_bytes(), "image/jpeg"),
-                        )
-                    ],
-                    timeout=180,
-                )
-            else:
-                body: dict[str, Any] = {**fields, "duration": seconds}
-                if first_frame_url:
-                    body["referenceImages"] = [first_frame_url]
-                response = httpx.post(
-                    base + "/v1/videos", headers=headers, json=body, timeout=120
-                )
+            response = _post_wuye(
+                base,
+                headers,
+                spec,
+                prompt=prompt,
+                seconds=seconds,
+                aspect=aspect,
+                resolution=resolution,
+                first=(first_frame, first_frame_url) if first_frame else None,
+                extras=extras or {},
+            )
         else:
-            body = {
+            body: dict[str, Any] = {
                 "model": spec.upstream,
                 "prompt": prompt,
                 "seconds": str(seconds),
@@ -148,9 +139,14 @@ def submit_video(
             if first_frame is not None:
                 body["input_reference"] = (
                     first_frame_url
-                    if spec.reference == "url" and first_frame_url
+                    if spec.reference != "data" and first_frame_url
                     else legacy.data_uri(first_frame)
                 )
+            for role, items in (extras or {}).items():
+                if items:
+                    body[_field(spec, role)] = [
+                        link or _data_uri(path) for path, link in items
+                    ]
             response = httpx.post(
                 base + "/v1/videos", headers=headers, json=body, timeout=180
             )
@@ -178,6 +174,97 @@ def submit_video(
     if not isinstance(task_id, str) or not task_id:
         raise EcomVideoError("GEN_SUBMIT_INVALID", "视频服务没有返回任务编号。")
     return task_id
+
+
+def _field(spec: ModelSpec, role: str) -> str:
+    """The channel field of a reference slot (from the registry's ``wire``)."""
+    name = spec.wire.get(role)
+    if not name:
+        # caps 放开了但通道字段没登记：宁可不提交，也不悄悄丢掉素材
+        raise EcomVideoError(
+            "GEN_INPUT_UNSUPPORTED",
+            f"{spec.label} 暂不支持这次带的素材，请调整后再试。",
+        )
+    return name
+
+
+def _mime(path: Path) -> str:
+    return {
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+        ".webp": "image/webp",
+        ".mp4": "video/mp4",
+        ".mov": "video/quicktime",
+        ".webm": "video/webm",
+        ".mp3": "audio/mpeg",
+        ".wav": "audio/wav",
+        ".m4a": "audio/mp4",
+    }.get(path.suffix.lower(), "application/octet-stream")
+
+
+def _data_uri(path: Path) -> str:
+    return f"data:{_mime(path)};base64," + base64.b64encode(path.read_bytes()).decode()
+
+
+def _post_wuye(
+    base: str,
+    headers: dict[str, str],
+    spec: ModelSpec,
+    *,
+    prompt: str,
+    seconds: int,
+    aspect: str,
+    resolution: str,
+    first: tuple[Path, str | None] | None,
+    extras: dict[str, list[tuple[Path, str | None]]],
+) -> httpx.Response:
+    """无夜：首帧、参考图、尾帧都进 referenceImages，提示词写明第几张作首/尾帧。
+
+    Every item with a public URL goes as JSON; if any has none (an upload),
+    all go as form files (the first-frame upload is what 无夜 accepted).
+    """
+    images: list[tuple[Path, str | None]] = []
+    lead = ""
+    if first is not None:
+        images.append(first)
+        lead += "以参考图1作为视频首帧。"
+    images += extras.get("reference_image", [])
+    for item in extras.get("last_frame", []):
+        images.append(item)
+        lead += f"以参考图{len(images)}作为视频尾帧。"
+    others = {
+        _field(spec, role): items
+        for role, items in extras.items()
+        if items and role not in {"reference_image", "last_frame"}
+    }
+    fields: dict[str, Any] = {
+        "model": spec.upstream,
+        "prompt": lead + prompt,
+        "duration": str(seconds),
+        "ratio": aspect,
+        "resolution": resolution,
+    }
+    everything = images + [item for items in others.values() for item in items]
+    if all(link for _, link in everything):
+        body: dict[str, Any] = {**fields, "duration": seconds}
+        if images:
+            body["referenceImages"] = [link for _, link in images]
+        for name, items in others.items():
+            body[name] = [link for _, link in items]
+        return httpx.post(base + "/v1/videos", headers=headers, json=body, timeout=120)
+    # 有素材没有公网地址：全部以表单文件提交
+    files = [
+        ("referenceImages", (path.name, path.read_bytes(), _mime(path)))
+        for path, _ in images
+    ]
+    for name, items in others.items():
+        files += [
+            (name, (path.name, path.read_bytes(), _mime(path))) for path, _ in items
+        ]
+    return httpx.post(
+        base + "/v1/videos", headers=headers, data=fields, files=files, timeout=180
+    )
 
 
 def _submit_error(spec: ModelSpec, text: str) -> EcomVideoError:
@@ -215,6 +302,7 @@ def _submit_error(spec: ModelSpec, text: str) -> EcomVideoError:
 
 
 TEXT_REPLY = legacy.TEXT_REPLY
+RETRY_CODES = legacy.RETRY_CODES
 SubmitBusy = legacy.SubmitBusy
 BUSY_MESSAGE = "视频线路繁忙，这条视频没有提交成功，积分已退回，请稍后重试。"
 VideoState = legacy.VideoState

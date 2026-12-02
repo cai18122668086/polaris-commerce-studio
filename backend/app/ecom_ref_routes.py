@@ -26,6 +26,7 @@ from . import ecom_ref_make as make
 from . import ecom_video_pipeline as pipeline
 from . import ecom_video_provider as provider
 from . import ecom_video_routes as video_routes
+from . import gen_catalog as registry
 from .auth import SessionDependency, WorkspaceContext, require_workspace_write
 from .config import Settings
 from .ecom_ref_models import EcomRefAnalysisRecord
@@ -49,9 +50,6 @@ MAX_ANALYSIS_SECONDS = 180
 MAX_REMAKE_SECONDS = 60
 STALE = timedelta(minutes=25)
 CONSENT_TEXT = "我确认有权参考该视频，生成内容不照搬原视频的台词、人物肖像和品牌标识"
-# 视频模型一律取登记表 provider.VIDEO_MODELS（任何登记的模型都能用）；
-# 这里只定默认排第一的那个——按秒计价最便宜，不是限制。
-PREFERRED_VIDEO_MODEL = "muse-video"
 # 复刻/重拍的「生成」开关（12-02 用户决定复刻放缓，等专门做复刻的同事接入）。
 # 关着时：拆解、反推提示词、查看已有项目、合成照常；新建复刻/重拍、出首帧拒绝。
 GENERATE_ENV = "POLARIS_ECOM_REF_GENERATE"
@@ -242,13 +240,22 @@ def _require_generate() -> None:
 
 
 def video_models() -> list[provider.VideoModel]:
-    """登记表里的全部视频模型，默认模型排第一。"""
-    models = list(provider.VIDEO_MODELS)
-    return sorted(models, key=lambda m: m.id != PREFERRED_VIDEO_MODEL)
+    """Enabled video models (config order, default first) that can start from a
+    first frame: both flows redraw each shot's first frame and shoot from it, so
+    this is a capability check on the registry, not a list of names."""
+    out = []
+    for model in provider.enabled_video_models():
+        spec = registry.for_upstream("video", model.id)
+        if spec is not None and spec.caps.first_frame:
+            out.append(model)
+    return out
 
 
 def default_video_model() -> str:
-    return video_models()[0].id
+    models = video_models()
+    if not models:
+        raise ApiError(503, "ECOM_VIDEO_MODEL_UNAVAILABLE", "暂时没有可用的视频模型。")
+    return models[0].id
 
 
 def _settings(request: Request) -> Settings:
@@ -686,7 +693,7 @@ async def create_replicate(
             "ECOM_VIDEO_IMAGES_REQUIRED",
             f"请上传 1–{MAX_PRODUCT_IMAGES} 张商品图。",
         )
-    if video_model not in provider.VIDEO_MODEL_IDS:
+    if video_model not in {model.id for model in video_models()}:
         raise ApiError(422, "ECOM_VIDEO_MODEL_UNKNOWN", "这个视频模型暂不可用。")
     if image_model and image_model not in dict(provider.IMAGE_MODELS):
         raise ApiError(422, "ECOM_VIDEO_MODEL_UNKNOWN", "这个生图模型暂不可用。")
@@ -753,7 +760,7 @@ async def create_remake(
     settings = _settings(request)
     _require_generate()
     video_model = video_model or default_video_model()
-    if video_model not in provider.VIDEO_MODEL_IDS:
+    if video_model not in {model.id for model in video_models()}:
         raise ApiError(422, "ECOM_VIDEO_MODEL_UNKNOWN", "这个视频模型暂不可用。")
     analysis = _usable_analysis(session, workspace, analysis_id)
     duration = (analysis.result or {}).get("duration")

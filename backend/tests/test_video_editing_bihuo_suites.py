@@ -321,3 +321,48 @@ def test_new_style_prepare_generate_preview_keeps_its_identity(
         request_id=uuid4(), template_id="bihuo-36-v1", creative_options={}
     )
     assert request.creative_options is not None
+
+
+def test_kaipai_prepare_keeps_recordings_in_its_native_material_plan(
+    suite_fixture, monkeypatch
+):
+    from app.bihuo_suite.kaipai import fonts
+    from app.video_editing_materials import PREFIX
+
+    client, _auth, ws, _settings, _source, task = suite_fixture
+    material_id = str(uuid4())
+    asset_id = PREFIX + material_id
+    monkeypatch.setattr(fonts, "ready", lambda _: True)
+    identity = {"engine": registry.ENGINE, "version": "fixture", "sha256": "d" * 64}
+    monkeypatch.setattr(store, "suite_bundle", lambda *_: identity)
+    monkeypatch.setattr(
+        store,
+        "project_material_files",
+        lambda *_: {
+            asset_id: {
+                "kind": "video",
+                "sha256": "a" * 64,
+                "semantic_use": "选商品时显示",
+                "viewed_identity": "录屏",
+                "duration_ms": 3000,
+            }
+        },
+    )
+    response = client.post(
+        base(ws) + f"/editing-tasks/{task['id']}/planning-tasks",
+        json={
+            "request_id": str(uuid4()),
+            "template_id": "kaipai-04",
+            "material_ids": [material_id],
+        },
+    )
+    assert response.status_code == 200, response.text
+    with client.app.state.session_factory() as session:
+        plan_task = session.get(store.EditingPlanningTaskRecord, response.json()["id"])
+        assert "tutorial_context" not in plan_task.snapshot
+        [card] = [c for c in plan_task.snapshot["asset_cards"] if c["id"] == asset_id]
+        assert (card["id"], card["kind"], card["duration_ms"]) == (
+            asset_id,
+            "video",
+            3000,
+        )

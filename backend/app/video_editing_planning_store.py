@@ -485,6 +485,7 @@ def create_planning_task(
         snapshot["overlay_template"] = template
     model = settings.video_editing_plan_model
     if body.mode == "prepare":
+        from .bihuo_suite.kaipai.fonts import style_number
         from .video_editing_editorial_suite import ENGINE as EDITORIAL_ENGINE
         from .video_editing_editorial_suite import bundle as editorial_bundle
         from .video_editing_editorial_suite import use_editorial
@@ -501,11 +502,14 @@ def create_planning_task(
                 engine_bundle=editorial_bundle(template_id, suite_bundle(settings)),
                 creative_options={},
             )
-        # Selected recordings have one owner: the source tutorial timeline.
-        # Native picture slots retain the caller's chosen still images.
+        # Kaipai places recordings in its own word-bound material scenes.
+        # Other styles let the tutorial timeline take ownership of recordings.
         cards = snapshot["asset_cards"]
         snapshot["material_layout_version"] = 1
-        if any(card["kind"] == "video" for card in cards):
+        native_recording = (
+            template_id is not None and style_number(template_id) is not None
+        )
+        if not native_recording and any(card["kind"] == "video" for card in cards):
             tutorial_transcript = read_transcript_artifact(
                 artifact, base, settings.video_editing_tasks_dir
             )

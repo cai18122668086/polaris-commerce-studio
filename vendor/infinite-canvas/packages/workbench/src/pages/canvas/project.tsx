@@ -65,7 +65,7 @@ import { registerCanvasViewCommands } from "@workbench/lib/canvas/canvas-view-co
 import { getGroupResourceNodes, getNodeMediaResource, isCanvasReferenceNode } from "@workbench/lib/canvas/canvas-resource-references";
 import { canvasNeighbors } from "@workbench/lib/canvas/graph-index";
 import { canGroupSelectedNodes, canUngroupSelectedNodes, findContainingGroupId, findGroupDropTarget, snapNodesIntoGroup } from "@infinite-canvas/shared/canvas/ops/groups";
-import { getConnectionTargetAnchor, normalizeConnection } from "@workbench/lib/canvas/canvas-node-geometry";
+import { getConnectionTargetAnchor, normalizeConnection, panelRevealShift } from "@workbench/lib/canvas/canvas-node-geometry";
 import {
     audioExtension,
     imageExtension,
@@ -532,6 +532,19 @@ function InfiniteCanvasPage({ project, session }: { project: CanvasProject; sess
         title: currentProject?.title ?? project.title,
         setContextMenu,
     });
+
+    // polaris: 节点面板打开后，如果下沿（「生成」按钮那一行）被底部工具栏挡住或在窗口外，把画布往上挪到刚好露出来
+    useEffect(() => {
+        if (!dialogNodeId) return;
+        const frame = requestAnimationFrame(() => {
+            const panel = document.querySelector<HTMLElement>(`[data-node-panel="${CSS.escape(dialogNodeId)}"]`);
+            if (!panel) return;
+            const dock = document.querySelector<HTMLElement>("[data-canvas-bottom-toolbar]");
+            const shift = panelRevealShift(panel.getBoundingClientRect().bottom, dock?.getBoundingClientRect().top ?? window.innerHeight);
+            if (shift > 0) setViewport((current) => ({ ...current, y: current.y - shift }));
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [dialogNodeId, setViewport]);
 
     const { pluginHost, renderPluginPanel, buildNodeToolbarItems } = usePluginHost({
         session,

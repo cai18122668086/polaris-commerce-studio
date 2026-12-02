@@ -40,3 +40,13 @@ export function focusViewportForNode(node: Pick<CanvasNodeData, "position" | "wi
     const groupTop = slack * (below > 0 && slack > 0 ? 0.75 : 0.5);
     return { x: size.width / 2 - nodeCenterX * k, y: groupTop + groupHeight / 2 - nodeCenterY * k - (below - above) / 2, k };
 }
+
+/**
+ * polaris: 节点下方的面板打开后，下沿被底部工具栏挡住（或落在窗口外）时，画布要往上挪多少屏幕像素。
+ * panelBottom = 面板下沿，limitTop = 底部工具栏上沿（没有工具栏就是窗口下沿），都是屏幕坐标。
+ * 返回 0 表示不用挪。
+ */
+export function panelRevealShift(panelBottom: number, limitTop: number, gap = 12): number {
+    if (!Number.isFinite(panelBottom) || !Number.isFinite(limitTop)) return 0;
+    return Math.max(0, Math.ceil(panelBottom + gap - limitTop));
+}

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { CircleAlert, Download, LoaderCircle, RefreshCw } from "lucide-react";
 import type { EcomCatalog, EcomProject, EcomVideoApi, TalkQuote } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
-import { optionsWithCurrent, quoteDetail, quoteLabel, shotFailed, shotWorking, talkBusy, talkFailure, talkGroups, talkShotStatus, talkSteps, talkView, talkWait, voiceName, type TalkGroup, type TalkStepKey, type TalkView as TalkViewState } from "@/features/ecom-video/rules";
+import { optionsWithCurrent, quoteDetail, quoteLabel, shotFailed, shotWorking, talkBusy, talkFailure, talkGroups, talkShotQueue, talkShotStatus, talkSteps, talkView, talkWait, voiceName, type TalkGroup, type TalkStepKey, type TalkView as TalkViewState } from "@/features/ecom-video/rules";
 import { useWaitClock } from "@/features/ecom-video/wait-clock";
 import { ConfirmDock, SceneGroup, ScriptPanel } from "./talk-script";
 import styles from "./ecom-video.module.css";
@@ -24,7 +24,7 @@ function ShotCard({ group, project, api, view, locked, onImage, onVideo }: {
   const redo = Boolean(shot) && !working && (view === "ready" || failed);
   const number = group.index + 1;
   const title = [group.kind, group.scale].filter(Boolean).join(" · ") || `镜头 ${number}`;
-  const status = talkShotStatus(shot ?? { image_status: "idle", video_status: "idle", seconds: 0 }, view);
+  const status = talkShotStatus(shot ?? { image_status: "idle", video_status: "idle", seconds: 0 }, view, talkShotQueue(project, group.index));
   const reason = !shot || !failed ? "" : shot.video_status === "failed"
     ? shot.video_error?.trim() || "视频没有生成出来，可以重试。" : shot.image_error?.trim() || "首帧图没有出来，可以重试。";
   return <article className={`${styles.tile} ${styles.talkTile}`}>

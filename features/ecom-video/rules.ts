@@ -398,13 +398,17 @@ export function talkFailure(project: TalkProject): TalkFailure | null {
   return { step, title: TALK_FAIL_TITLE[step], reason };
 }
 
-/** 镜头卡片下面的一句状态；还没轮到的镜头按项目所处的状态说话。 */
-export function talkShotStatus(shot: Pick<EcomShot, "image_status" | "video_status" | "video_stage" | "seconds">, view: TalkView) {
+/**
+ * 镜头卡片下面的一句状态；还没轮到的镜头按项目所处的状态说话。
+ * 点生成后 4 个镜头的首帧都会被后端标成「进行中」，实际是先配音、再出第 1 镜、最后才出其余镜头，
+ * 所以要看 queue：voice = 还在配音；first = 在等第 1 镜的首帧图。
+ */
+export function talkShotStatus(shot: Pick<EcomShot, "image_status" | "video_status" | "video_stage" | "seconds">, view: TalkView, queue?: "voice" | "first" | null) {
   const producing = view === "producing";
   if (shot.video_status === "failed") return "视频没出来";
   if (shot.image_status === "failed") return "首帧图没出来";
   if (shot.video_status === "running" || shot.video_status === "waiting") return shot.video_stage === "queued" ? "视频排队中" : "视频生成中";
-  if (shot.image_status === "running") return "正在出首帧图";
+  if (shot.image_status === "running") return queue === "voice" ? "正在配音" : queue === "first" ? "等第 1 镜的首帧图" : "正在出首帧图";
   if (shot.video_status === "ready") return `视频已出 · ${shot.seconds} 秒`;
   if (shot.image_status === "ready") return producing ? "首帧图已出，等出视频" : "首帧图已出";
   return producing ? "排队中" : view === "confirm" ? "确认口播稿后生成" : "待生成";
@@ -422,6 +426,13 @@ export function talkWait(produce: Pick<TalkProduce, "typical_seconds" | "slow_se
       : "耗时随线路忙闲变化。可以先离开，做好了在生成历史里。";
   const head = waited(elapsed);
   return head ? `${head}。${body}` : body;
+}
+
+/** 这个镜头的首帧在排什么队（给 talkShotStatus 用）：配音没完都在等配音；第 1 镜首帧没好时，其余镜头在等它。 */
+export function talkShotQueue(project: Pick<TalkProject, "produce" | "shots">, index: number): "voice" | "first" | null {
+  if (project.produce?.stage === "voice") return "voice";
+  const first = project.shots[0];
+  return index > 0 && first && first.image_status === "running" ? "first" : null;
 }
 
 /** 生成按钮上的字：带总积分；报价还没拿到时不写数字。 */

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   lineBlock, pickFeature, quoteDetail, quoteLabel, rewriteBlock, talkBusy, talkFailure, talkGroups, talkLength, talkMissing,
-  talkShotStatus, talkSteps, talkView, talkWait, voiceName, MINUTE,
+  talkShotQueue, talkShotStatus, talkSteps, talkView, talkWait, voiceName, MINUTE,
 } from "../features/ecom-video/rules.ts";
 
 const shot = (over = {}) => ({
@@ -148,6 +148,15 @@ test("镜头卡片状态", () => {
   assert.equal(talkShotStatus(shot(), "producing"), "排队中");
   assert.equal(talkShotStatus(shot(), "failed"), "待生成");
   assert.equal(talkShotStatus(shot({ image_status: "running" }), "producing"), "正在出首帧图");
+  // 配音阶段 4 个镜头的首帧都被标成进行中，实际在配音；第 1 镜出图时其余镜头在等它
+  assert.equal(talkShotStatus(shot({ image_status: "running" }), "producing", "voice"), "正在配音");
+  assert.equal(talkShotStatus(shot({ image_status: "running" }), "producing", "first"), "等第 1 镜的首帧图");
+  assert.equal(talkShotStatus(shot({ image_status: "ready" }), "producing", "first"), "首帧图已出，等出视频");
+  const running = [0, 1, 2, 3].map(() => shot({ image_status: "running" }));
+  assert.deepEqual([0, 1, 2, 3].map(i => talkShotQueue({ produce: produce("voice"), shots: running }, i)), ["voice", "voice", "voice", "voice"]);
+  assert.deepEqual([0, 1, 2, 3].map(i => talkShotQueue({ produce: produce("frames"), shots: running }, i)), [null, "first", "first", "first"]);
+  const firstDone = [shot({ image_status: "ready" }), ...running.slice(1)];
+  assert.deepEqual([0, 1, 2, 3].map(i => talkShotQueue({ produce: produce("frames"), shots: firstDone }, i)), [null, null, null, null]);
   assert.equal(talkShotStatus(shot({ image_status: "ready" }), "producing"), "首帧图已出，等出视频");
   assert.equal(talkShotStatus(shot({ image_status: "ready" }), "failed"), "首帧图已出");
   assert.equal(talkShotStatus(shot({ image_status: "ready", video_status: "running", video_stage: "queued" }), "producing"), "视频排队中");

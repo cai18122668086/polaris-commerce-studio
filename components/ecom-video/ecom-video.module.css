@@ -349,3 +349,7 @@ a.fnItem:hover { background: var(--soft); }
 .createNote { margin-top: 8px; color: var(--muted); font-size: 12px; }
 .page .historyRetry { margin-top: 10px; }
 .pageRetry { display: grid; justify-items: center; gap: 12px; padding: 80px 20px; color: var(--muted); font-size: 14px; }
+
+/* 接上一镜：不能开时的原因 */
+.chainBlock { margin-top: 6px; color: var(--muted); font-size: 12px; line-height: 1.55; }
+.switchRow[data-blocked] .switch { opacity: .45; }

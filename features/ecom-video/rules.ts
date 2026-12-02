@@ -22,12 +22,53 @@ export function shotError(shot: Pick<EcomShot, "image_status" | "video_status" |
   return "";
 }
 
-/** 镜头格子上的进行中文案。 */
-export function stageLabel(shot: Pick<EcomShot, "image_status" | "video_status" | "video_stage">) {
-  if (shot.video_status === "waiting") return "等上一镜出片";
-  if (shot.video_status === "running") return shot.video_stage === "queued" ? "排队中" : "视频生成中，通常几分钟";
-  if (shot.image_status === "running") return "正在出分镜图";
+/* —— 等待时长 ——
+   线路繁忙时后端会自动重提，镜头一直是 running（可能 5–10 分钟），文案要随等待时长变，
+   不让人以为卡死。等待从页面第一次看到它在跑算起（重提会重置后端的开始时间）。 */
+
+export const MINUTE = 60_000;
+export const BUSY_AFTER = 4 * MINUTE;
+export const SLOW_AFTER = 8 * MINUTE;
+
+/** 「已等 N 分钟」，不到 1 分钟不显示。 */
+export const waited = (elapsed: number) => elapsed >= MINUTE ? `已等 ${Math.floor(elapsed / MINUTE)} 分钟` : "";
+
+/** 这一镜在等什么：时钟按这个分段计（等上一镜 → 出图 → 出片各算各的）。 */
+export function waitKind(shot: Pick<EcomShot, "image_status" | "video_status">): "chain" | "image" | "video" | "" {
+  if (shot.video_status === "waiting") return "chain";
+  if (shot.video_status === "running") return "video";
+  if (shot.image_status === "running") return "image";
   return "";
+}
+
+/** 镜头格子上的进行中文案；elapsed = 这一段已经等了多久（毫秒）。 */
+export function stageLabel(shot: Pick<EcomShot, "image_status" | "video_status" | "video_stage">, elapsed = 0) {
+  if (shot.video_status === "waiting") return "等上一镜出片";
+  if (shot.video_status === "running") {
+    if (elapsed >= SLOW_AFTER) return `比平时慢，仍在自动重试 · ${waited(elapsed)}，可以先离开`;
+    if (elapsed >= BUSY_AFTER) return `线路繁忙，正在自动重试 · ${waited(elapsed)}`;
+    const base = shot.video_stage === "queued" ? "排队中" : "视频生成中，通常 2–4 分钟";
+    return elapsed >= MINUTE ? `${base} · ${waited(elapsed)}` : base;
+  }
+  if (shot.image_status === "running") {
+    if (elapsed >= BUSY_AFTER) return `出图线路繁忙，仍在生成 · ${waited(elapsed)}`;
+    return elapsed >= MINUTE ? `正在出分镜图 · ${waited(elapsed)}` : "正在出分镜图";
+  }
+  return "";
+}
+
+/**
+ * 等待时钟：记下每个 key 第一次被看到在跑的时间，不再在跑的 key 清掉。
+ * 纯函数；页面把结果存在 localStorage，刷新、重提都不会让时钟归零。
+ */
+export function tickClock(stored: Record<string, number>, active: string[], now: number, maxAge = 30 * MINUTE): Record<string, number> {
+  const next: Record<string, number> = {};
+  for (const key of active) {
+    const since = stored[key];
+    // 超过 maxAge 的旧记录多半是上一次跑留下的（离开页面时没清掉），重新计时
+    next[key] = typeof since === "number" && Number.isFinite(since) && since <= now && now - since <= maxAge ? since : now;
+  }
+  return next;
 }
 
 export type ProjectProgress = {
@@ -69,24 +110,26 @@ export function busyNote(progress: ProjectProgress) {
 }
 
 /** 自由创作（一个镜头）的状态一句话。 */
-export function singleStatus(project: Pick<EcomProject, "shots">) {
+export function singleStatus(project: Pick<EcomProject, "shots">, elapsed = 0) {
   const shot = project.shots[0];
   if (!shot) return "没有镜头";
   if (shot.video_status === "ready") return "已出片";
   if (shot.video_status === "failed") return "视频没有生成出来";
   if (shot.image_status === "failed") return "首帧没有出来";
-  if (shot.video_status === "running") return shot.video_stage === "queued" ? "排队中" : "视频生成中，通常几分钟";
-  if (shot.image_status === "running") return "正在按描述出首帧，出好自动生成视频";
+  if (shot.video_status === "running") return stageLabel(shot, elapsed);
+  if (shot.image_status === "running") return elapsed >= MINUTE ? `正在按描述出首帧 · ${waited(elapsed)}` : "正在按描述出首帧，出好自动生成视频";
   return "待生成";
 }
 
 const CARD_STATUS: Record<string, string> = { planning: "规划中", planned: "待生成", generating: "生成中", ready: "已出片", failed: "有失败" };
 
-/** 生成历史卡片的状态。 */
-export function cardStatus(item: Pick<EcomSummary, "status" | "final_status" | "plan_status" | "clips_ready" | "shot_count" | "mode">) {
+/** 生成历史卡片的状态；elapsed = 这张卡片「生成中」已经多久。 */
+export function cardStatus(item: Pick<EcomSummary, "status" | "final_status" | "plan_status" | "clips_ready" | "shot_count" | "mode">, elapsed = 0) {
   const status = item.status ?? (item.final_status === "ready" ? "ready" : item.plan_status);
   const clips = item.clips_ready ?? 0;
-  const label = status === "planned" && clips > 0 && item.mode !== "single" ? `已出 ${clips}/${item.shot_count} 段` : CARD_STATUS[status] ?? "";
+  let label = status === "planned" && clips > 0 && item.mode !== "single" ? `已出 ${clips}/${item.shot_count} 段` : CARD_STATUS[status] ?? "";
+  if (status === "generating" && elapsed >= BUSY_AFTER) label = `线路繁忙，自动重试中 · ${waited(elapsed)}`;
+  else if (status === "generating" && elapsed >= MINUTE) label = `生成中 · ${waited(elapsed)}`;
   return { status, label, spinning: status === "generating" || status === "planning" };
 }
 

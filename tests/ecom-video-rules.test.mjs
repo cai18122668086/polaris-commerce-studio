@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   acceptImages, busyNote, cardStatus, chainReady, chainedShot, missingInput, modelFor, nearest, optionsWithCurrent,
+  tickClock, waitKind, MINUTE,
   projectProgress, shotCountFor, shotError, singleStatus, stageLabel,
 } from "../features/ecom-video/rules.ts";
 
@@ -110,4 +111,44 @@ test("下拉框：老项目用过的下线模型补成「已下线」项", () =>
   assert.equal(optionsWithCurrent(items, "muse-video").length, 2);
   assert.deepEqual(optionsWithCurrent(items, "seedance-1.5").at(-1), { id: "seedance-1.5", label: "seedance-1.5（已下线）", retired: true });
   assert.equal(optionsWithCurrent(items, "").length, 2);
+});
+
+test("等待文案随时长变化：自动重提期间不会一句话停 5 分钟", () => {
+  const video = shot({ image_status: "ready", video_status: "running", video_stage: "generating" });
+  const queued = shot({ image_status: "ready", video_status: "running", video_stage: "queued" });
+  assert.equal(stageLabel(video, 0), "视频生成中，通常 2–4 分钟");
+  assert.equal(stageLabel(queued, 30_000), "排队中");
+  assert.equal(stageLabel(video, 2 * MINUTE + 5000), "视频生成中，通常 2–4 分钟 · 已等 2 分钟");
+  assert.equal(stageLabel(queued, 4 * MINUTE), "线路繁忙，正在自动重试 · 已等 4 分钟", "重提时 stage 会回到 queued，文案仍按总时长");
+  assert.match(stageLabel(video, 9 * MINUTE), /比平时慢，仍在自动重试 · 已等 9 分钟，可以先离开/);
+  assert.equal(stageLabel(shot({ image_status: "running" }), 5 * MINUTE), "出图线路繁忙，仍在生成 · 已等 5 分钟");
+  assert.equal(stageLabel(shot({ video_status: "waiting" }), 9 * MINUTE), "等上一镜出片");
+  // 0–10 分钟每分钟至少有一处变化（「已等 N 分钟」或换句）
+  const labels = Array.from({ length: 10 }, (_, minute) => stageLabel(video, (minute + 1) * MINUTE));
+  assert.equal(new Set(labels).size, labels.length);
+});
+
+test("等待时钟：重提不归零、结束清掉、旧记录重新计时", () => {
+  const start = 1_000_000;
+  let map = tickClock({}, ["a:video"], start);
+  assert.deepEqual(map, { "a:video": start });
+  map = tickClock(map, ["a:video", "b:image"], start + 5 * MINUTE);
+  assert.equal(map["a:video"], start, "同一段等待一直从第一次看到算");
+  assert.equal(map["b:image"], start + 5 * MINUTE);
+  map = tickClock(map, ["b:image"], start + 6 * MINUTE);
+  assert.deepEqual(Object.keys(map), ["b:image"], "不再在跑的清掉");
+  assert.equal(tickClock({ x: start }, ["x"], start + 31 * MINUTE).x, start + 31 * MINUTE, "超过 30 分钟的旧记录当成新的一次");
+  assert.equal(tickClock({ x: start + MINUTE }, ["x"], start).x, start, "时间在未来的记录不信");
+  assert.equal(waitKind(shot({ video_status: "waiting" })), "chain");
+  assert.equal(waitKind(shot({ image_status: "running" })), "image");
+  assert.equal(waitKind(shot({ image_status: "ready", video_status: "running" })), "video");
+  assert.equal(waitKind(shot()), "");
+});
+
+test("历史卡片：生成中按等待时长换文案", () => {
+  const card = { status: "generating", mode: "auto", shot_count: 4 };
+  assert.equal(cardStatus(card, 30_000).label, "生成中");
+  assert.equal(cardStatus(card, 2 * MINUTE).label, "生成中 · 已等 2 分钟");
+  assert.equal(cardStatus(card, 5 * MINUTE).label, "线路繁忙，自动重试中 · 已等 5 分钟");
+  assert.equal(cardStatus({ status: "ready", mode: "auto" }, 9 * MINUTE).label, "已出片");
 });

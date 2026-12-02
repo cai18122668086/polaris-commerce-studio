@@ -17,15 +17,20 @@ keeps its own shot rows and statuses; this module only hooks into it:
   images and clips get one asset per file; the final cut gets one asset per
   project that is updated in place when the cut is recomposed. Files are
   hard-linked into ``gen-assets`` (no extra disk), copied if linking fails.
+* **Voice-over** (手持讲解, 第一期): one hold per project, keyed
+  ``owner_type="ecom_project"``, ``owner_id=project.id``, ``gen_audio``. The
+  talk flow settles it when the voice is done and releases it when the stage
+  fails; ``sweep`` only cleans up after a deleted or abandoned project.
 """
 
 from __future__ import annotations
 
 import hashlib
 import logging
+import math
 import os
 import shutil
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +43,7 @@ from .config import Settings
 from .ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
 from .errors import ApiError
 from .gen_catalog import (
+    MODEL_IDS,
     default_video,
     for_upstream,
     is_enabled,
@@ -50,8 +56,14 @@ from .models import CreditReservationRecord
 logger = logging.getLogger(__name__)
 
 OWNER_TYPE = "ecom_shot"
+PROJECT_OWNER_TYPE = "ecom_project"  # 一个项目一笔的预扣（手持讲解的配音）
 IMAGE = "gen_image"
 VIDEO = "gen_video"
+AUDIO = "gen_audio"
+VOICE_MODEL = "voice-basic"  # 配音单价登记在这一行
+VOICE_CHARS_PER_SECOND = 5.4  # 按字数估配音秒数（登记表按秒计价时用）
+# 配音预扣的兜底：项目不在生成中、这笔预扣又放了这么久，才由 sweep 退回
+VOICE_ORPHAN_AFTER = timedelta(minutes=15)
 DEFAULT_IMAGE_MODEL = "gpt-image-2"
 AUTO_RETRIES = 2  # 文字回复式拒绝、网关繁忙、连不上合计：同一镜头最多自动重提几次
 CONNECT_RETRIES = 1  # 其中连不上通道（可能已建任务）最多几次
@@ -170,17 +182,101 @@ def _describe(
     return "生成" + "和".join(parts) if parts else ""
 
 
+# ------------------------------------------------------------------ voice-over
+
+
+def voice_price(chars: int) -> int:
+    """Credits for one project's voice-over, from the registry (never a constant).
+
+    ``base`` + ``per_second`` × the estimated length of ``chars`` characters.
+    """
+    spec = MODEL_IDS[VOICE_MODEL]
+    seconds = math.ceil(max(0, int(chars)) / VOICE_CHARS_PER_SECOND)
+    return quote(spec, {"seconds": seconds})
+
+
+def hold_voice(session: Session, project: EcomVideoProjectRecord, chars: int) -> int:
+    """Reserve the voice-over of a talk project; returns the credits held now.
+
+    Call in the transaction of 「生成」, next to ``hold`` for the frames and
+    clips: a 402 ``GEN_CREDITS_INSUFFICIENT`` leaves nothing held once the
+    caller rolls back. 0 when the project already has a live voice hold
+    (repeated click) or holds are off.
+    """
+    price = voice_price(chars)
+    if billing.active_hold(
+        session, project.id, owner_type=PROJECT_OWNER_TYPE, action=AUDIO
+    ):
+        return 0
+    reservation = billing.hold(
+        session,
+        project.workspace_id,
+        project.id,
+        AUDIO.removeprefix("gen_"),
+        price,
+        owner_type=PROJECT_OWNER_TYPE,
+        what="配音",
+    )
+    return int(reservation.reserved_credits) if reservation else 0
+
+
+def settle_voice(session: Session, project_id: str) -> None:
+    """The voice-over is done: charge its hold. Idempotent."""
+    billing.settle(session, project_id, owner_type=PROJECT_OWNER_TYPE, action=AUDIO)
+
+
+def release_voice(session: Session, project_id: str) -> None:
+    """The voice-over failed or the project is gone: give it back. Idempotent."""
+    billing.release(session, project_id, owner_type=PROJECT_OWNER_TYPE, action=AUDIO)
+
+
+def _producing(project: EcomVideoProjectRecord) -> bool:
+    """手持讲解点了「生成」、还在往下做（``settings["produce"]["active"]``）。"""
+    produce = (project.settings or {}).get("produce")
+    return isinstance(produce, dict) and bool(produce.get("active"))
+
+
+def _voice_orphaned(
+    project: EcomVideoProjectRecord | None, held_at: datetime | None
+) -> bool:
+    """Whether ``sweep`` should give this voice hold back.
+
+    The talk flow settles or releases the hold itself. The sweep only steps in
+    when nobody will: the project was deleted, or it is not producing and the
+    hold has sat there long past any voice-over (so a re-voice that briefly
+    runs outside ``produce.active`` is not refunded under its feet).
+    """
+    if project is None:
+        return True
+    if _producing(project):
+        return False
+    if held_at is None:
+        return True
+    held_at = held_at if held_at.tzinfo else held_at.replace(tzinfo=UTC)
+    return datetime.now(UTC) - held_at > VOICE_ORPHAN_AFTER
+
+
 # ------------------------------------------------------------------ reconcile
+
+
+def _image_pending(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -> bool:
+    if shot.image_status == "running":
+        return True
+    # 手持讲解：点「生成」时首帧就预扣了，要等配音（第 2 镜起还要等第 1 镜）才开始出
+    return shot.image_status == "idle" and _producing(project)
 
 
 def _video_pending(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -> bool:
     if shot.video_status in {"running", "waiting"}:
         return True
+    if shot.video_status != "idle":
+        return False
+    # 手持讲解：视频在点「生成」时预扣，要等配音和首帧；首帧失败这一镜就不等了
+    if _producing(project) and shot.image_status != "failed":
+        return True
     # 自由创作：首帧出好后会自动出片，在此之前视频是 idle
-    return (
-        shot.video_status == "idle"
-        and bool((project.settings or {}).get("auto_video"))
-        and shot.image_status == "running"
+    return bool((project.settings or {}).get("auto_video")) and (
+        shot.image_status == "running"
     )
 
 
@@ -200,7 +296,7 @@ def reconcile_shot(
         return
     if shot.image_status == "ready":
         billing.settle(session, owner, owner_type=OWNER_TYPE, action=IMAGE)
-    elif shot.image_status in {"failed", "idle"}:
+    elif not _image_pending(project, shot):
         billing.release(session, owner, owner_type=OWNER_TYPE, action=IMAGE)
     if shot.video_status == "ready":
         billing.settle(session, owner, owner_type=OWNER_TYPE, action=VIDEO)
@@ -310,6 +406,39 @@ def sweep(factory: sessionmaker[Session], settings: Settings, limit: int = 200) 
                 done += 1
         except Exception:
             logger.exception("gen project billing sweep failed shot=%s", shot_id)
+    return done + _sweep_voice(factory, limit)
+
+
+def _sweep_voice(factory: sessionmaker[Session], limit: int) -> int:
+    """Give back voice holds nobody will resolve (see ``_voice_orphaned``)."""
+    with factory() as session:
+        held = [
+            (str(owner), created)
+            for owner, created in session.execute(
+                select(
+                    CreditReservationRecord.owner_id,
+                    CreditReservationRecord.created_at,
+                )
+                .where(
+                    CreditReservationRecord.owner_type == PROJECT_OWNER_TYPE,
+                    CreditReservationRecord.charge_action == AUDIO,
+                    CreditReservationRecord.status == billing.ACTIVE,
+                )
+                .limit(limit)
+            )
+            if owner
+        ]
+    done = 0
+    for project_id, created in held:
+        try:
+            with factory() as session:
+                project = session.get(EcomVideoProjectRecord, project_id)
+                if _voice_orphaned(project, created):
+                    release_voice(session, project_id)
+                    session.commit()
+                    done += 1
+        except Exception:
+            logger.exception("gen project billing sweep failed voice=%s", project_id)
     return done
 
 

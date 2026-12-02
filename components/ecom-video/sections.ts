@@ -1,6 +1,6 @@
 /* 电商视频生成 · 左栏功能清单（配置）。
    四块：电商视频、爆款复刻、自由创作、无限画布。页面按这里分组渲染；条目的 route 是站内地址：
-   - 「/ecom-video?f=…」在本页内切换创作框（f = 功能 id：handheld 手持讲解、free 自由创作；
+   - 「/ecom-video?f=…」在本页内切换创作框（f = 功能 id：handheld 手持讲解、wear 穿搭上身、free 自由创作；
      电商视频的功能以后端 catalog.features 为准，没开的自动隐藏）；
    - 其他地址是独立页面（爆款复刻、画布由各自的线实现）。
    soon = 还没上线：显示「即将上线」，不能点。 */
@@ -26,8 +26,9 @@ export const CREATE_ROUTE = "/ecom-video";
 /** 「在画布中打开」接口（POST /projects/{id}/canvas）由总控集成时实现，接好后改成 true。 */
 export const OPEN_IN_CANVAS_READY = false;
 
-/** 手持讲解：第一期唯一开放的电商视频功能（id 与 catalog.features 一致）。 */
+/** 已开放的电商视频功能（id 与 catalog.features 一致）：手持讲解、穿搭上身。走同一条流程，只换规则和文案。 */
 export const HANDHELD_FEATURE = "handheld";
+export const WEAR_FEATURE = "wear";
 export const FREE_FEATURE = "free";
 
 const local = (id: string, title: string, summary: string, soon = false): EcomSectionItem => ({
@@ -44,7 +45,7 @@ export const ECOM_SECTIONS: EcomSection[] = [
       local("koubo", "口播带货", "人出镜，拿着商品对镜头讲", true),
       local("demo", "功能演示", "把商品的功能一项项用给人看", true),
       local("unbox", "开箱", "从拆包装开始，逐件看、上手试", true),
-      local("wear", "穿搭上身", "衣服鞋子穿上身展示", true),
+      local(WEAR_FEATURE, "穿搭上身", "衣服鞋子穿上身展示"),
     ],
   },
   {

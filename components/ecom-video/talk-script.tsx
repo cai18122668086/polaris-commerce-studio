@@ -4,7 +4,7 @@ import { useState } from "react";
 import { LoaderCircle, RefreshCw } from "lucide-react";
 import type { EcomProject, TalkLine, TalkQuote, TalkScript } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
-import { lineBlock, quoteDetail, quoteLabel, rewriteBlock, TALK_LINE_MAX, TALK_REWRITE_LIMIT, talkGroups, talkLength } from "@/features/ecom-video/rules";
+import { lineBlock, quoteDetail, quoteLabel, rewriteBlock, scriptNotes, TALK_LINE_MAX, TALK_REWRITE_LIMIT, talkGroups, talkLength } from "@/features/ecom-video/rules";
 import styles from "./ecom-video.module.css";
 
 const pad = (value: number) => String(value).padStart(2, "0");
@@ -44,10 +44,11 @@ export function ScriptPanel({ project, script, editable, onSaveLine }: {
 }) {
   const groups = talkGroups(script.lines, project.shots);
   const length = talkLength(script);
+  const notes = scriptNotes(script.warnings);  // 「不太适合这个功能」那一条在页面顶上单独显示
   return <section className={styles.group}>
     <h3>口播稿<small>{script.chars} 字 · 预计 {length.seconds} 秒</small></h3>
     {editable && <p className={styles.talkLength}><span data-warn={length.over ? true : undefined}>{length.note}</span>。点句子可以改，画面跟着句子走。</p>}
-    {editable && script.warnings.length > 0 && <ul className={styles.notes}>{script.warnings.map(item => <li key={item}>{item}</li>)}</ul>}
+    {editable && notes.length > 0 && <ul className={styles.notes}>{notes.map(item => <li key={item}>{item}</li>)}</ul>}
     {groups.filter(group => group.lines.length > 0).map(group => <div key={group.index} className={styles.talkGroup}>
       <h4>镜头 {group.index + 1}{(group.kind || group.scale) && <span>{[group.kind, group.scale].filter(Boolean).join(" · ")}</span>}</h4>
       <ol className={styles.script}>{group.lines.map(line =>

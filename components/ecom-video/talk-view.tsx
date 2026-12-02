@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { CircleAlert, Download, LoaderCircle, RefreshCw } from "lucide-react";
 import type { EcomCatalog, EcomProject, EcomVideoApi, TalkQuote } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
-import { optionsWithCurrent, quoteDetail, quoteLabel, shotFailed, shotWorking, talkBusy, talkFailure, talkGroups, talkShotQueue, talkShotStatus, talkSteps, talkView, talkWait, voiceName, type TalkGroup, type TalkStepKey, type TalkView as TalkViewState } from "@/features/ecom-video/rules";
+import { fitNotice, optionsWithCurrent, quoteDetail, quoteLabel, shotFailed, shotWorking, talkBusy, talkFailure, talkGroups, talkShotQueue, talkShotStatus, talkSteps, talkView, talkWait, voiceName, type TalkGroup, type TalkStepKey, type TalkView as TalkViewState } from "@/features/ecom-video/rules";
 import { useWaitClock } from "@/features/ecom-video/wait-clock";
 import { ConfirmDock, SceneGroup, ScriptPanel } from "./talk-script";
 import styles from "./ecom-video.module.css";
@@ -49,7 +49,7 @@ function ShotCard({ group, project, api, view, locked, onImage, onVideo }: {
   </article>;
 }
 
-/** 手持讲解的项目页：同一页按状态换内容（写稿中 → 确认口播稿 → 生成中 → 成片 / 失败）。 */
+/** 电商视频功能的项目页（手持讲解、穿搭上身共用）：同一页按状态换内容（写稿中 → 确认口播稿 → 生成中 → 成片 / 失败）。 */
 export function TalkView({ project, catalog, api, setProject }: { project: EcomProject; catalog: EcomCatalog; api: EcomVideoApi; setProject: (project: EcomProject) => void }) {
   const [error, setError] = useState("");
   const [pending, setPending] = useState("");
@@ -103,7 +103,8 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
   };
   const settable = (view === "confirm" || view === "ready") && !pending;
   const doing = steps.find(step => step.state === "doing");
-  const label = project.scenario_title || "手持讲解";
+  const label = project.scenario_title || catalog.features?.find(item => item.id === project.feature)?.title || "手持讲解";
+  const fit = fitNotice(script?.warnings);
   const groups = script ? talkGroups(script.lines, shots) : [];
   const name = String(project.product.name ?? "");
   const price = String(project.product.price ?? "");
@@ -151,6 +152,7 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
           <button type="button" className={styles.secondary} disabled={Boolean(pending)} onClick={() => run("rewrite", () => api.talkScript(project.id, "rewrite"))}><RefreshCw size={14} />重写一版</button></div>}
         {view === "confirm" && project.plan_error && <p className={styles.talkTip} role="status"><CircleAlert size={14} />{project.plan_error}</p>}
         {view === "ready" && produce?.error && <p className={styles.talkTip} role="status"><CircleAlert size={14} />{produce.error}</p>}
+        {view === "confirm" && fit && <p className={styles.talkTip} role="status"><CircleAlert size={14} />{fit}</p>}
         {view === "confirm" && script?.dense_text && <p className={styles.talkTip}><CircleAlert size={14} />这类包装上的小字可能走样，效果会差一档。</p>}
         {view === "producing" && <p className={styles.talkTip} role="status"><LoaderCircle size={14} className={styles.spin} />{talkWait(produce, elapsed)}</p>}
         {view === "failed" && failure && <div className={`${styles.notice} ${styles.talkNotice}`} role="alert">

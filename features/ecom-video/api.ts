@@ -18,6 +18,8 @@ export type CreateInput = {
 /** 手持讲解的建项目输入（POST /talk/projects，multipart）。 */
 export type TalkCreateInput = {
   feature: string; images: File[]; name: string; points: string; price: string; seconds: number; voice: string;
+  /** 穿搭上身的模特（female / male）；别的功能不传 */
+  gender?: string;
 };
 
 /* 新增字段的请求/返回在 openapi 重新生成前没有类型：这里按手写类型收发。 */
@@ -79,6 +81,7 @@ export function ecomVideoApi(workspaceId: string) {
       if (input.price) data.append("price", input.price);
       data.append("seconds", String(input.seconds));
       if (input.voice) data.append("voice", input.voice);
+      if (input.gender) data.append("gender", input.gender);
       return asProject(unwrapApiResponse(await loose.POST(`${root}/talk/projects`, { params: { path }, cache: "no-store", signal: AbortSignal.timeout(120000), body: {}, bodySerializer: () => data })));
     },
     /** 改一句口播（≤60 字）。 */

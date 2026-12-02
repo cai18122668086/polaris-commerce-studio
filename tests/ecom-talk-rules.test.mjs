@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  lineBlock, pickFeature, quoteDetail, quoteLabel, rewriteBlock, talkBusy, talkFailure, talkGroups, talkLength, talkMissing,
+  fitNotice, genderName, lineBlock, pickFeature, quoteDetail, quoteLabel, rewriteBlock, scriptNotes, talkBusy, talkCopy, talkFailure, talkGroups, talkLength, talkMissing, TALK_GENDERS,
   talkShotQueue, talkShotStatus, talkSteps, talkView, talkWait, voiceName, MINUTE,
 } from "../features/ecom-video/rules.ts";
 
@@ -187,4 +187,42 @@ test("生成按钮：带总积分；报价没到不写数字", () => {
   assert.equal(quoteLabel(quote, "重新生成"), "重新生成 · 186 积分");
   assert.match(quoteDetail(quote), /配音 2 \+ 首帧图 24 \+ 视频 160 积分/);
   assert.equal(quoteDetail(undefined), "");
+});
+
+test("穿搭上身：和手持讲解同一个创作框，按功能换文案和输入提示", () => {
+  const features = [{ id: "handheld", enabled: true }, { id: "wear", enabled: true }, { id: "koubo", enabled: false }];
+  assert.equal(pickFeature("wear", features), "wear");
+  assert.equal(pickFeature("koubo", features), "handheld");
+  const wear = talkCopy("wear");
+  const hand = talkCopy("handheld");
+  assert.match(wear.slot, /服装或鞋/);
+  assert.match(wear.imageHint, /这个功能适合衣服、鞋、包这类穿戴的商品/);
+  assert.match(wear.imageHint, /白底图或平铺图/);
+  assert.equal(wear.gender, true);
+  assert.match(wear.note, /虚构/);
+  assert.equal(hand.slot, "商品图");
+  assert.equal(hand.imageHint, "");
+  assert.equal(hand.gender, false);
+  // 没登记文案的功能用手持讲解的
+  assert.equal(talkCopy("koubo"), hand);
+  assert.equal(talkCopy(undefined), hand);
+  assert.equal(talkMissing({ images: 0, name: "开衫", points: "软", feature: "wear" }), "先上传服装或鞋的图片");
+  assert.equal(talkMissing({ images: 0, name: "开衫", points: "软", feature: "handheld" }), "先上传商品图");
+  assert.equal(talkMissing({ images: 1, name: "开衫", points: "软", feature: "wear" }), "");
+});
+
+test("穿搭上身：模特只有女、男，默认女", () => {
+  assert.deepEqual([...TALK_GENDERS], ["female", "male"]);
+  assert.equal(genderName(TALK_GENDERS[0]), "女");
+  assert.equal(genderName("male"), "男");
+});
+
+test("确认稿页：不太适合这个功能的提醒单独拿出来，其余提醒照常", () => {
+  const fit = "这个功能适合衣服、鞋、包这类穿戴的商品，这件商品看起来不是，效果可能不好。";
+  const other = "第 3 句有 28 个字，建议不超过 24 个字";
+  assert.equal(fitNotice([fit, other]), fit);
+  assert.deepEqual(scriptNotes([fit, other]), [other]);
+  assert.equal(fitNotice([other]), "");
+  assert.equal(fitNotice(undefined), "");
+  assert.deepEqual(scriptNotes(null), []);
 });

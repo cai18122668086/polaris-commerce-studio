@@ -279,9 +279,63 @@ export function pickFeature(wanted: string | null | undefined, features: Pick<Ec
   return open.includes("handheld") ? "handheld" : open[0] ?? "free";
 }
 
+/** 创建页、项目页按功能换的文案和输入提示（流程和页面是同一套）。没登记的功能用手持讲解的。 */
+export type TalkCopy = {
+  /** 标题下面的一句话 */
+  lead: string;
+  /** 图片槽位上的字、图片的替代文字 */
+  slot: string;
+  /** 槽位下面的输入提示；空串不显示 */
+  imageHint: string;
+  namePlaceholder: string;
+  pointsPlaceholder: string;
+  missingImages: string;
+  /** 框下面那行小字 */
+  note: string;
+  /** 创建页要不要「模特」选项（女 / 男） */
+  gender: boolean;
+};
+
+const HANDHELD_COPY: TalkCopy = {
+  lead: "一只手拿着商品，在桌面上边展示边讲。全程配音，逐句字幕，像在家里用手机拍的。",
+  slot: "商品图",
+  imageHint: "",
+  namePlaceholder: "例如：OLAY 烟酰胺身体乳 260ml",
+  pointsPlaceholder: "写几条卖点，大白话就行。\n例如：按压泵头单手能用；质地轻、吸收快、不粘衣服；香味淡。",
+  missingImages: "先上传商品图",
+  note: "系统先写一份口播稿，这一步不扣费；确认后再出片。竖屏，镜头数由系统定。",
+  gender: false,
+};
+
+const TALK_COPY: Record<string, TalkCopy> = {
+  handheld: HANDHELD_COPY,
+  wear: {
+    lead: "模特把衣服或鞋穿上身：全身亮相、细节、侧身走两步、回到正面。全程画外音讲解，逐句字幕。",
+    slot: "服装或鞋的图片",
+    imageHint: "上传服装或鞋的图片，白底图或平铺图都可以。这个功能适合衣服、鞋、包这类穿戴的商品。",
+    namePlaceholder: "例如：燕麦色粗针织开衫",
+    pointsPlaceholder: "写几条卖点，大白话就行。\n例如：粗针织，软糯不扎；V 领五颗扣，敞着穿、扣上都行；下摆两个贴袋。\n面料成分和尺码写了才会讲，没写的不会编。",
+    missingImages: "先上传服装或鞋的图片",
+    note: "系统先写一份口播稿，这一步不扣费；确认后再出片。竖屏，镜头数由系统定。模特是虚构的普通人形象。",
+    gender: true,
+  },
+};
+
+export const talkCopy = (feature: string | null | undefined): TalkCopy => TALK_COPY[feature ?? ""] ?? HANDHELD_COPY;
+
+/** 穿搭上身的模特：只有女、男两个选项，默认女。 */
+export const TALK_GENDERS = ["female", "male"] as const;
+export type TalkGender = typeof TALK_GENDERS[number];
+export const genderName = (value: string) => value === "male" ? "男" : "女";
+
+/** 口播稿的提醒里，「这件商品不太适合这个功能」那一条（后端认完品类后给的）；没有返回空串。 */
+const FIT_NOTE_HEAD = "这个功能适合";
+export const fitNotice = (warnings: string[] | null | undefined) => (warnings ?? []).find(item => item.startsWith(FIT_NOTE_HEAD)) ?? "";
+export const scriptNotes = (warnings: string[] | null | undefined) => (warnings ?? []).filter(item => !item.startsWith(FIT_NOTE_HEAD));
+
 /** 「写口播稿」为什么还不能点；空串表示可以提交。价格选填。 */
-export function talkMissing({ images, name, points }: { images: number; name: string; points: string }) {
-  if (!images) return "先上传商品图";
+export function talkMissing({ images, name, points, feature }: { images: number; name: string; points: string; feature?: string }) {
+  if (!images) return talkCopy(feature).missingImages;
   if (!name.trim()) return "写上商品名";
   if (!points.trim()) return "写几条卖点";
   return "";

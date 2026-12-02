@@ -8304,6 +8304,8 @@ export interface components {
         EcomVideoShot: {
             /** Caption */
             caption: string;
+            /** Chain Block */
+            chain_block?: string | null;
             /**
              * Chain Previous
              * @default false
@@ -8341,6 +8343,8 @@ export interface components {
             video_stage?: string | null;
             /** Video Status */
             video_status: string;
+            /** Video Waiting Since */
+            video_waiting_since?: string | null;
             /**
              * Voiceover
              * @default

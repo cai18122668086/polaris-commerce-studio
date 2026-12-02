@@ -6645,6 +6645,17 @@
             "title": "Caption",
             "type": "string"
           },
+          "chain_block": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chain Block"
+          },
           "chain_previous": {
             "default": false,
             "title": "Chain Previous",
@@ -6755,6 +6766,18 @@
           "video_status": {
             "title": "Video Status",
             "type": "string"
+          },
+          "video_waiting_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Waiting Since"
           },
           "voiceover": {
             "default": "",

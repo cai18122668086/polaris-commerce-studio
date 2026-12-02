@@ -7,6 +7,7 @@ pushed by calling ``EcomVideoEngine.step`` by hand.
 import logging
 
 import httpx
+import pytest
 from sqlalchemy import delete, select
 
 from app import ecom_video_pipeline as pipeline
@@ -17,7 +18,7 @@ from app.ecom_video_engine import EcomVideoEngine
 from app.ecom_video_models import EcomVideoShotRecord
 from app.gen_models import GenAssetRecord
 from app.models import CreditReservationRecord, WorkspaceCreditAccountRecord
-from tests.test_ecom_video_scenarios import _create, _png, ecom  # noqa: F401
+from tests.test_ecom_video_scenarios import FFMPEG, _create, _png, ecom  # noqa: F401
 
 MUSE = {"muse-video", "Muse-15秒", "Muse-30秒", "Muse-60秒"}
 
@@ -389,3 +390,53 @@ def test_other_shot_failures_keep_the_plain_message(ecom, monkeypatch):  # noqa:
         == "这个镜头没有生成成功，可以直接重试，或改一下画面描述再试。"
     )
     assert len(submits) == 1
+
+
+@pytest.mark.skipif(FFMPEG is None, reason="ffmpeg not available")
+def test_chained_shot_keeps_the_tail_frame_while_it_is_resubmitted(
+    ecom,  # noqa: F811
+    monkeypatch,
+):
+    client, root, app, *_ = ecom
+    set_balance(app, root, 1000)
+    project = _create(client, root, mode="auto", scenario="demo").json()
+    path = root + f"/projects/{project['id']}"
+    shots = project_of(client, root, project["id"])["shots"]
+    first, second = shots[0]["id"], shots[1]["id"]
+    client.patch(path + f"/shots/{second}", json={"chain_previous": True})
+    client.post(path + "/images")
+    body = client.post(path + "/videos").json()
+    assert body["shots"][1]["video_status"] == "waiting"
+
+    # 第一镜出片 → 引擎写终态后调 release_chain，第二镜取尾帧开始
+    push(app, first, monkeypatch, provider.VideoState("done"))
+    shot = project_of(client, root, project["id"])["shots"][1]
+    assert shot["video_status"] == "running"
+    tail = shot["image_file"]
+    assert tail.startswith("tail-")
+
+    # 第二镜被文字回复拒绝一次：自动重提，期间仍是 running、仍用尾帧
+    states = [TEXT_REPLY, provider.VideoState("done")]
+    monkeypatch.setattr(provider, "video_result", lambda *a, **k: states.pop(0))
+    engine = EcomVideoEngine(app.state.session_factory, app.state.settings)
+    engine.step(second)  # 提交
+    engine.step(second)  # 文字回复 → 清 task id
+    with app.state.session_factory() as session:
+        row = session.get(EcomVideoShotRecord, second)
+        assert row.video_status == "running" and row.video_task_id is None
+        assert row.image_file == tail
+    engine.step(second)  # 重提，仍带尾帧
+    engine.step(second)  # 出片
+    shot = project_of(client, root, project["id"])["shots"][1]
+    assert shot["video_status"] == "ready"
+    assert shot["image_file"] != tail  # 终态后 release_chain 换回原分镜
+    with app.state.session_factory() as session:
+        rows = session.scalars(
+            select(CreditReservationRecord).where(
+                CreditReservationRecord.owner_type == "ecom_shot",
+                CreditReservationRecord.owner_id == second,
+            )
+        ).all()
+        assert [(r.status, r.pricing_snapshot.get("auto_retries")) for r in rows] == [
+            ("settled", 1)
+        ]

@@ -73,6 +73,3 @@ export type EcomVideoApi = ReturnType<typeof ecomVideoApi>;
 export const projectBusy = (project: EcomProject) =>
   project.plan_status === "planning" || project.final_status === "running" ||
   project.shots.some(item => item.image_status === "running" || item.video_status === "running" || item.video_status === "waiting");
-
-/** 视频创作框只开放这几个模型（合同 3：12-02 用户决定视频只用 Muse）。按单段时长自动选。 */
-export const CREATE_VIDEO_MODELS = ["muse-video", "Muse-15秒", "Muse-30秒", "Muse-60秒"];

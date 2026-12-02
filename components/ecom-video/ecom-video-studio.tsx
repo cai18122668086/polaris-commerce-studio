@@ -5,23 +5,26 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, History, LoaderCircle } from "lucide-react";
 import { failureText } from "@/features/ecom-video/errors";
 import { ecomVideoApi, type EcomCatalog, type EcomProject, type EcomSummary } from "@/features/ecom-video/api";
-import { CreateBox, type CreateFeature } from "./create-box";
+import { pickFeature } from "@/features/ecom-video/rules";
+import { CreateBox } from "./create-box";
 import { ProjectView } from "./project-view";
+import { FREE_FEATURE, HANDHELD_FEATURE, SOON_FEATURES } from "./sections";
 import { FunctionRail, HistoryPanel } from "./side-panels";
+import { TalkCreate } from "./talk-create";
+import { TalkView } from "./talk-view";
 import styles from "./ecom-video.module.css";
 
-const DEFAULT_FEATURE = "free";
-
-/** 地址栏：?f=功能（自由创作或场景 id），?p=项目 id。 */
+/** 地址栏：?f=功能（handheld 手持讲解、free 自由创作；不写时默认手持讲解），?p=项目 id。 */
 function readLocation() {
   const query = new URLSearchParams(window.location.search);
-  return { feature: query.get("f") || DEFAULT_FEATURE, projectId: query.get("p") };
+  return { feature: query.get("f") || HANDHELD_FEATURE, projectId: query.get("p") };
 }
 
-/** 项目是从哪个功能做出来的：返回创作框时回到那一项。 */
+/** 项目是从哪个功能做出来的：返回创作框时回到那一项（旧的场景项目回到默认功能）。 */
 function featureOf(project: EcomProject) {
-  if (project.mode === "single") return "free";
-  return project.scenario || DEFAULT_FEATURE;
+  if (project.mode === "single") return FREE_FEATURE;
+  if (project.mode === "talk") return project.feature || HANDHELD_FEATURE;
+  return HANDHELD_FEATURE;
 }
 
 export function EcomVideoStudio({ workspaceId }: { workspaceId: string }) {
@@ -72,11 +75,12 @@ export function EcomVideoStudio({ workspaceId }: { workspaceId: string }) {
   const openFromHistory = (id: string) => { setDrawer(false); go(`?p=${id}`); openProject(id); };
   const back = () => { const next = project ? featureOf(project) : feature; setProject(undefined); setFeature(next); go(`?f=${encodeURIComponent(next)}`); refreshList(); };
 
-  const scenarios = catalog?.scenarios ?? [];
-  const available = (id: string) => id === "free" || scenarios.some(item => item.id === id);
-  const scenario = scenarios.find(item => item.id === feature);
-  const current: CreateFeature = scenario ? { kind: "scenario", scenario } : { kind: "free" };
-  const currentId = scenario ? scenario.id : "free";
+  // 左栏：自由创作一直在；电商视频的功能认 catalog.features；「即将上线」的照常显示（不可点）
+  const features = catalog?.features ?? [];
+  const available = (id: string) => id === FREE_FEATURE || SOON_FEATURES.includes(id) || features.some(item => item.id === id && item.enabled);
+  // 地址栏要的功能没开（或是已收掉的旧场景）时回到手持讲解，手持讲解也没开时回到自由创作
+  const currentId = pickFeature(SOON_FEATURES.includes(feature) ? null : feature, features);
+  const talkFeature = features.find(item => item.id === currentId && item.enabled);
   const generating = items.filter(item => item.status === "generating" || item.status === "planning").length;
 
   return <main className={`${styles.page} ${styles.app}`}>
@@ -96,10 +100,14 @@ export function EcomVideoStudio({ workspaceId }: { workspaceId: string }) {
     {!catalog && !error && <div className={styles.loading}><LoaderCircle size={22} className={styles.spin} /></div>}
     {catalog && !catalog.enabled && <div className={styles.loading}><p>电商视频生成暂未开放，功能正在准备中。</p></div>}
     {catalog?.enabled && (project
-      ? <div className={styles.workspace}><ProjectView key={project.id} project={project} catalog={catalog} api={api} setProject={setProject} /></div>
+      ? <div className={styles.workspace}>{project.mode === "talk"
+        ? <TalkView key={project.id} project={project} catalog={catalog} api={api} setProject={setProject} />
+        : <ProjectView key={project.id} project={project} catalog={catalog} api={api} setProject={setProject} />}</div>
       : <div className={styles.studio}>
         <FunctionRail active={currentId} available={available} onPick={pick} />
-        <div className={styles.center}><CreateBox key={currentId} feature={current} catalog={catalog} api={api} onCreated={show} /></div>
+        <div className={styles.center}>{talkFeature
+          ? <TalkCreate key={currentId} feature={talkFeature} catalog={catalog} api={api} onCreated={show} />
+          : <CreateBox key="free" feature={{ kind: "free" }} catalog={catalog} api={api} onCreated={show} />}</div>
         <HistoryPanel items={items} loaded={loaded} failed={listFailed} api={api} open={drawer} onClose={() => setDrawer(false)} onOpen={openFromHistory} onRemoved={refreshList} onRetry={refreshList} />
       </div>)}
   </main>;

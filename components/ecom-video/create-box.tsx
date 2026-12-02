@@ -20,7 +20,7 @@ function useObjectUrls(files: File[]) {
 }
 
 /** 偏好胶囊：显示当前值，点开是一个小弹层；点外面或按 Esc 收起。 */
-function Pill({ label, value, children, wide }: { label: string; value: string; children: (close: () => void) => ReactNode; wide?: boolean }) {
+export function Pill({ label, value, children, wide }: { label: string; value: string; children: (close: () => void) => ReactNode; wide?: boolean }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -41,7 +41,7 @@ function Pill({ label, value, children, wide }: { label: string; value: string; 
 }
 
 /** 选项列表；blocked 返回非空时这一项置灰，原因写在这一项下面（quiet 时只放在悬停提示里，由弹层统一说明）。 */
-function Options<T extends string | number>({ items, value, onPick, render, blocked, quiet }: {
+export function Options<T extends string | number>({ items, value, onPick, render, blocked, quiet }: {
   items: T[]; value: T; onPick: (item: T) => void; render?: (item: T) => ReactNode; blocked?: (item: T) => string; quiet?: boolean;
 }) {
   return <div className={styles.options}>{items.map(item => {

@@ -3,9 +3,9 @@
 import { apiClient } from "@/lib/api/client";
 import { unwrapApiResponse } from "@/lib/api/request";
 import { mediaUrl } from "@/lib/api/base-url";
-import type { EcomCatalog, EcomMode, EcomProject, EcomSettingsUpdate, EcomShotUpdate, EcomSummary, PolishKind } from "./types";
+import type { EcomCatalog, EcomMode, EcomProject, EcomSettingsUpdate, EcomShotUpdate, EcomSummary, PolishKind, TalkQuote, TalkScriptChange, TalkSettingsUpdate } from "./types";
 
-export type { EcomCatalog, EcomMode, EcomProject, EcomScenario, EcomSettingsUpdate, EcomShot, EcomShotUpdate, EcomSummary, EcomVideoModel, PolishKind } from "./types";
+export type { EcomCatalog, EcomFeature, EcomMode, EcomProject, EcomScenario, EcomSettingsUpdate, EcomShot, EcomShotUpdate, EcomSummary, EcomVideoModel, EcomVoice, PolishKind, TalkLine, TalkProduce, TalkQuote, TalkScript, TalkScriptChange, TalkSettingsUpdate } from "./types";
 
 const root = "/api/v1/ecom-video/workspaces/{workspace_id}" as const;
 
@@ -15,8 +15,19 @@ export type CreateInput = {
   scenario?: string; firstFrame?: "upload" | "generate"; audio?: boolean;
 };
 
+/** 手持讲解的建项目输入（POST /talk/projects，multipart）。 */
+export type TalkCreateInput = {
+  feature: string; images: File[]; name: string; points: string; price: string; seconds: number; voice: string;
+};
+
 /* 新增字段的请求/返回在 openapi 重新生成前没有类型：这里按手写类型收发。 */
 const asProject = (value: unknown) => value as EcomProject;
+
+/* 手持讲解的接口还不在 openapi 里：用不带路径类型的客户端发，地址和参数替换与生成的客户端一致。
+   openapi 重新生成后可以换回 apiClient 的带类型调用。 */
+type LooseResult = { data?: unknown; error?: unknown; response: Response };
+type LooseCall = (url: string, init: unknown) => Promise<LooseResult>;
+const loose = apiClient as unknown as { GET: LooseCall; POST: LooseCall; PATCH: LooseCall };
 
 /** 电商视频生成的全部接口；每个调用都返回最新的项目，页面直接替换状态。 */
 export function ecomVideoApi(workspaceId: string) {
@@ -24,6 +35,7 @@ export function ecomVideoApi(workspaceId: string) {
   const base = () => ({ signal: AbortSignal.timeout(30000), cache: "no-store" as const });
   const project = (id: string) => ({ ...base(), params: { path: { ...path, project_id: id } } });
   const shot = (id: string, shotId: string) => ({ ...base(), params: { path: { ...path, project_id: id, shot_id: shotId } } });
+  const line = (id: string, index: number) => ({ ...base(), params: { path: { ...path, project_id: id, index } } });
   return {
     catalog: async () => unwrapApiResponse(await apiClient.GET(`${root}/catalog`, { ...base(), params: { path } })) as EcomCatalog,
     list: async () => unwrapApiResponse(await apiClient.GET(`${root}/projects`, { ...base(), params: { path } })) as EcomSummary[],
@@ -57,9 +69,33 @@ export function ecomVideoApi(workspaceId: string) {
     video: async (id: string, shotId: string) => asProject(unwrapApiResponse(await apiClient.POST(`${root}/projects/{project_id}/shots/{shot_id}/video`, shot(id, shotId)))),
     videos: async (id: string) => asProject(unwrapApiResponse(await apiClient.POST(`${root}/projects/{project_id}/videos`, project(id)))),
     compose: async (id: string) => asProject(unwrapApiResponse(await apiClient.POST(`${root}/projects/{project_id}/compose`, project(id)))),
+    /* —— 手持讲解（设计 3.1）—— */
+    /** 建项目并开始写稿；返回的项目 plan_status = "planning"。 */
+    talkCreate: async (input: TalkCreateInput) => {
+      const data = new FormData();
+      data.append("feature", input.feature);
+      input.images.forEach(file => data.append("images", file));
+      data.append("name", input.name); data.append("points", input.points);
+      if (input.price) data.append("price", input.price);
+      data.append("seconds", String(input.seconds));
+      if (input.voice) data.append("voice", input.voice);
+      return asProject(unwrapApiResponse(await loose.POST(`${root}/talk/projects`, { params: { path }, cache: "no-store", signal: AbortSignal.timeout(120000), body: {}, bodySerializer: () => data })));
+    },
+    /** 改一句口播（≤60 字）。 */
+    talkLine: async (id: string, index: number, text: string) =>
+      asProject(unwrapApiResponse(await loose.PATCH(`${root}/projects/{project_id}/script/lines/{index}`, { ...line(id, index), body: { text } }))),
+    /** 重写一版或换场景；返回的项目回到 planning。有镜头在生成时 409，重写超过 10 次时后端给中文提示。 */
+    talkScript: async (id: string, change: TalkScriptChange) =>
+      asProject(unwrapApiResponse(await loose.POST(`${root}/projects/{project_id}/script`, { ...project(id), body: { change } }))),
+    /** 改配音、字幕开关。成片已出时：换配音会重配音并重新合成（扣一笔配音），改字幕只重新合成。 */
+    talkSettings: async (id: string, body: TalkSettingsUpdate) =>
+      asProject(unwrapApiResponse(await loose.PATCH(`${root}/projects/{project_id}/talk`, { ...project(id), body }))),
+    /** 一键生成要多少积分（不落库）。 */
+    talkQuote: async (id: string) => unwrapApiResponse(await loose.GET(`${root}/projects/{project_id}/quote`, project(id))) as TalkQuote,
+    /** 一键生成：402 积分不够，409 已在生成，422 某一镜句子太长。 */
+    talkProduce: async (id: string) => asProject(unwrapApiResponse(await loose.POST(`${root}/projects/{project_id}/produce`, project(id)))),
     /** 合同 4：项目 → 画布，返回新画布工程 id（接口由总控集成时实现）。 */
     openInCanvas: async (id: string) => {
-      const loose = apiClient as unknown as { POST: (url: string, init: unknown) => Promise<{ data?: unknown; error?: unknown; response: Response }> };
       const result = await loose.POST(`${root}/projects/{project_id}/canvas`, project(id));
       const body = unwrapApiResponse(result) as { id?: string; project_id?: string };
       return String(body.id ?? body.project_id ?? "");

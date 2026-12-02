@@ -1,4 +1,4 @@
-import type { EcomProject, EcomShot, EcomSummary, EcomVideoModel } from "./types";
+import type { EcomFeature, EcomProject, EcomShot, EcomSummary, EcomVideoModel, EcomVoice, TalkLine, TalkProduce, TalkQuote, TalkScript } from "./types";
 
 /* 页面上的状态判断与文案：纯函数，不依赖 React 和接口，tests/ecom-video-rules.test.mjs 直接测。 */
 
@@ -259,3 +259,175 @@ export function acceptImages<T extends { type: string }>(current: number, incomi
   ].filter(Boolean);
   return { taken, note: notes.join("；") };
 }
+
+/* ======================================================================
+   第一期 · 手持讲解（mode = "talk"）
+   字段按《第一期技术设计-12-02》3.2；页面只按这些字段判断，不自己算积分和镜头。
+   ====================================================================== */
+
+export const TALK_NAME_MAX = 80;
+export const TALK_POINTS_MAX = 1500;
+export const TALK_PRICE_MAX = 20;
+export const TALK_LINE_MAX = 60;
+export const TALK_REWRITE_LIMIT = 10;
+
+/** 左栏和地址栏要的功能 → 实际显示哪个创作框：没开的功能回到手持讲解，手持讲解也没开时回到自由创作。 */
+export function pickFeature(wanted: string | null | undefined, features: Pick<EcomFeature, "id" | "enabled">[] | undefined) {
+  const open = (features ?? []).filter(item => item.enabled).map(item => item.id);
+  if (wanted === "free") return "free";
+  if (wanted && open.includes(wanted)) return wanted;
+  return open.includes("handheld") ? "handheld" : open[0] ?? "free";
+}
+
+/** 「写口播稿」为什么还不能点；空串表示可以提交。价格选填。 */
+export function talkMissing({ images, name, points }: { images: number; name: string; points: string }) {
+  if (!images) return "先上传商品图";
+  if (!name.trim()) return "写上商品名";
+  if (!points.trim()) return "写几条卖点";
+  return "";
+}
+
+/** 音色显示名；目录里找不到（下线了）时照实说。 */
+export function voiceName(voices: Pick<EcomVoice, "id" | "name">[] | undefined, id: string | null | undefined) {
+  const list = voices ?? [];
+  if (!id) return list[0]?.name ?? "默认音色";
+  return list.find(item => item.id === id)?.name ?? "已下线的音色";
+}
+
+type TalkProject = Pick<EcomProject, "plan_status" | "final_status" | "shots"> & Partial<Pick<EcomProject, "produce" | "script" | "final_error" | "plan_error">>;
+
+/** 手持讲解项目页现在该显示哪个状态。 */
+export type TalkView = "writing" | "script_failed" | "confirm" | "producing" | "ready" | "failed";
+
+export function talkView(project: TalkProject): TalkView {
+  if (project.plan_status === "planning") return "writing";
+  if (project.plan_status === "failed" || !project.script) return "script_failed";
+  const stage = project.produce?.stage ?? "idle";
+  if (stage === "failed") return "failed";
+  if (stage === "idle") return "confirm";
+  // 成片后单镜重做、换音色、改字幕：后端回到对应阶段；万一阶段还写着 ready，也按在跑的镜头和合成判断
+  if (stage === "ready") return project.final_status === "running" || project.shots.some(shotWorking) ? "producing" : "ready";
+  return "producing";
+}
+
+/** 要不要轮询：写稿中、生成中。 */
+export const talkBusy = (project: TalkProject) => { const view = talkView(project); return view === "writing" || view === "producing"; };
+
+/** 口播稿长度：按字数区间估时长；超出或不足时给一句话。 */
+export function talkLength(script: Pick<TalkScript, "chars" | "chars_min" | "chars_max" | "target_seconds">) {
+  const middle = (script.chars_min + script.chars_max) / 2;
+  const seconds = middle > 0 ? Math.round(script.chars / middle * script.target_seconds) : script.target_seconds;
+  if (script.chars > script.chars_max) return { seconds, over: "long" as const, note: `比 ${script.target_seconds} 秒的稿子多 ${script.chars - script.chars_max} 个字，建议删短` };
+  if (script.chars < script.chars_min) return { seconds, over: "short" as const, note: `比 ${script.target_seconds} 秒的稿子少 ${script.chars_min - script.chars} 个字，建议补一两句` };
+  return { seconds, over: "" as const, note: `和 ${script.target_seconds} 秒相符` };
+}
+
+/** 改一句口播能不能保存；空串表示可以。 */
+export function lineBlock(text: string) {
+  const size = [...text.trim()].length;
+  if (!size) return "这一句不能是空的";
+  if (size > TALK_LINE_MAX) return `一句最多 ${TALK_LINE_MAX} 个字，现在 ${size} 个字`;
+  return "";
+}
+
+/** 还能不能重写：后端给了剩余次数且为 0 时不能（后端不给时，超限由接口返回中文提示）。 */
+export const rewriteBlock = (script: Pick<TalkScript, "rewrites_left"> | null | undefined) =>
+  script?.rewrites_left === 0 ? `这个项目已经重写 ${TALK_REWRITE_LIMIT} 次，不能再重写了。可以直接改句子。` : "";
+
+export type TalkGroup = { index: number; shot?: EcomShot; kind: string; scale: string; lines: TalkLine[] };
+
+/** 口播稿按镜头分组（镜头行还没建时也能分：只看句子上的 shot 下标）。 */
+export function talkGroups(lines: TalkLine[], shots: EcomShot[]): TalkGroup[] {
+  const indexes = [...new Set([...lines.map(item => item.shot), ...shots.map((_, index) => index)])].sort((a, b) => a - b);
+  return indexes.map(index => {
+    const shot = shots[index];
+    return { index, shot, kind: shot?.kind || shot?.role || "", scale: shot?.scale || "", lines: lines.filter(item => item.shot === index) };
+  });
+}
+
+export type TalkStepKey = "voice" | "frames" | "videos" | "compose";
+export type TalkStep = { key: TalkStepKey; label: string; value: string; state: "todo" | "doing" | "done" | "failed" };
+
+const TALK_ORDER = ["idle", "voice", "frames", "videos", "compose", "ready"];
+
+/** 进度四格：配音 → 首帧图 → 视频 → 合成。只报数和状态，不估时间。 */
+export function talkSteps(project: TalkProject): TalkStep[] {
+  const stage = project.produce?.stage ?? "idle";
+  const rank = TALK_ORDER.indexOf(stage);
+  const failed = stage === "failed" ? talkFailure(project)?.step : undefined;
+  const shots = project.shots;
+  const lines = project.script?.lines ?? [];
+  const voiced = lines.length > 0 && lines.every(item => typeof item.start === "number" && typeof item.end === "number");
+  const images = shots.filter(item => item.image_status === "ready").length;
+  const clips = shots.filter(item => item.video_status === "ready").length;
+  const total = shots.length;
+  const count = (done: number) => total ? `${done}/${total}` : "—";
+  const voice: TalkStep["state"] = failed === "voice" ? "failed" : stage === "voice" ? "doing" : voiced || rank > 1 ? "done" : "todo";
+  const frames: TalkStep["state"] = shots.some(item => item.image_status === "failed") ? "failed"
+    : total > 0 && images === total ? "done" : stage === "frames" || shots.some(item => item.image_status === "running") ? "doing" : "todo";
+  const videos: TalkStep["state"] = shots.some(item => item.video_status === "failed") ? "failed"
+    : total > 0 && clips === total ? "done" : stage === "videos" || shots.some(item => item.video_status === "running" || item.video_status === "waiting") ? "doing" : "todo";
+  const compose: TalkStep["state"] = project.final_status === "failed" || failed === "compose" ? "failed"
+    : project.final_status === "running" || stage === "compose" ? "doing" : project.final_status === "ready" && (stage === "ready" || rank < 0) ? "done" : "todo";
+  return [
+    { key: "voice", label: "配音", state: voice, value: voice === "done" ? "已配好" : voice === "doing" ? "配音中" : voice === "failed" ? "失败" : "—" },
+    { key: "frames", label: "首帧图", state: frames, value: count(images) },
+    { key: "videos", label: "视频", state: videos, value: count(clips) },
+    { key: "compose", label: "合成", state: compose, value: compose === "done" ? "已合成" : compose === "doing" ? "合成中" : compose === "failed" ? "失败" : "—" },
+  ];
+}
+
+export type TalkFailure = { step: TalkStepKey | "produce"; title: string; reason: string };
+
+const TALK_FAIL_TITLE: Record<TalkFailure["step"], string> = {
+  voice: "配音没有完成", frames: "有首帧图没出来", videos: "有镜头的视频没出来", compose: "成片没有合成出来", produce: "这次生成没有完成",
+};
+
+/** 生成失败在哪一步、原因是什么。后端给了 failed_stage 就用它，否则按镜头、成片、配音时间推断。 */
+export function talkFailure(project: TalkProject): TalkFailure | null {
+  const produce = project.produce;
+  if (produce?.stage !== "failed") return null;
+  const lines = project.script?.lines ?? [];
+  const voiced = lines.length > 0 && lines.every(item => typeof item.start === "number");
+  const step: TalkFailure["step"] = produce.failed_stage
+    ?? (project.final_status === "failed" ? "compose"
+      : project.shots.some(item => item.video_status === "failed") ? "videos"
+        : project.shots.some(item => item.image_status === "failed") ? "frames"
+          : !voiced ? "voice" : "produce");
+  const reason = produce.error?.trim() || (step === "compose" ? project.final_error?.trim() : "") || "这一步没有拿到结果，可以重试。";
+  return { step, title: TALK_FAIL_TITLE[step], reason };
+}
+
+/** 镜头卡片下面的一句状态；还没轮到的镜头按项目所处的状态说话。 */
+export function talkShotStatus(shot: Pick<EcomShot, "image_status" | "video_status" | "video_stage" | "seconds">, view: TalkView) {
+  const producing = view === "producing";
+  if (shot.video_status === "failed") return "视频没出来";
+  if (shot.image_status === "failed") return "首帧图没出来";
+  if (shot.video_status === "running" || shot.video_status === "waiting") return shot.video_stage === "queued" ? "视频排队中" : "视频生成中";
+  if (shot.image_status === "running") return "正在出首帧图";
+  if (shot.video_status === "ready") return `视频已出 · ${shot.seconds} 秒`;
+  if (shot.image_status === "ready") return producing ? "首帧图已出，等出视频" : "首帧图已出";
+  return producing ? "排队中" : view === "confirm" ? "确认口播稿后生成" : "待生成";
+}
+
+/**
+ * 生成中的等待文案：不报预计时间，只按登记表的两个时长换说法，并始终告诉用户可以先离开。
+ * elapsed = 从点「生成」到现在（毫秒）。
+ */
+export function talkWait(produce: Pick<TalkProduce, "typical_seconds" | "slow_seconds"> | null | undefined, elapsed: number) {
+  const typical = (produce?.typical_seconds || 600) * 1000;
+  const slow = Math.max(typical, (produce?.slow_seconds || 1020) * 1000);
+  const body = elapsed >= slow ? "线路比较忙，还在自动处理，不用守着。做好了在生成历史里。"
+    : elapsed >= typical ? "比平时久一些，仍在生成。可以先离开，做好了在生成历史里。"
+      : "耗时随线路忙闲变化。可以先离开，做好了在生成历史里。";
+  const head = waited(elapsed);
+  return head ? `${head}。${body}` : body;
+}
+
+/** 生成按钮上的字：带总积分；报价还没拿到时不写数字。 */
+export const quoteLabel = (quote: Pick<TalkQuote, "credits"> | null | undefined, verb = "生成视频") =>
+  quote ? `${verb} · ${quote.credits} 积分` : verb;
+
+/** 报价明细（悬停提示）。 */
+export const quoteDetail = (quote: TalkQuote | null | undefined) =>
+  quote ? `配音 ${quote.parts.voice} + 首帧图 ${quote.parts.images} + 视频 ${quote.parts.videos} 积分；失败的部分自动退回` : "";

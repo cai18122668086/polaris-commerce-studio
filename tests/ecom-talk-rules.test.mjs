@@ -1,0 +1,181 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  lineBlock, pickFeature, quoteDetail, quoteLabel, rewriteBlock, talkBusy, talkFailure, talkGroups, talkLength, talkMissing,
+  talkShotStatus, talkSteps, talkView, talkWait, voiceName, MINUTE,
+} from "../features/ecom-video/rules.ts";
+
+const shot = (over = {}) => ({
+  id: "s", role: "手持展示", kind: "手持展示", scale: "近景", seconds: 8, image_status: "idle", video_status: "idle",
+  video_stage: null, image_error: null, video_error: null, ...over,
+});
+const line = (index, shotIndex, over = {}) => ({ index, shot: shotIndex, text: `第 ${index + 1} 句`, action: `动作 ${index + 1}`, tag: "亮相", start: null, end: null, ...over });
+const script = (over = {}) => ({
+  category: "身体护理", dense_text: false, target_seconds: 30, chars: 164, chars_min: 156, chars_max: 171,
+  scene: { key: "fabric", name: "织物铺底俯拍", text: "", can_change: true }, voice: "v1", subtitles: true, warnings: [],
+  lines: [line(0, 0), line(1, 0), line(2, 1), line(3, 2), line(4, 3)], ...over,
+});
+const produce = (stage, over = {}) => ({ stage, error: null, started_at: null, typical_seconds: 600, slow_seconds: 1020, ...over });
+const project = (over = {}) => ({
+  plan_status: "planned", final_status: "idle", final_error: null, plan_error: null,
+  shots: [shot({ id: "a" }), shot({ id: "b" }), shot({ id: "c" }), shot({ id: "d" })], script: script(), produce: produce("idle"), ...over,
+});
+const voiced = () => script({ lines: script().lines.map((item, index) => ({ ...item, start: index * 3, end: index * 3 + 2.8 })) });
+
+test("选功能：没开的回到手持讲解，手持讲解也没开回到自由创作", () => {
+  const features = [{ id: "handheld", enabled: true }, { id: "koubo", enabled: false }];
+  assert.equal(pickFeature("handheld", features), "handheld");
+  assert.equal(pickFeature("free", features), "free");
+  assert.equal(pickFeature("koubo", features), "handheld");
+  assert.equal(pickFeature("promo", features), "handheld");
+  assert.equal(pickFeature(null, features), "handheld");
+  assert.equal(pickFeature("handheld", undefined), "free");
+  assert.equal(pickFeature("handheld", [{ id: "handheld", enabled: false }]), "free");
+});
+
+test("创建页：商品图、商品名、卖点必填，价格可空", () => {
+  assert.equal(talkMissing({ images: 0, name: "身体乳", points: "轻" }), "先上传商品图");
+  assert.equal(talkMissing({ images: 1, name: "  ", points: "轻" }), "写上商品名");
+  assert.equal(talkMissing({ images: 1, name: "身体乳", points: "" }), "写几条卖点");
+  assert.equal(talkMissing({ images: 5, name: "身体乳", points: "轻" }), "");
+});
+
+test("音色名：没选取第一个，目录里没有的照实说", () => {
+  const voices = [{ id: "v1", name: "年轻女声" }, { id: "v2", name: "沉稳男声" }];
+  assert.equal(voiceName(voices, "v2"), "沉稳男声");
+  assert.equal(voiceName(voices, ""), "年轻女声");
+  assert.equal(voiceName(voices, "gone"), "已下线的音色");
+  assert.equal(voiceName(undefined, ""), "默认音色");
+});
+
+test("项目页状态：写稿中 → 确认 → 生成中 → 成片 / 失败", () => {
+  assert.equal(talkView(project({ plan_status: "planning" })), "writing");
+  assert.equal(talkView(project({ plan_status: "failed" })), "script_failed");
+  assert.equal(talkView(project({ script: null })), "script_failed");
+  assert.equal(talkView(project()), "confirm");
+  assert.equal(talkView(project({ produce: undefined })), "confirm");
+  for (const stage of ["voice", "frames", "videos", "compose"]) assert.equal(talkView(project({ produce: produce(stage) })), "producing");
+  assert.equal(talkView(project({ produce: produce("ready"), final_status: "ready" })), "ready");
+  assert.equal(talkView(project({ produce: produce("failed") })), "failed");
+  // 成片后单镜重做或重新合成：阶段还写着 ready 也算生成中
+  assert.equal(talkView(project({ produce: produce("ready"), final_status: "running" })), "producing");
+  assert.equal(talkView(project({ produce: produce("ready"), final_status: "ready", shots: [shot({ video_status: "running" })] })), "producing");
+  assert.equal(talkBusy(project({ plan_status: "planning" })), true);
+  assert.equal(talkBusy(project({ produce: produce("videos") })), true);
+  assert.equal(talkBusy(project()), false);
+  assert.equal(talkBusy(project({ produce: produce("failed") })), false);
+});
+
+test("口播稿长度：按字数区间估时长，超出和不足各给一句话", () => {
+  assert.deepEqual(talkLength(script()), { seconds: 30, over: "", note: "和 30 秒相符" });
+  const long = talkLength(script({ chars: 190 }));
+  assert.equal(long.over, "long");
+  assert.equal(long.seconds, 35);
+  assert.match(long.note, /多 19 个字/);
+  const short = talkLength(script({ chars: 120 }));
+  assert.equal(short.over, "short");
+  assert.equal(short.seconds, 22);
+  assert.match(short.note, /少 36 个字/);
+  assert.equal(talkLength(script({ chars_min: 0, chars_max: 0, chars: 0 })).seconds, 30);
+});
+
+test("改一句：不能空，最多 60 个字", () => {
+  assert.equal(lineBlock("  "), "这一句不能是空的");
+  assert.equal(lineBlock("好".repeat(60)), "");
+  assert.match(lineBlock("好".repeat(61)), /最多 60 个字，现在 61 个字/);
+});
+
+test("重写：后端给了剩余 0 次才拦，不给时不拦", () => {
+  assert.equal(rewriteBlock(script()), "");
+  assert.equal(rewriteBlock(script({ rewrites_left: 3 })), "");
+  assert.match(rewriteBlock(script({ rewrites_left: 0 })), /已经重写 10 次/);
+  assert.equal(rewriteBlock(null), "");
+});
+
+test("按镜头分组：镜头行还没建也能分，景别和用途取自镜头", () => {
+  const groups = talkGroups(script().lines, project().shots);
+  assert.deepEqual(groups.map(group => group.lines.map(item => item.index)), [[0, 1], [2], [3], [4]]);
+  assert.equal(groups[0].kind, "手持展示");
+  assert.equal(groups[0].scale, "近景");
+  const bare = talkGroups(script().lines, []);
+  assert.equal(bare.length, 4);
+  assert.equal(bare[0].shot, undefined);
+  assert.equal(bare[0].kind, "");
+  assert.equal(talkGroups([], [shot(), shot()]).length, 2);
+});
+
+test("进度四格：配音 → 首帧图 → 视频 → 合成", () => {
+  const states = value => talkSteps(value).map(step => step.state);
+  const values = value => talkSteps(value).map(step => step.value);
+  assert.deepEqual(talkSteps(project()).map(step => step.label), ["配音", "首帧图", "视频", "合成"]);
+  assert.deepEqual(states(project()), ["todo", "todo", "todo", "todo"]);
+  assert.deepEqual(values(project()), ["—", "0/4", "0/4", "—"]);
+  assert.deepEqual(states(project({ produce: produce("voice") })), ["doing", "todo", "todo", "todo"]);
+  const frames = project({ produce: produce("frames"), script: voiced(), shots: [shot({ image_status: "ready", video_status: "running" }), shot({ image_status: "running" }), shot(), shot()] });
+  assert.deepEqual(states(frames), ["done", "doing", "doing", "todo"]);
+  assert.deepEqual(values(frames), ["已配好", "1/4", "0/4", "—"]);
+  const ready = shot({ image_status: "ready", video_status: "ready" });
+  assert.deepEqual(states(project({ produce: produce("compose"), script: voiced(), final_status: "running", shots: [ready, ready, ready, ready] })), ["done", "done", "done", "doing"]);
+  const done = project({ produce: produce("ready"), script: voiced(), final_status: "ready", shots: [ready, ready, ready, ready] });
+  assert.deepEqual(states(done), ["done", "done", "done", "done"]);
+  assert.deepEqual(values(done), ["已配好", "4/4", "4/4", "已合成"]);
+  // 成片后重做一镜：旧成片还在，但合成这一格回到未完成
+  const redo = project({ produce: produce("videos"), script: voiced(), final_status: "ready", shots: [ready, shot({ image_status: "ready", video_status: "running" }), ready, ready] });
+  assert.deepEqual(states(redo), ["done", "done", "doing", "todo"]);
+  // 一镜失败
+  const broken = project({ produce: produce("failed"), script: voiced(), shots: [ready, shot({ image_status: "ready", video_status: "failed" }), ready, ready] });
+  assert.deepEqual(states(broken), ["done", "done", "failed", "todo"]);
+  assert.deepEqual(states(project({ produce: produce("failed") })), ["failed", "todo", "todo", "todo"]);
+});
+
+test("失败在哪一步：后端给了就用，否则按镜头、成片、配音时间推断", () => {
+  assert.equal(talkFailure(project()), null);
+  assert.equal(talkFailure(project({ produce: produce("videos") })), null);
+  const voice = talkFailure(project({ produce: produce("failed", { error: "配音校不进 30 秒" }) }));
+  assert.deepEqual(voice, { step: "voice", title: "配音没有完成", reason: "配音校不进 30 秒" });
+  assert.equal(talkFailure(project({ produce: produce("failed"), script: voiced(), shots: [shot({ image_status: "failed" })] })).step, "frames");
+  assert.equal(talkFailure(project({ produce: produce("failed"), script: voiced(), shots: [shot({ image_status: "failed" }), shot({ video_status: "failed" })] })).step, "videos");
+  const compose = talkFailure(project({ produce: produce("failed"), script: voiced(), final_status: "failed", final_error: "片段太短" }));
+  assert.equal(compose.step, "compose");
+  assert.equal(compose.reason, "片段太短");
+  assert.equal(talkFailure(project({ produce: produce("failed"), script: voiced() })).step, "produce");
+  assert.equal(talkFailure(project({ produce: produce("failed", { failed_stage: "compose" }) })).step, "compose");
+  assert.match(talkFailure(project({ produce: produce("failed") })).reason, /可以重试/);
+});
+
+test("镜头卡片状态", () => {
+  assert.equal(talkShotStatus(shot(), "confirm"), "确认口播稿后生成");
+  assert.equal(talkShotStatus(shot(), "producing"), "排队中");
+  assert.equal(talkShotStatus(shot(), "failed"), "待生成");
+  assert.equal(talkShotStatus(shot({ image_status: "running" }), "producing"), "正在出首帧图");
+  assert.equal(talkShotStatus(shot({ image_status: "ready" }), "producing"), "首帧图已出，等出视频");
+  assert.equal(talkShotStatus(shot({ image_status: "ready" }), "failed"), "首帧图已出");
+  assert.equal(talkShotStatus(shot({ image_status: "ready", video_status: "running", video_stage: "queued" }), "producing"), "视频排队中");
+  assert.equal(talkShotStatus(shot({ image_status: "ready", video_status: "running" }), "producing"), "视频生成中");
+  assert.equal(talkShotStatus(shot({ image_status: "ready", video_status: "ready" }), "ready"), "视频已出 · 8 秒");
+  assert.equal(talkShotStatus(shot({ image_status: "failed" }), "producing"), "首帧图没出来");
+  assert.equal(talkShotStatus(shot({ image_status: "ready", video_status: "failed" }), "failed"), "视频没出来");
+});
+
+test("等待文案：不报预计时间，按登记表的两个时长换说法，始终说可以先离开", () => {
+  const p = produce("videos");
+  const early = talkWait(p, 30_000);
+  assert.match(early, /可以先离开/);
+  assert.doesNotMatch(early, /已等/);
+  assert.match(talkWait(p, 3 * MINUTE), /^已等 3 分钟。.*可以先离开/);
+  assert.match(talkWait(p, 11 * MINUTE), /比平时久一些/);
+  assert.match(talkWait(p, 18 * MINUTE), /线路比较忙.*不用守着/);
+  for (const elapsed of [0, 3 * MINUTE, 11 * MINUTE, 18 * MINUTE]) assert.doesNotMatch(talkWait(p, elapsed), /约|预计|还要|通常/);
+  // 后端没给时长时用登记表现在的数兜底
+  assert.match(talkWait(null, 11 * MINUTE), /比平时久一些/);
+  assert.match(talkWait({ typical_seconds: 60, slow_seconds: 120 }, 90_000), /比平时久一些/);
+});
+
+test("生成按钮：带总积分；报价没到不写数字", () => {
+  const quote = { credits: 186, parts: { voice: 2, images: 24, videos: 160 } };
+  assert.equal(quoteLabel(quote), "生成视频 · 186 积分");
+  assert.equal(quoteLabel(undefined), "生成视频");
+  assert.equal(quoteLabel(quote, "重新生成"), "重新生成 · 186 积分");
+  assert.match(quoteDetail(quote), /配音 2 \+ 首帧图 24 \+ 视频 160 积分/);
+  assert.equal(quoteDetail(undefined), "");
+});

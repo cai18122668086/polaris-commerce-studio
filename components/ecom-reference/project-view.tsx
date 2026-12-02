@@ -132,7 +132,7 @@ function count(shots: EcomShot[], key: "image_status" | "video_status") {
   return shots.filter(shot => shot[key] === "ready").length;
 }
 
-export function ProjectView({ initial, api, onChanged }: { initial: RefProject; api: ReferenceApi; onChanged: () => void }) {
+export function ProjectView({ initial, api, onChanged, paused }: { initial: RefProject; api: ReferenceApi; onChanged: () => void; paused: boolean }) {
   const [data, setData] = useState(initial);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -156,7 +156,8 @@ export function ProjectView({ initial, api, onChanged }: { initial: RefProject; 
     else setData(current => ({ ...current, project: value }));
   };
   const actions: Actions = {
-    busy,
+    // 生成暂停时把单镜的出图/出片按钮都置灰（busy 非空即置灰）
+    busy: paused ? "paused" : busy,
     line: async (shot, value) => { apply(await api.line(id, shot.id, value)); },
     prompt: async (shot, key, value) => { apply(await api.updateShot(id, shot.id, { [key]: value })); },
     run: (key, task) => {
@@ -238,13 +239,14 @@ export function ProjectView({ initial, api, onChanged }: { initial: RefProject; 
     </div>
 
     {shots.length > 0 && !planning && <div className={styles.dock} role="toolbar" aria-label="批量操作">
+      {paused && <span className={styles.dockError}>生成正在升级，暂停中；可以合成和下载</span>}
       {!remake && <>
-        <button type="button" disabled={Boolean(busy) || images === shots.length} onClick={() => actions.run("images", () => api.frames(id, null, false))}><ImageIcon size={14} />出全部分镜图</button>
-        <button type="button" disabled={Boolean(busy) || images < shots.length || allClips} title={images < shots.length ? "先出全部分镜图" : undefined} onClick={() => actions.run("videos", () => api.videos(id))}><Video size={14} />出全部视频</button>
+        <button type="button" disabled={paused || Boolean(busy) || images === shots.length} onClick={() => actions.run("images", () => api.frames(id, null, false))}><ImageIcon size={14} />出全部分镜图</button>
+        <button type="button" disabled={paused || Boolean(busy) || images < shots.length || allClips} title={images < shots.length ? "先出全部分镜图" : undefined} onClick={() => actions.run("videos", () => api.videos(id))}><Video size={14} />出全部视频</button>
         <label><input type="checkbox" checked={subtitles} onChange={event => setSubtitles(event.target.checked)} />叠字幕</label>
       </>}
       {remake && <>
-        <button type="button" disabled={Boolean(busy) || working || clips === shots.length} onClick={() => actions.run("frames", () => api.frames(id, null, true))}><RefreshCw size={14} />补齐未完成的镜头</button>
+        <button type="button" disabled={paused || Boolean(busy) || working || clips === shots.length} onClick={() => actions.run("frames", () => api.frames(id, null, true))}><RefreshCw size={14} />补齐未完成的镜头</button>
         <select aria-label="声音" value={audio} onChange={event => setAudio(event.target.value as AudioChoice)}>
           {(["clips", "original_music", "mute"] as AudioChoice[]).map(item => <option key={item} value={item} disabled={item === "original_music" && !data.can_keep_music}>{AUDIO_TEXT[item].label}{item === "original_music" && !data.can_keep_music ? "（原片有人声）" : ""}</option>)}
         </select>

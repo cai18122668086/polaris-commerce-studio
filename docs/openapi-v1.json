@@ -2544,6 +2544,12 @@
               }
             ],
             "title": "Scene"
+          },
+          "video_model": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Video Model",
+            "type": "string"
           }
         },
         "required": [
@@ -2612,7 +2618,7 @@
             "type": "number"
           },
           "video_model": {
-            "default": "muse-video",
+            "default": "",
             "maxLength": 60,
             "title": "Video Model",
             "type": "string"
@@ -6460,9 +6466,94 @@
         "title": "EcomVideoCatalog",
         "type": "object"
       },
+      "EcomVideoModelCaps": {
+        "additionalProperties": false,
+        "description": "登记表（合同 3）里的能力；页面只按这些判断选项能不能用，不认模型名。",
+        "properties": {
+          "audio_out": {
+            "default": false,
+            "title": "Audio Out",
+            "type": "boolean"
+          },
+          "first_frame": {
+            "default": false,
+            "title": "First Frame",
+            "type": "boolean"
+          },
+          "last_frame": {
+            "default": false,
+            "title": "Last Frame",
+            "type": "boolean"
+          },
+          "max_ref_audios": {
+            "default": 0,
+            "title": "Max Ref Audios",
+            "type": "integer"
+          },
+          "max_ref_images": {
+            "default": 0,
+            "title": "Max Ref Images",
+            "type": "integer"
+          },
+          "max_ref_videos": {
+            "default": 0,
+            "title": "Max Ref Videos",
+            "type": "integer"
+          },
+          "text_only": {
+            "default": true,
+            "title": "Text Only",
+            "type": "boolean"
+          }
+        },
+        "title": "EcomVideoModelCaps",
+        "type": "object"
+      },
+      "EcomVideoModelCredits": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "default": 0,
+            "title": "Base",
+            "type": "integer"
+          },
+          "per_item": {
+            "default": 0,
+            "title": "Per Item",
+            "type": "integer"
+          },
+          "per_second": {
+            "default": 0,
+            "title": "Per Second",
+            "type": "integer"
+          }
+        },
+        "title": "EcomVideoModelCredits",
+        "type": "object"
+      },
       "EcomVideoModelOption": {
         "additionalProperties": false,
         "properties": {
+          "caps": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EcomVideoModelCaps"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "credits": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EcomVideoModelCredits"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -16129,6 +16220,11 @@
           },
           "enabled": {
             "title": "Enabled",
+            "type": "boolean"
+          },
+          "generate_enabled": {
+            "default": false,
+            "title": "Generate Enabled",
             "type": "boolean"
           },
           "image_models": {
@@ -30553,7 +30649,7 @@
     },
     "/api/v1/ecom-video/workspaces/{workspace_id}/reference/remake": {
       "post": {
-        "description": "参考同款重拍：参考视频 + 人物/商品/场景图 → 逐镜改首帧 → Muse 重拍 → 拼接。",
+        "description": "参考同款重拍：参考视频 + 人物/商品/场景图 → 逐镜改首帧 → 重拍 → 拼接。",
         "operationId": "create_remake_api_v1_ecom_video_workspaces__workspace_id__reference_remake_post",
         "parameters": [
           {

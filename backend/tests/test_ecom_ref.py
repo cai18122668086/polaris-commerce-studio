@@ -533,6 +533,7 @@ def ref(tmp_path, monkeypatch):
 
     monkeypatch.setattr(provider, "chat", chat)
     monkeypatch.setattr(provider, "storyboard_image", storyboard_image)
+    monkeypatch.setenv("POLARIS_ECOM_REF_GENERATE", "true")
     monkeypatch.setattr(
         analyze,
         "transcribe",
@@ -756,6 +757,38 @@ def test_replicate_maps_shots_rewrites_lines_and_burns_captions(ref):
         music.status_code == 422
         and music.json()["error"]["code"] == "ECOM_REF_MUSIC_HAS_SPEECH"
     )
+
+
+def test_generation_switch_off_keeps_breakdown_and_prompts(ref, monkeypatch):
+    monkeypatch.delenv("POLARIS_ECOM_REF_GENERATE", raising=False)
+    catalog = ref["client"].get(ref["root"] + "/catalog").json()
+    assert catalog["generate_enabled"] is False
+    # 模型取登记表，默认排第一，不再只限 Muse
+    ids = [m["id"] for m in catalog["video_models"]]
+    # 启用清单里能用首帧的模型，按清单顺序（第一个即默认）；不再写死模型名
+    assert ids == [m.id for m in provider.enabled_video_models()]
+    analysis = _upload(ref).json()
+    assert (
+        ref["client"]
+        .post(ref["root"] + f"/analyses/{analysis['id']}/prompts")
+        .status_code
+        == 200
+    )
+    for path, data, files in (
+        (
+            "/replicate",
+            {"analysis_id": analysis["id"], "requirement": "x"},
+            [("images", ("p.png", _png(), "image/png"))],
+        ),
+        (
+            "/remake",
+            {"analysis_id": analysis["id"], "kind": "product"},
+            [("product", ("p.png", _png(), "image/png"))],
+        ),
+    ):
+        response = ref["client"].post(ref["root"] + path, data=data, files=files)
+        assert response.status_code == 503
+        assert response.json()["error"]["code"] == "ECOM_REF_GENERATE_PAUSED"
 
 
 def test_remake_requires_the_images_of_its_kind(ref):

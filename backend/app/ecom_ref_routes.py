@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -49,29 +50,9 @@ MAX_ANALYSIS_SECONDS = 180
 MAX_REMAKE_SECONDS = 60
 STALE = timedelta(minutes=25)
 CONSENT_TEXT = "我确认有权参考该视频，生成内容不照搬原视频的台词、人物肖像和品牌标识"
-
-
-def ref_video_models() -> list[provider.VideoModel]:
-    """Enabled video models (config order) that can start from a first frame.
-
-    Both flows redraw each shot's first frame and shoot from it, so this is a
-    capability check on the registry, not a list of names.
-    """
-    out = []
-    for model in provider.enabled_video_models():
-        spec = registry.for_upstream("video", model.id)
-        if spec is not None and spec.caps.first_frame:
-            out.append(model)
-    return out
-
-
-def default_ref_model() -> str:
-    models = ref_video_models()
-    if not models:
-        raise ApiError(503, "ECOM_VIDEO_MODEL_UNAVAILABLE", "暂时没有可用的视频模型。")
-    return models[0].id
-
-
+# 复刻/重拍的「生成」开关（12-02 用户决定复刻放缓，等专门做复刻的同事接入）。
+# 关着时：拆解、反推提示词、查看已有项目、合成照常；新建复刻/重拍、出首帧拒绝。
+GENERATE_ENV = "POLARIS_ECOM_REF_GENERATE"
 Market = Literal["cn", "any"]
 Aspect = Literal["9:16", "16:9"]
 RemakeKind = Literal["product", "person", "person_product", "person_product_scene"]
@@ -211,6 +192,7 @@ class RefRemakeKind(StrictVideoModel):
 
 class RefCatalog(StrictVideoModel):
     enabled: bool
+    generate_enabled: bool = False
     consent_text: str
     video_models: list[RefOption]
     image_models: list[RefOption]
@@ -242,6 +224,38 @@ class RefComposeRequest(StrictVideoModel):
 
 
 # ------------------------------------------------------------------ 工具
+
+
+def generate_enabled() -> bool:
+    return os.environ.get(GENERATE_ENV, "").strip().lower() in {"1", "true", "yes"}
+
+
+def _require_generate() -> None:
+    if not generate_enabled():
+        raise ApiError(
+            503,
+            "ECOM_REF_GENERATE_PAUSED",
+            "爆款复刻和参考同款重拍正在升级，暂不能新建或生成；拆解和反推提示词照常可用。",
+        )
+
+
+def video_models() -> list[provider.VideoModel]:
+    """Enabled video models (config order, default first) that can start from a
+    first frame: both flows redraw each shot's first frame and shoot from it, so
+    this is a capability check on the registry, not a list of names."""
+    out = []
+    for model in provider.enabled_video_models():
+        spec = registry.for_upstream("video", model.id)
+        if spec is not None and spec.caps.first_frame:
+            out.append(model)
+    return out
+
+
+def default_video_model() -> str:
+    models = video_models()
+    if not models:
+        raise ApiError(503, "ECOM_VIDEO_MODEL_UNAVAILABLE", "暂时没有可用的视频模型。")
+    return models[0].id
 
 
 def _settings(request: Request) -> Settings:
@@ -360,6 +374,7 @@ def catalog(request: Request, workspace: VideoWorkspace) -> dict[str, Any]:
     return {
         "enabled": settings.ecom_video_enabled,
         "consent_text": CONSENT_TEXT,
+        "generate_enabled": generate_enabled(),
         "video_models": [
             {
                 "id": model.id,
@@ -367,7 +382,7 @@ def catalog(request: Request, workspace: VideoWorkspace) -> dict[str, Any]:
                 "note": model.note,
                 "seconds": list(model.seconds),
             }
-            for model in ref_video_models()
+            for model in video_models()
         ],
         "image_models": [
             {"id": model_id, "label": label}
@@ -667,6 +682,8 @@ async def create_replicate(
     """爆款复刻：对标视频 + 商品图 + 创作需求 → 映射成我的分镜。"""
     require_workspace_write(workspace)
     settings = _settings(request)
+    _require_generate()
+    video_model = video_model or default_video_model()
     analysis = _usable_analysis(session, workspace, analysis_id)
     if not requirement.strip():
         raise ApiError(422, "ECOM_REF_REQUIREMENT_REQUIRED", "请写创作需求。")
@@ -676,8 +693,7 @@ async def create_replicate(
             "ECOM_VIDEO_IMAGES_REQUIRED",
             f"请上传 1–{MAX_PRODUCT_IMAGES} 张商品图。",
         )
-    video_model = video_model or default_ref_model()
-    if video_model not in {model.id for model in ref_video_models()}:
+    if video_model not in {model.id for model in video_models()}:
         raise ApiError(422, "ECOM_VIDEO_MODEL_UNKNOWN", "这个视频模型暂不可用。")
     if image_model and image_model not in dict(provider.IMAGE_MODELS):
         raise ApiError(422, "ECOM_VIDEO_MODEL_UNKNOWN", "这个生图模型暂不可用。")
@@ -737,10 +753,15 @@ async def create_remake(
     audio: Annotated[AudioChoice, Form()] = "clips",
     auto: Annotated[bool, Form()] = True,
     image_model: Annotated[str, Form(max_length=60)] = "",
+    video_model: Annotated[str, Form(max_length=60)] = "",
 ) -> RefProject:
-    """参考同款重拍：参考视频 + 人物/商品/场景图 → 逐镜改首帧 → Muse 重拍 → 拼接。"""
+    """参考同款重拍：参考视频 + 人物/商品/场景图 → 逐镜改首帧 → 重拍 → 拼接。"""
     require_workspace_write(workspace)
     settings = _settings(request)
+    _require_generate()
+    video_model = video_model or default_video_model()
+    if video_model not in {model.id for model in video_models()}:
+        raise ApiError(422, "ECOM_VIDEO_MODEL_UNKNOWN", "这个视频模型暂不可用。")
     analysis = _usable_analysis(session, workspace, analysis_id)
     duration = (analysis.result or {}).get("duration")
     if duration and float(duration) > MAX_REMAKE_SECONDS + 0.5:
@@ -777,7 +798,7 @@ async def create_remake(
             {"name": "", "info": "", "extra": note.strip()},
             {
                 "aspect": "16:9" if result.get("aspect") in {"16:9", "4:3"} else "9:16",
-                "video_model": default_ref_model(),
+                "video_model": video_model,
                 "image_model": image_model or provider.IMAGE_MODELS[0][0],
                 "resolution": "720p",
                 "ref": {
@@ -937,6 +958,7 @@ def remake_frames(
     """
     require_workspace_write(workspace)
     settings = _settings(request)
+    _require_generate()
     project = video_routes._own_project(session, workspace, project_id)
     if project.plan_status != "planned":
         raise ApiError(409, "ECOM_REF_NOT_READY", "还在拆解和规划，请稍等。")

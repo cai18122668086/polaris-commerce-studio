@@ -14,6 +14,7 @@ import re
 import subprocess
 import threading
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -299,6 +300,26 @@ DONE = {"completed", "succeeded", "success"}
 FAILED = {"failed", "error", "cancelled", "canceled"}
 
 
+# 一个参考素材：本机文件 + 公网地址（没有就是 None）
+Ref = tuple[Path, str | None]
+
+
+def media_data_uri(path: Path) -> str:
+    """data URI with the right type for images, clips and audio."""
+    mime = {
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+        ".webp": "image/webp",
+        ".mp4": "video/mp4",
+        ".mov": "video/quicktime",
+        ".mp3": "audio/mpeg",
+        ".wav": "audio/wav",
+        ".m4a": "audio/mp4",
+    }.get(path.suffix.lower(), "application/octet-stream")
+    return f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode()
+
+
 def submit_video(
     settings: Settings,
     *,
@@ -307,35 +328,62 @@ def submit_video(
     seconds: int,
     aspect: str,
     resolution: str,
-    reference: Path | None,
-    reference_url: str | None = None,
+    first_frame: Ref | None = None,
+    last_frame: Ref | None = None,
+    reference_images: Sequence[Ref] = (),
+    reference_videos: Sequence[Ref] = (),
+    reference_audios: Sequence[Ref] = (),
 ) -> str:
+    """Create the clip task; inputs go by role, like the generation base's jobs.
+
+    The project flow fills only ``first_frame`` today. How each role travels
+    comes from the registry (``reference`` for image inputs, ``wire`` for the
+    others); a role the model cannot take was refused before we get here, and
+    one without a registered field is an error rather than silently dropped.
+    """
     if settings.ecom_video_mock:
         if model not in VIDEO_MODEL_IDS:
             raise EcomVideoError("ECOM_VIDEO_MODEL_UNKNOWN", "这个视频模型暂不可用。")
         return f"{MOCK_PREFIX}{time.time():.3f}-{uuid4().hex[:10]}"
     spec = VIDEO_MODEL_IDS.get(model)
-    if spec is None:
+    entry = registry.for_upstream("video", model)
+    if spec is None or entry is None:
         raise EcomVideoError("ECOM_VIDEO_MODEL_UNKNOWN", "这个视频模型暂不可用。")
     base, key = video_gateway(settings, model)
     length = min(spec.seconds, key=lambda s: abs(s - seconds))
-    if reference is not None and spec.reference == "url" and not reference_url:
+    pictures = [first_frame, last_frame, *reference_images]
+    if spec.reference == "url" and any(
+        item is not None and not item[1] for item in pictures
+    ):
         raise EcomVideoError(
             "ECOM_VIDEO_REFERENCE_URL_REQUIRED",
             f"{spec.label} 需要重新出一次分镜图才能生成。",
         )
+    others: dict[str, Sequence[Ref]] = {
+        "reference_video": reference_videos,
+        "reference_audio": reference_audios,
+    }
     body: dict[str, Any]
     if spec.channel == "wuye":
+        # 无夜：首帧、参考图、尾帧都进 referenceImages，提示词写明第几张作首/尾帧
+        images: list[Ref] = []
+        lead = ""
+        if first_frame is not None:
+            images.append(first_frame)
+            lead += "以参考图1作为视频首帧。"
+        images += reference_images
+        if last_frame is not None:
+            images.append(last_frame)
+            lead += f"以参考图{len(images)}作为视频尾帧。"
         body = {
             "model": model,
-            "prompt": ("以参考图1作为视频首帧。" if reference is not None else "")
-            + prompt,
+            "prompt": lead + prompt,
             "duration": length,
             "ratio": aspect,
             "resolution": resolution if resolution in spec.resolutions else "720p",
         }
-        if reference is not None:
-            body["referenceImages"] = [reference_url]
+        if images:
+            body["referenceImages"] = [link for _, link in images]
     else:
         body = {
             "model": model,
@@ -347,10 +395,23 @@ def submit_video(
             body["resolution"] = (
                 resolution if resolution in spec.resolutions else "720p"
             )
-        if reference is not None and spec.reference == "url":
-            body["input_reference"] = reference_url
-        elif reference is not None:
-            body["input_reference"] = data_uri(reference)
+        if first_frame is not None:
+            path, link = first_frame
+            body["input_reference"] = (
+                link if spec.reference == "url" else data_uri(path)
+            )
+        others["last_frame"] = [last_frame] if last_frame is not None else []
+        others["reference_image"] = reference_images
+    for role, items in others.items():
+        if not items:
+            continue
+        field = entry.wire.get(role)
+        if not field:
+            raise EcomVideoError(
+                "ECOM_VIDEO_INPUT_UNSUPPORTED",
+                f"{spec.label} 暂不支持这次带的素材，请调整后再试。",
+            )
+        body[field] = [link or media_data_uri(path) for path, link in items]
     try:
         response = httpx.post(
             base + "/v1/videos",

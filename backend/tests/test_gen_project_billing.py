@@ -459,7 +459,6 @@ def test_provider_sorts_submit_failures(monkeypatch):
         seconds=5,
         aspect="9:16",
         resolution="720p",
-        reference=None,
     )
     for code in (502, 503, 504):
         monkeypatch.setattr(httpx, "post", lambda *a, _c=code, **k: Answer(_c))

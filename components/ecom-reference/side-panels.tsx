@@ -8,17 +8,18 @@ import { FEATURE_GROUPS, type FeatureId } from "./features";
 import styles from "./ecom-reference.module.css";
 
 /** 左栏：本页功能清单（回到电商视频生成在顶栏左侧）。 */
-export function FunctionRail({ active, onPick }: { active: FeatureId | null; onPick: (feature: FeatureId) => void }) {
+export function FunctionRail({ active, onPick, paused }: { active: FeatureId | null; onPick: (feature: FeatureId) => void; paused: boolean }) {
   return <nav className={styles.functions} aria-label="对标做同款功能">
     {FEATURE_GROUPS.map(group => {
       const single = group.items.length === 1 ? group.items[0] : undefined;
-      const item = (feature: (typeof group.items)[number], body = <><strong>{feature.title}</strong><span>{feature.summary}</span></>) =>
-        <a href={`?f=${feature.id}`} className={styles.fnItem} aria-current={feature.id === active ? "page" : undefined}
+      const item = (feature: (typeof group.items)[number], body = <><strong>{feature.title}</strong><span>{feature.summary}</span></>) => paused && feature.id !== "prompts"
+        ? <span className={styles.fnItem} aria-disabled="true" title="正在升级，暂不能新建">{body}</span>
+        : <a href={`?f=${feature.id}`} className={styles.fnItem} aria-current={feature.id === active ? "page" : undefined}
           onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); onPick(feature.id); }}>{body}</a>;
       return <section key={group.id}>
         {single
           ? <ul><li>{item(single, <><strong>{group.title}</strong><span>{single.summary}</span></>)}</li></ul>
-          : <><h2>{group.title}<small>{group.tagline}</small></h2>
+          : <><h2>{group.title}<small>{paused && group.id !== "prompts" ? "正在升级，暂停新建" : group.tagline}</small></h2>
             <ul className={styles.subItems}>{group.items.map(feature => <li key={feature.id}>{item(feature)}</li>)}</ul></>}
       </section>;
     })}

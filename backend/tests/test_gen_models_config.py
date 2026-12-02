@@ -1,6 +1,7 @@
 """第四轮：登记表是唯一来源，启用哪些视频模型由配置决定，功能只按 caps 判断。"""
 
 import logging
+import re
 
 import pytest
 from fastapi.testclient import TestClient
@@ -354,3 +355,53 @@ def test_no_model_names_in_business_code():
             if any(name in code for name in names):
                 offenders.append(f"{path.name}:{number}: {line.strip()}")
     assert offenders == []
+
+
+def test_project_flow_adapter_takes_inputs_by_role(monkeypatch, tmp_path):
+    """Same roles as the base; the project flow only fills first_frame today."""
+    posted = Posted()
+    monkeypatch.setattr(legacy, "video_gateway", lambda *a: ("https://gw", "k"))
+    monkeypatch.setattr(legacy.httpx, "post", posted)
+    settings = external_settings(tmp_path).model_copy(
+        update={"ecom_video_mock": False, "ecom_video_enabled": True}
+    )
+    frame, tail, clip = (tmp_path / n for n in ("f.jpg", "t.jpg", "c.mp4"))
+    for path in (frame, tail, clip):
+        path.write_bytes(b"x")
+    legacy.submit_video(
+        settings,
+        model="seedance-2.0fast极速版",
+        prompt="照着拍",
+        seconds=5,
+        aspect="9:16",
+        resolution="720p",
+        first_frame=(frame, "https://cdn/f.jpg"),
+        reference_videos=[(clip, "https://cdn/c.mp4")],
+    )
+    body = posted.calls[0]["json"]
+    assert body["referenceImages"] == ["https://cdn/f.jpg"]
+    assert body["referenceVideos"] == ["https://cdn/c.mp4"]
+    assert body["prompt"].startswith("以参考图1作为视频首帧。")
+
+    with pytest.raises(legacy.EcomVideoError) as refused:  # muse-video 没登记尾帧字段
+        legacy.submit_video(
+            settings,
+            model="muse-video",
+            prompt="x",
+            seconds=5,
+            aspect="9:16",
+            resolution="720p",
+            first_frame=(frame, None),
+            last_frame=(tail, None),
+        )
+    assert refused.value.code == "ECOM_VIDEO_INPUT_UNSUPPORTED"
+
+
+def test_typical_time_is_published_and_notes_carry_no_lengths(make_gen):
+    client, _, root, _ = make_gen("")
+    models = {m["id"]: m for m in client.get(root + "/catalog").json()["models"]}
+    assert models["muse-video"]["typical_seconds"] == 210
+    assert models["Muse-15秒"]["typical_seconds"] == 180
+    assert models["Muse-30秒"]["typical_seconds"] is None  # 没实测
+    for spec in (m for m in MODELS if m.kind == "video"):
+        assert not re.search(r"\d+\s*秒", spec.note), spec.id  # 时长只看 seconds

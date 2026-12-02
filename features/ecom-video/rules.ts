@@ -47,7 +47,7 @@ export function stageLabel(shot: Pick<EcomShot, "image_status" | "video_status" 
   if (shot.video_status === "running") {
     if (elapsed >= SLOW_AFTER) return `比平时慢，仍在自动重试 · ${waited(elapsed)}，可以先离开`;
     if (elapsed >= BUSY_AFTER) return `线路繁忙，正在自动重试 · ${waited(elapsed)}`;
-    const base = shot.video_stage === "queued" ? "排队中" : "视频生成中，通常 2–4 分钟";
+    const base = shot.video_stage === "queued" ? "排队中" : "视频生成中";
     return elapsed >= MINUTE ? `${base} · ${waited(elapsed)}` : base;
   }
   if (shot.image_status === "running") {
@@ -149,9 +149,81 @@ export function cardStatus(item: Pick<EcomSummary, "status" | "final_status" | "
 
 export const IMAGE_TYPES = /^image\/(jpeg|png|webp)$/;
 
-/** 单段时长 → 用哪个模型：按 catalog 的顺序取第一个支持这个时长的（后端把默认模型放第一个），都不支持就用第一个。 */
-export function modelFor(models: EcomVideoModel[], seconds: number) {
-  return models.find(item => item.seconds.includes(seconds)) ?? models[0];
+/* —— 视频模型 ——
+   只读 catalog 的字段（seconds / caps / local_frames / credits / note），不按模型名判断。
+   catalog 里没有 caps 的模型（登记表查不到）按「只收首帧、出声音」处理，不置灰。 */
+
+/** 可选时长写成一句：连续的写成区间，否则逐个列。 */
+export function secondsText(list: number[]) {
+  const sorted = [...new Set(list)].sort((a, b) => a - b);
+  if (!sorted.length) return "";
+  if (sorted.length === 1) return `${sorted[0]} 秒`;
+  const continuous = sorted.every((item, index) => index === 0 || item - sorted[index - 1] === 1);
+  return continuous ? `${sorted[0]}–${sorted.at(-1)} 秒` : `${sorted.join("、")} 秒`;
+}
+
+/** 单价：登记表的 base + per_second × 秒 + per_item × 条；都是 0（还没定价）时不显示。 */
+export function priceText(credits: EcomVideoModel["credits"]) {
+  if (!credits) return "";
+  return [
+    credits.base ? `起步 ${credits.base} 积分` : "",
+    credits.per_second ? `${credits.per_second} 积分/秒` : "",
+    credits.per_item ? `每条 ${credits.per_item} 积分` : "",
+  ].filter(Boolean).join(" + ");
+}
+
+/** 模型下拉里每一项的第二行：备注 · 可选时长 · 单价。 */
+export const modelLine = (model: EcomVideoModel) =>
+  [model.note, `可选 ${secondsText(model.seconds)}`, priceText(model.credits)].filter(Boolean).join(" · ");
+
+/** 这个时长所选模型有没有；没有时说明，并指出哪些模型有。 */
+export function secondsBlock(model: EcomVideoModel | undefined, seconds: number, models: EcomVideoModel[]) {
+  if (!model || model.seconds.includes(seconds)) return "";
+  const others = models.filter(item => item.id !== model.id && item.seconds.includes(seconds)).map(item => item.label);
+  return `${model.label} 没有 ${seconds} 秒档${others.length ? `，换成 ${others.join("、")} 可选` : ""}`;
+}
+
+/** 时长弹层下的一句话：所选模型有哪些档，其他档换哪个模型（按 catalog 顺序取第一个有的）。 */
+export function secondsHint(model: EcomVideoModel | undefined, items: number[], models: EcomVideoModel[]) {
+  if (!model) return "";
+  const groups = new Map<string, number[]>();
+  for (const seconds of items.filter(item => !model.seconds.includes(item))) {
+    const other = models.find(item => item.id !== model.id && item.seconds.includes(seconds))?.label ?? "";
+    groups.set(other, [...(groups.get(other) ?? []), seconds]);
+  }
+  if (!groups.size) return "";
+  const parts = [...groups].map(([label, list]) => `${list.join("、")} 秒${label ? `换成 ${label}` : "暂时没有模型可选"}`);
+  return `${model.label} 只有 ${secondsText(model.seconds)}；${parts.join("；")}。`;
+}
+
+/** 选「保留声音」行不行。 */
+export const audioBlock = (model: EcomVideoModel | undefined) =>
+  model?.caps && !model.caps.audio_out ? `${model.label} 不出声音，只能静音` : "";
+
+/** 自由创作「直接用第一张图作首帧」行不行（不行时后端会先按描述出一张首帧）。 */
+export function uploadFrameBlock(model: EcomVideoModel | undefined) {
+  if (!model) return "";
+  if (model.caps && !model.caps.first_frame) return `${model.label} 不收首帧图`;
+  if (!model.local_frames) return `${model.label} 只收线上图片地址，会先按描述出一张首帧再出视频`;
+  return "";
+}
+
+/**
+ * 某个镜头 / 某种用法能不能选这个模型。
+ * firstFrame：要用图作首帧（分镜图、上传的图）；chained：首帧取自上一镜尾帧（本机图片）。
+ */
+export function modelBlock(model: EcomVideoModel, use: { firstFrame?: boolean; chained?: boolean }) {
+  const caps = model.caps;
+  if ((use.firstFrame || use.chained) && caps && !caps.first_frame) return "不收首帧图";
+  if (use.chained && !model.local_frames) return "不能接上一镜";
+  return "";
+}
+
+/** 换模型后时长要不要跟着变：所选时长新模型没有时取最接近的（choices 是页面上的候选档）。 */
+export function secondsFor(model: EcomVideoModel | undefined, current: number, choices?: number[]) {
+  if (!model?.seconds.length || model.seconds.includes(current)) return current;
+  const usable = choices?.filter(item => model.seconds.includes(item));
+  return nearest(usable?.length ? usable : model.seconds, current);
 }
 
 /** 下拉框选项：当前值已不在 catalog 里（老项目用过的下线模型）时补一个「已下线」项，避免下拉框显示成别的模型。 */

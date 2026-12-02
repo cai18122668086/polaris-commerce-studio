@@ -1993,7 +1993,7 @@ export interface paths {
         put?: never;
         /**
          * Create Remake
-         * @description 参考同款重拍：参考视频 + 人物/商品/场景图 → 逐镜改首帧 → Muse 重拍 → 拼接。
+         * @description 参考同款重拍：参考视频 + 人物/商品/场景图 → 逐镜改首帧 → 重拍 → 拼接。
          */
         post: operations["create_remake_api_v1_ecom_video_workspaces__workspace_id__reference_remake_post"];
         delete?: never;
@@ -7101,6 +7101,11 @@ export interface components {
             product?: string | null;
             /** Scene */
             scene?: string | null;
+            /**
+             * Video Model
+             * @default
+             */
+            video_model: string;
         };
         /** Body_create_replicate_api_v1_ecom_video_workspaces__workspace_id__reference_replicate_post */
         Body_create_replicate_api_v1_ecom_video_workspaces__workspace_id__reference_replicate_post: {
@@ -7139,7 +7144,7 @@ export interface components {
             seconds: number;
             /**
              * Video Model
-             * @default muse-video
+             * @default
              */
             video_model: string;
         };
@@ -8571,8 +8576,69 @@ export interface components {
             /** Video Models */
             video_models: components["schemas"]["EcomVideoModelOption"][];
         };
+        /**
+         * EcomVideoModelCaps
+         * @description 登记表（合同 3）里的能力；页面只按这些判断选项能不能用，不认模型名。
+         */
+        EcomVideoModelCaps: {
+            /**
+             * Audio Out
+             * @default false
+             */
+            audio_out: boolean;
+            /**
+             * First Frame
+             * @default false
+             */
+            first_frame: boolean;
+            /**
+             * Last Frame
+             * @default false
+             */
+            last_frame: boolean;
+            /**
+             * Max Ref Audios
+             * @default 0
+             */
+            max_ref_audios: number;
+            /**
+             * Max Ref Images
+             * @default 0
+             */
+            max_ref_images: number;
+            /**
+             * Max Ref Videos
+             * @default 0
+             */
+            max_ref_videos: number;
+            /**
+             * Text Only
+             * @default true
+             */
+            text_only: boolean;
+        };
+        /** EcomVideoModelCredits */
+        EcomVideoModelCredits: {
+            /**
+             * Base
+             * @default 0
+             */
+            base: number;
+            /**
+             * Per Item
+             * @default 0
+             */
+            per_item: number;
+            /**
+             * Per Second
+             * @default 0
+             */
+            per_second: number;
+        };
         /** EcomVideoModelOption */
         EcomVideoModelOption: {
+            caps?: components["schemas"]["EcomVideoModelCaps"] | null;
+            credits?: components["schemas"]["EcomVideoModelCredits"] | null;
             /** Id */
             id: string;
             /** Label */
@@ -11987,6 +12053,11 @@ export interface components {
             consent_text: string;
             /** Enabled */
             enabled: boolean;
+            /**
+             * Generate Enabled
+             * @default false
+             */
+            generate_enabled: boolean;
             /** Image Models */
             image_models: components["schemas"]["RefOption"][];
             /** Markets */

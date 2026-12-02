@@ -102,6 +102,9 @@ class ModelSpec:
     aspects: tuple[str, ...] = ()
     resolutions: tuple[str, ...] = ()
     max_count: int = 1
+    # 通常多久出片（秒，取实测的上沿；没实测过为 None）。前端拿它判断「线路繁忙」，
+    # 为空时自己兜底
+    typical_seconds: int | None = None
     # ---- 以下只在后端用 ----
     # main = ecom_video_base_url（new-api /v1/videos：seconds / aspect_ratio /
     # input_reference）；wuye = 无夜（duration / ratio / referenceImages）；
@@ -139,12 +142,13 @@ MODELS: tuple[ModelSpec, ...] = (
         "muse-video",
         "Muse",
         "video",
-        "约 2–3 分钟/条，3–10 秒，自带声音",
+        "按秒计价最便宜，自带声音",
         False,
         MUSE_CAPS,
         Credits(per_second=2),
         seconds=(3, 4, 5, 6, 8, 10),
         default_seconds=5,
+        typical_seconds=210,
         aspects=VIDEO_ASPECTS,
         resolutions=("720p",),
         channel="main",
@@ -162,12 +166,13 @@ MODELS: tuple[ModelSpec, ...] = (
             f"Muse-{length}秒",
             f"Muse {length} 秒",
             "video",
-            f"一次直出 {length} 秒整段，自带声音",
+            "一次直出整段，自带声音",
             False,
             MUSE_CAPS,
             Credits(per_second=1),
             seconds=(length,),
             default_seconds=length,
+            typical_seconds=180 if length == 15 else None,
             aspects=("9:16", "16:9"),
             resolutions=("720p",),
             channel="wuye",
@@ -181,12 +186,13 @@ MODELS: tuple[ModelSpec, ...] = (
         "seedance-2.0-fast",
         "Seedance 2.0 极速版",
         "video",
-        "出片快（约 3–4 分钟），商品还原好，带环境音；可带 1 段参考视频",
+        "出片快，商品还原好，带环境音；可带 1 段参考视频",
         False,
         Caps(text_only=True, first_frame=True, max_ref_videos=1, audio_out=True),
         Credits(per_second=3),
         seconds=(4, 5, 6, 8, 10, 12, 15),
         default_seconds=5,
+        typical_seconds=240,
         aspects=VIDEO_ASPECTS,
         resolutions=("720p",),
         channel="wuye",
@@ -479,6 +485,7 @@ def public(spec: ModelSpec, mock: bool = False) -> dict[str, Any]:
         "aspects": list(spec.aspects),
         "resolutions": list(spec.resolutions),
         "max_count": spec.max_count,
+        "typical_seconds": spec.typical_seconds,
         "credits": {
             "base": spec.credits.base,
             "per_second": spec.credits.per_second,

@@ -7,6 +7,8 @@ E1-C 扣费和选模型：talk 项目的预扣不被兜底扫描退掉、``pick_
 只用模拟通道和打桩的 ``video_tts.synthesize``，没有任何真实调用。
 """
 
+import sys
+import time
 import types
 import wave
 from datetime import UTC, datetime, timedelta
@@ -14,9 +16,12 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import select
 
+from app import ecom_video_engine as engine_module
+from app import ecom_video_provider as provider
 from app import gen_catalog, gen_voice, video_tts
 from app import gen_project_billing as project_billing
 from app.config import Settings
+from app.ecom_video_engine import EcomVideoEngine
 from app.ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
 from app.ecom_video_provider import EcomVideoError
 from app.errors import ApiError
@@ -599,3 +604,196 @@ def test_other_projects_keep_the_old_rules(ecom):  # noqa: F811
     assert account(app, root)[1] > 0
     sweep(app)
     assert account(app, root) == (1000, 0)
+
+
+# ------------------------------------------------------------------ E1-C 选模型
+
+
+def test_pick_for_takes_the_cheapest_enabled_model_that_fits():
+    try:
+        gen_catalog.configure("")
+        picked = gen_catalog.pick_for()
+        assert picked is not None and picked.id == "muse-video"
+        assert picked.caps.first_frame and {6, 8, 10} <= set(picked.seconds)
+        # 只看 caps 和档位：整段直出的 Muse 15/30/60 秒没有这些档位
+        assert gen_catalog.pick_for(seconds=(15,)).id == "Muse-15秒"
+        assert gen_catalog.pick_for(seconds=(7,)) is None
+        # 只在启用的模型里挑
+        gen_catalog.configure("Muse-30秒")
+        assert gen_catalog.pick_for() is None
+        assert gen_catalog.pick_for(seconds=(30,)).id == "Muse-30秒"
+        # 都能做时取每秒积分最低的，和配置顺序无关
+        fits = [
+            spec
+            for spec in gen_catalog.MODELS
+            if spec.kind == "video"
+            and spec.caps.first_frame
+            and {6, 8, 10} <= set(spec.seconds)
+        ]
+        assert len(fits) >= 2
+        dearest_first = sorted(
+            fits, key=lambda spec: gen_catalog.quote(spec, {"seconds": 8}), reverse=True
+        )
+        gen_catalog.configure(",".join(spec.id for spec in dearest_first))
+        picked = gen_catalog.pick_for()
+        assert gen_catalog.quote(picked, {"seconds": 8}) == min(
+            gen_catalog.quote(spec, {"seconds": 8}) for spec in fits
+        )
+        # 不要求首帧时，不带首帧能力的也算
+        gen_catalog.configure(",".join(spec.id for spec in fits))
+        assert gen_catalog.pick_for(first_frame=False) is not None
+    finally:
+        gen_catalog.configure("")
+
+
+# ------------------------------------------------------------------ E1-C 引擎
+
+
+TALK_FLOW = "app.ecom_talk_flow"
+
+
+def running_clip(client, root, app, *, mode):
+    """A project with one clip queued; returns ``(project_id, shot_id)``."""
+    set_balance(app, root, 1000)
+    project = _create(client, root, mode="single", info="杯子在晨光里转一圈").json()
+    [shot] = project["shots"]
+    assert shot["video_status"] == "running"
+    with app.state.session_factory() as session:
+        session.get(EcomVideoProjectRecord, project["id"]).mode = mode
+        session.commit()
+    return project["id"], shot["id"]
+
+
+def finish_clip(app, shot_id, monkeypatch, state="done"):
+    monkeypatch.setattr(
+        provider, "video_result", lambda *a, **k: provider.VideoState(state)
+    )
+    engine = EcomVideoEngine(app.state.session_factory, app.state.settings)
+    engine.step(shot_id)  # 提交
+    engine.step(shot_id)  # 查询 → 下载 / 失败
+    return engine
+
+
+def status_of(app, shot_id):
+    with app.state.session_factory() as session:
+        return session.get(EcomVideoShotRecord, shot_id).video_status
+
+
+def fake_flow(monkeypatch, *, fail=False):
+    calls: list[tuple] = []
+    module = types.ModuleType(TALK_FLOW)
+
+    def advance(factory, settings, project_id):
+        calls.append(("advance", factory, settings, project_id))
+        if fail:
+            raise RuntimeError("编排坏了")
+
+    def sweep(factory, settings):
+        calls.append(("sweep", factory, settings))
+        if fail:
+            raise RuntimeError("编排坏了")
+
+    module.advance = advance  # type: ignore[attr-defined]
+    module.sweep = sweep  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, TALK_FLOW, module)
+    return calls
+
+
+def test_engine_works_while_the_talk_flow_module_does_not_exist(
+    ecom,  # noqa: F811
+    monkeypatch,
+    caplog,
+):
+    client, root, app, *_ = ecom
+    # E3 的编排还没合入（合入以后这条测试仍然按「不存在」来测）
+    monkeypatch.setitem(sys.modules, TALK_FLOW, None)
+    with pytest.raises(ModuleNotFoundError):
+        __import__(TALK_FLOW)
+    project_id, shot_id = running_clip(client, root, app, mode="talk")
+    with caplog.at_level("ERROR"):
+        engine = finish_clip(app, shot_id, monkeypatch)
+        engine._talk_flow("sweep")
+        engine._talk_flow("advance", project_id)
+    assert status_of(app, shot_id) == "ready"
+    assert account(app, root) == (990, 0)  # 照常结算
+    assert not [r for r in caplog.records if "talk flow" in r.getMessage()]
+
+
+def test_engine_tells_the_talk_flow_when_a_talk_clip_has_a_result(
+    ecom,  # noqa: F811
+    monkeypatch,
+):
+    client, root, app, *_ = ecom
+    calls = fake_flow(monkeypatch)
+    project_id, shot_id = running_clip(client, root, app, mode="talk")
+    engine = EcomVideoEngine(app.state.session_factory, app.state.settings)
+    monkeypatch.setattr(
+        provider, "video_result", lambda *a, **k: provider.VideoState("done")
+    )
+    engine.step(shot_id)  # 只是提交：还没有结果，不叫编排
+    assert calls == []
+    engine.step(shot_id)
+    assert status_of(app, shot_id) == "ready"
+    assert calls == [
+        ("advance", app.state.session_factory, app.state.settings, project_id)
+    ]
+    # 失败的镜头也要告诉编排（它要记下失败、停住）
+    calls.clear()
+    _other, failed = running_clip(client, root, app, mode="talk")
+    finish_clip(app, failed, monkeypatch, state="failed")
+    assert status_of(app, failed) == "failed"
+    assert [call[0] for call in calls] == ["advance"]
+
+
+def test_engine_does_not_call_the_talk_flow_for_other_projects(
+    ecom,  # noqa: F811
+    monkeypatch,
+):
+    client, root, app, *_ = ecom
+    calls = fake_flow(monkeypatch)
+    _project, shot_id = running_clip(client, root, app, mode="single")
+    finish_clip(app, shot_id, monkeypatch)
+    assert status_of(app, shot_id) == "ready" and calls == []
+
+
+def test_engine_swallows_whatever_the_talk_flow_raises(
+    ecom,  # noqa: F811
+    monkeypatch,
+    caplog,
+):
+    client, root, app, *_ = ecom
+    calls = fake_flow(monkeypatch, fail=True)
+    _project, shot_id = running_clip(client, root, app, mode="talk")
+    with caplog.at_level("ERROR"):
+        engine = finish_clip(app, shot_id, monkeypatch)
+        engine._talk_flow("sweep")
+    assert status_of(app, shot_id) == "ready"
+    assert account(app, root) == (990, 0)
+    assert [call[0] for call in calls] == ["advance", "sweep"]
+    assert len([r for r in caplog.records if "talk flow" in r.getMessage()]) == 2
+    # 模块在、但缺函数或导入时就报错：一样吞掉
+    monkeypatch.setitem(sys.modules, TALK_FLOW, types.ModuleType(TALK_FLOW))
+    engine._talk_flow("sweep")
+
+
+def test_engine_loop_runs_the_talk_sweep_with_the_billing_sweep(
+    ecom,  # noqa: F811
+    monkeypatch,
+):
+    _client, _root, app, *_ = ecom
+    calls = fake_flow(monkeypatch)
+    monkeypatch.setattr(engine_module, "TICK_SECONDS", 0.01)
+    monkeypatch.setattr(engine_module, "SWEEP_EVERY", 1)
+    engine = EcomVideoEngine(app.state.session_factory, app.state.settings)
+    engine.start()
+    try:
+        deadline = time.time() + 5
+        while not calls and time.time() < deadline:
+            time.sleep(0.02)
+    finally:
+        engine.stop()
+    assert calls and calls[0] == (
+        "sweep",
+        app.state.session_factory,
+        app.state.settings,
+    )

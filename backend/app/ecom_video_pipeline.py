@@ -424,9 +424,9 @@ def run_plan(
             project.plan_status, project.plan_error = "failed", error
             session.commit()
             return
-        default_model = (project.settings or {}).get("video_model") or (
-            provider.VIDEO_MODELS[0].id
-        )
+        default_model = (project.settings or {}).get(
+            "video_model"
+        ) or provider.default_video_model()
         for row in session.scalars(
             select(EcomVideoShotRecord).where(
                 EcomVideoShotRecord.project_id == project_id
@@ -751,7 +751,9 @@ CHAIN_NOTE = (
     "沿用上一镜的结尾画面，动作更连贯；商品特写镜头不建议开，包装细节可能走样。"
 )
 CHAIN_FIRST = "第一个镜头前面没有可以接的镜头。"
-CHAIN_UNSUPPORTED = "当前视频模型不能用上一镜的尾帧作首帧，换成 Muse Video 再打开。"
+CHAIN_UNSUPPORTED = (
+    "当前视频模型只收在线图片地址，用不了上一镜的尾帧；换一个能直接传图的模型再打开。"
+)
 CHAIN_CLOSEUP = "商品特写、细节镜头要用自己的分镜图，接上一镜容易让包装和标签走样。"
 CHAIN_AFTER_CHAIN = "上一镜已经接了它的上一镜，不能连续两镜都接，否则商品会越接越走样。"
 CHAIN_BEFORE_CHAIN = "下一镜已经接了这一镜，不能连续两镜都接。"

@@ -200,7 +200,7 @@ class EcomVideoEngine:
             )
             state = result.state
             if state == "failed":
-                if result.code == provider.TEXT_REPLY:
+                if result.code in provider.RETRY_CODES:
                     if self._auto_retry(shot_id, task_id, kind="text_reply"):
                         return
                     raise EcomVideoError(

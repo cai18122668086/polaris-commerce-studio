@@ -90,7 +90,8 @@ function ReplicateForm({ api, catalog, ready, onCreated }: FormProps) {
   const [market, setMarket] = useState(catalog.markets[0]?.id ?? "cn");
   const [total, setTotal] = useState(0);
   const [aspect, setAspect] = useState(catalog.aspects[0] ?? "9:16");
-  const [model, setModel] = useState((catalog.video_models.find(item => item.id === "muse-video") ?? catalog.video_models[0])?.id ?? "");
+  // 后端按启用清单排序，第一个就是默认模型（不按模型名挑）
+  const [model, setModel] = useState(catalog.video_models[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const limit = catalog.max_analysis_seconds;

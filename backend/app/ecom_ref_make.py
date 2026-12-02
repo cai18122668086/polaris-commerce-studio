@@ -354,7 +354,7 @@ def _write_plan(
         directory = pipeline.project_dir(settings, project_id)
         options = project.settings or {}
         ref = options.get("ref") or {}
-        model = str(options.get("video_model") or provider.VIDEO_MODELS[0].id)
+        model = str(options.get("video_model") or provider.default_video_model())
         for old in shot_rows(session, project_id):
             session.delete(old)
         mapping = []

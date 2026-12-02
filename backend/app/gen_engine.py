@@ -40,7 +40,7 @@ from . import gen_billing as billing
 from . import gen_provider as provider
 from .config import Settings
 from .ecom_video_provider import EcomVideoError
-from .gen_catalog import MODEL_IDS, ModelSpec, quote
+from .gen_catalog import MODEL_IDS, ROLE_ASSET_KIND, ModelSpec, quote
 from .gen_models import GenAssetRecord, GenJobRecord
 from .services import new_id
 
@@ -411,14 +411,21 @@ class GenEngine:
                     return
                 job = self._snapshot(row)
                 task_id = job["task_id"]
-                frames = self._inputs(session, row, {"first_frame"})
-                frame = self._path(frames[0][1]) if frames else None
-                frame_url = frames[0][1].public_url if frames else None
+                given = self._inputs(session, row, set(ROLE_ASSET_KIND))
+                frame, frame_url = None, None
+                extras: dict[str, list[tuple[Path, str | None]]] = {}
+                for role, asset in given:
+                    if role == "first_frame":
+                        frame, frame_url = self._path(asset), asset.public_url
+                    else:
+                        extras.setdefault(role, []).append(
+                            (self._path(asset), asset.public_url)
+                        )
             spec = MODEL_IDS[job["model"]]
             prepared = files.work_dir(self.settings, job_id) / "first-frame.jpg"
             if task_id is None:
                 try:
-                    self._submit(job, spec, frame, frame_url, prepared)
+                    self._submit(job, spec, frame, frame_url, prepared, extras)
                 except provider.SubmitBusy as exc:
                     if self._auto_retry(job_id, None, kind=exc.kind):
                         return
@@ -429,7 +436,7 @@ class GenEngine:
             result = provider.video_result(self.settings, spec, task_id, ref=job_id)
             state = result.state
             if state == "failed":
-                if result.code == provider.TEXT_REPLY:
+                if result.code in provider.RETRY_CODES:
                     if self._auto_retry(job_id, task_id, kind="text_reply"):
                         return
                     raise EcomVideoError(
@@ -506,18 +513,29 @@ class GenEngine:
         frame: Path | None,
         frame_url: str | None,
         prepared: Path,
+        extras: dict[str, list[tuple[Path, str | None]]] | None = None,
     ) -> None:
         params = job["params"]
         aspect = str(params.get("aspect") or "9:16")
         upload: Path | None = None
         url: str | None = None
+        hosted = [(frame, frame_url)] if frame is not None else []
+        hosted += [item for items in (extras or {}).values() for item in items]
+        if spec.needs_hosted_frames and any(
+            not link for _, link in hosted
+        ):  # 只收公网地址的模型：上传的素材没有地址，提交了也会被拒
+            raise EcomVideoError(
+                "GEN_REFERENCE_URL_REQUIRED",
+                f"{spec.label} 只收在线图片地址：请用生成的图片做参考，"
+                "或换一个模型。积分已退回。",
+            )
         if frame is not None:
-            if files.same_aspect(frame, aspect):
+            if files.same_aspect(frame, aspect) or spec.needs_hosted_frames:
                 upload, url = frame, frame_url
             else:
-                # 首帧不是目标画幅时 Muse 会改输出尺寸：先裁/补成目标画幅
+                # 首帧不是目标画幅时有的模型会改输出尺寸：先裁/补成目标画幅
                 upload = files.fit_first_frame(frame, aspect, prepared)
-        if spec.reference != "url":
+        if spec.reference == "data":
             url = None
         new_task = provider.submit_video(
             self.settings,
@@ -528,6 +546,7 @@ class GenEngine:
             resolution=str(params.get("resolution") or "720p"),
             first_frame=upload,
             first_frame_url=url,
+            extras=extras,
         )
         if not self._write(
             job["id"],

@@ -1,14 +1,22 @@
 """模型登记表（合同 3）：每个模型的能力、可选项、单价和内部通道。
 
-* 新增/下线模型只改 ``MODELS``；``/catalog`` 只吐公开字段，通道、上游模型名和
-  传参方式（``channel`` / ``upstream`` / ``reference``）留在后端。
-* 积分单价全部集中在 ``MODELS`` 的 ``credits`` 里，目前是占位值，上线前由用户定价。
+* 登记表是唯一来源：所有功能（底座任务、项目/镜头、对标）只按这里的 caps、时长档、
+  画幅判断能不能用，不按模型名分支。新增一个模型 = 在 ``MODELS`` 加一条 + 通道适配
+  （``gen_provider`` / ``ecom_video_provider``），不改业务代码。
+* 启用哪些视频模型由配置决定（``POLARIS_GEN_ENABLED_VIDEO_MODELS``，逗号分隔的 id；
+  不配置时只启用 Muse 四个，见 ``DEFAULT_ENABLED_VIDEO``），启动时 ``configure()``。
+  图片/文本/音频仍按条目上的 ``enabled``。
+* ``/catalog`` 只吐公开字段；通道、上游模型名、参考素材传法（``channel`` /
+  ``upstream`` / ``reference`` / ``wire``）和待实测项（``checks``）留在后端。
+* 积分单价全部集中在 ``credits`` 里，目前是占位值，上线前由用户定价。
 * ``quote()`` 是唯一的算价函数：``/quote`` 和创建任务时的预扣都用它。
-* 视频只启用 Muse（用户 12-02 决定）；Seedance / Veo / Omni 登记但不启用。
+* caps 只写**实测过或通道自己标注过**的能力；拿不准的按保守值登记，写进 ``checks``，
+  实测后再放开（实测清单见交接文档）。
 """
 
 from __future__ import annotations
 
+import logging
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -95,37 +103,59 @@ class ModelSpec:
     resolutions: tuple[str, ...] = ()
     max_count: int = 1
     # ---- 以下只在后端用 ----
-    # main = ecom_video_base_url（new-api）；wuye = 无夜；llm = 文本模型；
-    # mock = 只有模拟通道
+    # main = ecom_video_base_url（new-api /v1/videos：seconds / aspect_ratio /
+    # input_reference）；wuye = 无夜（duration / ratio / referenceImages）；
+    # llm = 文本模型；mock = 只有模拟通道
     channel: str = "main"
     upstream: str = ""
-    # 首帧怎么传：data = data URI；url = 公网地址；multipart = 表单文件
+    # 图片类参考素材（首帧、尾帧、参考图）怎么传：
+    # data = data URI（也收公网地址）；url = 只收公网地址（没有就要先托管/重新构图）；
+    # url_or_file = 有公网地址用地址，没有就以表单文件提交
     reference: str = "data"
+    # 首帧以外的参考位在通道里的字段名（没写的参考位即使 caps 允许也发不出去）
+    wire: dict[str, str] = field(default_factory=dict)
+    # 还没实测、按保守值登记的项（只给人看，不影响逻辑）
+    checks: tuple[str, ...] = ()
     mock_only: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def needs_hosted_frames(self) -> bool:
+        """Image inputs must be public URLs (no data URI, no file upload)."""
+        return self.reference == "url"
 
 
 VIDEO_ASPECTS = ("9:16", "16:9", "1:1")
 MUSE_CAPS = Caps(text_only=True, first_frame=True, audio_out=True)
+FIRST_FRAME_ONLY = Caps(text_only=True, first_frame=True)
 IMAGE_ASPECTS = ("9:16", "16:9", "1:1", "3:4", "4:3")
+# 不配置 POLARIS_GEN_ENABLED_VIDEO_MODELS 时启用的视频模型（Muse 便宜，开发测试用它）
+DEFAULT_ENABLED_VIDEO = ("muse-video", "Muse-15秒", "Muse-30秒", "Muse-60秒")
 
 MODELS: tuple[ModelSpec, ...] = (
-    # ------------------------------------------------------------ 视频（启用）
+    # ------------------------------------------------------------ 视频
+    # enabled 一律 False：视频是否启用只看配置（configure）
     ModelSpec(
         "muse-video",
         "Muse",
         "video",
-        "约 2–3 分钟/条，1–10 秒，自带声音",
-        True,
+        "约 2–3 分钟/条，3–10 秒，自带声音",
+        False,
         MUSE_CAPS,
         Credits(per_second=2),
-        seconds=tuple(range(1, 11)),
+        seconds=(3, 4, 5, 6, 8, 10),
         default_seconds=5,
         aspects=VIDEO_ASPECTS,
         resolutions=("720p",),
         channel="main",
         upstream="muse-video",
         reference="data",
+        checks=(
+            "1:1 画幅出片尺寸",
+            "首帧传公网地址（目前只实测过 data URI）",
+            "参考视频：12-02 单条样本可提交（data URI），但与首帧共用唯一参考位，"
+            "登记为 0",
+        ),
     ),
     *(
         ModelSpec(
@@ -133,7 +163,7 @@ MODELS: tuple[ModelSpec, ...] = (
             f"Muse {length} 秒",
             "video",
             f"一次直出 {length} 秒整段，自带声音",
-            True,
+            False,
             MUSE_CAPS,
             Credits(per_second=1),
             seconds=(length,),
@@ -142,24 +172,18 @@ MODELS: tuple[ModelSpec, ...] = (
             resolutions=("720p",),
             channel="wuye",
             upstream=f"Muse-{length}秒",
-            reference="url",  # 没有公网地址时改走 multipart
+            reference="url_or_file",
+            checks=("首帧以表单文件提交（没有公网地址时）",),
         )
         for length in (15, 30, 60)
     ),
-    # ------------------------------------------------------------ 视频（登记，未启用）
     ModelSpec(
         "seedance-2.0-fast",
         "Seedance 2.0 极速版",
         "video",
-        "出片快，商品还原好，带环境音；可带 1 段参考视频",
+        "出片快（约 3–4 分钟），商品还原好，带环境音；可带 1 段参考视频",
         False,
-        Caps(
-            first_frame=True,
-            last_frame=True,
-            max_ref_images=4,
-            max_ref_videos=1,
-            audio_out=True,
-        ),
+        Caps(text_only=True, first_frame=True, max_ref_videos=1, audio_out=True),
         Credits(per_second=3),
         seconds=(4, 5, 6, 8, 10, 12, 15),
         default_seconds=5,
@@ -167,15 +191,23 @@ MODELS: tuple[ModelSpec, ...] = (
         resolutions=("720p",),
         channel="wuye",
         upstream="seedance-2.0fast极速版",
-        reference="url",
+        reference="url_or_file",
+        wire={"reference_video": "referenceVideos"},
+        checks=(
+            "参考视频字段名 referenceVideos 与传法（公网地址 / 表单文件）"
+            "——上限 1 段来自无夜客户端标注",
+            "尾帧、多参考图（referenceImages 第 2 张起）：登记为不支持",
+            "1:1 画幅",
+            "首帧以表单文件提交",
+        ),
     ),
     ModelSpec(
         "seedance-2.0",
         "Seedance 2.0",
         "video",
-        "画面更细，适合特写和质感镜头",
+        "画面更细，适合特写和质感镜头，带环境音",
         False,
-        Caps(first_frame=True, last_frame=True, max_ref_images=4, audio_out=True),
+        Caps(text_only=True, first_frame=True, audio_out=True),
         Credits(per_second=4),
         seconds=(5, 6, 8, 10, 12, 15),
         default_seconds=5,
@@ -183,22 +215,20 @@ MODELS: tuple[ModelSpec, ...] = (
         resolutions=("720p",),
         channel="wuye",
         upstream="seedance-2.0-720p",
-        reference="url",
+        reference="url_or_file",
+        checks=(
+            "参考视频、尾帧、多参考图：登记为不支持",
+            "1:1 画幅",
+            "首帧以表单文件提交",
+        ),
     ),
     ModelSpec(
         "seedance-2.5",
         "Seedance 2.5",
         "video",
-        "可带多段参考视频（未实测）",
+        "新上线，尚未实测",
         False,
-        Caps(
-            first_frame=True,
-            last_frame=True,
-            max_ref_images=9,
-            max_ref_videos=10,
-            max_ref_audios=1,
-            audio_out=True,
-        ),
+        FIRST_FRAME_ONLY,
         Credits(per_second=5),
         seconds=(5, 10, 15),
         default_seconds=5,
@@ -206,14 +236,55 @@ MODELS: tuple[ModelSpec, ...] = (
         resolutions=("720p",),
         channel="main",
         upstream="seedance-2.5",
+        reference="url",
+        checks=(
+            "主通道上游 id 是否就是 seedance-2.5",
+            "首帧传法（data URI / 公网地址）、时长档、画幅、是否带声音",
+            "参考视频（无夜客户端标注可带 10 段，但无夜上的 id 未知）、多参考图、"
+            "尾帧的字段名",
+        ),
+    ),
+    ModelSpec(
+        "seedance-2.5-flash",
+        "Seedance 2.5 Flash",
+        "video",
+        "新上线，尚未实测",
+        False,
+        FIRST_FRAME_ONLY,
+        Credits(per_second=4),
+        seconds=(5, 10),
+        default_seconds=5,
+        aspects=VIDEO_ASPECTS,
+        resolutions=("720p",),
+        channel="main",
+        upstream="seedance-2.5-flash",
+        reference="url",
+        checks=("全部未实测：上游 id、首帧传法、时长档、画幅、声音、参考位",),
+    ),
+    ModelSpec(
+        "seedance-2.0-mini",
+        "Seedance 2.0 Mini",
+        "video",
+        "新上线，尚未实测",
+        False,
+        FIRST_FRAME_ONLY,
+        Credits(per_second=2),
+        seconds=(5, 10),
+        default_seconds=5,
+        aspects=VIDEO_ASPECTS,
+        resolutions=("720p",),
+        channel="main",
+        upstream="seedance-2.0-mini",
+        reference="url",
+        checks=("全部未实测：上游 id、首帧传法、时长档、画幅、声音、参考位",),
     ),
     ModelSpec(
         "veo-3.1-lite",
         "Veo 3.1 Lite",
         "video",
-        "画质稳、带环境音",
+        "画质稳、带环境音，适合产品特写与场景镜头",
         False,
-        Caps(first_frame=True, audio_out=True),
+        Caps(text_only=True, first_frame=True, audio_out=True),
         Credits(per_second=4),
         seconds=(4, 6, 8),
         default_seconds=6,
@@ -221,7 +292,8 @@ MODELS: tuple[ModelSpec, ...] = (
         resolutions=("720p", "1080p"),
         channel="main",
         upstream="firefly-veo31-lite",
-        reference="url",
+        reference="url",  # 实测 data URI 报 invalid_request，只收公网图片地址
+        checks=("尾帧、参考图：登记为不支持",),
     ),
     ModelSpec(
         "omni-flash",
@@ -229,7 +301,7 @@ MODELS: tuple[ModelSpec, ...] = (
         "video",
         "出片快，时长可选范围大",
         False,
-        Caps(first_frame=True),
+        FIRST_FRAME_ONLY,
         Credits(per_second=3),
         seconds=(3, 4, 5, 6, 8, 10),
         default_seconds=5,
@@ -238,6 +310,10 @@ MODELS: tuple[ModelSpec, ...] = (
         channel="main",
         upstream="firefly-omniflash",
         reference="url",
+        checks=(
+            "是否带声音（登记为不带）",
+            "首帧传 data URI 是否可行（登记为只收地址）",
+        ),
     ),
     # ------------------------------------------------------------ 图片
     ModelSpec(
@@ -321,6 +397,50 @@ MODELS: tuple[ModelSpec, ...] = (
 )
 MODEL_IDS: dict[str, ModelSpec] = {spec.id: spec for spec in MODELS}
 
+logger = logging.getLogger(__name__)
+_enabled_video: tuple[str, ...] = DEFAULT_ENABLED_VIDEO
+
+
+def configure(raw: str | None) -> tuple[str, ...]:
+    """Set the enabled video models from ``POLARIS_GEN_ENABLED_VIDEO_MODELS``.
+
+    Comma separated ids (the older provider ids such as
+    ``seedance-2.0fast极速版`` also work). Blank = ``DEFAULT_ENABLED_VIDEO``.
+    An id the table does not know is logged and skipped; it never stops the
+    app. The order is kept: the first one is the default model.
+    """
+    global _enabled_video
+    wanted = [item.strip() for item in (raw or "").split(",") if item.strip()]
+    if not wanted:
+        _enabled_video = DEFAULT_ENABLED_VIDEO
+        return _enabled_video
+    found: list[str] = []
+    for item in wanted:
+        spec = for_upstream("video", item)
+        if spec is None:
+            logger.warning(
+                "POLARIS_GEN_ENABLED_VIDEO_MODELS: %s 不在模型登记表里，已忽略", item
+            )
+            continue
+        if spec.id not in found:
+            found.append(spec.id)
+    if not found:
+        logger.warning(
+            "POLARIS_GEN_ENABLED_VIDEO_MODELS 里没有可用的模型，一个视频模型都不会启用"
+        )
+    _enabled_video = tuple(found)
+    logger.info("enabled video models: %s", ", ".join(_enabled_video) or "(none)")
+    return _enabled_video
+
+
+def enabled_video_ids() -> tuple[str, ...]:
+    return _enabled_video
+
+
+def default_video() -> ModelSpec | None:
+    """The first enabled video model (configuration order)."""
+    return MODEL_IDS[_enabled_video[0]] if _enabled_video else None
+
 
 class CatalogError(Exception):
     """A request the chosen model cannot serve; becomes a 400 at the route."""
@@ -331,7 +451,9 @@ class CatalogError(Exception):
         self.message = message
 
 
-def is_enabled(spec: ModelSpec, mock: bool) -> bool:
+def is_enabled(spec: ModelSpec, mock: bool = False) -> bool:
+    if spec.kind == "video":
+        return spec.id in _enabled_video
     # 只有模拟通道的模型：开模拟时可用，方便其他线联调
     return spec.enabled or (spec.mock_only and mock)
 

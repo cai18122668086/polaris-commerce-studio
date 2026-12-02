@@ -21,6 +21,7 @@ from uuid import uuid4
 
 import httpx
 
+from . import gen_catalog as registry
 from .config import Settings
 
 logger = logging.getLogger(__name__)
@@ -65,77 +66,42 @@ class VideoModel:
     channel: str = "main"
 
 
-# 通道（new-api /v1/videos）当前提供的视频模型。新增模型只需在这里加一行。
-VIDEO_MODELS: tuple[VideoModel, ...] = (
-    VideoModel(
-        "seedance-2.0fast极速版",
-        "Seedance 2.0 极速版",
-        "出片快（约 3–4 分钟），商品还原好，带环境音",
-        (4, 5, 6, 8, 10, 12, 15),
-        ("720p",),
-        "url",
-        "wuye",
-    ),
-    VideoModel(
-        "seedance-2.0-720p",
-        "Seedance 2.0",
-        "画面更细，适合特写和质感镜头，带环境音",
-        (5, 6, 8, 10, 12, 15),
-        ("720p",),
-        "url",
-        "wuye",
-    ),
-    VideoModel(
-        "Muse-15秒",
-        "Muse 15 秒",
-        "一次直出 15 秒整段，按秒算最便宜",
-        (15,),
-        ("720p",),
-        "url",
-        "wuye",
-    ),
-    VideoModel(
-        "Muse-30秒",
-        "Muse 30 秒",
-        "一次直出 30 秒整段",
-        (30,),
-        ("720p",),
-        "url",
-        "wuye",
-    ),
-    VideoModel(
-        "Muse-60秒",
-        "Muse 60 秒",
-        "一次直出 60 秒整段",
-        (60,),
-        ("720p",),
-        "url",
-        "wuye",
-    ),
-    VideoModel(
-        "firefly-veo31-lite",
-        "Veo 3.1 Lite",
-        "画质稳、带环境音，适合产品特写与场景镜头",
-        (4, 6, 8),
-        ("720p", "1080p"),
-    ),
-    VideoModel(
-        "firefly-omniflash",
-        "Omni Flash",
-        "出片快，时长可选范围大",
-        (3, 4, 5, 6, 8, 10),
-        ("720p",),
-    ),
-    VideoModel(
-        "muse-video",
-        "Muse Video",
-        "按秒计费最便宜，排队时间较长",
-        (3, 4, 5, 6, 8, 10),
-        ("720p",),
-        "data",
-    ),
+def _from_registry(spec: registry.ModelSpec) -> VideoModel:
+    # 旧流程按上游 id 存镜头的模型（seedance-2.0fast极速版…），这里保持同一个 id
+    return VideoModel(
+        spec.upstream or spec.id,
+        spec.label,
+        spec.note,
+        spec.seconds,
+        spec.resolutions,
+        "data" if spec.reference == "data" else "url",
+        spec.channel,
+    )
+
+
+# 视频模型全部来自登记表（gen_catalog.MODELS），这里只换成旧流程用的形状。
+VIDEO_MODELS: tuple[VideoModel, ...] = tuple(
+    _from_registry(spec)
+    for spec in registry.MODELS
+    if spec.kind == "video" and spec.channel in {"main", "wuye"}
 )
 VIDEO_MODEL_IDS = {model.id: model for model in VIDEO_MODELS}
+
+
+def enabled_video_models() -> list[VideoModel]:
+    """Models the configuration enables, default first."""
+    return [
+        VIDEO_MODEL_IDS[registry.MODEL_IDS[item].upstream or item]
+        for item in registry.enabled_video_ids()
+    ]
+
+
+def default_video_model() -> str:
+    """Id (older flow's form) of the default video model; "" when none is on."""
+    spec = registry.default_video()
+    return (spec.upstream or spec.id) if spec else ""
+
+
 IMAGE_MODELS: tuple[tuple[str, str], ...] = (
     ("gpt-image-2", "GPT Image 2（商品还原最稳）"),
     ("gpt-image-2.5", "GPT Image 2.5"),
@@ -453,6 +419,9 @@ class VideoState:
 
 # 上游模型偶发用一段文字回复代替出片（同样的首帧和提示词重提通常能过）
 TEXT_REPLY = "upstream_text_reply"
+# 通道判失败时值得原样重提的错误码（对所有模型一样）。主通道的文字回复式拒绝；
+# 其他通道有已知的同类错误码时加在这里，其余失败走通用失败
+RETRY_CODES = frozenset({TEXT_REPLY})
 
 
 def failure_detail(body: Any) -> tuple[str, str]:

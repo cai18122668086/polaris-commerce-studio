@@ -25,6 +25,7 @@ from . import ecom_ref_make as make
 from . import ecom_video_pipeline as pipeline
 from . import ecom_video_provider as provider
 from . import ecom_video_routes as video_routes
+from . import gen_catalog as registry
 from .auth import SessionDependency, WorkspaceContext, require_workspace_write
 from .config import Settings
 from .ecom_ref_models import EcomRefAnalysisRecord
@@ -48,9 +49,29 @@ MAX_ANALYSIS_SECONDS = 180
 MAX_REMAKE_SECONDS = 60
 STALE = timedelta(minutes=25)
 CONSENT_TEXT = "我确认有权参考该视频，生成内容不照搬原视频的台词、人物肖像和品牌标识"
-# 用户 12-02 决定视频只用 Muse
-REF_VIDEO_MODELS = ("muse-video", "Muse-15秒", "Muse-30秒", "Muse-60秒")
-REMAKE_VIDEO_MODEL = "muse-video"
+
+
+def ref_video_models() -> list[provider.VideoModel]:
+    """Enabled video models (config order) that can start from a first frame.
+
+    Both flows redraw each shot's first frame and shoot from it, so this is a
+    capability check on the registry, not a list of names.
+    """
+    out = []
+    for model in provider.enabled_video_models():
+        spec = registry.for_upstream("video", model.id)
+        if spec is not None and spec.caps.first_frame:
+            out.append(model)
+    return out
+
+
+def default_ref_model() -> str:
+    models = ref_video_models()
+    if not models:
+        raise ApiError(503, "ECOM_VIDEO_MODEL_UNAVAILABLE", "暂时没有可用的视频模型。")
+    return models[0].id
+
+
 Market = Literal["cn", "any"]
 Aspect = Literal["9:16", "16:9"]
 RemakeKind = Literal["product", "person", "person_product", "person_product_scene"]
@@ -346,8 +367,7 @@ def catalog(request: Request, workspace: VideoWorkspace) -> dict[str, Any]:
                 "note": model.note,
                 "seconds": list(model.seconds),
             }
-            for model in provider.VIDEO_MODELS
-            if model.id in REF_VIDEO_MODELS
+            for model in ref_video_models()
         ],
         "image_models": [
             {"id": model_id, "label": label}
@@ -640,7 +660,7 @@ async def create_replicate(
     market: Annotated[Market, Form()] = "cn",
     seconds: Annotated[float, Form(ge=0, le=MAX_ANALYSIS_SECONDS)] = 0,
     aspect: Annotated[Aspect, Form()] = "9:16",
-    video_model: Annotated[str, Form(max_length=60)] = REMAKE_VIDEO_MODEL,
+    video_model: Annotated[str, Form(max_length=60)] = "",
     image_model: Annotated[str, Form(max_length=60)] = "",
     name: Annotated[str, Form(max_length=80)] = "",
 ) -> RefProject:
@@ -656,7 +676,8 @@ async def create_replicate(
             "ECOM_VIDEO_IMAGES_REQUIRED",
             f"请上传 1–{MAX_PRODUCT_IMAGES} 张商品图。",
         )
-    if video_model not in REF_VIDEO_MODELS:
+    video_model = video_model or default_ref_model()
+    if video_model not in {model.id for model in ref_video_models()}:
         raise ApiError(422, "ECOM_VIDEO_MODEL_UNKNOWN", "这个视频模型暂不可用。")
     if image_model and image_model not in dict(provider.IMAGE_MODELS):
         raise ApiError(422, "ECOM_VIDEO_MODEL_UNKNOWN", "这个生图模型暂不可用。")
@@ -756,7 +777,7 @@ async def create_remake(
             {"name": "", "info": "", "extra": note.strip()},
             {
                 "aspect": "16:9" if result.get("aspect") in {"16:9", "4:3"} else "9:16",
-                "video_model": REMAKE_VIDEO_MODEL,
+                "video_model": default_ref_model(),
                 "image_model": image_model or provider.IMAGE_MODELS[0][0],
                 "resolution": "720p",
                 "ref": {

@@ -37,7 +37,7 @@ from . import gen_billing as billing
 from .config import Settings
 from .ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
 from .errors import ApiError
-from .gen_catalog import for_upstream, quote
+from .gen_catalog import default_video, for_upstream, is_enabled, quote
 from .gen_models import GenAssetRecord
 from .models import CreditReservationRecord
 
@@ -47,7 +47,6 @@ OWNER_TYPE = "ecom_shot"
 IMAGE = "gen_image"
 VIDEO = "gen_video"
 DEFAULT_IMAGE_MODEL = "gpt-image-2"
-DEFAULT_VIDEO_MODEL = "muse-video"
 AUTO_RETRIES = 2  # 文字回复式拒绝、网关繁忙、连不上合计：同一镜头最多自动重提几次
 CONNECT_RETRIES = 1  # 其中连不上通道（可能已建任务）最多几次
 
@@ -55,28 +54,35 @@ CONNECT_RETRIES = 1  # 其中连不上通道（可能已建任务）最多几次
 # ------------------------------------------------------------------ models
 
 
+def default_video_model() -> str:
+    """The project flow's default clip model: the first one the config enables."""
+    spec = default_video()
+    return (spec.upstream or spec.id) if spec else ""
+
+
 def video_enabled(model_id: str) -> bool:
-    """Whether the project flow may offer/use this video model (登记表启用的)."""
+    """Whether the project flow may offer/use this video model (配置启用的)."""
     spec = for_upstream("video", model_id)
-    return spec is not None and spec.enabled
+    return spec is not None and is_enabled(spec)
 
 
 def check_video_model(model_id: str, *, stored: bool = False) -> None:
     """400 with a Chinese reason for a model the catalog does not enable.
 
     ``stored``: the model comes from an existing project/shot (an old project
-    saved before 12-02), so the message asks to switch the shot to Muse.
+    saved earlier, or a model switched off since), so the message asks to
+    switch the shot to a model that is on.
     """
     spec = for_upstream("video", model_id)
     if spec is None:
-        raise ApiError(400, "GEN_MODEL_UNKNOWN", "没有这个视频模型，请选 Muse。")
-    if not spec.enabled:
+        raise ApiError(400, "GEN_MODEL_UNKNOWN", "没有这个视频模型，请换一个。")
+    if not is_enabled(spec):
         raise ApiError(
             400,
             "GEN_MODEL_DISABLED",
-            f"{spec.label} 已停用，请把这个镜头换成 Muse 再生成。"
+            f"{spec.label} 暂未开放，请把这个镜头换成已开放的模型再生成。"
             if stored
-            else f"{spec.label} 已停用，请选 Muse。",
+            else f"{spec.label} 暂未开放，请换一个已开放的模型。",
         )
 
 

@@ -424,8 +424,7 @@ def catalog(request: Request, workspace: VideoWorkspace) -> dict[str, Any]:
                 "resolutions": list(model.resolutions),
                 "local_frames": model.reference == "data",
             }
-            for model in provider.VIDEO_MODELS
-            if project_billing.video_enabled(model.id)
+            for model in provider.enabled_video_models()
         ],
         "scenarios": scenarios.catalog(),
         "image_models": [
@@ -554,7 +553,7 @@ async def create_project(
         or scenarios.from_legacy(film_type)
         or (scenarios.resolve(None) if mode == "auto" else None)
     )
-    model_id = video_model or project_billing.DEFAULT_VIDEO_MODEL
+    model_id = video_model or project_billing.default_video_model()
     project_id = str(uuid4())
     directory = pipeline.project_dir(settings, project_id)
     directory.mkdir(parents=True)
@@ -848,7 +847,7 @@ def add_shot(
             role="新镜头",
             seconds=5,
             video_model=(project.settings or {}).get("video_model")
-            or project_billing.DEFAULT_VIDEO_MODEL,
+            or project_billing.default_video_model(),
         )
     )
     if project.plan_status in {"draft", "failed"}:

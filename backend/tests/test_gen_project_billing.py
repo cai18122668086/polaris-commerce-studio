@@ -243,7 +243,7 @@ def test_disabled_video_models_are_refused_everywhere(ecom):  # noqa: F811
     )
     assert response.status_code == 400
     assert response.json()["error"]["code"] == "GEN_MODEL_DISABLED"
-    assert "已停用" in response.json()["error"]["message"]
+    assert "暂未开放" in response.json()["error"]["message"]
 
     # 不带模型：默认 muse-video
     files = [("images", ("p.png", _png(), "image/png"))]
@@ -264,7 +264,7 @@ def test_disabled_video_models_are_refused_everywhere(ecom):  # noqa: F811
     assert response.status_code == 400
     assert response.json()["error"]["code"] == "GEN_MODEL_DISABLED"
 
-    # 旧项目里存着的停用模型：生成时拒绝，提示换成 Muse，不扣积分
+    # 旧项目里存着的停用模型：生成时拒绝，提示换成已开放的模型，不扣积分
     client.post(path + "/images")
     with app.state.session_factory() as session:
         row = session.get(EcomVideoShotRecord, shot["id"])
@@ -273,7 +273,7 @@ def test_disabled_video_models_are_refused_everywhere(ecom):  # noqa: F811
     before = account(app, root)
     response = client.post(path + f"/shots/{shot['id']}/video")
     assert response.status_code == 400
-    assert "换成 Muse" in response.json()["error"]["message"]
+    assert "换成已开放的模型" in response.json()["error"]["message"]
     assert account(app, root) == before
 
 

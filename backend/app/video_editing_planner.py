@@ -440,6 +440,31 @@ def normalize_response_plan(
         if scene_repairs:
             plan = SemanticPlan.model_validate(normalized)
             window_repairs.extend(scene_repairs)
+            # A scene that fell back to the plain presenter frees its sentence:
+            # a picture that had to stay off screen can now be placed there.
+            window_repairs[:] = [
+                r
+                for r in window_repairs
+                if r.get("kind") != "library_picture_not_placed"
+            ]
+            normalized, picture_repairs = place_library_pictures(
+                normalized, transcript, template, asset_cards
+            )
+            window_repairs.extend(picture_repairs)
+            if any(r["kind"] == "library_picture_placed" for r in picture_repairs):
+                plan = SemanticPlan.model_validate(normalized)
+                normalized, scene_repairs = repair_unified_beats(
+                    normalized,
+                    plan,
+                    settings.video_editing_library_dir,
+                    transcript,
+                    asset_cards,
+                    set(style.get("signature_group_ids", [])),
+                    int(style.get("minimum_signature_occurrences", 1)),
+                )
+                if scene_repairs:
+                    plan = SemanticPlan.model_validate(normalized)
+                    window_repairs.extend(scene_repairs)
     return plan, asset_repairs, window_repairs
 
 

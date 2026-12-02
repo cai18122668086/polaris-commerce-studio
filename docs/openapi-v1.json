@@ -2193,6 +2193,31 @@
         "title": "BilingualContrastGloss",
         "type": "object"
       },
+      "Body_create_analysis_api_v1_ecom_video_workspaces__workspace_id__reference_analyses_post": {
+        "properties": {
+          "consent": {
+            "default": false,
+            "title": "Consent",
+            "type": "boolean"
+          },
+          "title": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Title",
+            "type": "string"
+          },
+          "video": {
+            "contentMediaType": "application/octet-stream",
+            "title": "Video",
+            "type": "string"
+          }
+        },
+        "required": [
+          "video"
+        ],
+        "title": "Body_create_analysis_api_v1_ecom_video_workspaces__workspace_id__reference_analyses_post",
+        "type": "object"
+      },
       "Body_create_avatar_api_v1_video_studio_workspaces__workspace_id__avatar_clones_post": {
         "properties": {
           "consent": {
@@ -2438,6 +2463,167 @@
           "images"
         ],
         "title": "Body_create_project_api_v1_ecom_video_workspaces__workspace_id__projects_post",
+        "type": "object"
+      },
+      "Body_create_remake_api_v1_ecom_video_workspaces__workspace_id__reference_remake_post": {
+        "properties": {
+          "analysis_id": {
+            "maxLength": 40,
+            "title": "Analysis Id",
+            "type": "string"
+          },
+          "audio": {
+            "default": "clips",
+            "enum": [
+              "clips",
+              "original_music",
+              "mute"
+            ],
+            "title": "Audio",
+            "type": "string"
+          },
+          "auto": {
+            "default": true,
+            "title": "Auto",
+            "type": "boolean"
+          },
+          "image_model": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Image Model",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "product",
+              "person",
+              "person_product",
+              "person_product_scene"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "person": {
+            "anyOf": [
+              {
+                "contentMediaType": "application/octet-stream",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person"
+          },
+          "product": {
+            "anyOf": [
+              {
+                "contentMediaType": "application/octet-stream",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product"
+          },
+          "scene": {
+            "anyOf": [
+              {
+                "contentMediaType": "application/octet-stream",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scene"
+          }
+        },
+        "required": [
+          "analysis_id",
+          "kind"
+        ],
+        "title": "Body_create_remake_api_v1_ecom_video_workspaces__workspace_id__reference_remake_post",
+        "type": "object"
+      },
+      "Body_create_replicate_api_v1_ecom_video_workspaces__workspace_id__reference_replicate_post": {
+        "properties": {
+          "analysis_id": {
+            "maxLength": 40,
+            "title": "Analysis Id",
+            "type": "string"
+          },
+          "aspect": {
+            "default": "9:16",
+            "enum": [
+              "9:16",
+              "16:9"
+            ],
+            "title": "Aspect",
+            "type": "string"
+          },
+          "image_model": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Image Model",
+            "type": "string"
+          },
+          "images": {
+            "items": {
+              "contentMediaType": "application/octet-stream",
+              "type": "string"
+            },
+            "title": "Images",
+            "type": "array"
+          },
+          "market": {
+            "default": "cn",
+            "enum": [
+              "cn",
+              "any"
+            ],
+            "title": "Market",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Name",
+            "type": "string"
+          },
+          "requirement": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Requirement",
+            "type": "string"
+          },
+          "seconds": {
+            "default": 0,
+            "maximum": 180.0,
+            "minimum": 0.0,
+            "title": "Seconds",
+            "type": "number"
+          },
+          "video_model": {
+            "default": "muse-video",
+            "maxLength": 60,
+            "title": "Video Model",
+            "type": "string"
+          }
+        },
+        "required": [
+          "analysis_id",
+          "images",
+          "requirement"
+        ],
+        "title": "Body_create_replicate_api_v1_ecom_video_workspaces__workspace_id__reference_replicate_post",
         "type": "object"
       },
       "Body_upload_asset_api_v1_gen_workspaces__workspace_id__assets_post": {
@@ -15697,6 +15883,892 @@
         "title": "PublicGrowth",
         "type": "object"
       },
+      "RefAnalysis": {
+        "additionalProperties": false,
+        "properties": {
+          "aspect": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aspect"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "duration": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "has_audio": {
+            "default": false,
+            "title": "Has Audio",
+            "type": "boolean"
+          },
+          "hooks": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Hooks",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "music": {
+            "$ref": "#/components/schemas/RefMusic",
+            "default": {
+              "has_music": false,
+              "tempo": ""
+            }
+          },
+          "prompts": {
+            "$ref": "#/components/schemas/RefPrompts",
+            "default": {
+              "overall": "",
+              "shots": [],
+              "status": "idle"
+            }
+          },
+          "sentences": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RefSentence"
+            },
+            "title": "Sentences",
+            "type": "array"
+          },
+          "shots": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RefShot"
+            },
+            "title": "Shots",
+            "type": "array"
+          },
+          "speech": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RefWord"
+            },
+            "title": "Speech",
+            "type": "array"
+          },
+          "speech_note": {
+            "default": "",
+            "title": "Speech Note",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "default": "",
+            "title": "Summary",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "video_file": {
+            "title": "Video File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "status",
+          "stage",
+          "error",
+          "video_file",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "RefAnalysis",
+        "type": "object"
+      },
+      "RefAnalysisSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "cover": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover"
+          },
+          "duration": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration"
+          },
+          "has_prompts": {
+            "title": "Has Prompts",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "shot_count": {
+            "title": "Shot Count",
+            "type": "integer"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "status",
+          "stage",
+          "cover",
+          "duration",
+          "shot_count",
+          "has_prompts",
+          "updated_at"
+        ],
+        "title": "RefAnalysisSummary",
+        "type": "object"
+      },
+      "RefCatalog": {
+        "additionalProperties": false,
+        "properties": {
+          "aspects": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Aspects",
+            "type": "array"
+          },
+          "consent_text": {
+            "title": "Consent Text",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "image_models": {
+            "items": {
+              "$ref": "#/components/schemas/RefOption"
+            },
+            "title": "Image Models",
+            "type": "array"
+          },
+          "markets": {
+            "items": {
+              "$ref": "#/components/schemas/RefOption"
+            },
+            "title": "Markets",
+            "type": "array"
+          },
+          "max_analysis_seconds": {
+            "title": "Max Analysis Seconds",
+            "type": "integer"
+          },
+          "max_product_images": {
+            "title": "Max Product Images",
+            "type": "integer"
+          },
+          "max_remake_seconds": {
+            "title": "Max Remake Seconds",
+            "type": "integer"
+          },
+          "remake_kinds": {
+            "items": {
+              "$ref": "#/components/schemas/RefRemakeKind"
+            },
+            "title": "Remake Kinds",
+            "type": "array"
+          },
+          "video_models": {
+            "items": {
+              "$ref": "#/components/schemas/RefOption"
+            },
+            "title": "Video Models",
+            "type": "array"
+          }
+        },
+        "required": [
+          "enabled",
+          "consent_text",
+          "video_models",
+          "image_models",
+          "markets",
+          "aspects",
+          "remake_kinds",
+          "max_product_images",
+          "max_analysis_seconds",
+          "max_remake_seconds"
+        ],
+        "title": "RefCatalog",
+        "type": "object"
+      },
+      "RefComposeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "audio": {
+            "anyOf": [
+              {
+                "enum": [
+                  "clips",
+                  "original_music",
+                  "mute"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio"
+          },
+          "subtitles": {
+            "default": true,
+            "title": "Subtitles",
+            "type": "boolean"
+          }
+        },
+        "title": "RefComposeRequest",
+        "type": "object"
+      },
+      "RefFramesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "shot_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 40,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shot Ids"
+          },
+          "start_videos": {
+            "default": false,
+            "title": "Start Videos",
+            "type": "boolean"
+          }
+        },
+        "title": "RefFramesRequest",
+        "type": "object"
+      },
+      "RefLineUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "line": {
+            "maxLength": 300,
+            "title": "Line",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line"
+        ],
+        "title": "RefLineUpdate",
+        "type": "object"
+      },
+      "RefMapItem": {
+        "additionalProperties": false,
+        "properties": {
+          "change": {
+            "default": "",
+            "title": "Change",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "first_frame": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Frame"
+          },
+          "keep": {
+            "default": "",
+            "title": "Keep",
+            "type": "string"
+          },
+          "line": {
+            "default": "",
+            "title": "Line",
+            "type": "string"
+          },
+          "part": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part"
+          },
+          "parts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parts"
+          },
+          "shot_id": {
+            "title": "Shot Id",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          },
+          "target": {
+            "title": "Target",
+            "type": "number"
+          }
+        },
+        "required": [
+          "shot_id",
+          "sources",
+          "start",
+          "end",
+          "target"
+        ],
+        "title": "RefMapItem",
+        "type": "object"
+      },
+      "RefMusic": {
+        "additionalProperties": false,
+        "properties": {
+          "bpm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bpm"
+          },
+          "has_music": {
+            "default": false,
+            "title": "Has Music",
+            "type": "boolean"
+          },
+          "tempo": {
+            "default": "",
+            "title": "Tempo",
+            "type": "string"
+          }
+        },
+        "title": "RefMusic",
+        "type": "object"
+      },
+      "RefOption": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "seconds": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Seconds",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "RefOption",
+        "type": "object"
+      },
+      "RefProject": {
+        "additionalProperties": false,
+        "properties": {
+          "analysis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RefAnalysis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "analysis_id": {
+            "title": "Analysis Id",
+            "type": "string"
+          },
+          "audio": {
+            "default": "clips",
+            "enum": [
+              "clips",
+              "original_music",
+              "mute"
+            ],
+            "title": "Audio",
+            "type": "string"
+          },
+          "can_keep_music": {
+            "default": false,
+            "title": "Can Keep Music",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "replicate",
+              "remake"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "kind_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind Id"
+          },
+          "kind_label": {
+            "title": "Kind Label",
+            "type": "string"
+          },
+          "map": {
+            "items": {
+              "$ref": "#/components/schemas/RefMapItem"
+            },
+            "title": "Map",
+            "type": "array"
+          },
+          "project": {
+            "$ref": "#/components/schemas/EcomVideoProject"
+          },
+          "subtitles": {
+            "default": true,
+            "title": "Subtitles",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "kind_label",
+          "analysis_id",
+          "map",
+          "project",
+          "analysis"
+        ],
+        "title": "RefProject",
+        "type": "object"
+      },
+      "RefProjectSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "cover": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover"
+          },
+          "final_status": {
+            "title": "Final Status",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "replicate",
+              "remake"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "kind_label": {
+            "title": "Kind Label",
+            "type": "string"
+          },
+          "plan_status": {
+            "title": "Plan Status",
+            "type": "string"
+          },
+          "shot_count": {
+            "title": "Shot Count",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "kind_label",
+          "title",
+          "cover",
+          "plan_status",
+          "final_status",
+          "shot_count",
+          "updated_at"
+        ],
+        "title": "RefProjectSummary",
+        "type": "object"
+      },
+      "RefPrompts": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "overall": {
+            "default": "",
+            "title": "Overall",
+            "type": "string"
+          },
+          "shots": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Shots",
+            "type": "array"
+          },
+          "status": {
+            "default": "idle",
+            "enum": [
+              "idle",
+              "running",
+              "ready",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "RefPrompts",
+        "type": "object"
+      },
+      "RefPromptsUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "overall": {
+            "maxLength": 3000,
+            "title": "Overall",
+            "type": "string"
+          },
+          "shots": {
+            "items": {
+              "maxLength": 1500,
+              "type": "string"
+            },
+            "maxItems": 40,
+            "title": "Shots",
+            "type": "array"
+          }
+        },
+        "required": [
+          "overall",
+          "shots"
+        ],
+        "title": "RefPromptsUpdate",
+        "type": "object"
+      },
+      "RefRemakeKind": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "slots": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Slots",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "slots"
+        ],
+        "title": "RefRemakeKind",
+        "type": "object"
+      },
+      "RefSentence": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "start",
+          "end"
+        ],
+        "title": "RefSentence",
+        "type": "object"
+      },
+      "RefShot": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "default": "",
+            "title": "Action",
+            "type": "string"
+          },
+          "camera": {
+            "default": "",
+            "title": "Camera",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "first_frame": {
+            "default": "",
+            "title": "First Frame",
+            "type": "string"
+          },
+          "frame": {
+            "title": "Frame",
+            "type": "string"
+          },
+          "frames": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Frames",
+            "type": "array"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "onscreen_text": {
+            "default": "",
+            "title": "Onscreen Text",
+            "type": "string"
+          },
+          "role": {
+            "default": "",
+            "title": "Role",
+            "type": "string"
+          },
+          "scale": {
+            "default": "",
+            "title": "Scale",
+            "type": "string"
+          },
+          "scene": {
+            "default": "",
+            "title": "Scene",
+            "type": "string"
+          },
+          "speech": {
+            "default": "",
+            "title": "Speech",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          },
+          "subject": {
+            "default": "",
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "start",
+          "end",
+          "frame"
+        ],
+        "title": "RefShot",
+        "type": "object"
+      },
+      "RefWord": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          },
+          "word": {
+            "title": "Word",
+            "type": "string"
+          }
+        },
+        "required": [
+          "word",
+          "start",
+          "end"
+        ],
+        "title": "RefWord",
+        "type": "object"
+      },
       "ReferenceChoice": {
         "properties": {
           "aspect_ratio": {
@@ -28605,6 +29677,933 @@
         "summary": "Generate Videos",
         "tags": [
           "ecom-video"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/reference/analyses": {
+      "get": {
+        "operationId": "list_analyses_api_v1_ecom_video_workspaces__workspace_id__reference_analyses_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RefAnalysisSummary"
+                  },
+                  "title": "Response List Analyses Api V1 Ecom Video Workspaces  Workspace Id  Reference Analyses Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "List Analyses",
+        "tags": [
+          "ecom-reference"
+        ]
+      },
+      "post": {
+        "operationId": "create_analysis_api_v1_ecom_video_workspaces__workspace_id__reference_analyses_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_create_analysis_api_v1_ecom_video_workspaces__workspace_id__reference_analyses_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefAnalysis"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Create Analysis",
+        "tags": [
+          "ecom-reference"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/reference/analyses/{analysis_id}": {
+      "delete": {
+        "operationId": "delete_analysis_api_v1_ecom_video_workspaces__workspace_id__reference_analyses__analysis_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "analysis_id",
+            "required": true,
+            "schema": {
+              "title": "Analysis Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Delete Analysis",
+        "tags": [
+          "ecom-reference"
+        ]
+      },
+      "get": {
+        "operationId": "get_analysis_api_v1_ecom_video_workspaces__workspace_id__reference_analyses__analysis_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "analysis_id",
+            "required": true,
+            "schema": {
+              "title": "Analysis Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefAnalysis"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Get Analysis",
+        "tags": [
+          "ecom-reference"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/reference/analyses/{analysis_id}/files/{name}": {
+      "get": {
+        "operationId": "analysis_file_api_v1_ecom_video_workspaces__workspace_id__reference_analyses__analysis_id__files__name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "analysis_id",
+            "required": true,
+            "schema": {
+              "title": "Analysis Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Analysis File",
+        "tags": [
+          "ecom-reference"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/reference/analyses/{analysis_id}/prompts": {
+      "patch": {
+        "operationId": "update_prompts_api_v1_ecom_video_workspaces__workspace_id__reference_analyses__analysis_id__prompts_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "analysis_id",
+            "required": true,
+            "schema": {
+              "title": "Analysis Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefPromptsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefAnalysis"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Update Prompts",
+        "tags": [
+          "ecom-reference"
+        ]
+      },
+      "post": {
+        "operationId": "generate_prompts_api_v1_ecom_video_workspaces__workspace_id__reference_analyses__analysis_id__prompts_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "analysis_id",
+            "required": true,
+            "schema": {
+              "title": "Analysis Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefAnalysis"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Generate Prompts",
+        "tags": [
+          "ecom-reference"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/reference/analyses/{analysis_id}/retry": {
+      "post": {
+        "operationId": "retry_analysis_api_v1_ecom_video_workspaces__workspace_id__reference_analyses__analysis_id__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "analysis_id",
+            "required": true,
+            "schema": {
+              "title": "Analysis Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefAnalysis"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Retry Analysis",
+        "tags": [
+          "ecom-reference"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/reference/catalog": {
+      "get": {
+        "operationId": "catalog_api_v1_ecom_video_workspaces__workspace_id__reference_catalog_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefCatalog"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Catalog",
+        "tags": [
+          "ecom-reference"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/reference/projects": {
+      "get": {
+        "operationId": "list_ref_projects_api_v1_ecom_video_workspaces__workspace_id__reference_projects_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RefProjectSummary"
+                  },
+                  "title": "Response List Ref Projects Api V1 Ecom Video Workspaces  Workspace Id  Reference Projects Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "List Ref Projects",
+        "tags": [
+          "ecom-reference"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/reference/projects/{project_id}": {
+      "get": {
+        "operationId": "get_ref_project_api_v1_ecom_video_workspaces__workspace_id__reference_projects__project_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Get Ref Project",
+        "tags": [
+          "ecom-reference"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/reference/projects/{project_id}/compose": {
+      "post": {
+        "description": "合成：按镜头时长裁剪拼接；复刻默认烧字幕；重拍可保留原片背景音乐。",
+        "operationId": "compose_api_v1_ecom_video_workspaces__workspace_id__reference_projects__project_id__compose_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefComposeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Compose",
+        "tags": [
+          "ecom-reference"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/reference/projects/{project_id}/frames": {
+      "post": {
+        "description": "出首帧：重拍是改原片首帧，复刻是出分镜图；全部未完成的或指定的几镜。\n\n先出第一镜，其余镜头以它为人物参考，保证同一个人。可选出好后自动出片。",
+        "operationId": "remake_frames_api_v1_ecom_video_workspaces__workspace_id__reference_projects__project_id__frames_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefFramesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Remake Frames",
+        "tags": [
+          "ecom-reference"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/reference/projects/{project_id}/lines/{shot_id}": {
+      "patch": {
+        "operationId": "update_line_api_v1_ecom_video_workspaces__workspace_id__reference_projects__project_id__lines__shot_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "shot_id",
+            "required": true,
+            "schema": {
+              "title": "Shot Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefLineUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Update Line",
+        "tags": [
+          "ecom-reference"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/reference/remake": {
+      "post": {
+        "description": "参考同款重拍：参考视频 + 人物/商品/场景图 → 逐镜改首帧 → Muse 重拍 → 拼接。",
+        "operationId": "create_remake_api_v1_ecom_video_workspaces__workspace_id__reference_remake_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_create_remake_api_v1_ecom_video_workspaces__workspace_id__reference_remake_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Create Remake",
+        "tags": [
+          "ecom-reference"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/reference/replicate": {
+      "post": {
+        "description": "爆款复刻：对标视频 + 商品图 + 创作需求 → 映射成我的分镜。",
+        "operationId": "create_replicate_api_v1_ecom_video_workspaces__workspace_id__reference_replicate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_create_replicate_api_v1_ecom_video_workspaces__workspace_id__reference_replicate_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Create Replicate",
+        "tags": [
+          "ecom-reference"
         ]
       }
     },

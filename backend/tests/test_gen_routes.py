@@ -386,7 +386,7 @@ def test_concurrency_limit_keeps_the_rest_queued(gen):
 
 def test_provider_failure_refunds(gen, monkeypatch):
     client, engine, root, workspace = gen
-    monkeypatch.setattr(gen_provider, "video_status", lambda *a: "failed")
+    monkeypatch.setattr(gen_provider, "video_status", lambda *a, **k: "failed")
     job = client.post(root + "/jobs", json=video_body()).json()
     drive(client, engine)
     failed = client.get(root + f"/jobs/{job['id']}").json()
@@ -433,7 +433,7 @@ def test_download_504_is_retried_on_a_later_round(gen, monkeypatch):
 
 def test_timeout_fails_and_refunds(gen, monkeypatch):
     client, engine, root, workspace = gen
-    monkeypatch.setattr(gen_provider, "video_status", lambda *a: "pending")
+    monkeypatch.setattr(gen_provider, "video_status", lambda *a, **k: "pending")
     job = client.post(root + "/jobs", json=video_body()).json()
     drive(client, engine, rounds=2)
     assert client.get(root + f"/jobs/{job['id']}").json()["status"] == "running"

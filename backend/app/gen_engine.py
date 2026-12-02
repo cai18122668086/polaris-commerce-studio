@@ -415,7 +415,7 @@ class GenEngine:
             if task_id is None:
                 self._submit(job, spec, frame, frame_url, prepared)
                 return
-            state = provider.video_status(self.settings, spec, task_id)
+            state = provider.video_status(self.settings, spec, task_id, ref=job_id)
             if state == "failed":
                 raise EcomVideoError(
                     "GEN_GENERATION_FAILED",

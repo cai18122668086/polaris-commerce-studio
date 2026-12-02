@@ -189,12 +189,12 @@ class EcomVideoEngine:
                 )
                 return
             state = provider.video_status(
-                self.settings, task_id, str(snapshot["model"])
+                self.settings, task_id, str(snapshot["model"]), ref=shot_id
             )
             if state == "failed":
                 raise EcomVideoError(
                     "ECOM_VIDEO_GENERATION_FAILED",
-                    "这个镜头没有生成成功，可以换个模型重试。",
+                    "这个镜头没有生成成功，可以直接重试，或改一下画面描述再试。",
                 )
             if state != "done":
                 waited = (_now() - started).total_seconds()

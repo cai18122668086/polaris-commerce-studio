@@ -164,7 +164,7 @@ def video_gateway(settings: Settings, model: str) -> tuple[str, str]:
     if not settings.ecom_video_enabled or not base.startswith("https://") or not key:
         raise EcomVideoError(
             "ECOM_VIDEO_NOT_CONFIGURED",
-            f"{spec.label} 这条线路尚未配置，请换一个视频模型。",
+            f"{spec.label} 这条线路尚未配置，请联系管理员。",
         )
     return base, key
 
@@ -407,7 +407,7 @@ def submit_video(
         if "model_not_found" in response.text or "无可用渠道" in response.text:
             raise EcomVideoError(
                 "ECOM_VIDEO_MODEL_UNAVAILABLE",
-                f"{spec.label} 这条线路暂时不可用，请换一个视频模型再试。",
+                f"{spec.label} 这条线路暂时不可用，请稍后再试。",
             )
         raise EcomVideoError(
             "ECOM_VIDEO_SUBMIT_REJECTED", "视频服务没有接受这个镜头，请稍后重试。"
@@ -421,7 +421,9 @@ def submit_video(
     return task_id
 
 
-def video_status(settings: Settings, task_id: str, model: str = "") -> str:
+def video_status(
+    settings: Settings, task_id: str, model: str = "", *, ref: str = ""
+) -> str:
     """One status query: ``done`` | ``failed`` | ``pending``.
 
     The gateway answers status queries with occasional 504s; anything that is
@@ -445,7 +447,18 @@ def video_status(settings: Settings, task_id: str, model: str = "") -> str:
         return "pending"
     if status in DONE:
         return "done"
-    return "failed" if status in FAILED else "pending"
+    if status in FAILED:
+        # 通道判失败：记下它返回的原文，方便排查（响应体里没有密钥）
+        logger.warning(
+            "ecom video failed by channel ref=%s task=%s model=%s status=%s body=%s",
+            ref,
+            task_id,
+            model,
+            status,
+            response.text[:800],
+        )
+        return "failed"
+    return "pending"
 
 
 _MOCK_RENDER = threading.BoundedSemaphore(3)  # 模拟出片吃 CPU，别挤占接口

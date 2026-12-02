@@ -401,6 +401,7 @@ def catalog(request: Request, workspace: VideoWorkspace) -> dict[str, Any]:
                 "local_frames": model.reference == "data",
             }
             for model in provider.VIDEO_MODELS
+            if project_billing.video_enabled(model.id)
         ],
         "scenarios": scenarios.catalog(),
         "image_models": [
@@ -518,8 +519,8 @@ async def create_project(
         raise ApiError(422, "ECOM_VIDEO_DESCRIPTION_REQUIRED", "写一句想要的画面。")
     if scenario and scenarios.get(scenario) is None:
         raise ApiError(422, "ECOM_VIDEO_SCENARIO_UNKNOWN", "没有这个场景。")
-    if video_model and video_model not in provider.VIDEO_MODEL_IDS:
-        raise ApiError(422, "ECOM_VIDEO_MODEL_UNKNOWN", "这个视频模型暂不可用。")
+    if video_model:
+        project_billing.check_video_model(video_model)
     if image_model and image_model not in dict(provider.IMAGE_MODELS):
         raise ApiError(422, "ECOM_VIDEO_MODEL_UNKNOWN", "这个生图模型暂不可用。")
     chosen = (
@@ -529,7 +530,7 @@ async def create_project(
         or scenarios.from_legacy(film_type)
         or (scenarios.resolve(None) if mode == "auto" else None)
     )
-    model_id = video_model or provider.VIDEO_MODELS[0].id
+    model_id = video_model or project_billing.DEFAULT_VIDEO_MODEL
     project_id = str(uuid4())
     directory = pipeline.project_dir(settings, project_id)
     directory.mkdir(parents=True)
@@ -692,8 +693,7 @@ def update_settings(
     project = _own_project(session, workspace, project_id)
     options = dict(project.settings or {})
     if body.video_model is not None:
-        if body.video_model not in provider.VIDEO_MODEL_IDS:
-            raise ApiError(422, "ECOM_VIDEO_MODEL_UNKNOWN", "这个视频模型暂不可用。")
+        project_billing.check_video_model(body.video_model)
         options["video_model"] = body.video_model
         for shot in _shots(session, project.id):  # 整片换模型：未在生成的镜头一起换
             if shot.video_status != "running":
@@ -762,11 +762,8 @@ def update_shot(
     project = _own_project(session, workspace, project_id)
     shot = _own_shot(session, project, shot_id)
     changes = body.model_dump(exclude_unset=True, exclude_none=True)
-    if (
-        "video_model" in changes
-        and changes["video_model"] not in provider.VIDEO_MODEL_IDS
-    ):
-        raise ApiError(422, "ECOM_VIDEO_MODEL_UNKNOWN", "这个视频模型暂不可用。")
+    if "video_model" in changes:
+        project_billing.check_video_model(changes["video_model"])
     if "voiceover" in changes:
         lines = dict((project.analysis or {}).get("voiceover") or {})
         lines[shot.id] = changes.pop("voiceover").strip()
@@ -825,7 +822,7 @@ def add_shot(
             role="新镜头",
             seconds=5,
             video_model=(project.settings or {}).get("video_model")
-            or provider.VIDEO_MODELS[0].id,
+            or project_billing.DEFAULT_VIDEO_MODEL,
         )
     )
     if project.plan_status in {"draft", "failed"}:

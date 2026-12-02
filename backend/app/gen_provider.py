@@ -175,7 +175,7 @@ def _submit_error(spec: ModelSpec, text: str) -> EcomVideoError:
         )
     if "model_not_found" in text or "无可用渠道" in text:
         return EcomVideoError(
-            "GEN_MODEL_UNAVAILABLE", f"{spec.label} 这条线路暂时不可用，请换一个模型。"
+            "GEN_MODEL_UNAVAILABLE", f"{spec.label} 这条线路暂时不可用，请稍后再试。"
         )
     if "暂不可用" in text:
         return EcomVideoError(
@@ -191,7 +191,9 @@ def _submit_error(spec: ModelSpec, text: str) -> EcomVideoError:
     )
 
 
-def video_status(settings: Settings, spec: ModelSpec, task_id: str) -> str:
+def video_status(
+    settings: Settings, spec: ModelSpec, task_id: str, *, ref: str = ""
+) -> str:
     """``done`` | ``failed`` | ``pending``; 504 and other noise count as pending.
 
     A 5xx is retried twice right away so one gateway hiccup does not cost a
@@ -223,7 +225,18 @@ def video_status(settings: Settings, spec: ModelSpec, task_id: str) -> str:
             return "pending"
         if status in DONE:
             return "done"
-        return "failed" if status in FAILED else "pending"
+        if status in FAILED:
+            # 通道判失败：记下它返回的原文，方便排查（响应体里没有密钥）
+            logger.warning(
+                "gen video failed by channel ref=%s task=%s model=%s status=%s body=%s",
+                ref,
+                task_id,
+                spec.id,
+                status,
+                response.text[:800],
+            )
+            return "failed"
+        return "pending"
     return "pending"
 
 

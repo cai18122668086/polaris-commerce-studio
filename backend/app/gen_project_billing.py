@@ -46,6 +46,35 @@ OWNER_TYPE = "ecom_shot"
 IMAGE = "gen_image"
 VIDEO = "gen_video"
 DEFAULT_IMAGE_MODEL = "gpt-image-2"
+DEFAULT_VIDEO_MODEL = "muse-video"
+
+
+# ------------------------------------------------------------------ models
+
+
+def video_enabled(model_id: str) -> bool:
+    """Whether the project flow may offer/use this video model (登记表启用的)."""
+    spec = for_upstream("video", model_id)
+    return spec is not None and spec.enabled
+
+
+def check_video_model(model_id: str, *, stored: bool = False) -> None:
+    """400 with a Chinese reason for a model the catalog does not enable.
+
+    ``stored``: the model comes from an existing project/shot (an old project
+    saved before 12-02), so the message asks to switch the shot to Muse.
+    """
+    spec = for_upstream("video", model_id)
+    if spec is None:
+        raise ApiError(400, "GEN_MODEL_UNKNOWN", "没有这个视频模型，请选 Muse。")
+    if not spec.enabled:
+        raise ApiError(
+            400,
+            "GEN_MODEL_DISABLED",
+            f"{spec.label} 已停用，请把这个镜头换成 Muse 再生成。"
+            if stored
+            else f"{spec.label} 已停用，请选 Muse。",
+        )
 
 
 # ------------------------------------------------------------------ prices
@@ -59,12 +88,9 @@ def image_price(project: EcomVideoProjectRecord) -> int:
 
 
 def video_price(shot: EcomVideoShotRecord) -> int:
+    check_video_model(shot.video_model, stored=True)
     spec = for_upstream("video", shot.video_model)
-    if spec is None:
-        # 没登记的模型不允许免费出片
-        raise ApiError(
-            400, "GEN_MODEL_UNKNOWN", "这个视频模型没有登记价格，请换一个模型。"
-        )
+    assert spec is not None
     seconds = int(shot.seconds or spec.default_seconds or 5)
     if spec.seconds and seconds not in spec.seconds:
         seconds = min(spec.seconds, key=lambda value: abs(value - seconds))

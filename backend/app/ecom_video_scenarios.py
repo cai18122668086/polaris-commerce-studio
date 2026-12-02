@@ -193,8 +193,16 @@ def plan_brief(scenario: Scenario) -> str:
     return "\n".join(lines)
 
 
+SILENT_PEOPLE = "如有人物出镜：人物不说话，不对口型，嘴部自然闭合或微笑。"
+
+
 def video_suffix(scenario: Scenario | None) -> str:
-    """Extra words for every clip prompt of the scenario (e.g. no lip movement)."""
+    """Extra words for every clip prompt: people never talk on screen.
+
+    Muse moves people's lips when sound is on; no product shot is meant to be
+    spoken (the 口播带货 lines are dubbed afterwards), so every scenario, and
+    free creation / benchmark without one, says so.
+    """
     if scenario is not None and scenario.voiceover:
         return "人物闭口不说话，不对口型，无人声，只保留环境音。"
-    return ""
+    return SILENT_PEOPLE

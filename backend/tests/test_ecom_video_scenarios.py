@@ -82,7 +82,10 @@ def test_only_koubo_asks_for_voiceover_and_silent_people():
             assert beat.role in brief and beat.duty in brief
         assert item.tone in brief and item.people in brief
         assert (scenarios.VOICEOVER_RULE in brief) is (item.id == "koubo")
-        assert bool(scenarios.video_suffix(item)) is (item.id == "koubo")
+        suffix = scenarios.video_suffix(item)
+        assert "不对口型" in suffix, item.id  # 所有场景人物都不开口
+        assert ("无人声" in suffix) is (item.id == "koubo")
+    assert scenarios.video_suffix(None) == scenarios.SILENT_PEOPLE
     showcase = scenarios.get("showcase")
     assert showcase is not None and "不出现人物" in showcase.people
 
@@ -427,6 +430,8 @@ def test_waiting_shot_starts_from_the_previous_clip_tail(ecom):
         second = session.get(EcomVideoShotRecord, shots[1]["id"])
         assert first is not None and second is not None
         first.video_status, first.video_file = "ready", clip.name
+        # 开开关前已经出过分镜图：接上一镜不能把它弄丢
+        second.image_file, second.image_status = "shot-own.jpg", "ready"
         second.video_status = "waiting"
         session.commit()
     pipeline.release_chain(app.state.session_factory, app.state.settings, project["id"])
@@ -435,10 +440,80 @@ def test_waiting_shot_starts_from_the_previous_clip_tail(ecom):
         assert second is not None
         assert second.video_status == "running"
         assert second.image_file and second.image_file.startswith("tail-")
+        tail = second.image_file
         with Image.open(directory / second.image_file) as frame:
             assert frame.size == (720, 1280)
             pixel = frame.getpixel((360, 640))
             assert isinstance(pixel, tuple) and pixel[1] > pixel[0]
+        # 引擎出片结束（成功）后调 release_chain：原分镜图回来，尾帧记在 settings
+        second.video_status, second.video_file = "ready", "clip-b.mp4"
+        session.commit()
+    pipeline.release_chain(app.state.session_factory, app.state.settings, project["id"])
+    body = client.get(root + f"/projects/{project['id']}").json()
+    assert body["shots"][1]["image_file"] == "shot-own.jpg"
+    assert body["shots"][1]["image_status"] == "ready"
+    with _session(app) as session:
+        row = session.get(EcomVideoProjectRecord, project["id"])
+        assert row is not None
+        assert row.settings["frames"][shots[1]["id"]] == {
+            "storyboard": "shot-own.jpg",
+            "tail": tail,
+        }
+    # 关掉开关后按原分镜图出片，不再用尾帧
+    off = client.patch(
+        root + f"/projects/{project['id']}/shots/{shots[1]['id']}",
+        json={"chain_previous": False},
+    )
+    assert off.status_code == 200
+    assert off.json()["shots"][1]["image_file"] == "shot-own.jpg"
+
+
+@pytest.mark.skipif(FFMPEG is None, reason="ffmpeg not available")
+def test_chained_shot_without_storyboard_goes_back_to_none(ecom):
+    client, root, app, *_ = ecom
+    project = _create(client, root, mode="auto", scenario="demo").json()
+    shots = client.get(root + f"/projects/{project['id']}").json()["shots"]
+    client.patch(
+        root + f"/projects/{project['id']}/shots/{shots[1]['id']}",
+        json={"chain_previous": True},
+    )
+    directory = pipeline.project_dir(app.state.settings, project["id"])
+    clip = directory / "clip-a.mp4"
+    subprocess.run(
+        [
+            FFMPEG or "ffmpeg",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=0x30a050:s=360x640:d=1",
+            "-pix_fmt",
+            "yuv420p",
+            str(clip),
+        ],
+        check=True,
+    )
+    with _session(app) as session:
+        first = session.get(EcomVideoShotRecord, shots[0]["id"])
+        second = session.get(EcomVideoShotRecord, shots[1]["id"])
+        assert first is not None and second is not None
+        first.video_status, first.video_file = "ready", clip.name
+        second.image_file, second.image_status = None, "idle"
+        second.video_status = "waiting"
+        session.commit()
+    pipeline.release_chain(app.state.session_factory, app.state.settings, project["id"])
+    with _session(app) as session:
+        second = session.get(EcomVideoShotRecord, shots[1]["id"])
+        assert second is not None and second.image_file
+        # 出片失败也算结束：尾帧让出来，镜头回到「没有分镜图」
+        second.video_status, second.video_error = "failed", "上游拒绝"
+        session.commit()
+    pipeline.release_chain(app.state.session_factory, app.state.settings, project["id"])
+    shot = client.get(root + f"/projects/{project['id']}").json()["shots"][1]
+    assert shot["image_file"] is None and shot["image_status"] == "idle"
+    assert shot["video_status"] == "failed"
 
 
 def test_waiting_shot_fails_when_the_previous_clip_failed(ecom):
@@ -472,9 +547,13 @@ def test_clip_prompt_keeps_koubo_people_silent(ecom):
             .first()
         )
         assert row is not None and shot is not None
-        assert "不对口型" in pipeline.clip_prompt(row, shot)
-        row.settings = {**(row.settings or {}), "scenario": "showcase"}
-        assert "不对口型" not in pipeline.clip_prompt(row, shot)
+        assert "无人声" in pipeline.clip_prompt(row, shot)
+        row.settings = {**(row.settings or {}), "scenario": "zhongcao"}
+        prompt = pipeline.clip_prompt(row, shot)
+        assert "人物不说话" in prompt and "不对口型" in prompt
+        assert "无人声" not in prompt  # 非口播场景保留环境音
+        row.mode = "single"
+        assert scenarios.SILENT_PEOPLE in pipeline.clip_prompt(row, shot)
 
 
 def test_tail_frame_reports_a_missing_clip(tmp_path):

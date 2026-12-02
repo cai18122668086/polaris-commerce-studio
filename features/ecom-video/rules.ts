@@ -94,10 +94,16 @@ export function cardStatus(item: Pick<EcomSummary, "status" | "final_status" | "
 
 export const IMAGE_TYPES = /^image\/(jpeg|png|webp)$/;
 
-/** 单段时长 → 用哪个模型：优先能直接用本机首帧的。 */
+/** 单段时长 → 用哪个模型：按 catalog 的顺序取第一个支持这个时长的（后端把默认模型放第一个），都不支持就用第一个。 */
 export function modelFor(models: EcomVideoModel[], seconds: number) {
-  const fits = models.filter(item => item.seconds.includes(seconds));
-  return fits.find(item => item.local_frames) ?? fits[0] ?? models[0];
+  return models.find(item => item.seconds.includes(seconds)) ?? models[0];
+}
+
+/** 下拉框选项：当前值已不在 catalog 里（老项目用过的下线模型）时补一个「已下线」项，避免下拉框显示成别的模型。 */
+export function optionsWithCurrent<T extends { id: string; label: string }>(items: T[], current: string | null | undefined) {
+  const list = items.map(item => ({ id: item.id, label: item.label, retired: false }));
+  if (current && !items.some(item => item.id === current)) list.push({ id: current, label: `${current}（已下线）`, retired: true });
+  return list;
 }
 
 export function nearest(items: number[], wanted: number) {

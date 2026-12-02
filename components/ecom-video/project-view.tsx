@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUpRight, CircleAlert, Clapperboard, Copy, Download, LoaderCircle, Plus, RefreshCw, Trash2, Wand2, Waypoints, X } from "lucide-react";
 import { projectBusy, type EcomCatalog, type EcomProject, type EcomShot, type EcomVideoApi, type PolishKind } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
-import { busyNote, chainReady, chainedShot, projectProgress, shotError, shotFailed, shotWorking, singleStatus, stageLabel } from "@/features/ecom-video/rules";
+import { busyNote, chainReady, chainedShot, optionsWithCurrent, projectProgress, shotError, shotFailed, shotWorking, singleStatus, stageLabel } from "@/features/ecom-video/rules";
 import { DIGITAL_HUMAN_ROUTE, OPEN_IN_CANVAS_READY } from "./sections";
 import styles from "./ecom-video.module.css";
 
@@ -57,7 +57,7 @@ function ProjectRail({ project, catalog, api, busy, pending, top }: {
         <label className={styles.stack}><span>整片风格</span>
           <textarea rows={3} key={project.style} defaultValue={project.style} maxLength={300} placeholder="光线、色调、质感，所有镜头共用"
             onBlur={event => { if (event.target.value.trim() !== project.style) top("style", () => api.settings(project.id, { style: event.target.value.trim() })); }} /></label>
-        <div className={styles.row}><span>分镜图模型</span><select value={String(project.settings.image_model ?? "")} aria-label="分镜图模型" disabled={busy} onChange={event => top("image-model", () => api.settings(project.id, { image_model: event.target.value }))}>{catalog.image_models.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></div>
+        <div className={styles.row}><span>分镜图模型</span><select value={String(project.settings.image_model ?? "")} aria-label="分镜图模型" disabled={busy} onChange={event => top("image-model", () => api.settings(project.id, { image_model: event.target.value }))}>{optionsWithCurrent(catalog.image_models, String(project.settings.image_model ?? "")).map(item => <option key={item.id} value={item.id} disabled={item.retired}>{item.label}</option>)}</select></div>
       </section>}
       {!single && <section className={styles.group}>
         <h3>重新规划</h3>
@@ -172,7 +172,7 @@ function Inspector({ shot, index, previous, project, catalog, api, run, onClose 
       </div>}
       {!single && <div className={styles.pair}>
         <label><span>时长</span><select value={seconds} disabled={locked} onChange={event => guarded(() => api.updateShot(project.id, shot.id, { seconds: Number(event.target.value) }))}>{model?.seconds.map(item => <option key={item} value={item}>{item} 秒</option>)}</select></label>
-        <label><span>视频模型</span><select value={shot.video_model} disabled={locked} onChange={event => guarded(() => api.updateShot(project.id, shot.id, { video_model: event.target.value }))}>{catalog.video_models.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+        <label><span>视频模型</span><select value={shot.video_model} disabled={locked} onChange={event => guarded(() => api.updateShot(project.id, shot.id, { video_model: event.target.value }))}>{optionsWithCurrent(catalog.video_models, shot.video_model).map(item => <option key={item.id} value={item.id} disabled={item.retired}>{item.label}</option>)}</select></label>
       </div>}
       {!single && <ChainSwitch shot={shot} index={index} previous={previous} model={model} locked={locked} onChange={on => guarded(() => api.updateShot(project.id, shot.id, { chain_previous: on }))} />}
       {!single && !chained && templates.length > 0 && <div className={styles.templateRow}>

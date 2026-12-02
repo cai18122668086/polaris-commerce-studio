@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, ChevronDown, Film, ImagePlus, LoaderCircle, Wand2, X } from "lucide-react";
-import { CREATE_VIDEO_MODELS, type EcomCatalog, type EcomProject, type EcomScenario, type EcomVideoApi } from "@/features/ecom-video/api";
+import { type EcomCatalog, type EcomProject, type EcomScenario, type EcomVideoApi } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
 import { acceptImages, missingInput, modelFor, nearest, shotCountFor } from "@/features/ecom-video/rules";
 import { DIGITAL_HUMAN_ROUTE } from "./sections";
@@ -51,10 +51,8 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
   const free = feature.kind === "free";
   const scenario = feature.kind === "scenario" ? feature.scenario : undefined;
   const maxImages = catalog.max_product_images || MAX_IMAGES_FALLBACK;
-  const models = useMemo(() => {
-    const enabled = catalog.video_models.filter(item => CREATE_VIDEO_MODELS.includes(item.id));
-    return enabled.length ? enabled : catalog.video_models;
-  }, [catalog.video_models]);
+  // 可选模型完全由 catalog 决定（后端只放开放的模型，默认的排第一个）
+  const models = catalog.video_models;
   const lengths = useMemo(() => [...new Set(models.flatMap(item => item.seconds))].sort((a, b) => a - b), [models]);
   const segmentChoices = useMemo(() => { const list = SEGMENTS.filter(item => lengths.includes(item)); return list.length ? list : lengths; }, [lengths]);
   const middle = scenario ? (scenario.seconds[0] + scenario.seconds[1]) / 2 : 20;

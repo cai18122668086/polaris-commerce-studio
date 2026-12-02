@@ -110,6 +110,7 @@ def talk(tmp_path, monkeypatch):
             "ecom_video_mock": True,
             "video_media_dir": tmp_path / "media",
             "video_editing_ffmpeg": FFMPEG or "ffmpeg",
+            "ecom_video_mock_seconds": 0,
         }
     )
     writer = Writer()
@@ -509,6 +510,13 @@ def test_catalog_lists_the_features_and_voices(talk):
         "enabled": True,
     }
     assert [item["enabled"] for item in body["features"]] == [True] + [False] * 4
+    assert [item["id"] for item in body["features"]] == [
+        "handheld",
+        "koubo",
+        "demo",
+        "unbox",
+        "wear",
+    ]
     assert 3 <= len(body["voices"]) <= 4
     for voice in body["voices"]:
         assert set(voice) == {"id", "name", "gender", "preview_url"}
@@ -547,6 +555,7 @@ def test_create_writes_a_script_without_charging(talk):
         "voice",
         "subtitles",
         "warnings",
+        "rewrites_left",
         "lines",
     }  # 组合、范例、相似度不返回
     assert (script["chars"], script["chars_min"], script["chars_max"]) == (
@@ -574,6 +583,7 @@ def test_create_writes_a_script_without_charging(talk):
     assert project["produce"] == {
         "stage": "idle",
         "error": None,
+        "failed_stage": None,
         "started_at": None,
         "typical_seconds": 600,
         "slow_seconds": project["produce"]["slow_seconds"],
@@ -705,6 +715,8 @@ def test_rewrites_stop_at_ten(talk):
     assert blocked.status_code == 429
     assert blocked.json()["error"]["code"] == "ECOM_TALK_REWRITE_LIMIT"
     assert "已经重写了 10 次" in blocked.json()["error"]["message"]
+    last = client.get(root + f"/projects/{project['id']}").json()
+    assert last["script"]["rewrites_left"] == 0
 
 
 def test_recent_scripts_of_the_workspace_shape_the_next_one(talk):

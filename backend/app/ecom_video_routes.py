@@ -122,6 +122,8 @@ class EcomTalkScript(StrictVideoModel):
     voice: str
     subtitles: bool
     warnings: list[str] = []
+    # 「重写一版」「换场景」合计还能用几次
+    rewrites_left: int = 0
     lines: list[EcomTalkLine]
 
 
@@ -129,6 +131,9 @@ class EcomTalkProduce(StrictVideoModel):
     # idle | voice | frames | videos | compose | ready | failed
     stage: str
     error: str | None = None
+    # stage = failed 时是哪一步：voice | frames | videos | compose
+    failed_stage: str | None = None
+    # 这一次（生成、重做、换配音、改字幕）的开始时间
     started_at: datetime | None = None
     typical_seconds: int | None = None
     slow_seconds: int | None = None
@@ -340,7 +345,12 @@ def _response(
         feature=(project.settings or {}).get("feature") if talk else None,
         script=(
             EcomTalkScript(
-                **talk_script.public(talk_script_data, project.settings or {})
+                **talk_script.public(talk_script_data, project.settings or {}),
+                rewrites_left=max(
+                    0,
+                    talk_script.MAX_REWRITES
+                    - int((analysis.get("script_runs") or {}).get("rewrites") or 0),
+                ),
             )
             if talk_script_data.get("lines")
             else None

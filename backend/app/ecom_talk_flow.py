@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import importlib
 import io
-import json
 import logging
 import re
 import subprocess
@@ -82,10 +81,10 @@ FEATURES: tuple[dict[str, Any], ...] = (
         "summary": "不露脸，手拿着商品边展示边讲，像普通人在家随手拍的。",
         "enabled": True,
     },
-    {"id": "talking", "title": "口播带货", "summary": "", "enabled": False},
+    {"id": "koubo", "title": "口播带货", "summary": "", "enabled": False},
     {"id": "demo", "title": "功能演示", "summary": "", "enabled": False},
-    {"id": "unboxing", "title": "开箱", "summary": "", "enabled": False},
-    {"id": "outfit", "title": "穿搭上身", "summary": "", "enabled": False},
+    {"id": "unbox", "title": "开箱", "summary": "", "enabled": False},
+    {"id": "wear", "title": "穿搭上身", "summary": "", "enabled": False},
 )
 
 
@@ -231,9 +230,20 @@ def produce_view(
     produce = produce_of(project)
     stage, error = stage_of(project, shots)
     typical, slow = model_times(str((project.settings or {}).get("video_model") or ""))
+    failed_stage: str | None = None
+    if stage == "failed":
+        if not script_of(project).get("voice_track"):
+            failed_stage = "voice"
+        elif project.final_status == "failed":
+            failed_stage = "compose"
+        elif any(shot.image_status == "failed" for shot in shots):
+            failed_stage = "frames"
+        else:
+            failed_stage = "videos"
     return {
         "stage": stage,
         "error": error,
+        "failed_stage": failed_stage,
         "started_at": produce.get("started_at"),
         "typical_seconds": typical,
         "slow_seconds": slow,
@@ -489,6 +499,7 @@ def apply_settings(
                 revoice=True,
                 previous_voice=options.get("voice"),
                 error=None,
+                started_at=_now().isoformat(),
             )
         options["voice"] = voice
     if subtitles is not None:
@@ -502,6 +513,8 @@ def apply_settings(
         and project.final_status in {"ready", "failed"}
     ):
         project.final_status, project.final_error = "idle", None
+        produce.update(stage="compose", error=None, started_at=_now().isoformat())
+        project.settings = {**options, "produce": produce}
 
 
 def redo_frame(
@@ -525,7 +538,9 @@ def redo_frame(
     shot.video_status, shot.video_file, shot.video_error = "idle", None, None
     shot.video_task_id = None
     produce = produce_of(project)
-    produce.update(active=True, stage="frames", error=None)
+    produce.update(
+        active=True, stage="frames", error=None, started_at=_now().isoformat()
+    )
     _set_produce(project, produce)
     session.flush()
     project_billing.hold(session, project, images=[shot], videos=[shot])
@@ -543,7 +558,7 @@ def recompose(
         raise ApiError(422, "ECOM_VIDEO_NO_CLIPS", "镜头还没有全部生成好。")
     project.final_status, project.final_error = "idle", None
     produce = produce_of(project)
-    produce.update(stage="compose", error=None)
+    produce.update(stage="compose", error=None, started_at=_now().isoformat())
     _set_produce(project, produce)
 
 
@@ -690,6 +705,15 @@ def _advance(
         # ---- 合成：镜头都好了、成片不是最新
         if all(shot.video_status == "ready" for shot in shots):
             table = EcomVideoProjectRecord
+            used = script.get("final_clips")
+            if (
+                project.final_status == "ready"
+                and used
+                and used != [str(shot.video_file) for shot in shots]
+            ):
+                # 成片出过之后有镜头重做了：成片不再是最新的
+                project.final_status, project.final_started_at = "idle", None
+                session.flush()
             began = project.final_started_at
             stale = (
                 project.final_status == "running"
@@ -773,28 +797,10 @@ def sweep(factory: sessionmaker[Session], settings: Settings) -> None:
 # ------------------------------------------------------------------ 配音
 
 
-def _speed_file(settings: Settings) -> Path:
-    return Path(settings.video_media_dir) / "ecom-video" / "voice-speed.json"
-
-
-def _remembered_speed(settings: Settings, voice: str) -> float | None:
-    try:
-        value = json.loads(_speed_file(settings).read_text("utf-8")).get(voice)
-        return float(value) if value else None
-    except (OSError, ValueError, TypeError, AttributeError):
-        return None
-
-
-def _remember_speed(settings: Settings, voice: str, speed: float) -> None:
-    """这个音色上次校进去的语速档，下次从它起步（多数项目一轮就过）。"""
-    path = _speed_file(settings)
-    try:
-        known = json.loads(path.read_text("utf-8")) if path.is_file() else {}
-        known[voice] = round(float(speed), 2)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(known, ensure_ascii=False), "utf-8")
-    except (OSError, ValueError, TypeError):
-        logger.warning("ecom talk voice speed not saved")
+def channel_voice(key: str) -> str:
+    """音色目录的 key → 配音通道认的 voice_id（``speak_lines`` 要的是后者）。"""
+    voice = VOICES.get(key)
+    return str(voice["voice_id"]) if voice else key
 
 
 def run_voice(
@@ -840,13 +846,12 @@ def _run_voice(
     try:
         track = speak(
             settings,
-            voice=voice,
+            voice=channel_voice(voice),
             lines=lines,
             directory=directory,
             target_seconds=target,
-            shot_limits=limits,
-            start_speed=_remembered_speed(settings, voice),
-        )
+            shot_limits=limits,  # 硬上限：档位减 0.3 秒的余量在上面减过了
+        )  # 起步语速档由 speak_lines 自己记（每个音色上次校进去的那一档）
     except EcomVideoError as exc:
         error = exc.message
     except Exception:
@@ -926,7 +931,6 @@ def _run_voice(
             project.final_status, project.final_error = "idle", None  # 用新配音重合成
         _set_produce(project, produce)
         session.commit()
-    _remember_speed(settings, voice, float(track.speed))
 
 
 # ------------------------------------------------------------------ 首帧
@@ -1139,6 +1143,7 @@ def _run_compose(
                 stretch=detail.get("stretch"),
             )
         script["shots"] = specs
+        script["final_clips"] = used_files
         project.analysis = {
             **(project.analysis or {}),
             "script": script,
@@ -1196,7 +1201,9 @@ def measure(
     lines = list(script.get("lines") or [])
     specs = list(script.get("shots") or [])
     target = float(script.get("target_seconds") or 30)
-    duration = pipeline.probe_duration(settings, final)
+    duration = float(getattr(composed, "seconds", 0) or 0)
+    if duration <= 0:
+        duration = pipeline.probe_duration(settings, final)
     chars = int(script.get("chars") or 0)
     word = scripts.plain(str(script.get("product_word") or ""))
     full = "".join(scripts.plain(str(line["text"])) for line in lines)

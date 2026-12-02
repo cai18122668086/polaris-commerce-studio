@@ -649,3 +649,36 @@ def test_clip_length_follows_the_real_voice_not_the_estimate(talk, monkeypatch):
     # 少提交的秒数，钱也少扣
     assert account(app, root) == (START - quote["credits"] + saved(app, pid, quote), 0)
     assert saved(app, pid, quote) > 0 and live(app) == []
+
+
+def test_revoice_aims_at_the_existing_film_length_and_the_clips(talk, monkeypatch):  # noqa: F811
+    """修复轮：镜头按真实配音取了最小档位以后，换音色不能再去凑 30 秒。
+
+    真实通道上换音色曾经失败（「配音共 27.0 秒，目标 30 秒」）：每镜上限是 8 秒片段，
+    总长又要在 30±2.2 秒里，两头卡死。换音色的目标改成现有配音的总长。
+    """
+    client, root, app, _ = talk
+    project = scripted(client, root)
+    pid = project["id"]
+    assert produce(client, root, pid).status_code == 200
+    run_clips(app, monkeypatch, pid)
+    with app.state.session_factory() as session:
+        record = session.get(EcomVideoProjectRecord, pid)
+        total = record.analysis["script"]["voice_track"]["total"]
+        lengths = [int(shot.seconds) for shot in flow._ordered(session, pid)]
+    seen = {}
+    real = gen_voice.speak_lines
+
+    def spy(settings, **kwargs):
+        seen.update(kwargs)
+        return real(settings, **kwargs)
+
+    monkeypatch.setattr(gen_voice, "speak_lines", spy)
+    url = root + f"/projects/{pid}/talk"
+    changed = client.patch(url, json={"voice": flow.VOICE_IDS[1]})
+    assert changed.status_code == 200, changed.text
+    assert seen["target_seconds"] == total
+    assert seen["shot_limits"] == [value - flow.CLIP_MARGIN for value in lengths]
+    done = get(client, root, pid)
+    assert done["produce"]["stage"] == "ready" and done["produce"]["error"] is None
+    assert done["script"]["voice"] == flow.VOICE_IDS[1]

@@ -919,8 +919,12 @@ def _run_voice(
             options.get("target_seconds") or script.get("target_seconds") or 30
         )
         # 第一次配音：镜头档位还是估的，留 0.3 秒；换音色：片段已经出好、长度是
-        # 整秒，新配音只要不超过片段（留合成要的那点富余）
+        # 整秒，新配音只要不超过片段（留合成要的那点富余），成片长度以现有配音
+        # 为准（片段是按它取的档位，再去凑 30 秒会和每镜的上限打架，校不进去）
         margin = CLIP_MARGIN if produce.get("revoice") else 0.3
+        previous_total = float((script.get("voice_track") or {}).get("total") or 0)
+        if produce.get("revoice") and previous_total > 0:
+            target = previous_total
         limits = [max(1.0, int(shot.seconds) - margin) for shot in shots]
         lines = [
             line_type(text=str(line["text"]), shot=int(line["shot"]))

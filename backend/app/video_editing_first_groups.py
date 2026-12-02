@@ -25,7 +25,10 @@ PRODUCT_GROUP_ID = "product-explainer-v1"
 KNOWLEDGE_GROUP_ID = "knowledge-talk-v1"
 # Combination templates (video_editing_combo_templates) reuse this cohesive family.
 COMBO_GOODS_TEMPLATE_ID = "combo-goods-v1"
-COMBO_TEMPLATE_IDS = frozenset({COMBO_GOODS_TEMPLATE_ID})
+COMBO_GANHUO_TEMPLATE_ID = "combo-ganhuo-v1"
+COMBO_TEMPLATE_IDS = frozenset(
+    {COMBO_GOODS_TEMPLATE_ID, COMBO_GANHUO_TEMPLATE_ID}
+)
 FIRST_MOTION_GROUPS = frozenset(
     {PRODUCT_GROUP_ID, KNOWLEDGE_GROUP_ID, *COMBO_TEMPLATE_IDS}
 )

@@ -500,3 +500,330 @@ def test_unshown_pictures_are_inserted_where_the_thing_is_said():
     assert "[3:v]scale=" in graph and "between(t,1.000,2.500)" in graph
     assert graph.endswith("null[vout]")
     assert picture_graph([], 1, 1080, 1920) == "[0:v]null[vout]"
+
+
+def test_each_combo_template_has_its_own_prompt_and_goods_prompt_is_unchanged():
+    from app.video_editing_combo_templates import (
+        COMBO_EDITORIAL_PROMPTS,
+        combo_editorial_prompt,
+    )
+    from app.video_editing_first_groups import (
+        COMBO_GANHUO_TEMPLATE_ID,
+        COMBO_GOODS_TEMPLATE_ID,
+    )
+
+    assert set(COMBO_EDITORIAL_PROMPTS) == COMBO_TEMPLATE_IDS
+    assert combo_editorial_prompt(COMBO_GOODS_TEMPLATE_ID) is COMBO_EDITORIAL_PROMPT
+    ganhuo = combo_editorial_prompt(COMBO_GANHUO_TEMPLATE_ID)
+    for rule in ("句群", "观众", "最多用两次", "保留否定", "证据", "讲框架"):
+        assert rule in ganhuo
+    _, signature, members = COMBO_DEFINITIONS[COMBO_GANHUO_TEMPLATE_ID]
+    for group in signature:
+        assert group in ganhuo
+    # The prompt never offers a group the template cannot use.
+    import re
+
+    named = set(re.findall(r"[A-Z]{1,3}-[A-Z]?\d{2}", ganhuo)) - {"Z-M00"}
+    assert named <= set(members), named - set(members)
+    assert combo_editorial_prompt("knowledge-talk-v1") == ""
+
+
+def test_single_line_captions_page_each_script_line_on_its_own(monkeypatch):
+    from types import SimpleNamespace
+
+    from app import video_editing_caption_presentation as presentation
+
+    class Token(SimpleNamespace):
+        def model_copy(self, update):
+            return Token(**{**self.__dict__, **update})
+
+    class Script(SimpleNamespace):
+        def model_copy(self, update):
+            return Script(**{**self.__dict__, **update})
+
+    words = ["得先把标准", "想清楚\n", "第一条，", "品质要过得去\n", "板材"]
+    tokens = [
+        Token(id=f"t{i}", text=w, start_ms=i * 1000, end_ms=i * 1000 + 800)
+        for i, w in enumerate(words)
+    ]
+
+    def fake_rows(part, **kwargs):
+        # The pager never sees a line break and never sees two script lines.
+        assert all("\n" not in tok.text for tok in part.tokens)
+        return [
+            {
+                "text": "".join(tok.text for tok in part.tokens),
+                "start_seconds": part.tokens[0].start_ms / 1000,
+                "end_seconds": part.tokens[-1].end_ms / 1000,
+                "token_ids": [tok.id for tok in part.tokens],
+            }
+        ]
+
+    monkeypatch.setattr(presentation, "measured_caption_rows", fake_rows)
+    out = presentation.readable_caption_rows(
+        Script(duration_ms=6_000, tokens=tokens), max_chars=12, single_line=True
+    )
+    assert [r["text"] for r in out] == [
+        "得先把标准想清楚",
+        "第一条品质要过得去",
+        "板材",
+    ]
+    assert [r["token_ids"] for r in out] == [["t0", "t1"], ["t2", "t3"], ["t4"]]
+
+
+def test_single_line_captions_keep_a_short_tail_on_its_page(monkeypatch):
+    from types import SimpleNamespace
+
+    from app import video_editing_caption_presentation as presentation
+
+    rows = [
+        {
+            "text": "样子也得看得",
+            "start_seconds": 1.0,
+            "end_seconds": 2.0,
+            "token_ids": ["a"],
+        },
+        {"text": "上", "start_seconds": 3.2, "end_seconds": 3.5, "token_ids": ["b"]},
+        {
+            "text": "放在家里每天看",
+            "start_seconds": 3.6,
+            "end_seconds": 5.0,
+            "token_ids": ["c"],
+        },
+    ]
+    monkeypatch.setattr(presentation, "measured_caption_rows", lambda *a, **k: rows)
+    tokens = [SimpleNamespace(id=i, text=i) for i in "abc"]
+    out = presentation.readable_caption_rows(
+        SimpleNamespace(duration_ms=6_000, tokens=tokens),
+        max_chars=12,
+        single_line=True,
+    )
+    assert [r["text"] for r in out] == ["样子也得看得上", "放在家里每天看"]
+    assert out[0]["token_ids"] == ["a", "b"]
+
+
+def test_ganhuo_prompt_states_the_slot_limits_the_compiler_enforces():
+    from app.video_editing_combo_templates import combo_editorial_prompt
+    from app.video_editing_first_groups import COMBO_GANHUO_TEMPLATE_ID
+    from app.video_editing_unified_scenes import _TEXT_LIMITS
+
+    prompt = combo_editorial_prompt(COMBO_GANHUO_TEMPLATE_ID)
+    assert _TEXT_LIMITS["Z-M10"] == (1, 6, 13) and "action 一到六字" in prompt
+    assert _TEXT_LIMITS["Z-M03"] == (12, 5, 5, 5, 7) and "summary 一到七字" in prompt
+    assert _TEXT_LIMITS["Z-M01"] == _TEXT_LIMITS["Z-M04"] == (9, 9)
+    assert "各一到九字" in prompt and "不跨行" in prompt
+
+
+def test_ganhuo_pictures_come_on_screen_through_library_picture_groups_only(
+    monkeypatch, tmp_path
+):
+    from types import SimpleNamespace
+
+    from app import video_editing_combo_templates as combo
+    from app.video_editing_first_groups import (
+        COMBO_GANHUO_TEMPLATE_ID,
+        COMBO_GOODS_TEMPLATE_ID,
+    )
+
+    needs = [
+        {
+            "material_id": "m1",
+            "name": "客厅",
+            "first_token_id": "a",
+            "last_token_id": "b",
+            "text": "放在家里每天看",
+            "terms": [],
+        }
+    ]
+    monkeypatch.setattr(combo, "combo_material_requirements", lambda *a, **k: needs)
+    transcript = SimpleNamespace(
+        tokens=[SimpleNamespace(id="a", text="放"), SimpleNamespace(id="b", text="看")]
+    )
+
+    def plan(group, asset):
+        media = [SimpleNamespace(asset_id=asset, path="/media/x")] if asset else []
+        return SimpleNamespace(
+            beats=[
+                SimpleNamespace(
+                    group_id=group,
+                    native_text=[],
+                    native_media=media,
+                    first_token_id="a",
+                    last_token_id="b",
+                )
+            ]
+        )
+
+    cards = [{"id": "m1", "kind": "image"}]
+    with pytest.raises(ValueError, match="放素材组上屏"):
+        combo.validate_combo_plan(
+            plan("AHG-S02", None), transcript, COMBO_GANHUO_TEMPLATE_ID, cards
+        )
+    # A plain presenter beat or a text scene listing the image shows nothing.
+    with pytest.raises(ValueError):
+        combo.validate_combo_plan(
+            plan("Z-M01", "m1"), transcript, COMBO_GANHUO_TEMPLATE_ID, cards
+        )
+    combo.validate_combo_plan(
+        plan("Z-M06", "m1"), transcript, COMBO_GANHUO_TEMPLATE_ID, cards
+    )
+    # 好物种草 keeps its fail-open behaviour.
+    combo.validate_combo_plan(
+        plan("AHG-S02", None), transcript, COMBO_GOODS_TEMPLATE_ID, cards
+    )
+
+    called = []
+    monkeypatch.setattr(
+        combo,
+        "picture_inserts",
+        lambda plan, transcript, cards: called.append(cards) or [],
+    )
+    files = {"m1": {"path": str(tmp_path / "a.jpg"), "sha256": "x", "kind": "image"}}
+    combo.write_picture_inserts(
+        tmp_path, {"shots": []}, None, transcript, files, COMBO_GANHUO_TEMPLATE_ID
+    )
+    combo.write_picture_inserts(
+        tmp_path, {"shots": []}, None, transcript, files, COMBO_GOODS_TEMPLATE_ID
+    )
+    assert called[0] == [] and len(called[1]) == 1
+
+
+def test_the_same_picture_imported_twice_is_asked_for_once(monkeypatch):
+    from app import video_editing_combo_templates as combo
+    from app import video_editing_material_alignment as alignment
+
+    def row(mid, text):
+        return {
+            "material_id": mid,
+            "name": mid,
+            "kind": "image",
+            "status": "candidate",
+            "candidates": [{"first_token_id": "a", "last_token_id": "b", "text": text}],
+        }
+
+    monkeypatch.setattr(
+        alignment,
+        "alignment_input",
+        lambda transcript, cards: {
+            "materials": [
+                row("m1", "放在家里每天看"),
+                row("m2", "沙发坐感偏软"),
+                row("m3", "先量好尺寸"),
+            ]
+        },
+    )
+    cards = [
+        {"id": "m1", "sha256": "same"},
+        {"id": "m2", "sha256": "same"},
+        {"id": "m3", "sha256": "other"},
+    ]
+    assert [
+        n["material_id"] for n in combo.combo_material_requirements(None, cards)
+    ] == ["m1", "m3"]
+
+
+def test_ganhuo_places_every_matched_picture_into_the_library_relay(monkeypatch):
+    from types import SimpleNamespace
+
+    import app.video_editing_combo_templates as combo
+    from app.video_editing_contracts import SemanticBeat
+
+    words = [
+        "店里，",
+        "货全，",
+        "餐桌",
+        "是实木的，",
+        "边角",
+        "磨圆了\n",
+        "床架稳\n",
+        "到店看看\n",
+    ]
+    tokens = [
+        SimpleNamespace(id=f"t{i}", text=w, start_ms=i * 800, end_ms=i * 800 + 700)
+        for i, w in enumerate(words)
+    ]
+    transcript = SimpleNamespace(tokens=tokens, source_sha256="live")
+    cards = [
+        {"id": "source", "kind": "original_video", "sha256": "live"},
+        {"id": "table", "kind": "image", "sha256": "a"},
+    ]
+    need = {
+        "material_id": "table",
+        "name": "餐桌",
+        "first_token_id": "t2",
+        "last_token_id": "t5",
+        "text": "餐桌是实木的，边角磨圆了",
+        "terms": ["餐桌"],
+    }
+    monkeypatch.setattr(combo, "combo_material_requirements", lambda *a, **k: [need])
+    template = {"id": combo.COMBO_GANHUO_TEMPLATE_ID}
+
+    def beat(i, group, first, last):
+        return {
+            "id": f"b{i}",
+            "group_id": group,
+            "first_token_id": first,
+            "last_token_id": last,
+            "relation": "explanation",
+            "reason": "r",
+        }
+
+    raw = {
+        "beats": [
+            beat(0, "Z-M00", "t0", "t1"),
+            beat(1, "AHG-S02", "t2", "t5"),
+            beat(2, "Z-M00", "t6", "t7"),
+        ]
+    }
+    changed, repairs = combo.place_library_pictures(raw, transcript, template, cards)
+    assert [(b["id"], b["group_id"]) for b in changed["beats"]] == [
+        ("b0", "Z-M00"),
+        ("b1-picture", "Z-M06"),
+        ("b2", "Z-M00"),
+    ]
+    first, picture, last = changed["beats"]
+    # 前一句的最后一个短句、这句话、后一句的第一个短句
+    assert (first["first_token_id"], first["last_token_id"]) == ("t0", "t0")
+    assert (picture["first_token_id"], picture["last_token_id"]) == ("t1", "t6")
+    assert (last["first_token_id"], last["last_token_id"]) == ("t7", "t7")
+    assert [m["asset_id"] for m in picture["native_media"]] == [
+        "source",
+        "table",
+        "source",
+    ]
+    cuts = [
+        e["token_id"]
+        for e in picture["native_events"]
+        if e["path"].startswith("/timing/events/cuts/")
+    ]
+    assert cuts == ["t1", "t2", "t6"]
+    assert [
+        (t["first_token_id"], t["last_token_id"]) for t in picture["native_text"]
+    ] == [
+        ("t1", "t1"),
+        ("t2", "t5"),
+        ("t6", "t6"),
+    ]
+    assert repairs == [
+        {
+            "kind": "library_picture_placed",
+            "beat_id": "b1-picture",
+            "group_id": "Z-M06",
+            "material_id": "table",
+            "from_group": "AHG-S02",
+        }
+    ]
+    for row in changed["beats"]:
+        SemanticBeat.model_validate(row)
+    # 已经放过的图不再放；别的模板不动；场景组不让位
+    assert combo.place_library_pictures(changed, transcript, template, cards) == (
+        changed,
+        [],
+    )
+    assert combo.place_library_pictures(
+        raw, transcript, {"id": combo.COMBO_GOODS_TEMPLATE_ID}, cards
+    ) == (raw, [])
+    scene = {"beats": [raw["beats"][0], beat(1, "Z-M03", "t2", "t5"), raw["beats"][2]]}
+    kept, notes = combo.place_library_pictures(scene, transcript, template, cards)
+    assert kept == scene
+    assert notes[0]["reason"] == "scene_keeps_its_words:Z-M03"

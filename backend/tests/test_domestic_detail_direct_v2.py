@@ -109,8 +109,7 @@ def test_direct_retry_uses_original_brief_instead_of_invalid_legacy_candidate(cl
     before = len(gateway.planner_calls)
     response = client.post(
         f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{first['id']}/retry",
-        headers=idem(),
-        json={"scope": "failed"},
+        headers=idem(), json={"scope": "failed"},
     )
     assert response.status_code == 201, response.text
     target_id = response.json()["id"]

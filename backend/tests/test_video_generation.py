@@ -821,3 +821,4 @@ def test_credit_prices_report_only_configured_values(video_gen):
     assert priced["lipsync"] == 30
     assert priced["voice_clone"] is None
     assert "unknown" not in priced
+

@@ -177,12 +177,9 @@ def test_refuses_identity_not_mapped_by_supertokens(
 ) -> None:
     _seed_identity_and_workspace(session_factory, provider="development")
 
-    with (
-        session_factory() as session,
-        pytest.raises(
-            AssignmentError,
-            match=r"no SuperTokens JIT user found.*provider\(s\): development",
-        ),
+    with session_factory() as session, pytest.raises(
+        AssignmentError,
+        match=r"no SuperTokens JIT user found.*provider\(s\): development",
     ):
         assign_workspace_owner(
             session,
@@ -197,12 +194,9 @@ def test_refuses_inactive_user(session_factory: sessionmaker[Session]) -> None:
         user_status=UserStatus.SUSPENDED.value,
     )
 
-    with (
-        session_factory() as session,
-        pytest.raises(
-            AssignmentError,
-            match=r"is not active.*suspended",
-        ),
+    with session_factory() as session, pytest.raises(
+        AssignmentError,
+        match=r"is not active.*suspended",
     ):
         assign_workspace_owner(
             session,
@@ -214,12 +208,9 @@ def test_refuses_inactive_user(session_factory: sessionmaker[Session]) -> None:
 def test_refuses_unknown_workspace(session_factory: sessionmaker[Session]) -> None:
     _seed_identity_and_workspace(session_factory)
 
-    with (
-        session_factory() as session,
-        pytest.raises(
-            AssignmentError,
-            match="workspace 'ws_missing' was not found",
-        ),
+    with session_factory() as session, pytest.raises(
+        AssignmentError,
+        match="workspace 'ws_missing' was not found",
     ):
         assign_workspace_owner(
             session,

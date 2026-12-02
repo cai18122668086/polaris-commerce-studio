@@ -12,9 +12,8 @@ from jsonschema import Draft202012Validator
 from app.aurora_detail_runtime import normalize_native_plan_for_harness
 
 CASES = json.loads(
-    (
-        Path(__file__).parent / "fixtures/domestic_detail/deferred_claim_cases.json"
-    ).read_text(encoding="utf-8")
+    (Path(__file__).parent / "fixtures/domestic_detail/deferred_claim_cases.json")
+    .read_text(encoding="utf-8")
 )["cases"]
 
 
@@ -41,23 +40,15 @@ def test_source_deferred_reasons_survive_normalization(case: dict) -> None:
     assert normalize_native_plan_for_harness(normalized) == normalized
 
 
-@pytest.mark.parametrize(
-    "disposition,claim_id",
-    [
-        ("LEAD", "F01"),
-        ("SUPPORT", "F02"),
-        ("CONTEXT_ONLY", "F02"),
-    ],
-)
+@pytest.mark.parametrize("disposition,claim_id", [
+    ("LEAD", "F01"), ("SUPPORT", "F02"), ("CONTEXT_ONLY", "F02"),
+])
 def test_explicit_selected_claims_preserve_their_contract(
-    disposition: str,
-    claim_id: str,
+    disposition: str, claim_id: str,
 ) -> None:
     claim = {
-        "claim_id": claim_id,
-        "disposition": disposition,
-        "module_ids": ["M01"],
-        "rationale": "A verified fact supports this screen.",
+        "claim_id": claim_id, "disposition": disposition,
+        "module_ids": ["M01"], "rationale": "A verified fact supports this screen.",
         "defer_reason_code": "NOT_DEFERRED",
     }
     normalized = normalize_native_plan_for_harness(claim_plan(claim))
@@ -80,8 +71,7 @@ def detail_harness():
         / "skill_sources/aurora-domestic-ecommerce-detail-page/scripts"
     )
     previous = {
-        name: module
-        for name, module in sys.modules.items()
+        name: module for name, module in sys.modules.items()
         if name == "runtime" or name.startswith("runtime.")
     }
     for name in previous:
@@ -115,18 +105,12 @@ def coverage_schema_errors(claim: dict) -> list:
     return list(validator.iter_errors(claim))
 
 
-@pytest.mark.parametrize(
-    "reason",
-    [
-        "CONFLICTING_FACT",
-        "HIGH_RISK_UNDOCUMENTED",
-        "UNSUPPORTED_INVENTION",
-        "IMMATERIAL_DUPLICATE",
-    ],
-)
+@pytest.mark.parametrize("reason", [
+    "CONFLICTING_FACT", "HIGH_RISK_UNDOCUMENTED",
+    "UNSUPPORTED_INVENTION", "IMMATERIAL_DUPLICATE",
+])
 def test_every_allowed_deferred_reason_is_preserved_and_accepted(
-    detail_harness,
-    reason: str,
+    detail_harness, reason: str,
 ) -> None:
     claim = {**CASES[0]["claim"], "defer_reason_code": reason}
     normalized = normalize_native_plan_for_harness(claim_plan(claim))
@@ -139,9 +123,7 @@ def test_every_allowed_deferred_reason_is_preserved_and_accepted(
 @pytest.mark.parametrize("disposition", ["LEAD", "SUPPORT", "CONTEXT_ONLY", "DEFERRED"])
 @pytest.mark.parametrize("reason", ["MISSING", None, "", "UNKNOWN_FUTURE_REASON", 7])
 def test_missing_and_unknown_reasons_are_not_invented_or_promoted(
-    detail_harness,
-    disposition: str,
-    reason: object,
+    detail_harness, disposition: str, reason: object,
 ) -> None:
     claim = {
         "claim_id": "F03" if disposition == "DEFERRED" else "F01",
@@ -162,19 +144,14 @@ def test_missing_and_unknown_reasons_are_not_invented_or_promoted(
     assert normalize_native_plan_for_harness(normalized) == normalized
 
 
-@pytest.mark.parametrize(
-    "disposition,reason",
-    [
-        ("DEFERRED", "NOT_DEFERRED"),
-        ("LEAD", "UNSUPPORTED_INVENTION"),
-        ("SUPPORT", "HIGH_RISK_UNDOCUMENTED"),
-        ("CONTEXT_ONLY", "CONFLICTING_FACT"),
-    ],
-)
+@pytest.mark.parametrize("disposition,reason", [
+    ("DEFERRED", "NOT_DEFERRED"),
+    ("LEAD", "UNSUPPORTED_INVENTION"),
+    ("SUPPORT", "HIGH_RISK_UNDOCUMENTED"),
+    ("CONTEXT_ONLY", "CONFLICTING_FACT"),
+])
 def test_contradictory_known_reasons_remain_rejected(
-    detail_harness,
-    disposition: str,
-    reason: str,
+    detail_harness, disposition: str, reason: str,
 ) -> None:
     claim = {
         "claim_id": "F03" if disposition == "DEFERRED" else "F01",

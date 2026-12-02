@@ -31,7 +31,9 @@ def _create_account(client, **overrides: Any) -> dict[str, Any]:
 
 def _manager(client, account: dict[str, Any]) -> EcommerceSessionManager:
     manager = EcommerceSessionManager(
-        client.app.state.settings.ecommerce_session_dir / "accounts" / account["id"],
+        client.app.state.settings.ecommerce_session_dir
+        / "accounts"
+        / account["id"],
         platform="taobao",
         session_profile=account["profile_id"],
     )
@@ -222,7 +224,8 @@ def test_expired_login_session_is_marked_expired(client) -> None:
     assert response.status_code == 200
     assert response.json()["data"]["loginSession"]["status"] == "expired"
     assert (
-        response.json()["data"]["loginSession"]["errorCode"] == "LOGIN_SESSION_EXPIRED"
+        response.json()["data"]["loginSession"]["errorCode"]
+        == "LOGIN_SESSION_EXPIRED"
     )
 
 
@@ -362,7 +365,8 @@ def test_login_responses_do_not_expose_sensitive_browser_details(client) -> None
     assert "profile_path" not in body
     assert "password" not in body
     assert (
-        str(Path(client.app.state.settings.ecommerce_session_dir)) not in response.text
+        str(Path(client.app.state.settings.ecommerce_session_dir))
+        not in response.text
     )
 
 

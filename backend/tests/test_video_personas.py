@@ -80,7 +80,9 @@ def test_personas_are_isolated_per_user(video_gen):
         # 同一工作区的成员身份不足以看到别人的固定形象
         # （PostgreSQL 强制 owner_user_id 外键，所以先建一个真实用户）
         session.add(
-            UserRecord(id="different-owner", auth_provider="test", auth_subject="other")
+            UserRecord(
+                id="different-owner", auth_provider="test", auth_subject="other"
+            )
         )
         session.flush()
         session.get(VideoPersonaRecord, mine["id"]).owner_user_id = "different-owner"

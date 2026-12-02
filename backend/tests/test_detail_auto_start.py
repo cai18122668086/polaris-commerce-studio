@@ -39,17 +39,10 @@ def refined_png(client, monkeypatch):
         output = BytesIO()
         Image.new("RGB", (1440, 1920), (30, 60, 90)).save(output, "PNG")
         data = output.getvalue()
-        return replace(
-            result,
-            artifact=ProviderArtifact(
-                payload=data,
-                filename="synthetic.png",
-                content_type="image/png",
-                width=1440,
-                height=1920,
-                sha256=hashlib.sha256(data).hexdigest(),
-            ),
-        )
+        return replace(result, artifact=ProviderArtifact(
+            payload=data, filename="synthetic.png", content_type="image/png",
+            width=1440, height=1920, sha256=hashlib.sha256(data).hexdigest(),
+        ))
 
     monkeypatch.setattr(gateway, "edit", edit)
 
@@ -63,12 +56,8 @@ def reverse_keys(value):
 
 
 def test_new_website_defaults_to_auto_but_explicit_manual_and_legacy_survive():
-    common = dict(
-        product_name="test",
-        platform_code="tmall",
-        market_region="domestic",
-        page_count=8,
-    )
+    common = dict(product_name="test", platform_code="tmall",
+                  market_region="domestic", page_count=8)
     assert DetailPackConfiguration(
         **common, detail_skill="refined"
     ).auto_start_after_plan
@@ -95,10 +84,8 @@ def test_refined_confirmation_survives_jsonb_order_and_preserves_old_document(
         label, sep, raw = paragraph.partition("：")
         if sep:
             with suppress(ValueError):
-                paragraphs[index] = (
-                    label
-                    + sep
-                    + json.dumps(reverse_keys(json.loads(raw)), ensure_ascii=False)
+                paragraphs[index] = label + sep + json.dumps(
+                    reverse_keys(json.loads(raw)), ensure_ascii=False
                 )
     approval["document_markdown"] = "\n\n".join(paragraphs)
     approval["document_sha256"] = hashlib.sha256(
@@ -119,8 +106,7 @@ def test_refined_confirmation_survives_jsonb_order_and_preserves_old_document(
     job["plan"]["payload"] = payload
     response = client.post(
         f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}/plan/confirm",
-        headers=idem(),
-        json=confirmation(job),
+        headers=idem(), json=confirmation(job),
     )
     assert response.status_code == 202, response.text
     assert response.json()["plan"]["payload"]["refined_approval"] == approval
@@ -130,25 +116,24 @@ def test_refined_confirmation_survives_jsonb_order_and_preserves_old_document(
 def test_refined_automatic_plan_generates_once_without_confirm_api(client, refined_png):
     job = create(client, count=1, auto_start=True)
     dispatch_pending(client)
-    current = client.get(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}").json()
+    current = client.get(
+        f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}"
+    ).json()
     assert current["status"] == "completed", current
     assert current["plan"]["confirmed_at"]
-    assert (
-        current["plan"]["payload"]["automatic_plan_confirmation"]["confirmation_source"]
-        == "task_submission_default"
-    )
+    assert current["plan"]["payload"]["automatic_plan_confirmation"][
+        "confirmation_source"
+    ] == "task_submission_default"
     gateway = _gateway(client)
     before = len(gateway.image_calls)
     assert before == 1
     asyncio.run(client.app.state.task_runner.run(job["id"]))
     assert len(gateway.image_calls) == before
     with client.app.state.session_factory() as db:
-        audits = db.scalars(
-            select(AuditEventRecord).where(
-                AuditEventRecord.action == "detail_plan.auto_confirmed",
-                AuditEventRecord.resource_id == job["id"],
-            )
-        ).all()
+        audits = db.scalars(select(AuditEventRecord).where(
+            AuditEventRecord.action == "detail_plan.auto_confirmed",
+            AuditEventRecord.resource_id == job["id"],
+        )).all()
         assert len(audits) == 1
 
 
@@ -185,9 +170,9 @@ def test_six_automatic_detail_jobs_can_enter_generation_together(
             return await original(request)
 
         monkeypatch.setattr(gateway, "edit", edit)
-        return await asyncio.gather(
-            *(client.app.state.task_runner.run(job["id"]) for job in jobs)
-        )
+        return await asyncio.gather(*(
+            client.app.state.task_runner.run(job["id"]) for job in jobs
+        ))
 
     assert asyncio.run(run_both()) == ["completed"] * 6
     assert entered == {job["id"] for job in jobs}

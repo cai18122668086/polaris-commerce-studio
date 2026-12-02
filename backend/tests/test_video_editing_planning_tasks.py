@@ -1757,6 +1757,7 @@ def test_active_works_include_planning_waiting_for_the_user(
     assert items[0]["preview"] is None
 
 
+
 def test_same_request_never_bills_twice_across_preparations(
     video, tmp_path, monkeypatch
 ):

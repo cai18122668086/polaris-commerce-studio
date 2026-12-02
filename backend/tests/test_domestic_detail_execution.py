@@ -44,16 +44,13 @@ from tests.test_api import WORKSPACE_ID, dispatch_pending, idem, upload_asset
 
 AUTO_CONFIRM_ACTION = "detail_plan.auto_confirmed"
 
-
 @pytest.fixture
 def legacy_whole_plan_path(client, monkeypatch):
     """Retain coverage of existing saved-candidate completion and retry behavior."""
     planner = client.app.state.task_runner.coordinator.detail_planner
-    monkeypatch.setattr(
-        type(planner.domestic),
-        "_bounded_authoring_request",
-        lambda self, request: request,
-    )
+    monkeypatch.setattr(type(planner.domestic), "_bounded_authoring_request", lambda self, request: request)
+
+
 
 
 def _create_detail_job(
@@ -128,9 +125,7 @@ def _aurora_approval_payload(planned: dict[str, object]) -> dict[str, object]:
     assert isinstance(aurora, dict)
     return {
         "approval_protocol": payload["native_approval"]["version"],
-        "native_approval_document_sha256": payload["native_approval"][
-            "document_sha256"
-        ],
+        "native_approval_document_sha256": payload["native_approval"]["document_sha256"],
         "expected_revision": plan["revision"],
         "approval_text": "我已审阅完整 group→screen 审批包，并批准按 3:8 pair 画布生成。",
         "approval_document_sha256": aurora["approval_document_sha256"],
@@ -159,7 +154,9 @@ def test_domestic_valid_plan_requires_approval_then_waits_for_final_review(
 
     dispatch_count = dispatch_pending(client)
     assert dispatch_count in (0, 1)
-    planned = client.get(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}").json()
+    planned = client.get(
+        f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}"
+    ).json()
 
     assert planned["status"] == JobStatus.AWAITING_CONFIRMATION.value
     assert planned["plan"]["confirmed_at"] is None
@@ -239,7 +236,10 @@ def test_domestic_plan_commit_recovery_preserves_confirmation_gate(
     gateway = _gateway(client)
 
     assert coordinator.prepare(str(job["id"])) == JobStatus.PLANNING
-    assert asyncio.run(planner.plan(str(job["id"]))) == JobStatus.AWAITING_CONFIRMATION
+    assert (
+        asyncio.run(planner.plan(str(job["id"])))
+        == JobStatus.AWAITING_CONFIRMATION
+    )
     with client.app.state.session_factory() as session:
         plan = session.scalar(
             select(JobPlanRecord).where(JobPlanRecord.job_id == job["id"])
@@ -251,7 +251,9 @@ def test_domestic_plan_commit_recovery_preserves_confirmation_gate(
 
     client.app.state.settings.max_image_pixels = 6_000_000
     client.app.state.storage.validator.max_image_pixels = 6_000_000
-    planned = client.get(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}").json()
+    planned = client.get(
+        f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}"
+    ).json()
     confirmed = client.post(
         f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}/plan/confirm",
         headers=idem(),
@@ -283,7 +285,9 @@ def test_domestic_unsupported_platform_fails_before_planner_provider_call(
     gateway = _gateway(client)
 
     assert dispatch_pending(client) == 1
-    failed = client.get(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}").json()
+    failed = client.get(
+        f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}"
+    ).json()
 
     assert failed["status"] == JobStatus.FAILED.value
     assert failed["error_code"] == "DETAIL_PLATFORM_UNSUPPORTED"
@@ -306,7 +310,9 @@ def test_domestic_auto_start_false_stops_at_confirmation_gate(
     gateway = _gateway(client)
 
     assert dispatch_pending(client) == 1
-    current = client.get(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}").json()
+    current = client.get(
+        f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}"
+    ).json()
 
     assert current["status"] == JobStatus.AWAITING_CONFIRMATION.value
     assert len(gateway.planner_calls) == 6
@@ -330,17 +336,16 @@ def test_domestic_invalid_plan_never_reaches_image_provider(
     )
 
     assert dispatch_pending(client) == 1
-    failed = client.get(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}").json()
+    failed = client.get(
+        f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}"
+    ).json()
 
     assert failed["status"] == JobStatus.FAILED.value
     assert failed["error_code"] == "AURORA_PLAN_SCHEMA_INVALID"
     # Invalid root contracts stop after one targeted campaign repair, before
     # any of the eight module-completion calls or image generation can start.
     assert len(gateway.planner_calls) == 3
-    assert (
-        gateway.planner_calls[-1].planning_profile
-        == "aurora_domestic_campaign_completion"
-    )
+    assert gateway.planner_calls[-1].planning_profile == "aurora_domestic_campaign_completion"
     assert gateway.image_calls == []
     assert failed["plan"]["validation_status"] == PlanValidationStatus.INVALID.value
     assert _auto_confirm_audit_count(client, str(job["id"])) == 0
@@ -348,8 +353,7 @@ def test_domestic_invalid_plan_never_reaches_image_provider(
 
 @pytest.mark.usefixtures("legacy_whole_plan_path")
 def test_domestic_missing_campaign_contracts_repair_before_modules_and_preserve_valid_values(
-    client: TestClient,
-    monkeypatch,
+    client: TestClient, monkeypatch,
 ) -> None:
     gateway = _gateway(client)
     original_plan = gateway.plan
@@ -371,33 +375,21 @@ def test_domestic_missing_campaign_contracts_repair_before_modules_and_preserve_
 
     monkeypatch.setattr(gateway, "plan", incomplete_plan)
     source = upload_asset(client, filename="missing-campaign.png")
-    job = _create_detail_job(
-        client, source["id"], market_region="domestic", auto_start_after_plan=False
-    )
+    job = _create_detail_job(client, source["id"], market_region="domestic", auto_start_after_plan=False)
     dispatch_pending(client)
     planned = client.get(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}").json()
     assert planned["status"] == JobStatus.AWAITING_CONFIRMATION.value
-    assert [r.planning_profile for r in gateway.planner_calls] == [
-        "aurora_domestic_intake",
-        "aurora_domestic_detail",
-        "aurora_domestic_campaign_completion",
-    ]
+    assert [r.planning_profile for r in gateway.planner_calls] == ["aurora_domestic_intake", "aurora_domestic_detail", "aurora_domestic_campaign_completion"]
     payload = planned["plan"]["payload"]
     assert len(payload["usage"]["planner"]) == 3
-    assert (
-        payload["usage"]["planner"][2]["phase"] == "aurora_domestic_campaign_completion"
-    )
-    assert (
-        payload["groups"][0]["plan_protocol_fields"]["aurora_plan"]["campaign_thesis"]
-        == "保留原始有效的商品购买叙事。"
-    )
+    assert payload["usage"]["planner"][2]["phase"] == "aurora_domestic_campaign_completion"
+    assert payload["groups"][0]["plan_protocol_fields"]["aurora_plan"]["campaign_thesis"] == "保留原始有效的商品购买叙事。"
     assert gateway.image_calls == []
 
 
 @pytest.mark.usefixtures("legacy_whole_plan_path")
 def test_domestic_harness_preflight_repairs_bad_claim_mapping_before_approval(
-    client: TestClient,
-    monkeypatch,
+    client: TestClient, monkeypatch,
 ) -> None:
     gateway = _gateway(client)
     original_plan = gateway.plan
@@ -408,46 +400,25 @@ def test_domestic_harness_preflight_repairs_bad_claim_mapping_before_approval(
             return result
         payload = deepcopy(result.payload)
         if request.planning_profile == "aurora_domestic_detail":
-            payload["output_strategy"]["claim_coverage"].append(
-                {
-                    "claim_id": "F99",
-                    "disposition": "LEAD",
-                    "module_ids": [],
-                    "rationale": "无商品证据和已批准事实的错误声明",
-                    "defer_reason_code": "NOT_DEFERRED",
-                }
-            )
+            payload["output_strategy"]["claim_coverage"].append({
+                "claim_id": "F99", "disposition": "LEAD", "module_ids": [],
+                "rationale": "无商品证据和已批准事实的错误声明", "defer_reason_code": "NOT_DEFERRED",
+            })
         elif request.planning_profile == "aurora_domestic_plan_repair":
             # The actual error needs only a corrected coverage list; the
             # already authored eight screens must survive a partial response.
-            payload = {
-                "output_strategy": {
-                    "claim_coverage": payload["output_strategy"]["claim_coverage"]
-                }
-            }
+            payload = {"output_strategy": {"claim_coverage": payload["output_strategy"]["claim_coverage"]}}
         return replace(result, payload=payload)
 
     monkeypatch.setattr(gateway, "plan", unmapped_plan)
     source = upload_asset(client, filename="mapping-preflight.png")
-    job = _create_detail_job(
-        client, source["id"], market_region="domestic", auto_start_after_plan=False
-    )
+    job = _create_detail_job(client, source["id"], market_region="domestic", auto_start_after_plan=False)
     dispatch_pending(client)
     planned = client.get(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}").json()
     assert planned["status"] == JobStatus.AWAITING_CONFIRMATION.value
-    assert [r.planning_profile for r in gateway.planner_calls] == [
-        "aurora_domestic_intake",
-        "aurora_domestic_detail",
-        "aurora_domestic_plan_repair",
-    ]
-    assert "selected claim F99 needs at least one assigned module" in str(
-        gateway.planner_calls[-1].product_information
-    )
-    original_snapshot = (
-        detail_workspace(str(job["id"]))
-        / "planning"
-        / "aurora_domestic_plan_repair-campaign-request.json"
-    )
+    assert [r.planning_profile for r in gateway.planner_calls] == ["aurora_domestic_intake", "aurora_domestic_detail", "aurora_domestic_plan_repair"]
+    assert "selected claim F99 needs at least one assigned module" in str(gateway.planner_calls[-1].product_information)
+    original_snapshot = detail_workspace(str(job["id"])) / "planning" / "aurora_domestic_plan_repair-campaign-request.json"
     before = json.loads(original_snapshot.read_text(encoding="utf-8"))
     assert before["plan"]["modules"][0]["duty"]
     assert "F99" in str(before["validation_errors"])
@@ -457,43 +428,23 @@ def test_domestic_harness_preflight_repairs_bad_claim_mapping_before_approval(
 
 
 def test_partial_plan_repair_preserves_other_modules_and_matches_stable_ids() -> None:
-    original = {
-        "modules": [
-            {
-                "id": "M01",
-                "duty": "首屏",
-                "proof": {"visible": "原图外观", "relation": "完整产品"},
-            },
-            {
-                "id": "M02",
-                "duty": "细节",
-                "proof": {"visible": "开孔", "relation": "局部"},
-            },
-        ]
-    }
-    repaired = _merge_aurora_plan_repair(
-        original, {"modules": [{"id": "M02", "proof": {"relation": "开孔与接口对应"}}]}
-    )
+    original = {"modules": [
+        {"id": "M01", "duty": "首屏", "proof": {"visible": "原图外观", "relation": "完整产品"}},
+        {"id": "M02", "duty": "细节", "proof": {"visible": "开孔", "relation": "局部"}},
+    ]}
+    repaired = _merge_aurora_plan_repair(original, {"modules": [{"id": "M02", "proof": {"relation": "开孔与接口对应"}}]})
     assert repaired["modules"][0] == original["modules"][0]
-    assert repaired["modules"][1] == {
-        "id": "M02",
-        "duty": "细节",
-        "proof": {"visible": "开孔", "relation": "开孔与接口对应"},
-    }
+    assert repaired["modules"][1] == {"id": "M02", "duty": "细节", "proof": {"visible": "开孔", "relation": "开孔与接口对应"}}
     assert original["modules"][1]["proof"]["relation"] == "局部"
     for patches in ([{"id": "M99"}], [{"id": "M02"}, {"id": "M02"}]):
         with pytest.raises(XingheAgentError, match="unknown or duplicate module ID"):
             _merge_aurora_plan_repair(original, {"modules": patches})
 
 
-@pytest.mark.parametrize(
-    "mode", ["patch", "zero_calls", "full", "stale_source", "pair_order"]
-)
+@pytest.mark.parametrize("mode", ["patch", "zero_calls", "full", "stale_source", "pair_order"])
 @pytest.mark.usefixtures("legacy_whole_plan_path")
 def test_failed_planning_retry_recovers_verified_candidate_without_rebilling_old_calls(
-    client: TestClient,
-    monkeypatch,
-    mode: str,
+    client: TestClient, monkeypatch, mode: str,
 ) -> None:
     gateway = _gateway(client)
     original_plan = gateway.plan
@@ -507,44 +458,32 @@ def test_failed_planning_retry_recovers_verified_candidate_without_rebilling_old
         if request.planning_profile == "aurora_domestic_detail":
             authored_module.update(deepcopy(payload["modules"][2]))
             if mode == "pair_order":
-                payload["output_strategy"]["continuous_pair_rendering"]["pair_ids"][2][
-                    "module_ids"
-                ] = ["M04", "M05"]
+                payload["output_strategy"]["continuous_pair_rendering"]["pair_ids"][2]["module_ids"] = ["M04", "M05"]
         elif request.planning_profile == "aurora_domestic_modules_completion":
             payload = {"modules": [deepcopy(authored_module)]}
         elif request.planning_profile == "aurora_domestic_plan_repair":
             payload = {"modules": [{"id": "M03", "expression": {}}]}
         for module in payload["modules"]:
             if module.get("id") == "M03":
-                module["expression"]["evidence_subject_policy"] = (
-                    "UNKNOWN_EVIDENCE_POLICY"
-                )
+                module["expression"]["evidence_subject_policy"] = "UNKNOWN_EVIDENCE_POLICY"
         return replace(result, payload=payload)
 
     monkeypatch.setattr(gateway, "plan", invalid_policy)
     asset = upload_asset(client, filename=f"planning-recovery-{mode}.png")
-    job = _create_detail_job(
-        client, asset["id"], market_region="domestic", auto_start_after_plan=False
-    )
+    job = _create_detail_job(client, asset["id"], market_region="domestic", auto_start_after_plan=False)
     dispatch_pending(client)
     failed = client.get(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}").json()
     assert failed["status"] == "failed"
     assert failed["error_code"] == "AURORA_PLAN_SCHEMA_INVALID"
     assert gateway.planner_calls[-1].planning_profile == "aurora_domestic_plan_repair"
     with client.app.state.session_factory() as session:
-        prior = session.scalar(
-            select(JobPlanRecord).where(JobPlanRecord.job_id == job["id"])
-        )
+        prior = session.scalar(select(JobPlanRecord).where(JobPlanRecord.job_id == job["id"]))
         if mode in {"zero_calls", "stale_source", "pair_order"}:
             payload = deepcopy(prior.payload)
             if mode in {"zero_calls", "pair_order"}:
-                payload["rejected_aurora_plan"]["modules"][2]["expression"][
-                    "evidence_subject_policy"
-                ] = "PRODUCT_DETAIL_DOMINANT"
+                payload["rejected_aurora_plan"]["modules"][2]["expression"]["evidence_subject_policy"] = "PRODUCT_DETAIL_DOMINANT"
             else:
-                payload["groups"][0]["ordered_sources"][0]["sha256"] = (
-                    "stale-source-hash"
-                )
+                payload["groups"][0]["ordered_sources"][0]["sha256"] = "stale-source-hash"
             prior.payload = payload
             prior.payload_hash = canonical_hash(payload)
             session.commit()
@@ -553,9 +492,7 @@ def test_failed_planning_retry_recovers_verified_candidate_without_rebilling_old
     async def recover(request):
         if request.planning_profile == "aurora_domestic_intake":
             return await original_plan(request)
-        assert mode != "zero_calls", (
-            "A migrated valid checkpoint must make no provider call"
-        )
+        assert mode != "zero_calls", "A migrated valid checkpoint must make no provider call"
         if mode in {"patch", "pair_order"}:
             assert request.planning_profile == "aurora_domestic_plan_repair"
             if mode == "patch":
@@ -568,40 +505,14 @@ def test_failed_planning_retry_recovers_verified_candidate_without_rebilling_old
             assert request.planning_profile == "aurora_domestic_detail"
         result = await original_plan(request)
         if mode == "patch":
-            result = replace(
-                result,
-                payload={
-                    "modules": [
-                        {
-                            "id": "M03",
-                            "expression": {
-                                "evidence_subject_policy": "CLAIM_OBJECT_DOMINANT"
-                            },
-                        }
-                    ]
-                },
-            )
+            result = replace(result, payload={"modules": [{"id": "M03", "expression": {"evidence_subject_policy": "CLAIM_OBJECT_DOMINANT"}}]})
         elif mode == "pair_order":
-            result = replace(
-                result,
-                payload={
-                    "output_strategy": {
-                        "continuous_pair_rendering": {
-                            "pair_ids": result.payload["output_strategy"][
-                                "continuous_pair_rendering"
-                            ]["pair_ids"]
-                        }
-                    }
-                },
-            )
+            result = replace(result, payload={"output_strategy": {"continuous_pair_rendering": {"pair_ids": result.payload["output_strategy"]["continuous_pair_rendering"]["pair_ids"]}}})
         return result
 
     monkeypatch.setattr(gateway, "plan", recover)
-    response = client.post(
-        f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}/retry",
-        headers=idem(),
-        json={"scope": "full" if mode == "full" else "failed"},
-    )
+    response = client.post(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}/retry",
+        headers=idem(), json={"scope": "full" if mode == "full" else "failed"})
     assert response.status_code == 201, response.text
     target_id = response.json()["id"]
     dispatch_pending(client)
@@ -612,9 +523,7 @@ def test_failed_planning_retry_recovers_verified_candidate_without_rebilling_old
     assert len(gateway.planner_calls) - old_call_count == expected_new_calls
     assert len(payload["usage"]["planner"]) == expected_new_calls
     assert payload["metrics"]["usage_missing_count"] == 0
-    assert ("planning_recovery" in payload) == (
-        mode in {"patch", "zero_calls", "pair_order"}
-    )
+    assert ("planning_recovery" in payload) == (mode in {"patch", "zero_calls", "pair_order"})
     if mode in {"patch", "zero_calls", "pair_order"}:
         assert payload["planning_recovery"]["source_job_id"] == job["id"]
         assert payload["planning_recovery"]["provider_request_count"] == 0
@@ -623,9 +532,7 @@ def test_failed_planning_retry_recovers_verified_candidate_without_rebilling_old
 
 @pytest.mark.parametrize("pixel_failure", ["string_legibility", "seam", "identity"])
 def test_native_string_audit_failures_allow_one_repair_then_finish_all_eight_screens(
-    client: TestClient,
-    monkeypatch,
-    pixel_failure,
+    client: TestClient, monkeypatch, pixel_failure,
 ) -> None:
     async def review(self, request, native_request, sources, artifact):
         del request, sources
@@ -633,12 +540,9 @@ def test_native_string_audit_failures_allow_one_repair_then_finish_all_eight_scr
         if native_request["pair_id"] == "P01":
             judgment["status"] = "MATERIAL_FAIL"
             judgment["checks"]["legibility"] = {
-                "pass": False,
-                "visible_evidence": "首对图片右侧的小字有一处笔画粘连，需要保留为审计问题。",
+                "pass": False, "visible_evidence": "首对图片右侧的小字有一处笔画粘连，需要保留为审计问题。",
             }
-            judgment["material_failures"] = [
-                "首对图片右侧的小字有一处笔画粘连，需要保留为审计问题。"
-            ]
+            judgment["material_failures"] = ["首对图片右侧的小字有一处笔画粘连，需要保留为审计问题。"]
             if pixel_failure == "seam":
                 judgment["internal_seam_evidence"]["hard_cut_absent"] = False
                 judgment["internal_seam_evidence"]["method_specific_pass"] = False
@@ -646,13 +550,9 @@ def test_native_string_audit_failures_allow_one_repair_then_finish_all_eight_scr
                 judgment["identity_silhouette"]["shape_consistent"] = False
         return self._normalize_native_pair_judgment(judgment, native_request, artifact)
 
-    monkeypatch.setattr(
-        XingheImageProvider, "_native_detail_judgment_with_review", review
-    )
+    monkeypatch.setattr(XingheImageProvider, "_native_detail_judgment_with_review", review)
     source = upload_asset(client, filename="string-audit-failures.png")
-    job = _create_detail_job(
-        client, source["id"], market_region="domestic", auto_start_after_plan=False
-    )
+    job = _create_detail_job(client, source["id"], market_region="domestic", auto_start_after_plan=False)
     client.app.state.settings.max_image_pixels = 6_000_000
     client.app.state.storage.validator.max_image_pixels = 6_000_000
     dispatch_pending(client)
@@ -660,8 +560,7 @@ def test_native_string_audit_failures_allow_one_repair_then_finish_all_eight_scr
     assert planned["status"] == JobStatus.AWAITING_CONFIRMATION.value
     confirmed = client.post(
         f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}/plan/confirm",
-        headers=idem(),
-        json=_aurora_approval_payload(planned),
+        headers=idem(), json=_aurora_approval_payload(planned),
     )
     assert confirmed.status_code == 202, confirmed.text
     dispatch_pending(client)
@@ -669,33 +568,15 @@ def test_native_string_audit_failures_allow_one_repair_then_finish_all_eight_scr
     assert result["status"] == JobStatus.AWAITING_FINAL_REVIEW.value
     assert all(item["status"] == "succeeded" for item in result["items"])
     assert len(_gateway(client).image_calls) == 5
-    native = json.loads(
-        (detail_workspace(job["id"]) / "session.json").read_text(encoding="utf-8")
-    )
+    native = json.loads((detail_workspace(job["id"]) / "session.json").read_text(encoding="utf-8"))
     first_pair = native["modules"][:2]
-    assert [module["status"] for module in first_pair] == [
-        "COMPLETE_WITH_RESIDUALS"
-    ] * 2
+    assert [module["status"] for module in first_pair] == ["COMPLETE_WITH_RESIDUALS"] * 2
     assert all(len(module["attempts"]) == 2 for module in first_pair)
     if pixel_failure == "seam":
-        assert all(
-            module["attempts"][-1]["judgment"]["internal_seam_evidence"][
-                "hard_cut_absent"
-            ]
-            is False
-            for module in first_pair
-        )
+        assert all(module["attempts"][-1]["judgment"]["internal_seam_evidence"]["hard_cut_absent"] is False for module in first_pair)
     elif pixel_failure == "identity":
-        assert all(
-            module["attempts"][-1]["judgment"]["identity_silhouette"][
-                "shape_consistent"
-            ]
-            is False
-            for module in first_pair
-        )
-    session = json.loads(
-        (detail_workspace(str(job["id"])) / "session.json").read_text(encoding="utf-8")
-    )
+        assert all(module["attempts"][-1]["judgment"]["identity_silhouette"]["shape_consistent"] is False for module in first_pair)
+    session = json.loads((detail_workspace(str(job["id"])) / "session.json").read_text(encoding="utf-8"))
     assert all(m["status"] == "COMPLETE_WITH_RESIDUALS" for m in session["modules"][:2])
     assert all(m["cycle_attempt_count"] == 2 for m in session["modules"][:2])
     assert "笔画粘连" in str(session["modules"][0]["residual_issues"])
@@ -707,132 +588,80 @@ def test_native_string_audit_failures_allow_one_repair_then_finish_all_eight_scr
     requests = session["generation_requests"]
     assert len({row["request"] for row in requests}) == 5
     for row in requests:
-        assert (
-            hashlib.sha256(Path(row["request"]).read_bytes()).hexdigest()
-            == row["request_sha256"]
-        )
+        assert hashlib.sha256(Path(row["request"]).read_bytes()).hexdigest() == row["request_sha256"]
     first_attempts = session["modules"][0]["attempts"]
     assert len({row["source_image"] for row in first_attempts}) == 2
     for row in first_attempts:
-        assert (
-            hashlib.sha256(Path(row["source_image"]).read_bytes()).hexdigest()
-            == row["source_image_sha256"]
-        )
+        assert hashlib.sha256(Path(row["source_image"]).read_bytes()).hexdigest() == row["source_image_sha256"]
 
 
-def test_failed_detail_retry_recovers_audited_prefix_and_native_pair_without_new_calls(
-    client, monkeypatch
-):
+
+def test_failed_detail_retry_recovers_audited_prefix_and_native_pair_without_new_calls(client, monkeypatch):
     from botocore.exceptions import ClientError
 
     source = upload_asset(client, filename="checkpoint-detail-retry.png")
-    job = _create_detail_job(
-        client, source["id"], market_region="domestic", auto_start_after_plan=False
-    )
+    job = _create_detail_job(client, source["id"], market_region="domestic", auto_start_after_plan=False)
     client.app.state.settings.max_image_pixels = 6_000_000
     client.app.state.storage.validator.max_image_pixels = 6_000_000
     dispatch_pending(client)
     planned = client.get(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}").json()
-    confirmed = client.post(
-        f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}/plan/confirm",
-        headers=idem(),
-        json=_aurora_approval_payload(planned),
-    )
+    confirmed = client.post(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}/plan/confirm", headers=idem(), json=_aurora_approval_payload(planned))
     assert confirmed.status_code == 202
     dispatch_pending(client)
     checkpoint_path = detail_workspace(job["id"]) / "session.json"
     checkpoint = json.loads(checkpoint_path.read_text(encoding="utf-8"))
     checkpoint["state"], checkpoint["current_index"] = "AUTHORIZED", 6
     for module in checkpoint["modules"][6:]:
-        module.update(
-            status="PENDING", accepted_asset=None, attempts=[], cycle_attempt_count=0
-        )
-    checkpoint_path.write_text(
-        json.dumps(checkpoint, ensure_ascii=False), encoding="utf-8"
-    )
+        module.update(status="PENDING", accepted_asset=None, attempts=[], cycle_attempt_count=0)
+    checkpoint_path.write_text(json.dumps(checkpoint, ensure_ascii=False), encoding="utf-8")
     with client.app.state.session_factory() as db:
         original = db.get(JobRecord, job["id"])
         original.status, original.stage = "partial", "partial"
         original.succeeded_item_count, original.failed_item_count = 4, 1
         original.finished_at = utc_now()
-        items = db.scalars(
-            select(JobItemRecord)
-            .where(JobItemRecord.job_id == job["id"])
-            .order_by(JobItemRecord.ordinal)
-        ).all()
+        items = db.scalars(select(JobItemRecord).where(JobItemRecord.job_id == job["id"]).order_by(JobItemRecord.ordinal)).all()
         for index, item in enumerate(items[4:], start=4):
             item.status = "failed" if index == 4 else "skipped"
-            item.error_code = (
-                "PROVIDER_OUTCOME_UNKNOWN"
-                if index == 4
-                else "AURORA_DETAIL_SEQUENCE_HALTED"
-            )
+            item.error_code = "PROVIDER_OUTCOME_UNKNOWN" if index == 4 else "AURORA_DETAIL_SEQUENCE_HALTED"
         db.commit()
     before = len(_gateway(client).image_calls)
-    retried = client.post(
-        f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}/retry",
-        headers=idem(),
-        json={"scope": "failed"},
-    )
+    retried = client.post(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}/retry", headers=idem(), json={"scope": "failed"})
     assert retried.status_code == 201, retried.text
     target = retried.json()
     original_read = client.app.state.storage.read_bytes
-
     async def s3_missing_response(key):
         try:
             return await original_read(key)
         except FileNotFoundError as exc:
             raise ClientError({"Error": {"Code": "NoSuchKey"}}, "GetObject") from exc
-
     monkeypatch.setattr(client.app.state.storage, "read_bytes", s3_missing_response)
     dispatch_pending(client)
     result = client.get(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{target['id']}").json()
     assert result["status"] == "awaiting_final_review", result
-    assert [item["status"] for item in result["items"]] == ["reused"] * 4 + [
-        "succeeded"
-    ] * 4
+    assert [item["status"] for item in result["items"]] == ["reused"] * 4 + ["succeeded"] * 4
     assert len(_gateway(client).image_calls) - before == 1
     assert len(_gateway(client).planner_calls) == 6
     assert json.loads(checkpoint_path.read_text(encoding="utf-8")) == checkpoint
 
 
-def test_failed_detail_retry_restores_all_halted_screens_and_reuses_approved_plan(
-    client,
-):
+def test_failed_detail_retry_restores_all_halted_screens_and_reuses_approved_plan(client):
     source = upload_asset(client, filename="halted-detail-retry.png")
-    job = _create_detail_job(
-        client, source["id"], market_region="domestic", auto_start_after_plan=False
-    )
+    job = _create_detail_job(client, source["id"], market_region="domestic", auto_start_after_plan=False)
     dispatch_pending(client)
     planned = client.get(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}").json()
-    confirmed = client.post(
-        f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}/plan/confirm",
-        headers=idem(),
-        json=_aurora_approval_payload(planned),
-    )
+    confirmed = client.post(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}/plan/confirm",
+        headers=idem(), json=_aurora_approval_payload(planned))
     assert confirmed.status_code == 202
     with client.app.state.session_factory() as db:
         original = db.get(JobRecord, job["id"])
         original.status, original.stage = "failed", "failed"
         original.finished_at = utc_now()
-        items = db.scalars(
-            select(JobItemRecord)
-            .where(JobItemRecord.job_id == job["id"])
-            .order_by(JobItemRecord.ordinal)
-        ).all()
+        items = db.scalars(select(JobItemRecord).where(JobItemRecord.job_id == job["id"]).order_by(JobItemRecord.ordinal)).all()
         for index, item in enumerate(items):
             item.status = "failed" if index == 0 else "skipped"
-            item.error_code = (
-                "AURORA_NATIVE_PAIR_AUDIT_FAILED"
-                if index == 0
-                else "AURORA_DETAIL_SEQUENCE_HALTED"
-            )
+            item.error_code = "AURORA_NATIVE_PAIR_AUDIT_FAILED" if index == 0 else "AURORA_DETAIL_SEQUENCE_HALTED"
         db.commit()
-    retried = client.post(
-        f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}/retry",
-        headers=idem(),
-        json={"scope": "failed"},
-    )
+    retried = client.post(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}/retry", headers=idem(), json={"scope": "failed"})
     assert retried.status_code == 201, retried.text
     target = retried.json()
     assert [item["status"] for item in target["items"]] == ["pending"] * 8
@@ -849,8 +678,7 @@ def test_failed_detail_retry_restores_all_halted_screens_and_reuses_approved_pla
 
 @pytest.mark.usefixtures("legacy_whole_plan_path")
 def test_missing_middle_module_completes_only_that_id_without_reordering(
-    client: TestClient,
-    monkeypatch,
+    client: TestClient, monkeypatch,
 ) -> None:
     gateway = _gateway(client)
     original_plan = gateway.plan
@@ -871,26 +699,18 @@ def test_missing_middle_module_completes_only_that_id_without_reordering(
 
     monkeypatch.setattr(gateway, "plan", missing_middle)
     source = upload_asset(client, filename="middle-module.png")
-    job = _create_detail_job(
-        client, source["id"], market_region="domestic", auto_start_after_plan=False
-    )
+    job = _create_detail_job(client, source["id"], market_region="domestic", auto_start_after_plan=False)
     dispatch_pending(client)
     planned = client.get(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}").json()
     assert planned["status"] == JobStatus.AWAITING_CONFIRMATION.value
-    assert [r.planning_profile for r in gateway.planner_calls] == [
-        "aurora_domestic_intake",
-        "aurora_domestic_detail",
-        "aurora_domestic_modules_completion",
-    ]
+    assert [r.planning_profile for r in gateway.planner_calls] == ["aurora_domestic_intake", "aurora_domestic_detail", "aurora_domestic_modules_completion"]
     assert len(planned["plan"]["payload"]["usage"]["planner"]) == 3
 
 
 @pytest.mark.parametrize("evidence_shape", ["text", "list", "object"])
 @pytest.mark.usefixtures("legacy_whole_plan_path")
 def test_authored_visual_evidence_reaches_real_harness_without_replanning(
-    client: TestClient,
-    monkeypatch,
-    evidence_shape: str,
+    client: TestClient, monkeypatch, evidence_shape: str,
 ) -> None:
     gateway = _gateway(client)
     original_plan = gateway.plan
@@ -919,24 +739,19 @@ def test_authored_visual_evidence_reaches_real_harness_without_replanning(
 
     monkeypatch.setattr(gateway, "plan", authored_evidence)
     source = upload_asset(client, filename=f"evidence-{evidence_shape}.png")
-    job = _create_detail_job(
-        client, source["id"], market_region="domestic", auto_start_after_plan=False
-    )
+    job = _create_detail_job(client, source["id"], market_region="domestic", auto_start_after_plan=False)
     dispatch_pending(client)
     planned = client.get(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}").json()
     assert planned["status"] == JobStatus.AWAITING_CONFIRMATION.value
     assert len(gateway.planner_calls) == 2
     native = normalize_native_plan_for_harness(authored)
-    assert all(
-        m["visual_evidence"]["visible_content"] == [note] for m in native["modules"]
-    )
+    assert all(m["visual_evidence"]["visible_content"] == [note] for m in native["modules"])
     assert gateway.image_calls == []
 
 
 @pytest.mark.usefixtures("legacy_whole_plan_path")
 def test_module_repair_receives_the_actual_invalid_enum_and_path(
-    client: TestClient,
-    monkeypatch,
+    client: TestClient, monkeypatch,
 ) -> None:
     gateway = _gateway(client)
     original_plan = gateway.plan
@@ -949,15 +764,9 @@ def test_module_repair_receives_the_actual_invalid_enum_and_path(
         payload = deepcopy(result.payload)
         if request.planning_profile == "aurora_domestic_detail":
             healthy_module.update(deepcopy(payload["modules"][1]))
-            payload["modules"][1]["secondary_subject_classes"] = [
-                "MATERIAL_OR_INGREDIENT"
-            ]
+            payload["modules"][1]["secondary_subject_classes"] = ["MATERIAL_OR_INGREDIENT"]
         elif request.planning_profile == "aurora_domestic_modules_completion":
-            issues = next(
-                v
-                for v in request.product_information
-                if v.startswith("VALIDATION_ERRORS_JSON=")
-            )
+            issues = next(v for v in request.product_information if v.startswith("VALIDATION_ERRORS_JSON="))
             assert "/modules/1/secondary_subject_classes/0" in issues
             assert "MATERIAL_OR_INGREDIENT" in issues
             assert "INGREDIENT_OR_MATERIAL" in issues
@@ -966,17 +775,11 @@ def test_module_repair_receives_the_actual_invalid_enum_and_path(
 
     monkeypatch.setattr(gateway, "plan", invalid_enum)
     source = upload_asset(client, filename="enum-error-context.png")
-    job = _create_detail_job(
-        client, source["id"], market_region="domestic", auto_start_after_plan=False
-    )
+    job = _create_detail_job(client, source["id"], market_region="domestic", auto_start_after_plan=False)
     dispatch_pending(client)
     planned = client.get(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}").json()
     assert planned["status"] == JobStatus.AWAITING_CONFIRMATION.value
-    assert [r.planning_profile for r in gateway.planner_calls] == [
-        "aurora_domestic_intake",
-        "aurora_domestic_detail",
-        "aurora_domestic_modules_completion",
-    ]
+    assert [r.planning_profile for r in gateway.planner_calls] == ["aurora_domestic_intake", "aurora_domestic_detail", "aurora_domestic_modules_completion"]
     assert "TARGET_MODULE_ID=M02" in gateway.planner_calls[-1].product_information
     assert gateway.image_calls == []
 
@@ -997,7 +800,9 @@ def test_domestic_product_and_style_sources_keep_distinct_durable_roles(
 
     assert dispatch_pending(client) == 1
     assert len(gateway.planner_calls) == 6
-    planned = client.get(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}").json()
+    planned = client.get(
+        f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}"
+    ).json()
     assert planned["status"] == JobStatus.AWAITING_CONFIRMATION.value
     client.app.state.settings.max_image_pixels = 6_000_000
     client.app.state.storage.validator.max_image_pixels = 6_000_000
@@ -1008,13 +813,14 @@ def test_domestic_product_and_style_sources_keep_distinct_durable_roles(
     )
     assert confirmed.status_code == 202, confirmed.text
     assert dispatch_pending(client) == 1
-    reviewed = client.get(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}").json()
+    reviewed = client.get(
+        f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}"
+    ).json()
     assert reviewed["status"] == JobStatus.AWAITING_FINAL_REVIEW.value
     assert len(gateway.image_calls) == 4
-    assert [source.source_role for source in gateway.planner_calls[0].sources] == [
-        "product_reference",
-        "style_reference",
-    ]
+    assert [
+        source.source_role for source in gateway.planner_calls[0].sources
+    ] == ["product_reference", "style_reference"]
     image_roles = [source.source_role for source in gateway.image_calls[0].sources]
     assert "format_canvas" not in image_roles
     assert image_roles[0] == "product_reference"
@@ -1074,7 +880,9 @@ def test_domestic_protocol_fields_are_preserved_and_compiled_into_prompt() -> No
         domestic_protocol=True,
     )
     payload = deepcopy(_fake_plan(request))
-    payload["analysis"]["buyer_demand_map"] = {"priority": ["trust", "proof"]}
+    payload["analysis"]["buyer_demand_map"] = {
+        "priority": ["trust", "proof"]
+    }
     payload["analysis"]["information_confidence"] = {
         "visible": ["shape"],
         "needs_confirmation": ["material"],
@@ -1170,16 +978,14 @@ def test_domestic_protocol_fields_survive_planning_and_reach_generation(
     assert plan is not None
     assert item is not None
     group = plan.payload["groups"][0]
-    assert "aurora_plan" in group["plan_protocol_fields"], sorted(
-        group["plan_protocol_fields"]
-    )
-    assert "campaign_thesis" in group["plan_protocol_fields"]["aurora_plan"], sorted(
-        group["plan_protocol_fields"]["aurora_plan"]
-    )
+    assert "aurora_plan" in group["plan_protocol_fields"], sorted(group["plan_protocol_fields"])
+    assert "campaign_thesis" in group["plan_protocol_fields"]["aurora_plan"], sorted(group["plan_protocol_fields"]["aurora_plan"])
     assert group["plan_protocol_fields"]["aurora_plan"]["campaign_thesis"] == (
         "以真实可见结构回答买家信任问题。"
     )
-    assert "aurora_module" in plan.payload["pages"][0], sorted(plan.payload["pages"][0])
+    assert "aurora_module" in plan.payload["pages"][0], sorted(
+        plan.payload["pages"][0]
+    )
     assert plan.payload["pages"][0]["aurora_module"]["visual_proof_direction"] == (
         "展示可见结构证据"
     )
@@ -1240,7 +1046,9 @@ def test_domestic_internal_empty_product_name_uses_visible_product_fallback(
 
     assert dispatch_pending(client) == 1
     gateway = _gateway(client)
-    planned = client.get(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}").json()
+    planned = client.get(
+        f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}"
+    ).json()
     assert planned["status"] == JobStatus.AWAITING_CONFIRMATION.value
     client.app.state.settings.max_image_pixels = 6_000_000
     client.app.state.storage.validator.max_image_pixels = 6_000_000
@@ -1251,7 +1059,9 @@ def test_domestic_internal_empty_product_name_uses_visible_product_fallback(
     )
     assert confirmed.status_code == 202, confirmed.text
     assert dispatch_pending(client) == 1
-    reviewed = client.get(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}").json()
+    reviewed = client.get(
+        f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}"
+    ).json()
     assert reviewed["status"] == JobStatus.AWAITING_FINAL_REVIEW.value
     assert gateway.planner_calls[0].product_name == (
         "visible product from supplied images"
@@ -1272,7 +1082,9 @@ def test_international_plan_requires_confirmation_then_waits_for_manual_qa(
     gateway = _gateway(client)
 
     assert dispatch_pending(client) == 1
-    planned = client.get(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}").json()
+    planned = client.get(
+        f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}"
+    ).json()
     assert planned["status"] == JobStatus.AWAITING_CONFIRMATION.value
     assert planned["plan"]["confirmed_at"] is None
     assert len(gateway.planner_calls) == 1
@@ -1296,7 +1108,9 @@ def test_international_plan_requires_confirmation_then_waits_for_manual_qa(
     assert confirmed.json()["status"] == JobStatus.PROCESSING.value
     assert dispatch_pending(client) == 1
 
-    completed = client.get(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}").json()
+    completed = client.get(
+        f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}"
+    ).json()
     assert completed["status"] == JobStatus.AWAITING_FINAL_REVIEW.value
     assert completed["stage"] == "awaiting_user_final_review"
     assert len(gateway.image_calls) == 8
@@ -1352,103 +1166,57 @@ def test_compact_completion_module_merges_without_runtime_derived_fields() -> No
     assert accepted is not None and accepted["id"] == "M01"
     assert bare is not None and bare["lead_conclusion"] == module["lead_conclusion"]
     assert _accept_aurora_completion_module({"modules": [foreign]}, "M01") is None
-    assert (
-        _accept_aurora_completion_module(
-            {"analysis": {}, "plan": {"screens": []}},
-            "M01",
-        )
-        is None
-    )
+    assert _accept_aurora_completion_module(
+        {"analysis": {}, "plan": {"screens": []}},
+        "M01",
+    ) is None
     prompt = _planner_prompt(request)
     assert "plan_format=COMPACT_V1_3" in prompt
     assert "Do not emit runtime-derived" in prompt
 
 
-@pytest.mark.parametrize(
-    "region, expected_requests", [("domestic", 37), ("international", 17)]
-)
-def test_detail_provider_reservation_covers_bounded_authoring_and_pixel_reviews(
-    monkeypatch, region, expected_requests
-):
+@pytest.mark.parametrize("region, expected_requests", [("domestic", 37), ("international", 17)])
+def test_detail_provider_reservation_covers_bounded_authoring_and_pixel_reviews(monkeypatch, region, expected_requests):
     import app.routes_v1 as routes
 
     captured = {}
-    monkeypatch.setattr(
-        routes, "_ensure_detail_skill_provider_enabled", lambda *args: None
-    )
-    monkeypatch.setattr(
-        routes,
-        "reserve_provider_job_quota",
-        lambda session, **kwargs: captured.update(kwargs),
-    )
-    settings = SimpleNamespace(
-        task_runner="tengli",
-        tengli_planner_reserve_micros=250000,
-        tengli_daily_budget_usd=100,
-        tengli_monthly_budget_usd=1000,
-        tengli_daily_request_limit=1000,
-    )
-    request = SimpleNamespace(
-        app=SimpleNamespace(state=SimpleNamespace(settings=settings))
-    )
-    job = JobRecord(
-        id="job_reservation",
-        type="detail_pack",
-        expected_item_count=8,
+    monkeypatch.setattr(routes, "_ensure_detail_skill_provider_enabled", lambda *args: None)
+    monkeypatch.setattr(routes, "reserve_provider_job_quota", lambda session, **kwargs: captured.update(kwargs))
+    settings = SimpleNamespace(task_runner="tengli", tengli_planner_reserve_micros=250000,
+        tengli_daily_budget_usd=100, tengli_monthly_budget_usd=1000, tengli_daily_request_limit=1000)
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(settings=settings)))
+    job = JobRecord(id="job_reservation", type="detail_pack", expected_item_count=8,
         estimated_cost_max_micros=720000,
-        configuration={
-            "input": {"product_groups": [{"group_key": "primary"}]},
-            "settings": {"market_region": region, "page_count": 8},
-        },
-    )
+        configuration={"input": {"product_groups": [{"group_key": "primary"}]},
+                       "settings": {"market_region": region, "page_count": 8}})
     routes._reserve_real_provider_job_if_enabled(None, request, job, "user_test")
     assert captured["provider_request_count"] == expected_requests
     if region == "domestic":
         assert captured["estimated_cost_micros"] >= 19 * 250000 + 8 * 90000
 
 
-def test_full_pair_retry_uses_new_canvas_while_second_slice_only_retry_uses_source_canvas(
-    client,
-):
+def test_full_pair_retry_uses_new_canvas_while_second_slice_only_retry_uses_source_canvas(client):
     from app.domain import RetryScope
     from app.routes_v1 import _copy_job_for_retry, _copy_job_relations_for_retry
 
     source = upload_asset(client, filename="retry-canvas-source.png")
-    job = _create_detail_job(
-        client, source["id"], market_region="domestic", auto_start_after_plan=False
-    )
+    job = _create_detail_job(client, source["id"], market_region="domestic", auto_start_after_plan=False)
     dispatch_pending(client)
     with client.app.state.session_factory() as session:
         source_job = session.get(JobRecord, job["id"])
-        items = session.scalars(
-            select(JobItemRecord)
-            .where(JobItemRecord.job_id == job["id"])
-            .order_by(JobItemRecord.ordinal)
-        ).all()
-        full = _copy_job_for_retry(
-            session, source_job, RetryScope.FULL, [i.id for i in items]
-        )
+        items = session.scalars(select(JobItemRecord).where(JobItemRecord.job_id == job["id"]).order_by(JobItemRecord.ordinal)).all()
+        full = _copy_job_for_retry(session, source_job, RetryScope.FULL, [i.id for i in items])
         session.add(full)
         session.flush()
         _copy_job_relations_for_retry(session, source_job, full, [i.id for i in items])
-        second = _copy_job_for_retry(
-            session, source_job, RetryScope.SELECTED, [items[1].id]
-        )
+        second = _copy_job_for_retry(session, source_job, RetryScope.SELECTED, [items[1].id])
         session.add(second)
         session.flush()
         _copy_job_relations_for_retry(session, source_job, second, [items[1].id])
         session.flush()
-        full_items = session.scalars(
-            select(JobItemRecord).where(JobItemRecord.job_id == full.id)
-        ).all()
-        second_item = session.scalar(
-            select(JobItemRecord).where(
-                JobItemRecord.job_id == second.id, JobItemRecord.ordinal == 1
-            )
-        )
-        assert all(
-            "aurora_pair_source_job_id" not in i.configuration for i in full_items
-        )
+        full_items = session.scalars(select(JobItemRecord).where(JobItemRecord.job_id == full.id)).all()
+        second_item = session.scalar(select(JobItemRecord).where(JobItemRecord.job_id == second.id, JobItemRecord.ordinal == 1))
+        assert all("aurora_pair_source_job_id" not in i.configuration for i in full_items)
         assert second_item.configuration["aurora_pair_source_job_id"] == source_job.id
 
 
@@ -1456,10 +1224,7 @@ def test_full_pair_retry_uses_new_canvas_while_second_slice_only_retry_uses_sour
 @pytest.mark.parametrize("reason", ["UNSUPPORTED_INVENTION", "HIGH_RISK_UNDOCUMENTED"])
 @pytest.mark.usefixtures("legacy_whole_plan_path")
 def test_deferred_reason_passes_real_compiler_without_replanning_or_generation(
-    client: TestClient,
-    monkeypatch,
-    page_count: int,
-    reason: str,
+    client: TestClient, monkeypatch, page_count: int, reason: str,
 ) -> None:
     """Exercise the same compiler boundary as production with synthetic inputs."""
     gateway = _gateway(client)
@@ -1472,56 +1237,38 @@ def test_deferred_reason_passes_real_compiler_without_replanning_or_generation(
         payload = deepcopy(result.payload)
         if request.planning_profile == "aurora_domestic_detail":
             strategy = payload["output_strategy"]
-            strategy["claim_coverage"] = [
-                row for row in strategy["claim_coverage"] if row["claim_id"] != "F02"
-            ]
+            strategy["claim_coverage"] = [row for row in strategy["claim_coverage"] if row["claim_id"] != "F02"]
             for module in payload["modules"]:
-                module["supporting_claim_ids"] = [
-                    value for value in module["supporting_claim_ids"] if value != "F02"
-                ]
-            strategy["claim_coverage"].append(
-                {
-                    "claim_id": "F02",
-                    "disposition": "DEFERRED",
-                    "module_ids": [],
-                    "rationale": "This unsupported performance claim must remain deferred.",
-                    "defer_reason_code": reason,
-                }
-            )
+                module["supporting_claim_ids"] = [value for value in module["supporting_claim_ids"] if value != "F02"]
+            strategy["claim_coverage"].append({
+                "claim_id": "F02", "disposition": "DEFERRED", "module_ids": [],
+                "rationale": "This unsupported performance claim must remain deferred.",
+                "defer_reason_code": reason,
+            })
         return replace(result, payload=payload)
 
     monkeypatch.setattr(gateway, "plan", with_deferred_claim)
     source = upload_asset(client, filename="synthetic-deferred-claim.png")
     job = _create_detail_job(
-        client,
-        source["id"],
-        market_region="domestic",
-        auto_start_after_plan=False,
-        page_count=page_count,
+        client, source["id"], market_region="domestic",
+        auto_start_after_plan=False, page_count=page_count,
     )
     with client.app.state.session_factory() as session:
         record = session.get(JobRecord, job["id"])
         configuration = deepcopy(record.configuration)
-        configuration["settings"]["selling_points"] = [
-            "Visible product identity from the test source."
-        ]
-        configuration["settings"]["verified_facts"] = [
-            "Unsupported performance claim held out of all screens."
-        ]
+        configuration["settings"]["selling_points"] = ["Visible product identity from the test source."]
+        configuration["settings"]["verified_facts"] = ["Unsupported performance claim held out of all screens."]
         record.configuration = configuration
         session.commit()
     dispatch_pending(client)
-    planned = client.get(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}").json()
+    planned = client.get(
+        f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}"
+    ).json()
     assert planned["status"] == JobStatus.AWAITING_CONFIRMATION.value
     assert planned["plan"]["confirmed_at"] is None
-    assert [r.planning_profile for r in gateway.planner_calls] == [
-        "aurora_domestic_intake",
-        "aurora_domestic_detail",
-    ]
+    assert [r.planning_profile for r in gateway.planner_calls] == ["aurora_domestic_intake", "aurora_domestic_detail"]
     assert gateway.image_calls == []
-    native = planned["plan"]["payload"]["groups"][0]["plan_protocol_fields"][
-        "aurora_plan"
-    ]
+    native = planned["plan"]["payload"]["groups"][0]["plan_protocol_fields"]["aurora_plan"]
     coverage = native["output_strategy"]["claim_coverage"]
     claim = next(item for item in coverage if item["claim_id"] == "F02")
     assert claim["disposition"] == "DEFERRED"
@@ -1529,13 +1276,9 @@ def test_deferred_reason_passes_real_compiler_without_replanning_or_generation(
     assert claim["module_ids"] == []
 
 
-@pytest.mark.parametrize(
-    "missing_observation", ["checks", "screen_coverage", "information_audit"]
-)
+@pytest.mark.parametrize("missing_observation", ["checks", "screen_coverage", "information_audit"])
 def test_unknown_native_review_stops_after_one_image_without_paid_repair(
-    client: TestClient,
-    monkeypatch,
-    missing_observation,
+    client: TestClient, monkeypatch, missing_observation,
 ) -> None:
     async def incomplete(self, request, native_request, sources, artifact):
         del request, sources
@@ -1543,21 +1286,16 @@ def test_unknown_native_review_stops_after_one_image_without_paid_repair(
         del raw[missing_observation]
         return self._normalize_native_pair_judgment(raw, native_request, artifact)
 
-    monkeypatch.setattr(
-        XingheImageProvider, "_native_detail_judgment_with_review", incomplete
-    )
+    monkeypatch.setattr(XingheImageProvider, "_native_detail_judgment_with_review", incomplete)
     source = upload_asset(client, filename="unknown-audit.png")
-    job = _create_detail_job(
-        client, source["id"], market_region="domestic", auto_start_after_plan=False
-    )
+    job = _create_detail_job(client, source["id"], market_region="domestic", auto_start_after_plan=False)
     client.app.state.settings.max_image_pixels = 6_000_000
     client.app.state.storage.validator.max_image_pixels = 6_000_000
     dispatch_pending(client)
     planned = client.get(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}").json()
     response = client.post(
         f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}/plan/confirm",
-        headers=idem(),
-        json=_aurora_approval_payload(planned),
+        headers=idem(), json=_aurora_approval_payload(planned),
     )
     assert response.status_code == 202, response.text
     dispatch_pending(client)
@@ -1565,11 +1303,6 @@ def test_unknown_native_review_stops_after_one_image_without_paid_repair(
     assert current["status"] == "failed"
     assert current["items"][0]["error_code"] == "AURORA_NATIVE_AUDIT_INVALID"
     assert len(_gateway(client).image_calls) == 1
-    native = json.loads(
-        (detail_workspace(job["id"]) / "session.json").read_text(encoding="utf-8")
-    )
+    native = json.loads((detail_workspace(job["id"]) / "session.json").read_text(encoding="utf-8"))
     assert native["state"] == "AWAITING_PIXEL_AUDIT"
-    assert all(
-        len(module["attempts"]) == 1 and not module.get("accepted_asset")
-        for module in native["modules"][:2]
-    )
+    assert all(len(module["attempts"]) == 1 and not module.get("accepted_asset") for module in native["modules"][:2])

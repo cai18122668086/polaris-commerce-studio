@@ -798,11 +798,9 @@ def test_editing_works_includes_confirmed_suite_export(video, tmp_path):
         session.commit()
     response = client.get(base(ws) + "/editing-works")
     assert response.status_code == 200, response.text
-    (work,) = response.json()["items"]
+    work, = response.json()["items"]
     assert (work["task_id"], work["project_id"], work["mode"]) == (
-        task_id,
-        project,
-        "suite_plan",
+        task_id, project, "suite_plan",
     )
     assert work["final"]["sha256"] == checksum
 
@@ -912,11 +910,9 @@ def test_active_works_lead_back_to_unfinished_tasks(video, tmp_path):
         return tid
 
     first = submit(datetime(2026, 11, 20, 8, tzinfo=UTC))
-    (queued,) = client.get(active_url).json()["items"]
+    queued, = client.get(active_url).json()["items"]
     assert (queued["kind"], queued["task_id"], queued["project_id"]) == (
-        "editing",
-        first,
-        project,
+        "editing", first, project,
     )
     assert (queued["status"], queued["preview"]) == ("queued", None)
     assert "演示" in queued["project_title"]
@@ -940,7 +936,7 @@ def test_active_works_lead_back_to_unfinished_tasks(video, tmp_path):
             )
         )
         session.commit()
-    (waiting,) = client.get(active_url).json()["items"]
+    waiting, = client.get(active_url).json()["items"]
     assert waiting["status"] == "awaiting_review"
     assert waiting["preview"]["id"] == preview_id
     preview_path = f"/editing-tasks/{first}/artifacts/{preview_id}"
@@ -951,7 +947,7 @@ def test_active_works_lead_back_to_unfinished_tasks(video, tmp_path):
     with factory() as session:
         session.get(EditingTaskRecord, second).status = "failed"
         session.commit()
-    (failed,) = client.get(active_url).json()["items"]
+    failed, = client.get(active_url).json()["items"]
     assert (failed["task_id"], failed["status"]) == (second, "failed")
 
     third = submit(datetime(2026, 11, 20, 10, tzinfo=UTC))
@@ -967,6 +963,7 @@ def test_active_works_lead_back_to_unfinished_tasks(video, tmp_path):
         row.status, row.cancel_requested = "running", True
         session.commit()
     assert client.get(active_url).json() == {"items": []}
+
 
 
 def test_queued_task_reports_queue_position(video, tmp_path):

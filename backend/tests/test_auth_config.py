@@ -96,8 +96,6 @@ def test_production_fails_closed_for_ecommerce_runtime_safety(
 ) -> None:
     with pytest.raises(RuntimeError, match=message):
         production_settings(**{field: value}).validate_runtime_safety()
-
-
 def test_production_provisions_object_storage_bucket_ahead_of_time() -> None:
     with pytest.raises(RuntimeError, match="provisioned ahead of time"):
         production_settings(s3_auto_create_bucket=True).validate_runtime_safety()

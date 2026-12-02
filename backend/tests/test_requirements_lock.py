@@ -45,7 +45,9 @@ def _drop_first_production_requirement(text: str) -> str:
         if re.match(rf"(?i)^{re.escape(direct_name)}==", line)
     )
     end = first + 1
-    while end < len(lines) and (not lines[end].strip() or lines[end][0].isspace()):
+    while end < len(lines) and (
+        not lines[end].strip() or lines[end][0].isspace()
+    ):
         end += 1
     return "".join(lines[:first] + lines[end:])
 
@@ -81,9 +83,8 @@ def test_production_requirements_lock_verifies() -> None:
             "exact package pin",
         ),
         (
-            lambda text: (
-                text + "\npytest==9.0.0 \\\n    --hash=sha256:" + ("0" * 64) + "\n"
-            ),
+            lambda text: text + "\npytest==9.0.0 \\\n"
+            "    --hash=sha256:" + ("0" * 64) + "\n",
             "dev-only dependencies",
         ),
         (_drop_first_production_requirement, "missing production dependencies"),

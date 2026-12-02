@@ -267,9 +267,7 @@ def test_manifest_validator_runs_before_every_delegate_call() -> None:
     assert len(delegate.requests) == 2
 
 
-def test_creative_instruction_is_sent_as_user_instruction_not_negative_constraint() -> (
-    None
-):
+def test_creative_instruction_is_sent_as_user_instruction_not_negative_constraint() -> None:
     delegate = StubDelegate(_artifact_result())
     provider = CreativeImageProvider(delegate, manifest_validator=ManifestSpy())
     request = _request(
@@ -592,9 +590,7 @@ def test_creative_adapter_uses_competitor_reference_role_and_whitelist() -> None
     }
 
 
-def test_creative_competitor_reference_forces_reference_planning_even_without_flag() -> (
-    None
-):
+def test_creative_competitor_reference_forces_reference_planning_even_without_flag() -> None:
     """Direct API callers cannot bypass the competitor-reference planner."""
     delegate = StubDelegate(_artifact_result())
     provider = CreativeImageProvider(delegate, manifest_validator=ManifestSpy())

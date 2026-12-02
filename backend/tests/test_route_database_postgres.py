@@ -35,13 +35,10 @@ def _assert_isolated_postgres(engine):
     with engine.connect() as connection:
         schema = connection.execute(text("SELECT current_schema()")).scalar_one()
         assert schema.startswith("route_")
-        assert (
-            connection.execute(
-                text(
-                    "SELECT count(*) FROM information_schema.tables "
-                    "WHERE table_schema = :s AND table_name = 'video_work_items'"
-                ),
-                {"s": schema},
-            ).scalar_one()
-            == 1
-        )
+        assert connection.execute(
+            text(
+                "SELECT count(*) FROM information_schema.tables "
+                "WHERE table_schema = :s AND table_name = 'video_work_items'"
+            ),
+            {"s": schema},
+        ).scalar_one() == 1

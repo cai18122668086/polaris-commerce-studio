@@ -34,11 +34,7 @@ def exif_image(image_format: str, orientation: int) -> bytes:
 @pytest.mark.parametrize("image_format", ["JPEG", "PNG", "WEBP"])
 @pytest.mark.parametrize("orientation", range(1, 9))
 def test_exif_upload_keeps_original_bytes_and_encoded_dimensions(
-    tmp_path,
-    monkeypatch,
-    backend,
-    image_format,
-    orientation,
+    tmp_path, monkeypatch, backend, image_format, orientation,
 ):
     payload = exif_image(image_format, orientation)
     validator = ImageValidator(20_000_000, 6_000_000)
@@ -77,8 +73,7 @@ def test_upload_api_accepts_rotated_exif_photo(client, orientation):
     payload = exif_image("JPEG", orientation)
     response = client.post(
         f"/api/v1/workspaces/{WORKSPACE_ID}/assets",
-        headers=idem(),
-        files={"file": ("phone-photo.jpg", payload, "image/jpeg")},
+        headers=idem(), files={"file": ("phone-photo.jpg", payload, "image/jpeg")},
     )
     assert response.status_code == 201, response.text
     asset = response.json()
@@ -90,12 +85,9 @@ def test_exif_does_not_allow_forged_prepared_dimensions(tmp_path):
     validator = ImageValidator(20_000_000, 6_000_000)
     storage = LocalImageStorage(tmp_path, validator)
     payload = exif_image("JPEG", 6)
-    prepared = asyncio.run(
-        validator.validate(
-            UploadFile(file=BytesIO(payload), filename="phone-photo.jpg"),
-            WORKSPACE_ID,
-        )
-    )
+    prepared = asyncio.run(validator.validate(
+        UploadFile(file=BytesIO(payload), filename="phone-photo.jpg"), WORKSPACE_ID,
+    ))
     with pytest.raises(UploadValidationError) as caught:
         asyncio.run(storage.save_validated(replace(prepared, width=80, height=120)))
     assert caught.value.code == "IMAGE_DIMENSIONS_MISMATCH"
@@ -111,8 +103,7 @@ def test_upload_api_returns_400_when_full_decode_finds_truncated_jpeg(client):
     http = TestClient(client.app, raise_server_exceptions=False)
     try:
         response = http.post(
-            f"/api/v1/workspaces/{WORKSPACE_ID}/assets",
-            headers=idem(),
+            f"/api/v1/workspaces/{WORKSPACE_ID}/assets", headers=idem(),
             files={"file": ("truncated.jpg", payload, "image/jpeg")},
         )
     finally:

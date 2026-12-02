@@ -118,7 +118,9 @@ def test_scoped_review_followup_is_bounded_truthful_and_reused(
                     raw.update(
                         status="MATERIAL_FAIL",
                         material_failures=[
-                            {"visible_evidence": "Observed token color drift"}
+                            {
+                                "visible_evidence": "Observed token color drift"
+                            }
                         ],
                     )
                     raw["identity_silhouette"].pop("visible_evidence")

@@ -244,9 +244,8 @@ def test_dom_cdn_host_variants_are_deduplicated() -> None:
     ]
 
 
-def test_dom_nearest_container_wins_and_known_ui_resource_families_are_ignored() -> (
-    None
-):
+def test_dom_nearest_container_wins_and_known_ui_resource_families_are_ignored(
+) -> None:
     html = """
     <html><head><title>嵌套媒体商品</title></head><body>
       <section class="goods-detail">
@@ -400,6 +399,7 @@ def test_sku_page_url_is_not_returned_as_sku_image() -> None:
     assert product.skus[0].image_url is None
 
 
+
 def test_policy_and_route_use_independent_pinduoduo_adapter(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -448,6 +448,7 @@ def test_pinduoduo_route_rejects_wrong_platform_hint(client: TestClient) -> None
     )
     assert response.status_code == 400
     assert response.json()["detail"]["code"] == "NETWORK_POLICY_VIOLATION"
+
 
 
 def test_pinduoduo_route_uses_existing_profile_after_helper_close(
@@ -523,3 +524,4 @@ def test_pinduoduo_browser_risk_state_is_not_reported_as_login_required(
         assert manager.status()["state"] == "risk_controlled"
     finally:
         manager.status_path.unlink(missing_ok=True)
+

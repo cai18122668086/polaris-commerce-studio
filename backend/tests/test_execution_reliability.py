@@ -159,9 +159,7 @@ def _coordinator(
 
 @pytest.mark.parametrize("blocking_phase", ["provider", "storage"])
 def test_heartbeat_survives_blocking_provider_and_slow_artifact_save(
-    client,
-    blocking_phase,
-    monkeypatch,
+    client, blocking_phase, monkeypatch,
 ):
     import threading
 
@@ -188,12 +186,8 @@ def test_heartbeat_survives_blocking_provider_and_slow_artifact_save(
                 outcome=ProviderOutcome.SUCCEEDED,
                 provider_name=self.name,
                 artifact=ProviderArtifact(
-                    payload=payload,
-                    filename="saved.png",
-                    content_type="image/png",
-                    width=32,
-                    height=32,
-                    sha256=hashlib.sha256(payload).hexdigest(),
+                    payload=payload, filename="saved.png", content_type="image/png",
+                    width=32, height=32, sha256=hashlib.sha256(payload).hexdigest(),
                 ),
             )
 
@@ -202,30 +196,23 @@ def test_heartbeat_survives_blocking_provider_and_slow_artifact_save(
             if blocking_phase == "storage":
                 phase_active.set()
                 try:
-                    assert await asyncio.to_thread(renewed_during_phase.wait, timeout=3)
+                    assert await asyncio.to_thread(
+                        renewed_during_phase.wait, timeout=3
+                    )
                 finally:
                     phase_active.clear()
             return SimpleNamespace(
-                **image.__dict__,
-                byte_size=len(image.payload),
-                storage_provider="test",
-                storage_bucket="test",
-                object_version="",
-                etag=None,
+                **image.__dict__, byte_size=len(image.payload), storage_provider="test",
+                storage_bucket="test", object_version="", etag=None,
             )
 
         async def delete_object(self, *args):
             pass
 
     job_id = _create_job(client)
-    coordinator = ExecutionCoordinator(
-        client.app.state.session_factory,
-        BlockingProvider(),
-        worker_id="blocking-test",
-        lease_seconds=5,
-        heartbeat_seconds=0.05,
-        artifact_storage=SlowStorage(),
-    )
+    coordinator = ExecutionCoordinator(client.app.state.session_factory,
+        BlockingProvider(), worker_id="blocking-test", lease_seconds=5,
+        heartbeat_seconds=0.05, artifact_storage=SlowStorage())
     original_renew = coordinator.renew_lease
 
     def observe_renew(lease):
@@ -261,7 +248,9 @@ class _SetAuditTrackingProvider(FakeProvider):
 
 class _ExplodingSetAuditProvider(FakeProvider):
     async def audit_parallel_set(self, job_id: str) -> bool:
-        error = AuroraPlanningError("Aurora v2.0 set audit gateway returned HTTP 502.")
+        error = AuroraPlanningError(
+            "Aurora v2.0 set audit gateway returned HTTP 502."
+        )
         error.http_status = 502
         raise error
 
@@ -373,7 +362,9 @@ def test_parallel_aurora_set_audit_failure_records_its_reason(
         worker_id="parallel-audit-error",
     )
 
-    applicable, error = asyncio.run(coordinator._run_parallel_aurora_set_audit(job_id))
+    applicable, error = asyncio.run(
+        coordinator._run_parallel_aurora_set_audit(job_id)
+    )
 
     assert applicable is False
     assert isinstance(error, AuroraPlanningError)
@@ -746,7 +737,9 @@ def test_parallel_page_zero_failure_does_not_block_other_pages(
             .where(JobItemRecord.job_id == job_id, JobItemRecord.ordinal >= 1)
             .order_by(JobItemRecord.ordinal)
         ).all()
-        assert {item.status for item in later} == {JobItemStatus.SUCCEEDED.value}
+        assert {item.status for item in later} == {
+            JobItemStatus.SUCCEEDED.value
+        }
 
 
 def test_parallel_aurora_claims_all_pages_before_style_calibration(
@@ -863,7 +856,9 @@ def test_calibrated_parallel_aurora_claims_only_released_snapshots(
                 revision=1,
                 schema_version="aurora-main-image-plan-v2",
                 payload={
-                    "execution_policy": {"execution_mode": "parallel_v20_calibrated"}
+                    "execution_policy": {
+                        "execution_mode": "parallel_v20_calibrated"
+                    }
                 },
                 payload_hash="0" * 64,
                 validation_status=PlanValidationStatus.VALID.value,
@@ -1220,7 +1215,9 @@ def test_parallel_page_failure_does_not_skip_other_pages(
                 job_id=job_id,
                 revision=1,
                 schema_version="aurora-main-image-plan-v2",
-                payload={"execution_policy": {"execution_mode": "parallel_v20"}},
+                payload={
+                    "execution_policy": {"execution_mode": "parallel_v20"}
+                },
                 payload_hash="0" * 64,
                 validation_status=PlanValidationStatus.VALID.value,
                 validation_errors=[],
@@ -1453,19 +1450,15 @@ def test_published_outbox_delivery_is_recovered_from_postgres(
     "state", ["active", "reserved", "queued", "unknown", "broker_unknown", "lost"]
 )
 def test_celery_delivery_recovery_does_not_redispatch_live_provider_calls(
-    client,
-    monkeypatch,
-    state,
+    client, monkeypatch, state,
 ):
     from app.celery_app import celery_app
 
     job_id = _create_job(client)
     with client.app.state.session_factory() as session:
-        event = session.scalar(
-            select(OutboxEventRecord).where(
-                OutboxEventRecord.aggregate_id == job_id,
-            )
-        )
+        event = session.scalar(select(OutboxEventRecord).where(
+            OutboxEventRecord.aggregate_id == job_id,
+        ))
         event.status = OutboxStatus.PUBLISHED.value
         event.published_at = utc_now() - timedelta(minutes=10)
         session.commit()
@@ -1476,28 +1469,21 @@ def test_celery_delivery_recovery_does_not_redispatch_live_provider_calls(
     )
     task = {"name": "polaris.process_job", "args": [job_id]}
     inspector = SimpleNamespace(
-        active=lambda: (
-            None
-            if state == "unknown"
-            else {
-                "worker": [task] if state == "active" else [],
-            }
-        ),
+        active=lambda: None if state == "unknown" else {
+            "worker": [task] if state == "active" else [],
+        },
         reserved=lambda: {"worker": [task] if state == "reserved" else []},
     )
     monkeypatch.setattr(celery_app.control, "inspect", lambda **kwargs: inspector)
     dispatched = []
     monkeypatch.setattr(
-        "app.outbox._dispatch",
-        lambda *args, **kwargs: dispatched.append(kwargs),
+        "app.outbox._dispatch", lambda *args, **kwargs: dispatched.append(kwargs),
     )
     settings = client.app.state.settings.model_copy(
         update={"task_dispatcher": "celery"},
     )
     published = publish_pending_events(
-        settings,
-        client.app.state.session_factory,
-        client.app.state.task_runner,
+        settings, client.app.state.session_factory, client.app.state.task_runner,
     )
     assert published == (1 if state == "lost" else 0)
     assert len(dispatched) == published

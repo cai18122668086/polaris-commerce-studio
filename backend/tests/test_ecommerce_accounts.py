@@ -138,24 +138,18 @@ def test_regular_user_cannot_select_or_operate_ecommerce_accounts(
     assert selected.json()["error"]["code"] == "ADMIN_REQUIRED"
 
     assert client.get("/api/ecommerce/accounts").status_code == 403
-    assert (
-        client.post(
-            "/api/ecommerce/accounts",
-            json={
-                "workspace_id": "ws_test",
-                "platform": "taobao",
-                "account_key": "ordinary-user-must-not-create",
-            },
-        ).status_code
-        == 403
-    )
+    assert client.post(
+        "/api/ecommerce/accounts",
+        json={
+            "workspace_id": "ws_test",
+            "platform": "taobao",
+            "account_key": "ordinary-user-must-not-create",
+        },
+    ).status_code == 403
     assert client.get("/api/ecommerce/session/status").status_code == 403
-    assert (
-        client.post(
-            "/api/ecommerce/session/cancel", json={"account_id": account["id"]}
-        ).status_code
-        == 403
-    )
+    assert client.post(
+        "/api/ecommerce/session/cancel", json={"account_id": account["id"]}
+    ).status_code == 403
 
 
 def test_crawl_task_account_platform_mismatch_is_rejected(client, monkeypatch) -> None:
@@ -264,26 +258,20 @@ def test_profile_lease_fencing_rejects_stale_worker(client) -> None:
         owner_id="worker-two",
     )
     assert second_token == 2
-    assert (
-        crawl_tasks._heartbeat_profile_lease(
-            session_factory,
-            profile_id=account["profile_id"],
-            task_id="task-one",
-            owner_id="worker-one",
-            fencing_token=first_token,
-        )
-        is False
-    )
-    assert (
-        crawl_tasks._heartbeat_profile_lease(
-            session_factory,
-            profile_id=account["profile_id"],
-            task_id="task-two",
-            owner_id="worker-two",
-            fencing_token=second_token,
-        )
-        is True
-    )
+    assert crawl_tasks._heartbeat_profile_lease(
+        session_factory,
+        profile_id=account["profile_id"],
+        task_id="task-one",
+        owner_id="worker-one",
+        fencing_token=first_token,
+    ) is False
+    assert crawl_tasks._heartbeat_profile_lease(
+        session_factory,
+        profile_id=account["profile_id"],
+        task_id="task-two",
+        owner_id="worker-two",
+        fencing_token=second_token,
+    ) is True
     crawl_tasks._release_profile_lease(
         session_factory,
         profile_id=account["profile_id"],
@@ -295,6 +283,7 @@ def test_profile_lease_fencing_rejects_stale_worker(client) -> None:
         lease = session.query(crawl_tasks.CrawlProfileLeaseRecord).one()
         assert lease.task_id == "task-two"
         assert lease.fencing_token == 2
+
 
 
 def test_account_session_start_syncs_login_state_and_uses_isolated_manager(
@@ -396,7 +385,9 @@ def test_account_session_rejects_paused_account(client) -> None:
 
 
 def test_account_session_rejects_platform_mismatch(client) -> None:
-    account = _create_account(client, platform="jd", account_key="jd-session-account")
+    account = _create_account(
+        client, platform="jd", account_key="jd-session-account"
+    )
     response = client.post(
         "/api/ecommerce/session/start",
         json={"platform": "taobao", "account_id": account["id"]},

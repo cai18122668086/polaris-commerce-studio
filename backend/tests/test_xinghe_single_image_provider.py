@@ -127,11 +127,10 @@ def test_only_observed_route_receipts_override_adapter_call_count(
 ):
     usage = {"network_requests": raw_count}
     if trace_count is not None:
-        usage["metrics"] = {
-            "provider_attempts": [
-                {"route": f"route-{i}", "http_status": 200} for i in range(trace_count)
-            ]
-        }
+        usage["metrics"] = {"provider_attempts": [
+            {"route": f"route-{i}", "http_status": 200}
+            for i in range(trace_count)
+        ]}
     harness.gateway.result = _success_result(raw_usage=usage)
     result = asyncio.run(harness.provider().execute(_request()))
     assert result.outcome == ProviderOutcome.SUCCEEDED
@@ -694,16 +693,11 @@ def test_model_pose_transfer_preserves_redacted_gateway_failure(
 ) -> None:
     provider, request = _model_pose_request(harness)
     harness.gateway.result = replace(
-        _success_result(
-            raw_usage={
-                "metrics": {
-                    "provider_error": {
-                        "code": "capacity_busy",
-                        "message": "Bearer secret-pose-token",
-                    }
-                },
-            }
-        ),
+        _success_result(raw_usage={
+            "metrics": {"provider_error": {
+                "code": "capacity_busy", "message": "Bearer secret-pose-token",
+            }},
+        }),
         outcome=ProviderOutcome.OUTCOME_UNKNOWN,
         artifact=None,
         error_code="IMAGE_REQUEST_FAILED",
@@ -1021,8 +1015,7 @@ def test_follow_reference_request_does_not_create_transparent_canvas_padding(
     mode: str,
 ) -> None:
     provider, request = _reference_follow_request(
-        harness,
-        reference_payload=_image_bytes(reference_size),
+        harness, reference_payload=_image_bytes(reference_size),
         exact_skill=mode == "exact-reference",
     )
     if mode == "creative-reference":
@@ -1036,19 +1029,12 @@ def test_follow_reference_request_does_not_create_transparent_canvas_padding(
                 binding.role = "competitor_reference"
             db.commit()
         envelope = request.configuration[SINGLE_IMAGE_ADAPTER_CONFIGURATION_KEY]
-        envelope.update(
-            skill_id="xinghe-ecommerce-creative-image", operation="creative_image"
-        )
+        envelope.update(skill_id="xinghe-ecommerce-creative-image", operation="creative_image")
         for source in envelope["source_assets"]:
             if source["role"] == "style_reference":
                 source["role"] = "competitor_reference"
-        envelope["prompt_input"] = {
-            "planning_mode": "reference",
-            "user_instruction": "Use visible product facts only.",
-        }
-        provider = harness.provider(
-            operation="creative_image", skill_id="xinghe-ecommerce-creative-image"
-        )
+        envelope["prompt_input"] = {"planning_mode": "reference", "user_instruction": "Use visible product facts only."}
+        provider = harness.provider(operation="creative_image", skill_id="xinghe-ecommerce-creative-image")
         request = _request(envelope, operation="creative_image")
 
     async def native_canvas_edit(image_request: ImageEditRequest) -> ImageCallResult:
@@ -1326,9 +1312,7 @@ def test_reference_execution_prompt_drops_echoed_skill_protocol(
     assert len(prompt.encode("utf-8")) < 24_000
 
 
-@pytest.mark.parametrize(
-    "language,headline", [("zh-CN", "商品展示"), ("en-US", "PRODUCT")]
-)
+@pytest.mark.parametrize("language,headline", [("zh-CN", "商品展示"), ("en-US", "PRODUCT")])
 @pytest.mark.parametrize("product_first", [False, True])
 def test_reference_wordmark_geometry_never_authorizes_source_brand_copy(
     harness: Harness,
@@ -1341,23 +1325,17 @@ def test_reference_wordmark_geometry_never_authorizes_source_brand_copy(
     from app.xinghe_agent import _planner_prompt
 
     provider, request = _reference_follow_request(
-        harness,
-        reference_payload=_image_bytes((900, 1200)),
-        exact_skill=True,
+        harness, reference_payload=_image_bytes((900, 1200)), exact_skill=True,
         inspiration_product_first=product_first,
     )
-    request.configuration[SINGLE_IMAGE_ADAPTER_CONFIGURATION_KEY]["prompt_input"][
-        "language"
-    ] = language
+    request.configuration[SINGLE_IMAGE_ADAPTER_CONFIGURATION_KEY]["prompt_input"]["language"] = language
     original_plan = harness.gateway.plan
 
     async def source_wordmark_analysis(planner_request: object) -> object:
         result = await original_plan(planner_request)
-        result.payload = {
-            **result.payload,
-            "typography_zones": "giant SOURCE_LABEL letter-shaped background",
-            "original_remix_prompt": "preserve SOURCE_LABEL background geometry",
-        }
+        result.payload = {**result.payload,
+                          "typography_zones": "giant SOURCE_LABEL letter-shaped background",
+                          "original_remix_prompt": "preserve SOURCE_LABEL background geometry"}
         return result
 
     monkeypatch.setattr(harness.gateway, "plan", source_wordmark_analysis)

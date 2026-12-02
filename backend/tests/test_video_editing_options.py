@@ -180,3 +180,4 @@ def test_music_tiers_never_lift_the_bed_above_unity():
         3,
         0,
     ]
+

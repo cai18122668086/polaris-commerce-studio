@@ -140,6 +140,7 @@ def test_sound_mute_is_optional_and_never_overlaps_source_only_segments():
     assert ordered.sound_muted_beat_ids == ["a", "b"]
 
 
+
 def test_only_segments_with_fx_cues_can_be_muted():
     from app.video_editing_render_edits import sound_cue_beats
 

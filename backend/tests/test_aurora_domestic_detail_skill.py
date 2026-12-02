@@ -34,10 +34,7 @@ def test_aurora_domestic_contract_is_pair_first_and_serial() -> None:
     assert contract["pair_count"] == 4
     assert contract["pair_aspect_ratio"] == "3:8"
     assert contract["screen_aspect_ratio"] == "3:4"
-    assert (
-        contract["pair_generation"]
-        == "one_3_8_canvas_then_deterministic_two_3_4_slices"
-    )
+    assert contract["pair_generation"] == "one_3_8_canvas_then_deterministic_two_3_4_slices"
     assert contract["reference_edit_concurrency"] == 1
     assert contract["approval_gate"]["auto_confirm_after_validation"] is False
     assert contract["pixel_audit"]["max_automatic_repairs"] == 1
@@ -115,14 +112,12 @@ def test_empty_commercial_comfort_forbidden_details_get_safe_default() -> None:
         }
     )
 
-    assert repaired["expression"]["commercial_comfort"]["forbidden_visual_details"] == [
-        "不展示不适或刺激性特写"
-    ]
+    assert repaired["expression"]["commercial_comfort"][
+        "forbidden_visual_details"
+    ] == ["不展示不适或刺激性特写"]
 
 
-def test_malformed_commercial_comfort_details_are_filtered_without_rewriting_valid_items() -> (
-    None
-):
+def test_malformed_commercial_comfort_details_are_filtered_without_rewriting_valid_items() -> None:
     repaired = _complete_aurora_module_structure(
         {
             "lead_conclusion": "商品结构清晰易于理解",
@@ -134,9 +129,9 @@ def test_malformed_commercial_comfort_details_are_filtered_without_rewriting_val
         }
     )
 
-    assert repaired["expression"]["commercial_comfort"]["forbidden_visual_details"] == [
-        "保留的安全边界"
-    ]
+    assert repaired["expression"]["commercial_comfort"][
+        "forbidden_visual_details"
+    ] == ["保留的安全边界"]
 
 
 def test_null_optional_pain_expression_is_removed_without_inventing_a_pain() -> None:
@@ -162,18 +157,10 @@ def test_missing_style_constitution_gets_neutral_structural_defaults() -> None:
 
 def test_provider_schemas_are_self_contained_and_match_each_repair_phase() -> None:
     request = PlannerRequest(
-        workspace_id="ws_schema",
-        job_id="job_schema",
-        group_key="primary",
-        sources=(),
-        page_count=8,
-        language="zh-CN",
-        product_name="商品",
-        product_information=(),
-        platform_code="tmall",
-        size="1440x1920",
-        idempotency_key="schema",
-        planning_profile="aurora_domestic_detail",
+        workspace_id="ws_schema", job_id="job_schema", group_key="primary",
+        sources=(), page_count=8, language="zh-CN", product_name="商品",
+        product_information=(), platform_code="tmall", size="1440x1920",
+        idempotency_key="schema", planning_profile="aurora_domestic_detail",
     )
     schema = _planner_response_format(request)["json_schema"]["schema"]
     assert '"$ref"' not in json.dumps(schema)
@@ -184,55 +171,36 @@ def test_provider_schemas_are_self_contained_and_match_each_repair_phase() -> No
         assert set(nested["required"]).issubset(nested["properties"])
     assert module_fields["properties"]["lead_claim_id"]["type"] == "string"
     assert module_fields["properties"]["selling_point_cluster_ids"]["type"] == "array"
-    campaign = _planner_response_format(
-        replace(request, planning_profile="aurora_domestic_campaign_completion")
-    )["json_schema"]["schema"]
+    campaign = _planner_response_format(replace(request, planning_profile="aurora_domestic_campaign_completion"))["json_schema"]["schema"]
     assert "modules" not in campaign["required"]
     assert "selling_point_depth_contract" in campaign["required"]
-    module = _planner_response_format(
-        replace(request, planning_profile="aurora_domestic_modules_completion")
-    )["json_schema"]["schema"]
+    module = _planner_response_format(replace(request, planning_profile="aurora_domestic_modules_completion"))["json_schema"]["schema"]
     assert module["required"] == ["modules"]
     assert module["properties"]["modules"]["maxItems"] == 1
     evidence = module["properties"]["modules"]["items"]["properties"]["visual_evidence"]
     assert evidence["type"] == "object"
-    assert evidence["required"] == [
-        "evidence_class",
-        "proof_device",
-        "visible_content",
-        "forbidden_inventions",
-    ]
-    clusters = campaign["properties"]["output_strategy"]["properties"][
-        "selling_point_clusters"
-    ]
+    assert evidence["required"] == ["evidence_class", "proof_device", "visible_content", "forbidden_inventions"]
+    clusters = campaign["properties"]["output_strategy"]["properties"]["selling_point_clusters"]
     assert "fact_ids" in clusters["items"]["required"]
     assert "assigned_module_ids" in clusters["items"]["required"]
-    patch = _planner_response_format(
-        replace(request, planning_profile="aurora_domestic_plan_repair")
-    )["json_schema"]["schema"]
+    patch = _planner_response_format(replace(request, planning_profile="aurora_domestic_plan_repair"))["json_schema"]["schema"]
     assert not patch.get("required")
     assert patch["properties"]["modules"]["items"]["required"] == ["id"]
-    assert not patch["properties"]["modules"]["items"]["properties"]["proof"].get(
-        "required"
-    )
+    assert not patch["properties"]["modules"]["items"]["properties"]["proof"].get("required")
 
 
 def test_claim_aliases_follow_explicit_sources_and_preserve_grouped_facts() -> None:
     plan = {
-        "selling_point_depth_contract": {
-            "primary_claims": [
-                {"claim_id": "C01", "fact_ids": ["F01", "F02", "F03"]},
-                {"claim_id": "C02", "fact_ids": ["F04"]},
-                {"claim_id": "C03", "source_fact_ids": ["F05"]},
-            ]
-        },
-        "output_strategy": {
-            "claim_coverage": [
-                {"claim_id": "C01", "disposition": "LEAD", "module_ids": ["M01"]},
-                {"claim_id": "C02", "disposition": "LEAD", "module_ids": ["M02"]},
-                {"claim_id": "C03", "disposition": "LEAD", "module_ids": ["M03"]},
-            ]
-        },
+        "selling_point_depth_contract": {"primary_claims": [
+            {"claim_id": "C01", "fact_ids": ["F01", "F02", "F03"]},
+            {"claim_id": "C02", "fact_ids": ["F04"]},
+            {"claim_id": "C03", "source_fact_ids": ["F05"]},
+        ]},
+        "output_strategy": {"claim_coverage": [
+            {"claim_id": "C01", "disposition": "LEAD", "module_ids": ["M01"]},
+            {"claim_id": "C02", "disposition": "LEAD", "module_ids": ["M02"]},
+            {"claim_id": "C03", "disposition": "LEAD", "module_ids": ["M03"]},
+        ]},
         "modules": [
             {"id": "M01", "lead_claim_id": "C01"},
             {"id": "M02", "lead_claim_id": "C02"},
@@ -241,23 +209,9 @@ def test_claim_aliases_follow_explicit_sources_and_preserve_grouped_facts() -> N
         ],
     }
     normalized = normalize_native_plan_for_harness(plan)
-    assert [m["lead_claim_id"] for m in normalized["modules"]] == [
-        "F01",
-        "F04",
-        "F05",
-        "C99",
-    ]
+    assert [m["lead_claim_id"] for m in normalized["modules"]] == ["F01", "F04", "F05", "C99"]
     assert normalized["modules"][0]["supporting_claim_ids"] == ["F02", "F03"]
-    assert {c["claim_id"] for c in normalized["output_strategy"]["claim_coverage"]} == {
-        "F01",
-        "F02",
-        "F03",
-        "F04",
-        "F05",
-    }
-    assert normalized["selling_point_depth_contract"]["primary_claim_ids"] == [
-        "F01",
-        "F04",
-        "F05",
-    ]
+    assert {c["claim_id"] for c in normalized["output_strategy"]["claim_coverage"]} == {"F01", "F02", "F03", "F04", "F05"}
+    assert normalized["selling_point_depth_contract"]["primary_claim_ids"] == ["F01", "F04", "F05"]
     assert plan["modules"][1]["lead_claim_id"] == "C02"
+

@@ -363,8 +363,7 @@ def test_reuse_requires_an_explicit_same_workspace_failed_parent_job(tmp_path, b
     }
     if bad is None:
         values["native_executions"]["job_ancestor"] = {
-            "state": "SET_COMPLETE",
-            "snapshot": deepcopy(previous),
+            "state": "SET_COMPLETE", "snapshot": deepcopy(previous)
         }
         state = json.loads(previous["files"]["session.json"]["text"])
         state["modules"][0]["status"] = "COMPLETE"

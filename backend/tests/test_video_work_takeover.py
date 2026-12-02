@@ -23,8 +23,7 @@ def _detached(client, root, ws, user, provider, **job_fields):
 
 
 def test_stale_avatar_motion_with_provider_id_resumes_querying_only(
-    studio,
-    monkeypatch,  # noqa: F811
+    studio, monkeypatch  # noqa: F811
 ):
     client, _, provider, root, ws, user = studio
     job_id = _detached(
@@ -51,8 +50,7 @@ def test_stale_avatar_motion_with_provider_id_resumes_querying_only(
 
 
 def test_stale_task_without_provider_id_becomes_unknown_and_check_never_resubmits(
-    studio,
-    monkeypatch,  # noqa: F811
+    studio, monkeypatch  # noqa: F811
 ):
     client, _, provider, root, ws, user = studio
     job_id = _detached(
@@ -111,8 +109,7 @@ def test_check_continues_a_lost_task_with_a_provider_id(studio, monkeypatch):  #
 
 
 def test_recent_task_outside_batches_is_left_alone_and_others_cannot_check(
-    studio,
-    monkeypatch,  # noqa: F811
+    studio, monkeypatch  # noqa: F811
 ):
     client, auth, provider, root, ws, user = studio
     job_id = _detached(

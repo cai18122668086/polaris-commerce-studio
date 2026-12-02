@@ -78,7 +78,9 @@ def routed_crop_review(monkeypatch, tmp_path, *, invalid=None, primary_failure=F
 def test_refined_crop_gate_crosses_relay_and_retains_planner_fallback(
     client, monkeypatch, tmp_path, primary_failure
 ):
-    calls = routed_crop_review(monkeypatch, tmp_path, primary_failure=primary_failure)
+    calls = routed_crop_review(
+        monkeypatch, tmp_path, primary_failure=primary_failure
+    )
     doc, gateway, _ = refined_suite(client)
     assert doc["status"] == "generating", doc["payload"].get("error")
     assert doc["payload"]["job_ids"] and not gateway.image_requests
@@ -113,9 +115,8 @@ def test_relay_compatible_crop_reply_still_must_pass_full_local_schema(
     calls = routed_crop_review(monkeypatch, tmp_path, invalid=invalid)
     doc, gateway, _ = refined_suite(client)
     assert doc["status"] == "failed"
-    assert (
-        "Physical source crop response failed its complete schema"
-        in (doc["payload"]["error"])
+    assert "Physical source crop response failed its complete schema" in (
+        doc["payload"]["error"]
     )
     assert len(calls) == 2  # One format correction; invalid content never passes.
     assert not doc["payload"].get("job_ids") and not gateway.image_requests
@@ -131,10 +132,9 @@ def test_transport_adaptation_does_not_mutate_full_or_nested_schema():
     )
     wire = _planner_response_format(request)["json_schema"]["schema"]
     assert wire == {key: value for key, value in before.items() if key != "allOf"}
-    assert (
-        full == before
-        and "allOf" in json.loads(request.product_information[0])["response_schema"]
-    )
+    assert full == before and "allOf" in json.loads(request.product_information[0])[
+        "response_schema"
+    ]
     assert wire["properties"]["evidence"]["allOf"] == [{"minLength": 30}]
 
 
@@ -151,16 +151,10 @@ def test_existing_schema_rejection_resumes_once_and_preserves_original_receipt(
 
     def old_format(request):
         if request.planning_profile == "replica_exact_compact":
-            return {
-                "type": "json_schema",
-                "json_schema": {
-                    "name": "replica_exact_compact",
-                    "strict": False,
-                    "schema": json.loads(request.product_information[0])[
-                        "response_schema"
-                    ],
-                },
-            }
+            return {"type": "json_schema", "json_schema": {
+                "name": "replica_exact_compact", "strict": False,
+                "schema": json.loads(request.product_information[0])["response_schema"],
+            }}
         return compatible(request)
 
     monkeypatch.setattr(xinghe_agent, "_planner_response_format", old_format)
@@ -191,17 +185,10 @@ def constrained_request():
     return replace(
         request(),
         planning_profile="replica_exact_compact",
-        product_information=(
-            json.dumps(
-                {
-                    "response_schema": {
-                        "type": "object",
-                        "properties": {"accepted": {"type": "boolean"}},
-                        "allOf": [{"properties": {"accepted": {"const": True}}}],
-                    }
-                }
-            ),
-        ),
+        product_information=(json.dumps({"response_schema": {
+            "type": "object", "properties": {"accepted": {"type": "boolean"}},
+            "allOf": [{"properties": {"accepted": {"const": True}}}],
+        }}),),
     )
 
 
@@ -276,8 +263,7 @@ def test_schema_correction_cannot_bypass_incomplete_or_invalid_receipts(
     finally:
         journal.close()
     expected = (
-        "PLANNER_RECOVERY_IN_PROGRESS"
-        if state == "locked"
+        "PLANNER_RECOVERY_IN_PROGRESS" if state == "locked"
         else "PLANNER_RECOVERY_RECEIPT_INVALID"
     )
     assert result.error_code == expected and not result.external_request

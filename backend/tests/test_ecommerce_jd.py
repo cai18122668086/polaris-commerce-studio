@@ -27,7 +27,8 @@ def admin_access(client) -> None:
 FIXTURES = Path(__file__).parent / "fixtures" / "jd"
 URL = "https://item.jd.com/123456789012.html"
 GLOBAL_BUY_URL = (
-    "https://npcitem.jd.hk/65656494448.html?extension_id=example&jd_pop=abc&abt=0"
+    "https://npcitem.jd.hk/65656494448.html"
+    "?extension_id=example&jd_pop=abc&abt=0"
 )
 
 
@@ -235,7 +236,9 @@ def test_jd_session_start_uses_independent_manager(
     application = client.app
     calls: list[str | None] = []
 
-    def fake_start(target_url: str | None = None, **_: object) -> dict[str, object]:
+    def fake_start(
+        target_url: str | None = None, **_: object
+    ) -> dict[str, object]:
         calls.append(target_url)
         return {"state": "login_pending", "platform": "jd"}
 
@@ -426,13 +429,13 @@ def test_jd_order_center_without_orders_but_with_logout_is_authenticated() -> No
 def test_jd_order_center_with_account_greeting_is_authenticated() -> None:
     from app.ecommerce_login import looks_like_authenticated_page
 
-    title = "".join(chr(code) for code in (0x8BA2, 0x5355, 0x5217, 0x8868))
-    title += "-" + "".join(chr(code) for code in (0x4EAC, 0x4E1C, 0x5546, 0x57CE))
-    body = "".join(chr(code) for code in (0x4F60, 0x597D, 0xFF0C, 0x5F20, 0x4E09))
-    body += " " + "".join(chr(code) for code in (0x8BA2, 0x5355, 0x4E2D, 0x5FC3))
-    body += " " + "".join(chr(code) for code in (0x8FD1,))
-    body += "3" + "".join(chr(code) for code in (0x4E2A, 0x6708, 0x8BA2, 0x5355))
-    body += " " + "".join(chr(code) for code in (0x6682, 0x65E0, 0x8BA2, 0x5355))
+    title = "".join(chr(code) for code in (0x8ba2, 0x5355, 0x5217, 0x8868))
+    title += "-" + "".join(chr(code) for code in (0x4eac, 0x4e1c, 0x5546, 0x57ce))
+    body = "".join(chr(code) for code in (0x4f60, 0x597d, 0xff0c, 0x5f20, 0x4e09))
+    body += " " + "".join(chr(code) for code in (0x8ba2, 0x5355, 0x4e2d, 0x5fc3))
+    body += " " + "".join(chr(code) for code in (0x8fd1,))
+    body += "3" + "".join(chr(code) for code in (0x4e2a, 0x6708, 0x8ba2, 0x5355))
+    body += " " + "".join(chr(code) for code in (0x6682, 0x65e0, 0x8ba2, 0x5355))
 
     assert looks_like_authenticated_page(
         "https://order.jd.com/center/list.action",
@@ -448,7 +451,9 @@ def test_jd_product_unavailable_page_is_risk_controlled() -> None:
         "<body>暂时无法展示该商品的信息，请稍后重试</body></html>"
     )
     assert (
-        JDAdapter().inspect_page(html, "https://pc-frequent-pro.pf.jd.com/").status
+        JDAdapter()
+        .inspect_page(html, "https://pc-frequent-pro.pf.jd.com/")
+        .status
         == "risk_controlled"
     )
 
@@ -470,16 +475,17 @@ def test_jd_product_unavailable_page_is_risk_controlled() -> None:
         ),
     ],
 )
-def test_jd_pc_frequent_page_never_falls_back_to_product(html: str, url: str) -> None:
+def test_jd_pc_frequent_page_never_falls_back_to_product(
+    html: str, url: str
+) -> None:
     adapter = JDAdapter()
     entry = adapter.inspect_page(html, url)
     assert entry.status == "risk_controlled"
     assert adapter.parse_product(html, url).status == "risk_controlled"
 
 
-def test_jd_order_center_ignores_public_login_prompt_when_account_name_present() -> (
-    None
-):
+def test_jd_order_center_ignores_public_login_prompt_when_account_name_present(
+) -> None:
     from app.ecommerce_login import looks_like_authenticated_page
 
     assert looks_like_authenticated_page(
@@ -559,15 +565,11 @@ def test_rendered_sku_groups_keep_options_when_seller_reuses_one_image() -> None
 
     class SkuPage:
         def evaluate(self, script: str) -> list[dict[str, object]]:
-            return [
-                {
-                    "name": "功效规格",
-                    "values": ["保湿", "洁净", "香氛", "清爽"],
-                    "image_urls": dict.fromkeys(
-                        ["保湿", "洁净", "香氛", "清爽"], shared
-                    ),
-                }
-            ]
+            return [{
+                "name": "功效规格",
+                "values": ["保湿", "洁净", "香氛", "清爽"],
+                "image_urls": dict.fromkeys(["保湿", "洁净", "香氛", "清爽"], shared),
+            }]
 
     product = parse_product_html(
         "<html><title>规格商品</title>" + _rendered_sku_fragment(SkuPage()) + "</html>",
@@ -701,20 +703,17 @@ def test_rendered_dimensions_do_not_turn_unclassified_images_into_sku() -> None:
 
 
 def test_jd_avif_negotiation_suffix_is_normalised_for_asset_persistence() -> None:
-    assert (
-        _clean_image_url(
-            "https://img10.360buyimg.com/pcpubliccms/s1440x1440_jfs/t1/x/1/photo.jpg.avif",
-            URL,
-        )
-        == "https://img10.360buyimg.com/pcpubliccms/jfs/t1/x/1/photo.jpg"
-    )
+    assert _clean_image_url(
+        "https://img10.360buyimg.com/pcpubliccms/s1440x1440_jfs/t1/x/1/photo.jpg.avif",
+        URL,
+    ) == "https://img10.360buyimg.com/pcpubliccms/jfs/t1/x/1/photo.jpg"
 
 
 def test_mobile_jd_page_proxy_image_url_is_rejected() -> None:
-    assert (
-        _clean_image_url("https://item.m.jd.com/product/jfs/product.png", URL) is None
-    )
-    assert (
-        _clean_image_url("https://spider-font-oss.360buyimg.com/spiderFont.otf", URL)
-        is None
-    )
+    assert _clean_image_url(
+        "https://item.m.jd.com/product/jfs/product.png", URL
+    ) is None
+    assert _clean_image_url(
+        "https://spider-font-oss.360buyimg.com/spiderFont.otf", URL
+    ) is None
+

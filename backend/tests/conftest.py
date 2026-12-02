@@ -128,8 +128,12 @@ def settings(tmp_path, _route_database_url) -> Settings:
         ecommerce_session_dir=(
             tmp_path / "ecommerce-session" / "domestic-taobao-tmall"
         ),
-        ecommerce_1688_session_dir=(tmp_path / "ecommerce-session" / "domestic-1688"),
-        ecommerce_jd_session_dir=(tmp_path / "ecommerce-session" / "domestic-jd"),
+        ecommerce_1688_session_dir=(
+            tmp_path / "ecommerce-session" / "domestic-1688"
+        ),
+        ecommerce_jd_session_dir=(
+            tmp_path / "ecommerce-session" / "domestic-jd"
+        ),
         ecommerce_pinduoduo_session_dir=(
             tmp_path / "ecommerce-session" / "domestic-pinduoduo"
         ),

@@ -19,14 +19,14 @@ def test_compose_keeps_domestic_crawl_on_dedicated_queue_and_profile_volume() ->
     assert "--concurrency=1" in compose
     assert "polaris_ecommerce_profiles:/app/.data/ecommerce-session" in compose
     assert "POLARIS_TASK_DISPATCHER: celery" in compose
-    assert 'NO_PROXY: "*"' in compose
-    assert 'HTTP_PROXY: ""' in compose
+    assert "NO_PROXY: \"*\"" in compose
+    assert "HTTP_PROXY: \"\"" in compose
 
 
 def test_production_env_contract_is_fail_closed() -> None:
-    env_file = (BACKEND_ROOT.parent / "deploy" / "production.env.example").read_text(
-        encoding="utf-8"
-    )
+    env_file = (
+        BACKEND_ROOT.parent / "deploy" / "production.env.example"
+    ).read_text(encoding="utf-8")
 
     required = {
         "POLARIS_ENVIRONMENT=production",
@@ -48,8 +48,7 @@ def test_production_env_contract_is_fail_closed() -> None:
         os.environ.get("POLARIS_POSTGRES_E2E_URL")
         and os.environ.get("POLARIS_POSTGRES_E2E_ALLOW_MUTATION") == "true"
     ),
-    reason=(
-        "requires an explicitly supplied disposable PostgreSQL URL and "
+    reason=("requires an explicitly supplied disposable PostgreSQL URL and "
         "POLARIS_POSTGRES_E2E_ALLOW_MUTATION=true"
     ),
 )

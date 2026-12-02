@@ -169,7 +169,9 @@ def _mutating_blocked_factory(
     ("mutate", "error_code"),
     [
         (
-            lambda job: job["plan"]["payload"]["pages"][0].__setitem__("device", " "),
+            lambda job: job["plan"]["payload"]["pages"][0].__setitem__(
+                "device", " "
+            ),
             "PLAN_DEVICE_REQUIRED",
         ),
         (
@@ -242,15 +244,21 @@ def test_frozen_plan_gate_stops_before_confirmation(
             "ESTIMATED_COST_MISSING",
         ),
         (
-            lambda job: job["cost"]["estimated_max"].__setitem__("micros", "invalid"),
+            lambda job: job["cost"]["estimated_max"].__setitem__(
+                "micros", "invalid"
+            ),
             "ESTIMATED_COST_INVALID",
         ),
         (
-            lambda job: job["cost"]["estimated_max"].__setitem__("micros", "-1"),
+            lambda job: job["cost"]["estimated_max"].__setitem__(
+                "micros", "-1"
+            ),
             "ESTIMATED_COST_INVALID",
         ),
         (
-            lambda job: job["cost"]["estimated_max"].__setitem__("micros", "2000001"),
+            lambda job: job["cost"]["estimated_max"].__setitem__(
+                "micros", "2000001"
+            ),
             "APPROVED_BUDGET_EXCEEDED",
         ),
     ],
@@ -326,7 +334,9 @@ def test_live_approval_is_explicit_and_consumed_once(tmp_path: Path) -> None:
                 "approval_id": approval_id,
                 "candidate_sha256": candidate,
                 "acknowledge_real_job": True,
-                "expires_at": (datetime.now(UTC) + timedelta(minutes=5)).isoformat(),
+                "expires_at": (
+                    datetime.now(UTC) + timedelta(minutes=5)
+                ).isoformat(),
             }
         ),
         encoding="utf-8",

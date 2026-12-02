@@ -53,3 +53,4 @@ def test_maintenance_isolates_recovery_queue_and_cleanup_failures(monkeypatch) -
     assert result["resume_errors"] == 1
     assert result["cleanup_errors"] == 1
     assert result["duration_ms"] >= 0
+

@@ -114,10 +114,8 @@ def test_enabled_single_image_provider_reserves_expected_provider_requests(
     )
     assert reservation["estimated_cost_micros"] == expected_cost
     assert reservation["provider_request_count"] == (
-        51
-        if amazon_suite
-        else 10
-        if reference_remix or job_type == JobType.CREATIVE_IMAGE.value
+        51 if amazon_suite
+        else 10 if reference_remix or job_type == JobType.CREATIVE_IMAGE.value
         else 8
     )
     assert reservation["image_budget_micros"] == 360_000
@@ -153,7 +151,7 @@ def test_enabled_single_image_provider_reserves_expected_provider_requests(
                         {"group_key": "front", "asset_ids": ["asset-1"]},
                         {"group_key": "back", "asset_ids": ["asset-2"]},
                     ]
-                },
+                }
             },
             3,
             270_000,

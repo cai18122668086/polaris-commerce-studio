@@ -99,7 +99,6 @@ def test_admin_commerce_additive_migration_preserves_financial_rows():
             "manual_credit_refunds",
             "credit_memberships",
         }
-
         # Compare the administrator and support schemas at revision 0033.
         # The welcome bonus column is introduced later by revision 0052.
         def include_admin_schema(obj, name, kind, _reflected, _compare_to):

@@ -23,7 +23,7 @@ def test_catalog_retains_all_templates_without_changing_snapshots(tmp_path):
     before = overlay_templates()
     all_cards = template_catalog(settings, "ws_test")
     cards = [card for card in all_cards if card.get("engine") != "bihuo-full-suite"]
-    assert len(before) == 47
+    assert len(before) == 48
     assert len(cards) == 9
     assert {c["id"] for c in cards} < {t["id"] for t in before}
     assert all(template_snapshot_matches(t) for t in before)

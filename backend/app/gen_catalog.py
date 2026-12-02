@@ -58,8 +58,11 @@ ASPECTS: dict[str, dict[str, Any]] = {
 }
 RESOLUTIONS: dict[str, dict[str, Any]] = {
     "480p": {"label": "480P"},
+    "608p": {"label": "608P"},
     "720p": {"label": "720P"},
+    "768p": {"label": "768P"},
     "1080p": {"label": "1080P"},
+    "2K": {"label": "2K"},
 }
 # 每种任务接受的 params 字段（其余字段带了就 400）
 KIND_PARAMS: dict[str, frozenset[str]] = {
@@ -186,9 +189,9 @@ MODELS: tuple[ModelSpec, ...] = (
         "seedance-2.0-fast",
         "Seedance 2.0 极速版",
         "video",
-        "出片快，商品还原好，带环境音；可带 1 段参考视频",
+        "出片快，商品还原好，带环境音",
         False,
-        Caps(text_only=True, first_frame=True, max_ref_videos=1, audio_out=True),
+        Caps(text_only=True, first_frame=True, audio_out=True),
         Credits(per_second=3),
         seconds=(4, 5, 6, 8, 10, 12, 15),
         default_seconds=5,
@@ -198,10 +201,9 @@ MODELS: tuple[ModelSpec, ...] = (
         channel="wuye",
         upstream="seedance-2.0fast极速版",
         reference="url_or_file",
-        wire={"reference_video": "referenceVideos"},
         checks=(
-            "参考视频字段名 referenceVideos 与传法（公网地址 / 表单文件）"
-            "——上限 1 段来自无夜客户端标注",
+            "参考视频：无夜更新记录 v6.36 写可带 1 段，但 12-02 文档模型表写「不支持」"
+            "（传了会被拒），登记为 0",
             "尾帧、多参考图（referenceImages 第 2 张起）：登记为不支持",
             "1:1 画幅",
             "首帧以表单文件提交",
@@ -319,6 +321,182 @@ MODELS: tuple[ModelSpec, ...] = (
         checks=(
             "是否带声音（登记为不带）",
             "首帧传 data URI 是否可行（登记为只收地址）",
+        ),
+    ),
+    # ---- MiniMax H3（无夜）。来源：无夜公开文档 https://www.wuyeai.cn/docs/ 模型表
+    # 与更新记录（12-02 读取）。无夜按次计费、与时长无关；参考图上限含首帧和尾帧
+    # （无夜把它们都放进 referenceImages），所以 max_ref_images = 上限 − 2。
+    # 积分是占位（约按 ¥ × 10 向上取整），定价由总控定。
+    ModelSpec(
+        "minimax-h3-720p",
+        "MiniMax H3",
+        "video",
+        "最便宜的一档，可带参考视频和参考音频",
+        False,
+        Caps(
+            text_only=False,
+            first_frame=True,
+            last_frame=True,
+            max_ref_images=5,
+            max_ref_videos=3,
+            max_ref_audios=3,
+        ),
+        Credits(per_item=5),  # 无夜 ¥0.3/次
+        seconds=(4, 6, 8, 15, 20, 30),
+        default_seconds=6,
+        aspects=("9:16", "16:9"),
+        resolutions=("768p",),
+        channel="wuye",
+        upstream="Minimax-H3-720p",
+        reference="url",
+        wire={
+            "reference_video": "referenceVideos",
+            "reference_audio": "referenceAudios",
+        },
+        checks=(
+            "时长：文档模型表写 15/20/30，错误说明写 4/6/8/15/20/30；登记后者",
+            "参考图上限随时长：4/6/8 秒 ≤8 张，15 秒 ≤7 张，20/30 秒 ≤9 张；"
+            "按最紧的 7 登记",
+            "15/20/30 秒为模板档，画幅锁定 1344×768 / 768×1344，20/30 秒 1184×672",
+            "分辨率字段传 768p 还是 720p（模型表写 768p）",
+            "纯文字出片、尾帧是否生效、是否带声音、表单文件直传",
+        ),
+    ),
+    ModelSpec(
+        "minimax-h3-608p",
+        "MiniMax H3 极速版",
+        "video",
+        "出片快、单价低，只收图片参考",
+        False,
+        Caps(text_only=False, first_frame=True, last_frame=True, max_ref_images=7),
+        Credits(per_item=8),  # 无夜 ¥0.6/次
+        seconds=(3, 5, 10, 15),
+        default_seconds=5,
+        aspects=("9:16", "16:9"),
+        resolutions=("608p",),
+        channel="wuye",
+        upstream="Minimax-H3-608p-极速版",
+        reference="url",
+        checks=(
+            "分辨率字段值（608p / 608P）",
+            "纯文字出片、尾帧是否生效、是否带声音、表单文件直传",
+        ),
+    ),
+    ModelSpec(
+        "minimax-h3-933",
+        "MiniMax H3 多素材版",
+        "video",
+        "时长逐秒可选，可带参考视频和参考音频",
+        False,
+        Caps(
+            text_only=False,
+            first_frame=True,
+            last_frame=True,
+            max_ref_images=7,
+            max_ref_videos=3,
+            max_ref_audios=3,
+        ),
+        Credits(per_item=10),  # 无夜 ¥0.9/次
+        seconds=tuple(range(5, 16)),
+        default_seconds=5,
+        aspects=("9:16", "16:9"),
+        resolutions=("768p",),
+        channel="wuye",
+        upstream="Minimax-H3-768p-933",
+        reference="url",
+        wire={
+            "reference_video": "referenceVideos",
+            "reference_audio": "referenceAudios",
+        },
+        checks=(
+            "画幅（文档未写，按 H3 系列的 16:9 / 9:16 登记）",
+            "纯文字出片、尾帧是否生效、是否带声音、表单文件直传",
+        ),
+    ),
+    ModelSpec(
+        "minimax-h3-803",
+        "MiniMax H3 图生版",
+        "video",
+        "图生视频，时长逐秒可选，可带参考音频",
+        False,
+        Caps(
+            text_only=False,
+            first_frame=True,
+            last_frame=True,
+            max_ref_images=7,
+            max_ref_audios=3,
+        ),
+        Credits(per_item=12),  # 无夜 ¥1.2/次
+        seconds=tuple(range(1, 16)),
+        default_seconds=5,
+        aspects=("9:16", "16:9"),
+        resolutions=("768p",),
+        channel="wuye",
+        upstream="Minimax-H3-768p-803",
+        reference="url",
+        wire={"reference_audio": "referenceAudios"},
+        checks=("尾帧是否生效、是否带声音、表单文件直传",),
+    ),
+    ModelSpec(
+        "minimax-h3-913",
+        "MiniMax H3 长镜头",
+        "video",
+        "固定长度一整段，可带 1 段参考视频",
+        False,
+        Caps(
+            text_only=False,
+            first_frame=True,
+            last_frame=True,
+            max_ref_images=7,
+            max_ref_videos=1,
+            max_ref_audios=3,
+        ),
+        Credits(per_item=12),  # 无夜 ¥1.2/次
+        seconds=(15,),
+        default_seconds=15,
+        aspects=("9:16", "16:9"),
+        resolutions=("768p",),
+        channel="wuye",
+        upstream="Minimax-H3-768p-913",
+        reference="url",
+        wire={
+            "reference_video": "referenceVideos",
+            "reference_audio": "referenceAudios",
+        },
+        checks=(
+            "旧数字人流程（video_generation.H3_TEMPLATE）也用这个型号",
+            "纯文字出片、尾帧是否生效、是否带声音、表单文件直传",
+        ),
+    ),
+    ModelSpec(
+        "minimax-h3-2k",
+        "MiniMax H3 2K",
+        "video",
+        "2K 高清，必须带参考图，可带参考视频和参考音频",
+        False,
+        Caps(
+            text_only=False,
+            first_frame=True,
+            last_frame=True,
+            max_ref_images=7,
+            max_ref_videos=3,
+            max_ref_audios=3,
+        ),
+        Credits(per_item=25),  # 无夜 ¥2.4/次
+        seconds=tuple(range(5, 29)),
+        default_seconds=5,
+        aspects=("9:16", "16:9"),
+        resolutions=("2K",),
+        channel="wuye",
+        upstream="minimax-h3-2K-28秒",
+        reference="url",
+        wire={
+            "reference_video": "referenceVideos",
+            "reference_audio": "referenceAudios",
+        },
+        checks=(
+            "分辨率字段值（2K / 2k）",
+            "尾帧是否生效、是否带声音、表单文件直传",
         ),
     ),
     # ------------------------------------------------------------ 图片

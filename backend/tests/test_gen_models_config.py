@@ -1,7 +1,9 @@
 """第四轮：登记表是唯一来源，启用哪些视频模型由配置决定，功能只按 caps 判断。"""
 
+import dataclasses
 import logging
 import re
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -135,8 +137,20 @@ def test_configure_keeps_order_and_falls_back_to_default():
 # ------------------------------------------------------------------ 能力校验
 
 
-def test_reference_video_follows_max_ref_videos(make_gen, tmp_path):
-    client, engine, root, _ = make_gen("muse-video,seedance-2.0-fast")
+def test_reference_video_follows_max_ref_videos(make_gen, tmp_path, monkeypatch):
+    # minimax-h3-913 登记可带 1 段参考视频；登记表里它只收公网地址，这里让它也收
+    # 上传文件，只测 caps 上限这一条
+    spec = gen_catalog.MODEL_IDS["minimax-h3-913"]
+    monkeypatch.setitem(
+        gen_catalog.MODEL_IDS,
+        spec.id,
+        dataclasses.replace(
+            spec,
+            reference="url_or_file",
+            caps=dataclasses.replace(spec.caps, text_only=True),
+        ),
+    )
+    client, engine, root, _ = make_gen("muse-video,minimax-h3-913")
     clip = upload(client, root, "参考.mp4", mp4(tmp_path), "video/mp4")
     inputs = [{"role": "reference_video", "asset_id": clip["id"]}]
 
@@ -145,7 +159,7 @@ def test_reference_video_follows_max_ref_videos(make_gen, tmp_path):
     assert "参考视频" in muse.json()["error"]["message"]
 
     body = video_body(
-        model="seedance-2.0-fast", params={"prompt": "照着参考视频拍", "seconds": 5}
+        model="minimax-h3-913", params={"prompt": "照着参考视频拍", "seconds": 15}
     )
     job = client.post(root + "/jobs", json={**body, "inputs": inputs})
     assert job.status_code == 200, job.text  # max_ref_videos = 1
@@ -221,7 +235,7 @@ def test_wuye_sends_reference_videos_through_the_registered_field(
     hosted = submit(
         monkeypatch,
         tmp_path,
-        "seedance-2.0-fast",
+        "minimax-h3-933",
         first_frame=frame,
         first_frame_url="https://cdn/f.jpg",
         extras={"reference_video": [(clip, "https://cdn/c.mp4")]},
@@ -233,7 +247,7 @@ def test_wuye_sends_reference_videos_through_the_registered_field(
     uploaded = submit(
         monkeypatch,
         tmp_path,
-        "seedance-2.0-fast",
+        "minimax-h3-933",
         first_frame=frame,
         extras={"reference_video": [(clip, None)]},
     )
@@ -370,7 +384,7 @@ def test_project_flow_adapter_takes_inputs_by_role(monkeypatch, tmp_path):
         path.write_bytes(b"x")
     legacy.submit_video(
         settings,
-        model="seedance-2.0fast极速版",
+        model="Minimax-H3-768p-933",
         prompt="照着拍",
         seconds=5,
         aspect="9:16",
@@ -405,3 +419,89 @@ def test_typical_time_is_published_and_notes_carry_no_lengths(make_gen):
     assert models["Muse-30秒"]["typical_seconds"] is None  # 没实测
     for spec in (m for m in MODELS if m.kind == "video"):
         assert not re.search(r"\d+\s*秒", spec.note), spec.id  # 时长只看 seconds
+
+
+# ------------------------------------------------------------ 第五轮：MiniMax H3
+
+
+MINIMAX_UPSTREAMS = {
+    # 无夜公开文档模型表（12-02）
+    "minimax-h3-720p": "Minimax-H3-720p",
+    "minimax-h3-608p": "Minimax-H3-608p-极速版",
+    "minimax-h3-933": "Minimax-H3-768p-933",
+    "minimax-h3-803": "Minimax-H3-768p-803",
+    "minimax-h3-913": "Minimax-H3-768p-913",
+    "minimax-h3-2k": "minimax-h3-2K-28秒",
+}
+
+
+def test_minimax_models_are_registered_but_off_by_default(make_gen):
+    for model_id, upstream in MINIMAX_UPSTREAMS.items():
+        spec = gen_catalog.MODEL_IDS[model_id]
+        assert spec.channel == "wuye" and spec.upstream == upstream
+        assert spec.credits.per_item > 0 and spec.credits.per_second == 0  # 按次
+        assert spec.checks, model_id  # 都还没实测
+        assert spec.resolutions and spec.aspects == ("9:16", "16:9")
+    assert not set(MINIMAX_UPSTREAMS) & set(gen_catalog.DEFAULT_ENABLED_VIDEO)
+    assert gen_catalog.MODEL_IDS["minimax-h3-608p"].caps.max_ref_videos == 0
+    assert gen_catalog.MODEL_IDS["minimax-h3-2k"].caps.text_only is False
+
+    client, _, root, _ = make_gen("minimax-h3-933")
+    models = {m["id"]: m for m in client.get(root + "/catalog").json()["models"]}
+    shown = models["minimax-h3-933"]
+    assert shown["credits"]["per_item"] == 10
+    assert shown["caps"]["max_ref_videos"] == 3
+
+
+def test_wuye_names_every_image_once_there_are_several():
+    frame, ref, tail = ((Path(f"{n}.jpg"), f"https://cdn/{n}.jpg") for n in "frt")
+    images, lead = legacy.wuye_images(frame, [ref], tail)
+    assert [link for _, link in images] == [frame[1], ref[1], tail[1]]
+    assert lead == "以@图1作为视频首帧。参考@图2。以@图3作为视频尾帧。"
+    # 只有首帧：沿用实测过的写法
+    assert legacy.wuye_images(frame, [], None)[1] == "以参考图1作为视频首帧。"
+    assert legacy.wuye_images(None, [], None) == ([], "")
+
+
+def test_fixed_resolution_models_get_their_own_value(monkeypatch, tmp_path):
+    frame = tmp_path / "f.jpg"
+    frame.write_bytes(b"jpg")
+    sent = submit(
+        monkeypatch,
+        tmp_path,
+        "minimax-h3-720p",
+        first_frame=frame,
+        first_frame_url="https://cdn/f.jpg",
+        extras={"last_frame": [(frame, "https://cdn/t.jpg")]},
+    )
+    assert sent["json"]["resolution"] == "768p"  # 调用方给的是 720p
+    assert sent["json"]["referenceImages"] == ["https://cdn/f.jpg", "https://cdn/t.jpg"]
+    assert sent["json"]["prompt"].startswith("以@图1作为视频首帧。以@图2作为视频尾帧。")
+
+
+def test_wuye_model_unavailable_is_resubmitted(monkeypatch, tmp_path):
+    class Busy:
+        status_code = 400
+        text = '{"error":{"code":"model_temporarily_unavailable","message":"x"}}'
+
+    monkeypatch.setattr(gen_provider, "_gateway", lambda *a: ("https://gw", "k"))
+    monkeypatch.setattr(gen_provider.httpx, "post", lambda *a, **k: Busy())
+    settings = external_settings(tmp_path).model_copy(
+        update={"ecom_video_mock": False, "ecom_video_enabled": True}
+    )
+    with pytest.raises(legacy.SubmitBusy) as caught:
+        gen_provider.submit_video(
+            settings,
+            gen_catalog.MODEL_IDS["minimax-h3-608p"],
+            prompt="x",
+            seconds=5,
+            aspect="9:16",
+            resolution="720p",
+            first_frame=None,
+            first_frame_url=None,
+        )
+    assert caught.value.kind == "gateway"
+    # 任务失败时：错误码或消息里带这个码，都算可自动重提
+    assert legacy.WUYE_UNAVAILABLE in gen_provider.RETRY_CODES
+    failed = {"status": "failed", "error": "model_temporarily_unavailable（系统异常）"}
+    assert legacy.failure_detail(failed)[0] == legacy.WUYE_UNAVAILABLE

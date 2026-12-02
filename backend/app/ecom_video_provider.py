@@ -320,6 +320,30 @@ def media_data_uri(path: Path) -> str:
     return f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode()
 
 
+def wuye_images(
+    first: Ref | None, refs: Sequence[Ref], last: Ref | None
+) -> tuple[list[Ref], str]:
+    """无夜：首帧、参考图、尾帧依次进 referenceImages；返回 (图, 提示词前缀)。
+
+    Only a first frame keeps the wording verified on Muse/Seedance. With two
+    or more images every one is named as @图N: 无夜's docs say an array item
+    without its @图N in the prompt gets the submission rejected.
+    """
+    images = [*([first] if first else []), *refs, *([last] if last else [])]
+    if not images:
+        return images, ""
+    if len(images) == 1 and first is not None:
+        return images, "以参考图1作为视频首帧。"
+    lead = "以@图1作为视频首帧。" if first is not None else ""
+    start = 2 if first is not None else 1
+    if refs:
+        names = "、".join(f"@图{n}" for n in range(start, start + len(refs)))
+        lead += f"参考{names}。"
+    if last is not None:
+        lead += f"以@图{len(images)}作为视频尾帧。"
+    return images, lead
+
+
 def submit_video(
     settings: Settings,
     *,
@@ -365,22 +389,15 @@ def submit_video(
     }
     body: dict[str, Any]
     if spec.channel == "wuye":
-        # 无夜：首帧、参考图、尾帧都进 referenceImages，提示词写明第几张作首/尾帧
-        images: list[Ref] = []
-        lead = ""
-        if first_frame is not None:
-            images.append(first_frame)
-            lead += "以参考图1作为视频首帧。"
-        images += reference_images
-        if last_frame is not None:
-            images.append(last_frame)
-            lead += f"以参考图{len(images)}作为视频尾帧。"
+        images, lead = wuye_images(first_frame, reference_images, last_frame)
         body = {
             "model": model,
             "prompt": lead + prompt,
             "duration": length,
             "ratio": aspect,
-            "resolution": resolution if resolution in spec.resolutions else "720p",
+            "resolution": resolution
+            if resolution in spec.resolutions
+            else spec.resolutions[0],
         }
         if images:
             body["referenceImages"] = [link for _, link in images]
@@ -433,7 +450,7 @@ def submit_video(
             response.status_code,
             response.text[:300],
         )
-        if response.status_code in GATEWAY_BUSY:
+        if response.status_code in GATEWAY_BUSY or says_resubmit(response.text):
             raise SubmitBusy("ECOM_VIDEO_SUBMIT_BUSY", BUSY_MESSAGE, kind="gateway")
         if (
             "source_fetch_failed" in response.text
@@ -482,7 +499,14 @@ class VideoState:
 TEXT_REPLY = "upstream_text_reply"
 # 通道判失败时值得原样重提的错误码（对所有模型一样）。主通道的文字回复式拒绝；
 # 其他通道有已知的同类错误码时加在这里，其余失败走通用失败
-RETRY_CODES = frozenset({TEXT_REPLY})
+# 无夜文档：「上游该模型线路短时不可用（自动恢复中），稍等片刻重新提交即可」
+WUYE_UNAVAILABLE = "model_temporarily_unavailable"
+RETRY_CODES = frozenset({TEXT_REPLY, WUYE_UNAVAILABLE})
+
+
+def says_resubmit(text: str) -> bool:
+    """A rejected submission whose body says "try again shortly"."""
+    return WUYE_UNAVAILABLE in text
 
 
 def failure_detail(body: Any) -> tuple[str, str]:
@@ -492,8 +516,11 @@ def failure_detail(body: Any) -> tuple[str, str]:
     error = body.get("error")
     if isinstance(error, dict):
         return str(error.get("code") or ""), str(error.get("message") or "")
-    message = error or body.get("fail_reason") or body.get("message") or ""
-    return str(body.get("code") or ""), str(message)
+    message = str(error or body.get("fail_reason") or body.get("message") or "")
+    code = str(body.get("code") or "")
+    if not code and says_resubmit(message):
+        code = WUYE_UNAVAILABLE
+    return code, message
 
 
 def video_status(

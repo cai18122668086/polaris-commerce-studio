@@ -164,7 +164,9 @@ def submit_video(
             response.status_code,
             response.text[:300],
         )
-        if response.status_code in legacy.GATEWAY_BUSY:
+        if response.status_code in legacy.GATEWAY_BUSY or legacy.says_resubmit(
+            response.text
+        ):
             raise legacy.SubmitBusy("GEN_SUBMIT_BUSY", BUSY_MESSAGE, kind="gateway")
         raise _submit_error(spec, response.text)
     try:
@@ -224,15 +226,10 @@ def _post_wuye(
     Every item with a public URL goes as JSON; if any has none (an upload),
     all go as form files (the first-frame upload is what 无夜 accepted).
     """
-    images: list[tuple[Path, str | None]] = []
-    lead = ""
-    if first is not None:
-        images.append(first)
-        lead += "以参考图1作为视频首帧。"
-    images += extras.get("reference_image", [])
-    for item in extras.get("last_frame", []):
-        images.append(item)
-        lead += f"以参考图{len(images)}作为视频尾帧。"
+    last = extras.get("last_frame", [])
+    images, lead = legacy.wuye_images(
+        first, extras.get("reference_image", []), last[0] if last else None
+    )
     others = {
         _field(spec, role): items
         for role, items in extras.items()
@@ -243,7 +240,10 @@ def _post_wuye(
         "prompt": lead + prompt,
         "duration": str(seconds),
         "ratio": aspect,
-        "resolution": resolution,
+        # 固定分辨率的型号（768p、608p…）只收自己那一档
+        "resolution": resolution
+        if resolution in spec.resolutions or not spec.resolutions
+        else spec.resolutions[0],
     }
     everything = images + [item for items in others.values() for item in items]
     if all(link for _, link in everything):

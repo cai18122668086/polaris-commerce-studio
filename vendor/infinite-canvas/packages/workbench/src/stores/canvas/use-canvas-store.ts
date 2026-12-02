@@ -353,7 +353,11 @@ export function createCanvasStore(projects: StorageAdapter["projects"], preferen
                 restored.forEach((result, index) => {
                     const { id } = documents[index];
                     if (keep(id)) return;
-                    if (result.status === "rejected") throw result.reason;
+                    if (result.status === "rejected") {
+                        // polaris: 单个画布格式不对时只跳过它，不让其余画布全都打不开
+                        if (result.reason instanceof StorageError && result.reason.code === "STORAGE_INVALID") { console.warn("跳过读不出来的画布", id); return; }
+                        throw result.reason;
+                    }
                     visible.push(result.value);
                     loadedIds.add(id);
                     if (deletedIds.has(id)) projectDeletions[id] = "error";

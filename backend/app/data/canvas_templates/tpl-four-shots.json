@@ -65,7 +65,6 @@
           "prompt": "把参考图里的商品原样放在画面中央，大特写，背景简洁有张力，强对比光，商业广告质感，商品外形、颜色、文字保持不变",
           "status": "idle",
           "generationType": "edit",
-          "model": "polaris::gpt-image-2",
           "size": "9:16",
           "quality": "auto",
           "count": 1
@@ -86,7 +85,6 @@
           "composerContent": "商品特写从画面一侧滑入，节奏利落，引起注意，画面稳定，不出现文字",
           "prompt": "商品特写从画面一侧滑入，节奏利落，引起注意，画面稳定，不出现文字",
           "status": "idle",
-          "model": "polaris::muse-video",
           "size": "720x1280",
           "seconds": "5",
           "vquality": "720",
@@ -111,7 +109,6 @@
           "prompt": "参考图里的商品原样展示核心细节，微距视角，质感清晰，柔和侧光，商品外形、颜色、文字保持不变",
           "status": "idle",
           "generationType": "edit",
-          "model": "polaris::gpt-image-2",
           "size": "9:16",
           "quality": "auto",
           "count": 1
@@ -132,7 +129,6 @@
           "composerContent": "镜头环绕商品缓慢移动，突出材质和细节，画面稳定，不出现文字",
           "prompt": "镜头环绕商品缓慢移动，突出材质和细节，画面稳定，不出现文字",
           "status": "idle",
-          "model": "polaris::muse-video",
           "size": "720x1280",
           "seconds": "5",
           "vquality": "720",
@@ -157,7 +153,6 @@
           "prompt": "一个人在真实的生活场景里使用参考图里的商品，自然光，生活方式摄影，商品外形、颜色、文字保持不变",
           "status": "idle",
           "generationType": "edit",
-          "model": "polaris::gpt-image-2",
           "size": "9:16",
           "quality": "auto",
           "count": 1
@@ -178,7 +173,6 @@
           "composerContent": "人物在真实生活场景里自然地使用商品，画面稳定，不出现文字",
           "prompt": "人物在真实生活场景里自然地使用商品，画面稳定，不出现文字",
           "status": "idle",
-          "model": "polaris::muse-video",
           "size": "720x1280",
           "seconds": "5",
           "vquality": "720",
@@ -203,7 +197,6 @@
           "prompt": "参考图里的商品原样放在干净的浅色背景中央，留出上方空白，商品完整清晰，商品外形、颜色、文字保持不变",
           "status": "idle",
           "generationType": "edit",
-          "model": "polaris::gpt-image-2",
           "size": "9:16",
           "quality": "auto",
           "count": 1
@@ -224,7 +217,6 @@
           "composerContent": "商品回到画面中央，镜头缓慢拉远，画面干净收尾，画面稳定，不出现文字",
           "prompt": "商品回到画面中央，镜头缓慢拉远，画面干净收尾，画面稳定，不出现文字",
           "status": "idle",
-          "model": "polaris::muse-video",
           "size": "720x1280",
           "seconds": "5",
           "vquality": "720",

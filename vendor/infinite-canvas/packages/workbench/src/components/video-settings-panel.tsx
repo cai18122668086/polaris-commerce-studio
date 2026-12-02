@@ -7,6 +7,7 @@ import { normalizeGenerationOptions, visibleOptions } from "@workbench/lib/gener
 import { clampVideoSeconds, computeVideoSize, inferVideoRatio, parseAspectRatio, parseVideoResolution, readVideoDimensions, VIDEO_SECONDS_MAX, VIDEO_SECONDS_MIN, videoRatioOptions } from "@workbench/lib/media-size";
 import { ArrowLeftRight } from "lucide-react";
 import { type AiConfig } from "@workbench/stores/use-config-store";
+import { effectiveVideoMode, nearestAspect, nearestResolution, nearestSeconds, referenceSummary, useModelCaps, videoModeName, videoModes, type ModelCaps } from "@workbench/lib/canvas/model-caps";
 
 const videoModeOptions = [
     { value: "frames", label: "首尾帧模式" },
@@ -30,7 +31,87 @@ type VideoSettingsPanelProps = {
     className?: string;
 };
 
-export function VideoSettingsPanel({ config, onConfigChange, theme, showTitle = true, className = "w-[320px] space-y-4 rounded-2xl px-1 py-0.5" }: VideoSettingsPanelProps) {
+export function VideoSettingsPanel(props: VideoSettingsPanelProps) {
+    // polaris: 模型在登记表里有能力描述时，清晰度/比例/秒数/模式只给它支持的
+    const caps = useModelCaps(props.config.model || props.config.videoModel);
+    return caps ? <CapsVideoSettingsPanel {...props} caps={caps} /> : <GenericVideoSettingsPanel {...props} />;
+}
+
+/** 按「自动」提交时上游按 16:9 处理，这里同样换算，面板显示的就是实际提交的值 */
+export function effectiveVideoSettings(caps: ModelCaps, config: Pick<AiConfig, "vquality" | "videoSize" | "videoSeconds" | "videoMode">) {
+    const ratio = inferVideoRatio(config.videoSize || "auto");
+    return {
+        resolution: (nearestResolution(caps, parseVideoResolution(config.vquality)) || "720p").replace(/p$/i, ""),
+        ratio: nearestAspect(caps, ratio === "auto" ? "16:9" : ratio) || "16:9",
+        seconds: nearestSeconds(caps, Number(config.videoSeconds) || 6),
+        mode: effectiveVideoMode(caps, config.videoMode),
+    };
+}
+
+function CapsVideoSettingsPanel({ config, onConfigChange, theme, showTitle = true, className = "w-[320px] space-y-4 rounded-2xl px-1 py-0.5", caps }: VideoSettingsPanelProps & { caps: ModelCaps }) {
+    const current = effectiveVideoSettings(caps, config);
+    const modes = videoModes(caps);
+    const apply = (resolution: string, ratio: string) => {
+        onConfigChange("vquality", resolution);
+        onConfigChange("videoSize", computeVideoSize(resolution, ratio));
+    };
+    const ratios = caps.aspects.map((value) => ({ value, ...(parseAspectRatio(value) ?? { width: 1, height: 1 }) }));
+    return (
+        <div className={className} style={{ color: theme.node.text }} onMouseDown={(event) => event.stopPropagation()}>
+            {showTitle ? <div className="text-lg font-semibold">视频设置</div> : null}
+            <div className="text-xs leading-5" style={{ color: theme.node.muted }}>{caps.note ? `${referenceSummary(caps)}。${caps.note}` : referenceSummary(caps)}</div>
+            {caps.resolutions.length > 1 ? (
+                <SettingGroup title="清晰度" color={theme.node.muted}>
+                    <div className="grid grid-cols-4 gap-2.5">
+                        {caps.resolutions.map((value) => {
+                            const lines = value.replace(/p$/i, "");
+                            return <OptionPill key={value} selected={current.resolution === lines} theme={theme} onClick={() => apply(lines, current.ratio)}>{`${lines}p`}</OptionPill>;
+                        })}
+                    </div>
+                </SettingGroup>
+            ) : null}
+            {ratios.length ? (
+                <SettingGroup title="比例" color={theme.node.muted}>
+                    <div className="grid grid-cols-4 gap-2.5">
+                        {ratios.map((item) => (
+                            <button
+                                key={item.value}
+                                type="button"
+                                className="flex h-[72px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border bg-transparent text-sm transition hover:opacity-80"
+                                style={{ borderColor: current.ratio === item.value ? theme.node.text : theme.node.stroke, color: theme.node.text }}
+                                onMouseDown={(event) => event.stopPropagation()}
+                                onClick={() => apply(current.resolution, item.value)}
+                            >
+                                <SizePreview width={item.width} height={item.height} color={theme.node.text} />
+                                <span>{item.value}</span>
+                            </button>
+                        ))}
+                    </div>
+                </SettingGroup>
+            ) : null}
+            {caps.seconds.length > 1 ? (
+                <SettingGroup title="秒数" color={theme.node.muted}>
+                    <div className="grid grid-cols-6 gap-2">
+                        {caps.seconds.map((value) => (
+                            <OptionPill key={value} selected={current.seconds === value} theme={theme} onClick={() => onConfigChange("videoSeconds", String(value))}>{`${value}s`}</OptionPill>
+                        ))}
+                    </div>
+                </SettingGroup>
+            ) : null}
+            {modes.length > 1 ? (
+                <SettingGroup title="模式" color={theme.node.muted}>
+                    <div className="grid grid-cols-2 gap-2.5">
+                        {modes.map((mode) => (
+                            <OptionPill key={mode} selected={current.mode === mode} theme={theme} onClick={() => onConfigChange("videoMode", mode)}>{videoModeName(caps, mode)}</OptionPill>
+                        ))}
+                    </div>
+                </SettingGroup>
+            ) : null}
+        </div>
+    );
+}
+
+function GenericVideoSettingsPanel({ config, onConfigChange, theme, showTitle = true, className = "w-[320px] space-y-4 rounded-2xl px-1 py-0.5" }: VideoSettingsPanelProps) {
     const seconds = Number(clampVideoSeconds(config.videoSeconds || "6"));
     const videoMode = normalizeVideoModeValue(config.videoMode);
     const resolution = parseVideoResolution(config.vquality);

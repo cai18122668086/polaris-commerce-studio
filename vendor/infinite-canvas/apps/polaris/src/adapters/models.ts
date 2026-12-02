@@ -9,6 +9,7 @@ import { storedAssetFromUrl } from "@workbench/lib/media-source";
 import type { ModelAdapter, ModelRequestOptions } from "@workbench/services/api/models/types";
 import { observeModels } from "@workbench/services/api/models/observe";
 import { setTaskHint } from "@workbench/lib/canvas/task-hints";
+import { effectiveVideoMode, getModelCaps, videoImageRoles } from "@workbench/lib/canvas/model-caps";
 import { hostFetch, hostJson, notifyHost, paths, readApiError } from "../host";
 import { assetIdForKey, uploadAsset } from "./storage";
 import { catalogModel, nearestSeconds, pickAspect, pickResolution, type CatalogModel } from "./catalog";
@@ -307,13 +308,10 @@ export function createPolarisModels(): ModelAdapter {
             const model = await modelFor(request.call);
             const inputs: GenInput[] = [];
             const images = await Promise.all(request.images.map((image) => assetFor(image, "reference", options?.signal)));
-            if (request.options.mode === "frames") {
-                if (images[0]) inputs.push({ role: "first_frame", asset_id: images[0] });
-                if (images[1]) inputs.push({ role: "last_frame", asset_id: images[1] });
-                for (const id of images.slice(2)) inputs.push({ role: "reference_image", asset_id: id });
-            } else {
-                for (const id of images) inputs.push({ role: "reference_image", asset_id: id });
-            }
+            // 模式和每张图的角色都按模型能力定（与节点面板的提示同一套规则）；超出能力的照样提交，由生成底座给出中文原因
+            const caps = getModelCaps(model.id);
+            const roles = videoImageRoles(caps, effectiveVideoMode(caps, request.options.mode), images.length);
+            images.forEach((id, index) => inputs.push({ role: roles[index], asset_id: id }));
             for (const video of request.videos ?? []) inputs.push({ role: "reference_video", asset_id: await assetFor(video, "reference", options?.signal) });
             for (const audio of request.audios ?? []) inputs.push({ role: "reference_audio", asset_id: await assetFor(audio, "reference", options?.signal) });
             const params: Record<string, unknown> = { prompt: request.prompt, count: 1 };

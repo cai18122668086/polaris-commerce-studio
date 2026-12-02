@@ -80,7 +80,6 @@
           "prompt": "让第二张参考图里的模特穿上第一张参考图里的商品，保持模特的脸、发型、身材不变，保持商品的款式、颜色、图案不变，自然站姿，干净的浅色背景，时尚电商主图质感",
           "status": "idle",
           "generationType": "edit",
-          "model": "polaris::gpt-image-2",
           "size": "3:4",
           "quality": "auto",
           "count": 1
@@ -101,7 +100,6 @@
           "composerContent": "模特面向镜头自然转身一圈，再回到正面微笑，衣服随动作自然摆动，镜头固定，光线柔和，不出现文字",
           "prompt": "模特面向镜头自然转身一圈，再回到正面微笑，衣服随动作自然摆动，镜头固定，光线柔和，不出现文字",
           "status": "idle",
-          "model": "polaris::muse-video",
           "size": "720x1280",
           "seconds": "6",
           "vquality": "720",

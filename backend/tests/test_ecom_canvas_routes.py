@@ -329,3 +329,60 @@ def test_template_files_are_plain_json():
         # 模板里不能带任何密钥或渠道配置
         text = path.read_text(encoding="utf-8").lower()
         assert "apikey" not in text and "api_key" not in text and "baseurl" not in text
+
+
+def test_project_document_is_checked(canvas):
+    client, _, _, root = canvas
+    good = doc("p9")
+    assert (
+        client.put(f"{root}/storage/projects/p9", json={"value": good}).status_code
+        == 200
+    )
+
+    def rejected(value, key="p9"):
+        response = client.put(f"{root}/storage/projects/{key}", json={"value": value})
+        assert response.status_code == 400, response.text
+        assert response.json()["error"]["code"] == "CANVAS_DOCUMENT_INVALID"
+        return response.json()["error"]["message"]
+
+    assert "createdAt" in rejected({**good, "createdAt": 1796100000000})
+    assert "id" in rejected(good, key="other")
+    bad_node = json.loads(json.dumps(good))
+    bad_node["nodes"][0]["metadata"] = {
+        "images": [
+            {
+                "id": "i",
+                "status": "success",
+                "content": "",
+                "storageKey": "ast_x",
+                "mimeType": "image/png",
+                "naturalWidth": 1,
+                "naturalHeight": 1,
+            }
+        ]
+    }
+    assert "nodes[0].metadata.images[0].bytes" in rejected(bad_node)
+    bad_ref = json.loads(json.dumps(good))
+    bad_ref["nodes"][0]["metadata"] = {
+        "references": [{"kind": "image", "storageKey": "a", "url": "b"}]
+    }
+    assert "references[0]" in rejected(bad_ref)
+    bad_seconds = json.loads(json.dumps(good))
+    bad_seconds["nodes"][0]["metadata"] = {"seconds": 5}
+    assert "seconds" in rejected(bad_seconds)
+    # 其他集合不按工程文档检查
+    assert (
+        client.put(
+            f"{root}/storage/preferences/p9", json={"value": {"any": 1}}
+        ).status_code
+        == 200
+    )
+
+
+def test_templates_pass_document_check():
+    from app.ecom_canvas_document import check_canvas_document
+    from app.ecom_canvas_routes import TEMPLATE_DIR
+
+    for path in sorted(TEMPLATE_DIR.glob("tpl-*.json")):
+        document = json.loads(path.read_text())["document"]
+        check_canvas_document(document, document["id"])

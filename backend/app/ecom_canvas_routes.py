@@ -25,6 +25,7 @@ from sqlalchemy.exc import IntegrityError
 from .auth import SessionDependency, WorkspaceContext, require_workspace_write
 from .config import Settings
 from .ecom_canvas_covers import template_cover_svg
+from .ecom_canvas_document import DocumentError, check_canvas_document
 from .ecom_canvas_models import EcomCanvasRecord
 from .errors import ApiError
 from .models import utc_now
@@ -269,6 +270,16 @@ def put_record(
         raise ApiError(
             413, "CANVAS_RECORD_TOO_LARGE", "单个画布内容超过 5MB，请拆成多个画布。"
         )
+    if collection == "projects":
+        # 格式不对的工程画布读不出来，写入时就拒绝并说清是哪一项
+        try:
+            check_canvas_document(body.value, key)
+        except DocumentError as error:
+            raise ApiError(
+                400,
+                "CANVAS_DOCUMENT_INVALID",
+                f"画布内容格式不对：{error.path} {error.expected}。",
+            ) from error
     digest = hashlib.sha256(text.encode()).hexdigest()
     now = utc_now()
     where = (*_scope(workspace, collection), EcomCanvasRecord.key == key)

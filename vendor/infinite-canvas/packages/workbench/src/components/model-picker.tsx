@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@infinite-canvas/plugin
 import { cn } from "@infinite-canvas/plugin-sdk/ui/utils";
 import type { ModelCapability } from "@infinite-canvas/shared/models";
 import { findGroupModel, modelOptionLabel, modelOptionName, selectableModelsByCapability, type AiConfig } from "@workbench/stores/use-config-store";
+import { getModelCaps, modelDisplayName } from "@workbench/lib/canvas/model-caps";
 
 type ModelPickerProps = {
     id?: string;
@@ -33,7 +34,7 @@ export function ModelPicker({ id, config, value, onChange, capability, className
     const [activeIndex, setActiveIndex] = useState(0);
     const options = useMemo(() => Array.from(new Set([...(config.channelMode === "local" && !capability ? [value] : []), ...selectableModelsByCapability(config, capability)].filter((model): model is string => Boolean(model)))), [capability, config, value]);
     const keyword = search.toLowerCase();
-    const visibleOptions = useMemo(() => keyword ? options.filter((model) => `${modelOptionName(model)} ${modelProviderLabel(config, model)}`.toLowerCase().includes(keyword)) : options, [config, keyword, options]);
+    const visibleOptions = useMemo(() => keyword ? options.filter((model) => `${modelOptionName(model)} ${modelDisplayName(model)} ${modelProviderLabel(config, model)}`.toLowerCase().includes(keyword)) : options, [config, keyword, options]);
     const current = value || "";
     const selected = current && options.includes(current) ? current : "";
     const pickerPlaceholder = placeholder || "选择模型";
@@ -93,7 +94,7 @@ export function ModelPicker({ id, config, value, onChange, capability, className
                     title={selected ? modelOptionLabel(config, selected) : pickerPlaceholder}
                 >
                     <ModelIcon model={selected} />
-                    <span className="min-w-0 flex-1 truncate text-left">{selected ? modelOptionName(selected) : current ? "请先选择模型" : pickerPlaceholder}</span>
+                    <span className="min-w-0 flex-1 truncate text-left">{selected ? modelDisplayName(selected) : current ? "请先选择模型" : pickerPlaceholder}</span>
                     <ChevronDownIcon className="pointer-events-none size-4 text-muted-foreground" />
                 </button>
             </PopoverTrigger>
@@ -151,7 +152,7 @@ export function ModelPicker({ id, config, value, onChange, capability, className
                         >
                             <ModelIcon model={model} />
                             <span className="min-w-0 flex-1">
-                                <span className="block truncate">{modelOptionName(model)}</span>
+                                <span className="block truncate">{modelDisplayName(model)}</span>
                                 {modelProviderLabel(config, model) ? <span className="block truncate text-xs text-muted-foreground">{modelProviderLabel(config, model)}</span> : null}
                             </span>
                             {model === current ? <CheckIcon className="size-4 shrink-0" /> : null}
@@ -171,6 +172,9 @@ function emptyModelLabel(config: AiConfig, capability?: ModelCapability) {
 }
 
 function modelProviderLabel(config: AiConfig, model: string) {
+    // polaris: 有登记表说明（如「约 2–3 分钟/条」）就显示说明，渠道是固定的，不显示
+    const note = getModelCaps(model)?.note;
+    if (note !== undefined) return note;
     const found = findGroupModel(config, model);
     return found ? `${found.channel.name}-${found.group.name}` : "";
 }

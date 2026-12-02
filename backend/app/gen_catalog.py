@@ -836,6 +836,32 @@ def seconds_at_least(spec: ModelSpec, needed: float) -> int | None:
     return min(fits) if fits else None
 
 
+def pick_for(
+    *, first_frame: bool = True, seconds: tuple[int, ...] = (6, 8, 10)
+) -> ModelSpec | None:
+    """The cheapest enabled video model that can make these shots.
+
+    For flows where the user does not choose a model (手持讲解): judged only by
+    caps and lengths, never by name. It must take a first frame (when asked)
+    and make every length in ``seconds``; among those the lowest credits per
+    second wins, ties go to the configuration order. None when nothing fits.
+    """
+    fits = [
+        MODEL_IDS[model_id]
+        for model_id in _enabled_video
+        if (MODEL_IDS[model_id].caps.first_frame or not first_frame)
+        and all(length in MODEL_IDS[model_id].seconds for length in seconds)
+    ]
+    if not fits:
+        return None
+    lengths = seconds or (1,)
+
+    def per_second(spec: ModelSpec) -> float:
+        return sum(quote(spec, {"seconds": n}) for n in lengths) / sum(lengths)
+
+    return min(fits, key=per_second)  # min 保留先出现的：平价时按配置顺序
+
+
 def for_upstream(kind: str, model: str) -> ModelSpec | None:
     """The entry behind a model id used by the older project flow.
 

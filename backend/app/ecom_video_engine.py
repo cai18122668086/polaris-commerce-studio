@@ -14,6 +14,7 @@ No database session is held across a provider call.
 
 from __future__ import annotations
 
+import importlib
 import logging
 import threading
 from collections.abc import Callable
@@ -103,6 +104,30 @@ class EcomVideoEngine:
             if ticks % SWEEP_EVERY == 0:
                 # 积分兜底：镜头删了、钩子漏了的预扣，按镜头当前状态结算或退回
                 project_billing.sweep(self.factory, self.settings)
+                # 手持讲解：进程重启后没人接手的项目，由编排接着往下做
+                self._talk_flow("sweep")
+
+    def _talk_flow(self, name: str, *args: Any) -> None:
+        """Call ``ecom_talk_flow.advance`` / ``sweep`` (E3's orchestration).
+
+        Imported late and fully guarded: that module may not be deployed yet,
+        and whatever goes wrong in it must never reach the clips of other
+        projects.
+        """
+        module = f"{__package__}.ecom_talk_flow"
+        try:
+            flow = importlib.import_module(module)
+        except ModuleNotFoundError as exc:
+            if exc.name != module:  # 模块在，是它自己引用的东西缺了
+                logger.exception("ecom talk flow could not be imported")
+            return  # 编排还没合入：引擎照常工作
+        except Exception:
+            logger.exception("ecom talk flow could not be imported")
+            return
+        try:
+            getattr(flow, name)(self.factory, self.settings, *args)
+        except Exception:
+            logger.exception("ecom talk flow %s%s failed", name, args)
 
     # ------------------------------------------------------------ scheduling
 
@@ -165,6 +190,7 @@ class EcomVideoEngine:
                 return
             directory = pipeline.project_dir(self.settings, project.id)
             project_id = project.id
+            talk = project.mode == "talk"
             options = dict(project.settings or {})
             task_id = shot.video_task_id
             shot_seconds = int(shot.seconds)
@@ -276,6 +302,9 @@ class EcomVideoEngine:
                 return
         # 这一镜有了结果：等着「接上一镜」的下一镜可以取尾帧开始，或随之失败
         pipeline.release_chain(self.factory, self.settings, project_id)
+        if talk:
+            # 手持讲解：这一镜出了结果，由编排决定下一步（合成，或记下失败）
+            self._talk_flow("advance", project_id)
 
     def _auto_retry(self, shot_id: str, task_id: str | None, *, kind: str) -> bool:
         """Resubmit the clip later, on the same hold (no new charge).

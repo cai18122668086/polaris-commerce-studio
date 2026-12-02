@@ -19,6 +19,8 @@ const eslintConfig = defineConfig([
     "backend/.venv/**",
     "backend/.data/**",
     "next-env.d.ts",
+    // 开源画布（vendor/infinite-canvas）有自己的 tsconfig 和构建，不进主站检查
+    "vendor/**",
   ]),
 ]);
 

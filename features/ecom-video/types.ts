@@ -1,0 +1,68 @@
+import type { components } from "@/lib/api/generated/openapi";
+
+/* 设定功能新增的接口字段。openapi 由总控集成时统一重新生成，在那之前这里手写，
+   生成后可以直接换成 components["schemas"][…]。 */
+
+type Generated = components["schemas"];
+
+export type EcomScenario = {
+  id: string;
+  group: string;
+  group_title: string;
+  title: string;
+  summary: string;
+  goal: string;
+  voiceover: boolean;
+  /** 建议成片时长 [最短, 最长]（秒） */
+  seconds: [number, number] | number[];
+  shots: number;
+  pace: "fast" | "normal" | string;
+  roles: string[];
+  placeholder: string;
+};
+
+export type EcomVideoModel = Generated["EcomVideoModelOption"] & {
+  /** 本机图片可直接作首帧（宫格分镜图、上一镜尾帧、上传的图） */
+  local_frames?: boolean;
+};
+
+export type EcomCatalog = Omit<Generated["EcomVideoCatalog"], "video_models"> & {
+  video_models: EcomVideoModel[];
+  scenarios?: EcomScenario[];
+};
+
+export type EcomMode = "benchmark" | "auto" | "single";
+
+export type EcomShot = Omit<Generated["EcomVideoShot"], "video_status" | "video_stage"> & {
+  /** idle | waiting（接上一镜，等上一镜出片）| running | ready | failed */
+  video_status: string;
+  video_stage?: "queued" | "generating" | "waiting" | null;
+  voiceover?: string;
+  chain_previous?: boolean;
+};
+
+export type EcomProject = Omit<Generated["EcomVideoProject"], "mode" | "shots"> & {
+  mode: EcomMode;
+  shots: EcomShot[];
+  scenario?: string | null;
+  scenario_title?: string;
+  grids?: string[];
+};
+
+export type EcomCardStatus = "planning" | "planned" | "generating" | "ready" | "failed";
+
+export type EcomSummary = Omit<Generated["EcomVideoProjectSummary"], "mode"> & {
+  mode: EcomMode;
+  scenario_title?: string;
+  status?: EcomCardStatus;
+  clips_ready?: number;
+};
+
+export type EcomShotUpdate = Generated["EcomVideoShotUpdate"] & {
+  voiceover?: string;
+  chain_previous?: boolean;
+};
+
+export type EcomSettingsUpdate = Generated["EcomVideoSettingsUpdate"];
+
+export type PolishKind = Generated["EcomVideoPolishRequest"]["kind"] | "free";

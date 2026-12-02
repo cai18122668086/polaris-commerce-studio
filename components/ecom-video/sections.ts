@@ -1,9 +1,9 @@
 /* 电商视频生成 · 左栏功能清单（配置）。
-   页面按这里分组渲染；条目的 route 是站内地址：
-   - 「/ecom-video?f=…」在本页内切换创作框（f = free 或场景 id，场景 id 与
-     backend/app/data/ecom_video_scenarios.json 一致，后端目录里没有的场景自动隐藏）；
-   - 其他地址是独立页面（对标、画布由各自的线实现，集成时总控在这里加条目）。
-   soon = 还没上线：显示但不能点。 */
+   四块：电商视频、爆款复刻、自由创作、无限画布。页面按这里分组渲染；条目的 route 是站内地址：
+   - 「/ecom-video?f=…」在本页内切换创作框（f = 功能 id：handheld 手持讲解、free 自由创作；
+     电商视频的功能以后端 catalog.features 为准，没开的自动隐藏）；
+   - 其他地址是独立页面（爆款复刻、画布由各自的线实现）。
+   soon = 还没上线：显示「即将上线」，不能点。 */
 
 export type EcomSectionItem = {
   id: string;
@@ -26,51 +26,49 @@ export const CREATE_ROUTE = "/ecom-video";
 /** 「在画布中打开」接口（POST /projects/{id}/canvas）由总控集成时实现，接好后改成 true。 */
 export const OPEN_IN_CANVAS_READY = false;
 
-const scene = (id: string, title: string, summary: string): EcomSectionItem => ({
-  id, title, summary, route: `${CREATE_ROUTE}?f=${id}`,
+/** 手持讲解：第一期唯一开放的电商视频功能（id 与 catalog.features 一致）。 */
+export const HANDHELD_FEATURE = "handheld";
+export const FREE_FEATURE = "free";
+
+const local = (id: string, title: string, summary: string, soon = false): EcomSectionItem => ({
+  id, title, summary, route: `${CREATE_ROUTE}?f=${id}`, ...(soon ? { soon: true } : {}),
 });
 
 export const ECOM_SECTIONS: EcomSection[] = [
   {
-    id: "create",
-    title: "做一条视频",
-    tagline: "放入商品，说想怎么拍",
+    id: "ecom",
+    title: "电商视频",
+    tagline: "给商品图和卖点，拿走一条能发的视频",
     items: [
-      { id: "free", title: "自由创作", summary: "一张图加一句描述，直接出一条视频", route: `${CREATE_ROUTE}?f=free` },
-      scene("koubo", "口播带货", "主播式讲解，出画面脚本和口播文案"),
-      scene("promo", "促销转化", "大促上新，节奏快、留足促销信息位"),
-      scene("zhongcao", "场景种草", "从生活场景切入，自然带出商品"),
-      scene("pain", "痛点解决", "先呈现麻烦，再看商品怎么解决"),
-      scene("demo", "功能演示", "一个动作讲清怎么用、用完什么样"),
-      scene("showcase", "商品展示", "揭幕、微距扫光、多角度定妆"),
-      scene("selling_point", "卖点广告", "一镜一个卖点，讲清最关心的几处"),
-      scene("creative_ad", "创意广告", "用一个视觉创意放大一个卖点"),
-      scene("concept", "创意概念", "意象和氛围表达调性，最后揭晓商品"),
+      local(HANDHELD_FEATURE, "手持讲解", "不露脸，手拿商品边展示边讲"),
+      local("koubo", "口播带货", "人出镜，拿着商品对镜头讲", true),
+      local("demo", "功能演示", "把商品的功能一项项用给人看", true),
+      local("unbox", "开箱", "从拆包装开始，逐件看、上手试", true),
+      local("wear", "穿搭上身", "衣服鞋子穿上身展示", true),
     ],
   },
   {
     id: "reference",
-    title: "对标做同款",
+    title: "爆款复刻",
     tagline: "看中一条视频，照着做",
     items: [
-      { id: "remake", title: "爆款复刻", summary: "对标视频加商品图，拆解后换成你的商品", route: "/ecom-video/reference" },
+      { id: "remake", title: "爆款复刻", summary: "给一条对标视频，换成你的商品", route: "/ecom-video/reference", soon: true },
+    ],
+  },
+  {
+    id: "free",
+    title: "自由创作",
+    tagline: "直接用视频模型",
+    items: [
+      local(FREE_FEATURE, "自由创作", "一张图加一句描述，出一段视频"),
     ],
   },
   {
     id: "canvas",
     title: "无限画布",
-    tagline: "节点连线，自由搭工作流",
+    tagline: "自己控制每一步",
     items: [
-      { id: "canvas", title: "我的画布", summary: "文本、图片、视频节点，上游连线即参考", route: "/ecom-video/canvas" },
-    ],
-  },
-  {
-    id: "edit",
-    title: "修改视频",
-    tagline: "已有的视频，再加工",
-    items: [
-      { id: "upscale", title: "高清放大", summary: "把成片放大到更高清晰度", route: "/ecom-video/edit/upscale", soon: true },
-      { id: "erase", title: "字幕擦除", summary: "去掉画面里烧录的字幕", route: "/ecom-video/edit/erase", soon: true },
+      { id: "canvas", title: "我的画布", summary: "连节点搭流程，自己选模型", route: "/ecom-video/canvas" },
     ],
   },
 ];
@@ -81,6 +79,10 @@ export function localFeature(route: string): string | null {
   if (path !== CREATE_ROUTE) return null;
   return new URLSearchParams(query).get("f");
 }
+
+/** 「即将上线」的本页条目：左栏照常显示（不可点），不受 catalog 开关影响。 */
+export const SOON_FEATURES: string[] = ECOM_SECTIONS.flatMap(section => section.items)
+  .filter(item => item.soon).map(item => localFeature(item.route)).filter((id): id is string => id !== null);
 
 /** 数字人口播板块（口播带货场景的跳转目标）。 */
 export const DIGITAL_HUMAN_ROUTE = "/video-studio";

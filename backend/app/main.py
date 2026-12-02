@@ -47,6 +47,7 @@ from .ecommerce_routes import router as ecommerce_router
 from .ecommerce_session import EcommerceSessionManager
 from .ecommerce_worker_routes import router as ecommerce_worker_router
 from .errors import ApiError
+from .gen_routes import router as gen_router
 from .growth_center_routes import router as growth_center_router
 from .growth_routes import router as growth_router
 from .inspiration_routes import router as inspiration_router
@@ -255,6 +256,10 @@ def create_app(
             from .ecom_video_engine import get_engine as get_ecom_video_engine
 
             get_ecom_video_engine(application)
+            # 通用生成底座：接着处理库里排队 / 生成中的任务。
+            from .gen_engine import get_engine as get_gen_engine
+
+            get_gen_engine(application)
         from .credit_memberships import maintenance_loop
 
         membership_task = asyncio.create_task(maintenance_loop(session_factory))
@@ -330,6 +335,9 @@ def create_app(
                 editing_sweeper.stop()
             if writing_sweeper:
                 writing_sweeper.stop()
+            gen_engine = getattr(application.state, "gen_engine", None)
+            if gen_engine is not None:
+                gen_engine.stop()
             membership_task.cancel()
             with suppress(asyncio.CancelledError):
                 await membership_task
@@ -646,6 +654,7 @@ def create_app(
     application.include_router(video_avatar_polish_router)
     application.include_router(video_cover_router)
     application.include_router(ecom_video_router)
+    application.include_router(gen_router)
     application.include_router(video_editing_router)
     application.include_router(video_editing_native_plan_router)
     application.include_router(video_editing_planning_router)

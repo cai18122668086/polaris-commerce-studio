@@ -1,0 +1,458 @@
+"""生成底座的通道调用：在 ``ecom_video_provider`` 外面包一层，不改它的既有行为。
+
+What is new here: the channel comes from the catalog entry (``spec.channel``),
+the wuye channel can take the first frame as a multipart file (uploaded assets
+have no public URL), status and download retry the gateway's 504s, text-to-image
+uses ``/v1/images/generations``, and mock outputs exist for every kind.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import logging
+import math
+import struct
+import time
+import wave
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+import httpx
+from PIL import Image, ImageDraw, ImageOps
+
+from . import ecom_video_provider as legacy
+from .config import Settings
+from .ecom_video_provider import EcomVideoError
+from .gen_catalog import ASPECTS, ModelSpec
+
+logger = logging.getLogger(__name__)
+
+MOCK_PREFIX = legacy.MOCK_PREFIX
+DONE = legacy.DONE
+FAILED = legacy.FAILED
+IMAGE_SIZES = {
+    "9:16": "1024x1536",
+    "3:4": "1024x1536",
+    "16:9": "1536x1024",
+    "4:3": "1536x1024",
+    "1:1": "1024x1024",
+}
+
+
+def _gateway(settings: Settings, spec: ModelSpec) -> tuple[str, str]:
+    if spec.channel == "wuye":
+        base = settings.ecom_video_wuye_base_url.strip().rstrip("/")
+        key = legacy._secret(
+            settings.ecom_video_wuye_api_key, settings.ecom_video_wuye_api_key_file
+        )
+        if (
+            not settings.ecom_video_enabled
+            or not base.startswith("https://")
+            or not key
+        ):
+            raise EcomVideoError(
+                "GEN_CHANNEL_NOT_CONFIGURED", f"{spec.label} 这条线路尚未配置。"
+            )
+        return base, key
+    try:
+        return legacy.gateway(settings)
+    except EcomVideoError:
+        raise EcomVideoError(
+            "GEN_CHANNEL_NOT_CONFIGURED", "生成服务尚未配置。"
+        ) from None
+
+
+def mock_task_id() -> str:
+    # 与旧通道同一格式：legacy._mock_clip / 状态查询都认
+    return f"{MOCK_PREFIX}{time.time():.3f}-{uuid4().hex[:10]}"
+
+
+# ------------------------------------------------------------------ 视频
+
+
+def submit_video(
+    settings: Settings,
+    spec: ModelSpec,
+    *,
+    prompt: str,
+    seconds: int,
+    aspect: str,
+    resolution: str,
+    first_frame: Path | None,
+    first_frame_url: str | None = None,
+) -> str:
+    """Create the provider task; never retried (a timed-out POST may be billed)."""
+    if settings.ecom_video_mock:
+        return mock_task_id()
+    base, key = _gateway(settings, spec)
+    headers = {"Authorization": f"Bearer {key}"}
+    try:
+        if spec.channel == "wuye":
+            fields: dict[str, Any] = {
+                "model": spec.upstream,
+                "prompt": ("以参考图1作为视频首帧。" if first_frame else "") + prompt,
+                "duration": str(seconds),
+                "ratio": aspect,
+                "resolution": resolution,
+            }
+            if first_frame is not None and not first_frame_url:
+                # 上传的素材没有公网地址：以表单文件提交（无夜实测接受）
+                response = httpx.post(
+                    base + "/v1/videos",
+                    headers=headers,
+                    data=fields,
+                    files=[
+                        (
+                            "referenceImages",
+                            (first_frame.name, first_frame.read_bytes(), "image/jpeg"),
+                        )
+                    ],
+                    timeout=180,
+                )
+            else:
+                body: dict[str, Any] = {**fields, "duration": seconds}
+                if first_frame_url:
+                    body["referenceImages"] = [first_frame_url]
+                response = httpx.post(
+                    base + "/v1/videos", headers=headers, json=body, timeout=120
+                )
+        else:
+            body = {
+                "model": spec.upstream,
+                "prompt": prompt,
+                "seconds": str(seconds),
+                "aspect_ratio": aspect,
+            }
+            if len(spec.resolutions) > 1:
+                body["resolution"] = resolution
+            if first_frame is not None:
+                body["input_reference"] = (
+                    first_frame_url
+                    if spec.reference == "url" and first_frame_url
+                    else legacy.data_uri(first_frame)
+                )
+            response = httpx.post(
+                base + "/v1/videos", headers=headers, json=body, timeout=180
+            )
+    except httpx.HTTPError:
+        raise EcomVideoError(
+            "GEN_SUBMIT_UNAVAILABLE", "视频服务暂时连不上，请稍后重试。"
+        ) from None
+    if response.status_code >= 400:
+        logger.warning(
+            "gen video submit rejected model=%s status=%s body=%s",
+            spec.id,
+            response.status_code,
+            response.text[:300],
+        )
+        raise _submit_error(spec, response.text)
+    try:
+        task_id = response.json().get("id") or response.json().get("task_id")
+    except Exception:
+        task_id = None
+    if not isinstance(task_id, str) or not task_id:
+        raise EcomVideoError("GEN_SUBMIT_INVALID", "视频服务没有返回任务编号。")
+    return task_id
+
+
+def _submit_error(spec: ModelSpec, text: str) -> EcomVideoError:
+    if any(
+        token in text
+        for token in (
+            "source_fetch_failed",
+            "reference_images_unreachable",
+            "素材下载失败",
+        )
+    ):
+        return EcomVideoError(
+            "GEN_REFERENCE_UNREACHABLE", "首帧图的在线地址取不到了，请重新上传后再试。"
+        )
+    if any(token in text for token in ("insufficient", "quota", "余额不足")):
+        return EcomVideoError(
+            "GEN_CHANNEL_QUOTA", "视频线路额度不足，请联系管理员充值。"
+        )
+    if "model_not_found" in text or "无可用渠道" in text:
+        return EcomVideoError(
+            "GEN_MODEL_UNAVAILABLE", f"{spec.label} 这条线路暂时不可用，请换一个模型。"
+        )
+    if "暂不可用" in text:
+        return EcomVideoError(
+            "GEN_INPUT_UNSUPPORTED",
+            f"{spec.label} 暂不支持这次带的素材，请调整后再试。",
+        )
+    if any(token in text for token in ("sensitive", "violat", "审核", "违规")):
+        return EcomVideoError(
+            "GEN_CONTENT_REJECTED", "描述或素材没有通过审核，请修改后再试。"
+        )
+    return EcomVideoError(
+        "GEN_SUBMIT_REJECTED", "视频服务没有接受这次请求，请稍后重试。"
+    )
+
+
+def video_status(settings: Settings, spec: ModelSpec, task_id: str) -> str:
+    """``done`` | ``failed`` | ``pending``; 504 and other noise count as pending.
+
+    A 5xx is retried twice right away so one gateway hiccup does not cost a
+    whole poll interval.
+    """
+    if task_id.startswith(MOCK_PREFIX):
+        created = float(task_id.split("-")[1])
+        ready = time.time() - created >= settings.ecom_video_mock_seconds
+        return "done" if ready else "pending"
+    base, key = _gateway(settings, spec)
+    for attempt in range(3):
+        try:
+            response = httpx.get(
+                f"{base}/v1/videos/{task_id}",
+                headers={"Authorization": f"Bearer {key}"},
+                timeout=45,
+            )
+        except httpx.HTTPError:
+            time.sleep(2 * (attempt + 1))
+            continue
+        if response.status_code >= 500 or response.status_code == 429:
+            time.sleep(2 * (attempt + 1))
+            continue
+        if response.status_code >= 400:
+            return "pending"
+        try:
+            status = str(response.json().get("status") or "").lower()
+        except ValueError:
+            return "pending"
+        if status in DONE:
+            return "done"
+        return "failed" if status in FAILED else "pending"
+    return "pending"
+
+
+def download_video(
+    settings: Settings,
+    spec: ModelSpec,
+    task_id: str,
+    target: Path,
+    *,
+    mock_source: Path | None = None,
+    seconds: int = 5,
+) -> None:
+    """Stream the clip to ``target``; 504s are retried (4 tries, ~50 s)."""
+    if task_id.startswith(MOCK_PREFIX):
+        legacy._mock_clip(settings, mock_source, seconds, target)
+        return
+    base, key = _gateway(settings, spec)
+    partial = target.with_suffix(".part")
+    for attempt in range(4):
+        try:
+            with httpx.stream(
+                "GET",
+                f"{base}/v1/videos/{task_id}/content",
+                headers={"Authorization": f"Bearer {key}"},
+                timeout=300,
+                follow_redirects=True,
+            ) as stream:
+                if stream.status_code >= 400:
+                    raise httpx.HTTPError(f"status {stream.status_code}")
+                with partial.open("wb") as out:
+                    for chunk in stream.iter_bytes(1024 * 256):
+                        out.write(chunk)
+            if partial.stat().st_size > 10_000:
+                partial.replace(target)
+                return
+        except (httpx.HTTPError, OSError) as exc:
+            logger.info("gen video download retry task=%s err=%s", task_id, exc)
+        time.sleep(5 * (attempt + 1))
+    partial.unlink(missing_ok=True)
+    raise EcomVideoError("GEN_DOWNLOAD_FAILED", "视频已生成但下载失败，正在重试。")
+
+
+# ------------------------------------------------------------------ 图片
+
+
+def _crop_to(data: bytes, aspect: str) -> bytes:
+    spec = ASPECTS.get(aspect)
+    if spec is None:
+        return data
+    with Image.open(io.BytesIO(data)) as opened:
+        image = ImageOps.exif_transpose(opened).convert("RGB")
+    wanted = spec["width"] / spec["height"]
+    if abs(image.width / image.height - wanted) < 0.01:
+        return data
+    if image.width / image.height > wanted:
+        size = (round(image.height * wanted), image.height)
+    else:
+        size = (image.width, round(image.width / wanted))
+    out = io.BytesIO()
+    ImageOps.fit(image, size, Image.Resampling.LANCZOS).save(out, "PNG")
+    return out.getvalue()
+
+
+def _fetch(url: str) -> bytes:
+    for attempt in range(4):
+        try:
+            response = httpx.get(url, timeout=120, follow_redirects=True)
+            if response.status_code < 400 and response.content:
+                return response.content
+        except httpx.HTTPError:
+            pass
+        time.sleep(3 * (attempt + 1))
+    raise EcomVideoError("GEN_DOWNLOAD_FAILED", "图片已生成但下载失败。")
+
+
+def _one_image(
+    settings: Settings,
+    spec: ModelSpec,
+    prompt: str,
+    aspect: str,
+    references: list[Path],
+) -> tuple[bytes, str | None]:
+    base, key = _gateway(settings, spec)
+    headers = {"Authorization": f"Bearer {key}"}
+    size = IMAGE_SIZES.get(aspect, "1024x1536")
+    last = EcomVideoError("GEN_IMAGE_UNAVAILABLE", "生图服务暂时不可用，请稍后重试。")
+    for attempt in range(3):
+        try:
+            if references:
+                response = httpx.post(
+                    base + "/v1/images/edits",
+                    headers=headers,
+                    data={
+                        "model": spec.upstream,
+                        "prompt": prompt,
+                        "n": "1",
+                        "size": size,
+                    },
+                    files=[
+                        (
+                            "image[]" if len(references) > 1 else "image",
+                            (path.name, path.read_bytes()),
+                        )
+                        for path in references
+                    ],
+                    timeout=300,
+                )
+            else:
+                response = httpx.post(
+                    base + "/v1/images/generations",
+                    headers=headers,
+                    json={
+                        "model": spec.upstream,
+                        "prompt": prompt,
+                        "n": 1,
+                        "size": size,
+                    },
+                    timeout=300,
+                )
+        except httpx.HTTPError:
+            time.sleep(3 * (attempt + 1))
+            continue
+        if response.status_code >= 500 or response.status_code == 429:
+            time.sleep(3 * (attempt + 1))
+            continue
+        if response.status_code >= 400:
+            logger.warning(
+                "gen image rejected model=%s status=%s body=%s",
+                spec.id,
+                response.status_code,
+                response.text[:300],
+            )
+            raise EcomVideoError(
+                "GEN_IMAGE_REJECTED", "图片没有生成成功，可以改一下描述再试。"
+            )
+        try:
+            item = response.json()["data"][0]
+            if item.get("b64_json"):
+                return base64.b64decode(item["b64_json"]), None
+            url = item["url"]
+            if not isinstance(url, str) or not url.startswith("https://"):
+                raise ValueError("url")
+        except Exception:
+            last = EcomVideoError("GEN_IMAGE_INVALID", "生图服务返回的图片读不出来。")
+            continue
+        return _fetch(url), url
+    raise last
+
+
+def generate_images(
+    settings: Settings,
+    spec: ModelSpec,
+    *,
+    prompt: str,
+    aspect: str,
+    references: list[Path],
+    count: int,
+) -> tuple[list[tuple[bytes, str | None]], EcomVideoError | None]:
+    """``count`` images one by one; returns what succeeded and the last error.
+
+    An image cropped to the exact aspect keeps no public URL (the hosted one
+    is the uncropped original).
+    """
+    results: list[tuple[bytes, str | None]] = []
+    error: EcomVideoError | None = None
+    for index in range(count):
+        try:
+            if settings.ecom_video_mock:
+                data, url = _mock_image(aspect, references, index), None
+            else:
+                data, url = _one_image(settings, spec, prompt, aspect, references)
+            cropped = _crop_to(data, aspect)
+            results.append((cropped, url if cropped is data else None))
+        except EcomVideoError as exc:
+            error = exc
+        except Exception:
+            logger.exception("gen image failed model=%s", spec.id)
+            error = EcomVideoError("GEN_IMAGE_INVALID", "图片没有生成成功，请重试。")
+    return results, error
+
+
+def _mock_image(aspect: str, references: list[Path], index: int) -> bytes:
+    spec = ASPECTS.get(aspect) or ASPECTS["9:16"]
+    size = (int(spec["width"]), int(spec["height"]))
+    if references:
+        with Image.open(references[0]) as opened:
+            image = ImageOps.fit(ImageOps.exif_transpose(opened).convert("RGB"), size)
+    else:
+        image = Image.new("RGB", size, (226, 223, 216))
+    draw = ImageDraw.Draw(image)
+    inset = 24 + 12 * index
+    draw.rectangle(
+        (inset, inset, size[0] - inset, size[1] - inset),
+        outline=(138, 132, 119),
+        width=6,
+    )
+    out = io.BytesIO()
+    image.save(out, "PNG")
+    return out.getvalue()
+
+
+# ------------------------------------------------------------------ 文本
+
+
+def chat_text(
+    settings: Settings, *, system: str, prompt: str, images: list[Path]
+) -> str:
+    if settings.ecom_video_mock:
+        return f"（模拟）{prompt[:200]}"
+    try:
+        return legacy.chat(settings, system, prompt, images, timeout=180)
+    except EcomVideoError as exc:
+        raise EcomVideoError(
+            exc.code.replace("ECOM_VIDEO_", "GEN_"), exc.message
+        ) from None
+
+
+# ------------------------------------------------------------------ 音频
+
+
+def mock_audio(seconds: int, target: Path) -> None:
+    """A quiet 440 Hz tone, only for integration while audio is not open."""
+    rate = 16000
+    frames = b"".join(
+        struct.pack("<h", int(3000 * math.sin(2 * math.pi * 440 * n / rate)))
+        for n in range(rate * max(1, seconds))
+    )
+    with wave.open(str(target), "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(rate)
+        out.writeframes(frames)

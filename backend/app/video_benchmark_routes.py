@@ -391,7 +391,6 @@ def submit_search(
                 if body.platform == "douyin"
                 else "unlimited",
                 "page_token": "",
-                "limit": 20,
             },
             "page": 1,
             "root_task_id": None,

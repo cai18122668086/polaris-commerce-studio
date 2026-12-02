@@ -724,6 +724,318 @@ def validate_combo_plan(
         )
 
 
+PLACED_PICTURE_GROUP = "Z-M06"
+PLACED_PICTURE_MIN_MS = 1000
+_CLAUSE_END = "，,。！!？?；;：:、…\n"
+
+
+def _clause_spans(tokens: list[Any], first: int, last: int) -> list[tuple[int, int]]:
+    spans, start = [], first
+    for i in range(first, last + 1):
+        text = tokens[i].text
+        if i == last or (text and text[-1] in _CLAUSE_END):
+            spans.append((start, i))
+            start = i + 1
+    return spans
+
+
+def _caption_last(tokens: list[Any], spans: list[tuple[int, int]]) -> int | None:
+    """Last token of the longest run of whole clauses that fits one line."""
+    last = None
+    for _, end in spans:
+        text = "".join(t.text for t in tokens[spans[0][0] : end + 1])
+        if len(_CLAUSE_MARKS.sub("", text)) > COMBO_NATIVE_LINE_CHARS:
+            break
+        last = end
+    return last
+
+
+def _presenter_row(
+    row: dict[str, Any], row_id: str, first: str, last: str, presenter: str
+) -> dict[str, Any]:
+    plain = {
+        **row,
+        "id": row_id,
+        "group_id": "Z-M00",
+        "first_token_id": first,
+        "last_token_id": last,
+        "emphasis_token_ids": [],
+        "asset_ids": [presenter],
+        "native_text": [
+            {
+                "path": "/content/captions/0/text",
+                "first_token_id": first,
+                "last_token_id": last,
+                "punctuation": "preserve",
+            }
+        ],
+        "native_events": [
+            {"path": "/content/captions/0/start", "token_id": first, "edge": "start"},
+            {"path": "/content/captions/0/end", "token_id": last, "edge": "end"},
+        ],
+        "native_media": [{"path": _PRESENTER, "asset_id": presenter}],
+        "relation_items": [],
+    }
+    for key in ("question_gloss", "translation_gloss"):
+        plain.pop(key, None)
+    return plain
+
+
+def place_library_pictures(
+    raw: dict[str, Any],
+    transcript: Any,
+    template: dict | None,
+    cards: list[dict[str, Any]],
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Every picture tied to a sentence goes on screen through the library.
+
+    The response decides the motions; whether a matched picture is shown is not
+    left to it. For each picture the plan did not put into a picture group, the
+    sentence that names it becomes the library's live-material relay (Z-M06):
+    presenter, this picture, presenter. The three shots are whole spoken
+    clauses: the clause before the sentence, the sentence, the clause after it
+    (taken from the same beat, from a neighbouring plain presenter beat, or,
+    failing that, the sentence's own first / last clause). Only plain presenter
+    beats and subtitle effects give way; a scene keeps its words. A picture
+    whose sentence leaves no room stays off screen and is recorded.
+    """
+    if not template or template.get("id") not in LIBRARY_ONLY_PICTURES:
+        return raw, []
+    beats = raw.get("beats") if isinstance(raw, dict) else None
+    if not isinstance(beats, list) or not all(isinstance(b, dict) for b in beats):
+        return raw, []
+    tokens = transcript.tokens
+    positions = {token.id: i for i, token in enumerate(tokens)}
+    live = [
+        card["id"]
+        for card in cards
+        if card.get("kind") == "original_video"
+        and card.get("sha256") == transcript.source_sha256
+    ]
+    if len(live) != 1:
+        return raw, []
+    source = live[0]
+    try:
+        needs = combo_material_requirements(transcript, cards)
+    except Exception:  # noqa: BLE001 - no alignment, nothing to place
+        return raw, []
+    rows = list(beats)
+    repairs: list[dict[str, Any]] = []
+
+    def span(row: dict[str, Any]) -> tuple[int, int] | None:
+        first = positions.get(row.get("first_token_id"))
+        last = positions.get(row.get("last_token_id"))
+        return None if first is None or last is None else (first, last)
+
+    def plain(row: dict[str, Any]) -> bool:
+        return row.get("group_id") == "Z-M00" and span(row) is not None
+
+    def skipped(need: dict[str, Any], reason: str) -> None:
+        repairs.append(
+            {
+                "kind": "library_picture_not_placed",
+                "material_id": need["material_id"],
+                "reason": reason,
+            }
+        )
+
+    for need in sorted(needs, key=lambda n: positions[n["first_token_id"]]):
+        material = need["material_id"]
+        if any(
+            row.get("group_id") in PICTURE_GROUPS
+            and any(
+                isinstance(m, dict) and m.get("asset_id") == material
+                for m in row.get("native_media") or []
+            )
+            for row in rows
+        ):
+            continue
+        first, last = (
+            positions[need["first_token_id"]],
+            positions[need["last_token_id"]],
+        )
+        index = next(
+            (
+                i
+                for i, row in enumerate(rows)
+                if span(row) and span(row)[0] <= first and last <= span(row)[1]
+            ),
+            None,
+        )
+        if index is None:
+            skipped(need, "sentence_spans_beats")
+            continue
+        beat = rows[index]
+        group = str(beat.get("group_id", ""))
+        if not (group == "Z-M00" or _SUBTITLE_LAYER.match(group)):
+            skipped(need, f"scene_keeps_its_words:{group}")
+            continue
+        begin, end = span(beat)
+        lead = _clause_spans(tokens, begin, first - 1) if first > begin else []
+        middle = _clause_spans(tokens, first, last)
+        tail = _clause_spans(tokens, last + 1, end) if last < end else []
+        before = rows[index - 1] if index > 0 and plain(rows[index - 1]) else None
+        after = (
+            rows[index + 1]
+            if index + 1 < len(rows) and plain(rows[index + 1])
+            else None
+        )
+        before_rest = after_rest = None
+        if lead:
+            opening, lead = lead[-1], lead[:-1]
+            before = None
+        elif before is not None:
+            parts = _clause_spans(tokens, *span(before))
+            opening, before_rest = parts[-1], parts[:-1]
+        elif len(middle) >= 2:
+            opening, middle = middle[0], middle[1:]
+        else:
+            skipped(need, "no_clause_before")
+            continue
+        if tail:
+            closing, tail = tail[0], tail[1:]
+            after = None
+        elif after is not None:
+            parts = _clause_spans(tokens, *span(after))
+            closing, after_rest = parts[0], parts[1:]
+        elif len(middle) >= 2:
+            closing, middle = middle[-1], middle[:-1]
+        else:
+            skipped(need, "no_clause_after")
+            continue
+        shots = [[opening], middle, [closing]]
+        ends = [_caption_last(tokens, part) for part in shots]
+        if any(e is None for e in ends):
+            skipped(need, "clause_longer_than_one_line")
+            continue
+        if (
+            tokens[closing[0]].start_ms - tokens[middle[0][0]].start_ms
+            < PLACED_PICTURE_MIN_MS
+        ):
+            skipped(need, "picture_time_too_short")
+            continue
+        beat_id = str(beat.get("id", "beat"))
+        ident = lambda i: tokens[i].id  # noqa: E731
+        text, events, media, items = [], [], [], []
+        for n, (part, caption_end) in enumerate(zip(shots, ends, strict=True)):
+            start_id, end_id = ident(part[0][0]), ident(caption_end)
+            asset = material if n == 1 else source
+            text.append(
+                {
+                    "path": f"/content/captions/{n}/text",
+                    "first_token_id": start_id,
+                    "last_token_id": end_id,
+                    "punctuation": "omit_sentence_punctuation",
+                }
+            )
+            events.extend(
+                [
+                    {
+                        "path": f"/content/captions/{n}/start",
+                        "token_id": start_id,
+                        "edge": "start",
+                    },
+                    {
+                        "path": f"/content/captions/{n}/end",
+                        "token_id": end_id,
+                        "edge": "end",
+                    },
+                ]
+            )
+            media.append({"path": f"/media/shots/{n}/path", "asset_id": asset})
+            items.append(
+                {
+                    "id": ("before", "picture", "after")[n],
+                    "first_token_id": start_id,
+                    "last_token_id": ident(part[-1][1]),
+                    "asset_ids": [asset],
+                    "native_text_paths": [f"/content/captions/{n}/text"],
+                    "native_media_paths": [f"/media/shots/{n}/path"],
+                }
+            )
+        events.extend(
+            {
+                "path": f"/timing/events/cuts/{n}",
+                "token_id": ident(part[0][0]),
+                "edge": "start",
+            }
+            for n, part in enumerate(shots)
+        )
+        picture = {
+            **beat,
+            "id": f"{beat_id}-picture",
+            "group_id": PLACED_PICTURE_GROUP,
+            "first_token_id": ident(opening[0]),
+            "last_token_id": ident(closing[1]),
+            "emphasis_token_ids": [],
+            "relation": "sequence",
+            "asset_ids": [source, material],
+            "reason": f"说到「{need['text'][:24]}」时，用实拍接力把对应素材放上屏。",
+            "native_text": text,
+            "native_events": events,
+            "native_media": media,
+            "relation_items": items,
+        }
+        for key in ("question_gloss", "translation_gloss"):
+            picture.pop(key, None)
+        output = rows[: index - 1] if before is not None else rows[:index]
+        if before is not None and before_rest:
+            output.append(
+                _presenter_row(
+                    before,
+                    str(before.get("id", "beat")),
+                    ident(before_rest[0][0]),
+                    ident(before_rest[-1][1]),
+                    source,
+                )
+            )
+        if lead:
+            output.append(
+                _presenter_row(
+                    beat,
+                    f"{beat_id}-lead",
+                    ident(lead[0][0]),
+                    ident(lead[-1][1]),
+                    source,
+                )
+            )
+        output.append(picture)
+        if tail:
+            output.append(
+                _presenter_row(
+                    beat,
+                    f"{beat_id}-tail",
+                    ident(tail[0][0]),
+                    ident(tail[-1][1]),
+                    source,
+                )
+            )
+        if after is not None and after_rest:
+            output.append(
+                _presenter_row(
+                    after,
+                    str(after.get("id", "beat")),
+                    ident(after_rest[0][0]),
+                    ident(after_rest[-1][1]),
+                    source,
+                )
+            )
+        output.extend(rows[index + 2 :] if after is not None else rows[index + 1 :])
+        rows = output
+        repairs.append(
+            {
+                "kind": "library_picture_placed",
+                "beat_id": picture["id"],
+                "group_id": PLACED_PICTURE_GROUP,
+                "material_id": material,
+                "from_group": group,
+            }
+        )
+    if not any(r["kind"] == "library_picture_placed" for r in repairs):
+        return raw, repairs
+    return {**raw, "beats": rows}, repairs
+
+
 def trusted_material(asset: dict[str, Any]) -> bool:
     """素材匹配规则 v1：商家上传的图，或看图核对过的图库图 / AI 配图。"""
     return not asset.get("origin") or bool(asset.get("vision_seen"))

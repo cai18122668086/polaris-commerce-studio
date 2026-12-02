@@ -720,3 +720,110 @@ def test_the_same_picture_imported_twice_is_asked_for_once(monkeypatch):
     assert [
         n["material_id"] for n in combo.combo_material_requirements(None, cards)
     ] == ["m1", "m3"]
+
+
+def test_ganhuo_places_every_matched_picture_into_the_library_relay(monkeypatch):
+    from types import SimpleNamespace
+
+    import app.video_editing_combo_templates as combo
+    from app.video_editing_contracts import SemanticBeat
+
+    words = [
+        "店里，",
+        "货全，",
+        "餐桌",
+        "是实木的，",
+        "边角",
+        "磨圆了\n",
+        "床架稳\n",
+        "到店看看\n",
+    ]
+    tokens = [
+        SimpleNamespace(id=f"t{i}", text=w, start_ms=i * 800, end_ms=i * 800 + 700)
+        for i, w in enumerate(words)
+    ]
+    transcript = SimpleNamespace(tokens=tokens, source_sha256="live")
+    cards = [
+        {"id": "source", "kind": "original_video", "sha256": "live"},
+        {"id": "table", "kind": "image", "sha256": "a"},
+    ]
+    need = {
+        "material_id": "table",
+        "name": "餐桌",
+        "first_token_id": "t2",
+        "last_token_id": "t5",
+        "text": "餐桌是实木的，边角磨圆了",
+        "terms": ["餐桌"],
+    }
+    monkeypatch.setattr(combo, "combo_material_requirements", lambda *a, **k: [need])
+    template = {"id": combo.COMBO_GANHUO_TEMPLATE_ID}
+
+    def beat(i, group, first, last):
+        return {
+            "id": f"b{i}",
+            "group_id": group,
+            "first_token_id": first,
+            "last_token_id": last,
+            "relation": "explanation",
+            "reason": "r",
+        }
+
+    raw = {
+        "beats": [
+            beat(0, "Z-M00", "t0", "t1"),
+            beat(1, "AHG-S02", "t2", "t5"),
+            beat(2, "Z-M00", "t6", "t7"),
+        ]
+    }
+    changed, repairs = combo.place_library_pictures(raw, transcript, template, cards)
+    assert [(b["id"], b["group_id"]) for b in changed["beats"]] == [
+        ("b0", "Z-M00"),
+        ("b1-picture", "Z-M06"),
+        ("b2", "Z-M00"),
+    ]
+    first, picture, last = changed["beats"]
+    # 前一句的最后一个短句、这句话、后一句的第一个短句
+    assert (first["first_token_id"], first["last_token_id"]) == ("t0", "t0")
+    assert (picture["first_token_id"], picture["last_token_id"]) == ("t1", "t6")
+    assert (last["first_token_id"], last["last_token_id"]) == ("t7", "t7")
+    assert [m["asset_id"] for m in picture["native_media"]] == [
+        "source",
+        "table",
+        "source",
+    ]
+    cuts = [
+        e["token_id"]
+        for e in picture["native_events"]
+        if e["path"].startswith("/timing/events/cuts/")
+    ]
+    assert cuts == ["t1", "t2", "t6"]
+    assert [
+        (t["first_token_id"], t["last_token_id"]) for t in picture["native_text"]
+    ] == [
+        ("t1", "t1"),
+        ("t2", "t5"),
+        ("t6", "t6"),
+    ]
+    assert repairs == [
+        {
+            "kind": "library_picture_placed",
+            "beat_id": "b1-picture",
+            "group_id": "Z-M06",
+            "material_id": "table",
+            "from_group": "AHG-S02",
+        }
+    ]
+    for row in changed["beats"]:
+        SemanticBeat.model_validate(row)
+    # 已经放过的图不再放；别的模板不动；场景组不让位
+    assert combo.place_library_pictures(changed, transcript, template, cards) == (
+        changed,
+        [],
+    )
+    assert combo.place_library_pictures(
+        raw, transcript, {"id": combo.COMBO_GOODS_TEMPLATE_ID}, cards
+    ) == (raw, [])
+    scene = {"beats": [raw["beats"][0], beat(1, "Z-M03", "t2", "t5"), raw["beats"][2]]}
+    kept, notes = combo.place_library_pictures(scene, transcript, template, cards)
+    assert kept == scene
+    assert notes[0]["reason"] == "scene_keeps_its_words:Z-M03"

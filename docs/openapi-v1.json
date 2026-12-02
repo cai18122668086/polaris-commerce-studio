@@ -28580,6 +28580,61 @@
         ]
       }
     },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/canvas/templates/{template_id}/cover": {
+      "get": {
+        "description": "模板封面。\n\n模板 JSON 的 ``cover`` 指定了 covers/ 里的图片就用图片，否则按节点布局画缩略图。",
+        "operationId": "get_template_cover_api_v1_ecom_video_workspaces__workspace_id__canvas_templates__template_id__cover_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "title": "Template Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Get Template Cover",
+        "tags": [
+          "ecom-canvas"
+        ]
+      }
+    },
     "/api/v1/ecom-video/workspaces/{workspace_id}/catalog": {
       "get": {
         "operationId": "catalog_api_v1_ecom_video_workspaces__workspace_id__catalog_get",

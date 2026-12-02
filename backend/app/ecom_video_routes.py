@@ -311,6 +311,13 @@ def _card_status(
 ) -> str:
     if project.plan_status in {"planning", "failed"}:
         return project.plan_status
+    if project.mode == "talk":
+        # 手持讲解按一键生成的阶段说话：配音中、换音色中都算生成中；
+        # 配音失败算失败，不退回「待确认」
+        stage, _error = talk_flow.stage_of(project, shots)
+        if stage == "idle":
+            return "planned"
+        return stage if stage in {"ready", "failed"} else "generating"
     if project.final_status == "running" or any(
         s.image_status == "running" or s.video_status in {"running", "waiting"}
         for s in shots
@@ -859,6 +866,8 @@ def delete_project(
     project = _own_project(session, workspace, project_id)
     shots = _shots(session, project.id)
     project_billing.release_shots(session, [shot.id for shot in shots])
+    if project.mode == "talk":
+        project_billing.release_voice(session, project.id)  # 不等兜底扫描
     for shot in shots:
         session.delete(shot)
     session.delete(project)
@@ -1274,6 +1283,9 @@ def generate_video(
         session.expire_all()
         return _load(request, session, project)
     _check_video(shot)
+    if project.mode == "talk":
+        talk_flow.redo_clip(project)  # 写状态在预扣之前，和「重出画面」一致
+        session.flush()
     followers = _hold_with_followers(session, project, shots, shot)
     _start_video(shot)
     session.commit()

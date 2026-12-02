@@ -560,6 +560,25 @@ def redo_frame(
     shot.image_started_at = None
 
 
+def redo_clip(project: EcomVideoProjectRecord) -> None:
+    """「重做视频」(旧接口 ``/shots/{id}/video``): 这一次从现在算起。
+
+    The route holds and queues the clip itself; this only marks the run so the
+    waiting text counts from now. The film is recomposed by ``advance``.
+    """
+    if produce_of(project).get("voice") == "running" or not script_of(project).get(
+        "voice_track"
+    ):
+        raise ApiError(422, "ECOM_TALK_NOT_STARTED", "先点「生成视频」。")
+    if project.final_status == "running":
+        raise ApiError(409, "ECOM_VIDEO_BUSY", "成片正在合成，完成后再重做。")
+    produce = produce_of(project)
+    produce.update(
+        active=True, stage="videos", error=None, started_at=_now().isoformat()
+    )
+    _set_produce(project, produce)
+
+
 def recompose(
     project: EcomVideoProjectRecord, shots: list[EcomVideoShotRecord]
 ) -> None:

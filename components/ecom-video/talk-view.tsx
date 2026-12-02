@@ -78,7 +78,9 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
   const voices = catalog.voices ?? [];
 
   // 所需积分：确认稿时、以及整次生成要重来时读；改了句子或配音后重读
-  const restart = view === "failed" && (failure?.step === "voice" || failure?.step === "produce");
+  // 镜头失败在那个镜头上重试；没有哪个镜头是失败的（比如生成中断）就整次接着做
+  const shotToRetry = shots.some(item => !shotWorking(item) && shotFailed(item));
+  const restart = view === "failed" && (failure?.step === "voice" || failure?.step === "produce" || (failure?.step !== "compose" && !shotToRetry));
   const quoteKey = view === "confirm" || restart ? `${project.id}:${script?.chars ?? 0}:${script?.voice ?? ""}:${quoteTry}` : "";
   useEffect(() => {
     if (!quoteKey) return;
@@ -147,10 +149,12 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
         {view === "writing" && <div className={styles.notice}><LoaderCircle size={20} className={styles.spin} /><div><strong>正在写口播稿</strong><p>通常不到一分钟，这一步不扣费。可以先离开，回来在「生成历史」里继续。</p></div></div>}
         {view === "script_failed" && <div className={styles.notice} role="alert"><div><strong data-warn>口播稿没有写出来</strong><p>{project.plan_error || "这次没有拿到口播稿，可以重写一版。"}</p></div>
           <button type="button" className={styles.secondary} disabled={Boolean(pending)} onClick={() => run("rewrite", () => api.talkScript(project.id, "rewrite"))}><RefreshCw size={14} />重写一版</button></div>}
+        {view === "confirm" && project.plan_error && <p className={styles.talkTip} role="status"><CircleAlert size={14} />{project.plan_error}</p>}
+        {view === "ready" && produce?.error && <p className={styles.talkTip} role="status"><CircleAlert size={14} />{produce.error}</p>}
         {view === "confirm" && script?.dense_text && <p className={styles.talkTip}><CircleAlert size={14} />这类包装上的小字可能走样，效果会差一档。</p>}
         {view === "producing" && <p className={styles.talkTip} role="status"><LoaderCircle size={14} className={styles.spin} />{talkWait(produce, elapsed)}</p>}
         {view === "failed" && failure && <div className={`${styles.notice} ${styles.talkNotice}`} role="alert">
-          <div><strong data-warn>{failure.title}</strong><p>{failure.reason} {REFUND_NOTE}{failure.step === "frames" || failure.step === "videos" ? "在下面失败的镜头上重试，做完会自动接着合成。" : ""}</p></div>
+          <div><strong data-warn>{failure.title}</strong><p>{failure.reason} {REFUND_NOTE}{shotToRetry && failure.step !== "compose" ? "在下面失败的镜头上重试，做完会自动接着合成。" : ""}</p></div>
           {restart && (quoteFailed && !quote
             ? <button type="button" className={styles.secondary} disabled={Boolean(pending)} onClick={() => setQuoteTry(value => value + 1)}>重新读取积分</button>
             : <button type="button" className={styles.secondary} disabled={Boolean(pending) || !quote} title={quoteDetail(quote) || undefined} onClick={() => run("produce", () => api.talkProduce(project.id))}>{quoteLabel(quote, "重新生成")}</button>)}

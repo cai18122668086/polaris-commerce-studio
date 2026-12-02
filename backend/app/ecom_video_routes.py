@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse
 from PIL import Image
 from pydantic import Field
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from . import ecom_video_pipeline as pipeline
 from . import ecom_video_provider as provider
@@ -74,6 +74,9 @@ class EcomVideoShot(StrictVideoModel):
     chain_block: str | None = None
     video_file: str | None
     video_error: str | None
+    # 这一次出片从用户点生成起算的时间（running / waiting 时才有）；
+    # 自动重提不重置，手动重试重新算
+    video_waiting_since: datetime | None = None
 
 
 class EcomVideoProject(StrictVideoModel):
@@ -251,6 +254,11 @@ def _response(
     segments = analysis.get("segments") or []
     voiceover = analysis.get("voiceover") or {}
     chain = pipeline.chained(project)
+    session = object_session(project)
+    pending = [s.id for s in shots if s.video_status in {"running", "waiting"}]
+    since = (
+        project_billing.waiting_since(session, pending) if session is not None else {}
+    )
     return EcomVideoProject(
         id=project.id,
         mode=project.mode,  # type: ignore[arg-type]
@@ -298,6 +306,11 @@ def _response(
                 ),
                 video_file=shot.video_file,
                 video_error=shot.video_error,
+                video_waiting_since=(
+                    since.get(shot.id) or _utc(shot.video_started_at)
+                    if shot.id in pending
+                    else None
+                ),
                 voiceover=str(voiceover.get(shot.id) or ""),
                 chain_previous=shot.id in chain and index > 0,
                 chain_block=pipeline.chain_block(
@@ -309,6 +322,12 @@ def _response(
         created_at=project.created_at,
         updated_at=project.updated_at,
     )
+
+
+def _utc(value: datetime | None) -> datetime | None:
+    if value is None or value.tzinfo is not None:
+        return value
+    return value.replace(tzinfo=UTC)
 
 
 def _load(

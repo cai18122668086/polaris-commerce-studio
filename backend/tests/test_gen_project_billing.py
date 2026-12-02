@@ -5,7 +5,7 @@ pushed by calling ``EcomVideoEngine.step`` by hand.
 """
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -16,7 +16,7 @@ from app import ecom_video_provider as provider
 from app import gen_project_billing as project_billing
 from app.config import Settings
 from app.ecom_video_engine import EcomVideoEngine
-from app.ecom_video_models import EcomVideoShotRecord
+from app.ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
 from app.gen_models import GenAssetRecord
 from app.models import CreditReservationRecord, WorkspaceCreditAccountRecord
 from tests.test_ecom_video_scenarios import FFMPEG, _create, _png, ecom  # noqa: F401
@@ -588,21 +588,25 @@ def test_no_connection_on_submit_is_resubmitted_only_once(ecom, monkeypatch):  #
 # ------------------------------------------------------------------ 第三轮：接镜联动
 
 
-def chained_project(client, root, app):
-    """Three shots; 2 and 3 follow on from the shot before. Clips started."""
+def chained_project(client, root, app, monkeypatch):
+    """Three shots; only shot 2 follows on from shot 1 (E3: no back-to-back chains).
+
+    Clips started for all; shot 3 (independent) is finished right away.
+    """
     project = _create(client, root, mode="auto", scenario="demo").json()
     path = root + f"/projects/{project['id']}"
     shots = project_of(client, root, project["id"])["shots"]
-    for shot in shots[1:]:
-        client.patch(path + f"/shots/{shot['id']}", json={"chain_previous": True})
+    one, two, three = (s["id"] for s in shots)
+    client.patch(path + f"/shots/{two}", json={"chain_previous": True})
     client.post(path + "/images")
     body = client.post(path + "/videos").json()
     assert [s["video_status"] for s in body["shots"]] == [
         "running",
         "waiting",
-        "waiting",
+        "running",
     ]
-    return project["id"], path, [s["id"] for s in shots]
+    push(app, three, monkeypatch, provider.VideoState("done"))
+    return project["id"], path, (one, two, three)
 
 
 def statuses(client, root, project_id):
@@ -625,38 +629,41 @@ def holds_of(app, shot_id):
 
 
 BROKEN = "上一镜没有生成成功，接不上；先重试上一镜。"
+FAILED = provider.VideoState("failed", "other", "x")
 
 
 @pytest.mark.skipif(FFMPEG is None, reason="ffmpeg not available")
-def test_retrying_the_first_shot_brings_the_chained_shots_back(ecom, monkeypatch):  # noqa: F811
+def test_retrying_the_first_shot_brings_the_chained_shot_back(ecom, monkeypatch):  # noqa: F811
     client, root, app, *_ = ecom
     set_balance(app, root, 1000)
-    project_id, path, (one, two, three) = chained_project(client, root, app)
-    push(app, one, monkeypatch, provider.VideoState("failed", "other", "x"))
-    assert statuses(client, root, project_id)[1:] == [("failed", BROKEN)] * 2
-    assert holds_of(app, two) == holds_of(app, three) == ["released"]
-    paid = account(app, root)[0]
-    assert account(app, root)[1] == 0
+    project_id, path, (one, two, three) = chained_project(
+        client, root, app, monkeypatch
+    )
+    push(app, one, monkeypatch, FAILED)
+    assert statuses(client, root, project_id)[1] == ("failed", BROKEN)
+    assert holds_of(app, two) == ["released"]
 
-    # 重试第 1 镜：2、3 镜自动回到等待，各自重新预扣
+    # 重试第 1 镜：第 2 镜自动回到等待并重新预扣；独立的第 3 镜不动
     response = client.post(path + f"/shots/{one}/video")
     assert response.status_code == 200
     assert [s["video_status"] for s in response.json()["shots"]] == [
         "running",
         "waiting",
-        "waiting",
+        "ready",
     ]
-    assert holds_of(app, two) == holds_of(app, three) == ["released", "active"]
+    assert holds_of(app, two) == ["released", "active"]
+    assert holds_of(app, three) == ["settled"]
 
-    for shot_id in (one, two, three):
-        push(app, shot_id, monkeypatch, provider.VideoState("done"))
+    push(app, one, monkeypatch, provider.VideoState("done"))
+    assert statuses(client, root, project_id)[1][0] == "running"  # 取了尾帧
+    push(app, two, monkeypatch, provider.VideoState("done"))
     shots = project_of(client, root, project_id)["shots"]
     assert [s["video_status"] for s in shots] == ["ready"] * 3
     for shot_id in (one, two, three):
-        assert holds_of(app, shot_id)[-1] == "settled"
         assert holds_of(app, shot_id).count("settled") == 1
-    price = sum(2 * s["seconds"] for s in shots)
-    assert account(app, root) == (paid - price, 0)
+    clips = sum(2 * s["seconds"] for s in shots)
+    images = 2 * 5  # 第 1、3 镜的分镜图；接镜的第 2 镜不出图
+    assert account(app, root) == (1000 - clips - images, 0)
 
 
 @pytest.mark.skipif(FFMPEG is None, reason="ffmpeg not available")
@@ -666,8 +673,10 @@ def test_short_credits_retry_only_the_first_shot_then_generate_all(
 ):
     client, root, app, *_ = ecom
     set_balance(app, root, 1000)
-    project_id, path, (one, two, three) = chained_project(client, root, app)
-    push(app, one, monkeypatch, provider.VideoState("failed", "other", "x"))
+    project_id, path, (one, two, _three) = chained_project(
+        client, root, app, monkeypatch
+    )
+    push(app, one, monkeypatch, FAILED)
     first = project_of(client, root, project_id)["shots"][0]
     set_balance(app, root, 2 * first["seconds"])  # 只够第 1 镜
 
@@ -676,24 +685,101 @@ def test_short_credits_retry_only_the_first_shot_then_generate_all(
     after = statuses(client, root, project_id)
     assert after[0] == ("running", None)
     short = "积分不够，这一镜没有自动接上；充值后点「生成全部视频」。"
-    assert after[1:] == [("failed", short)] * 2
-    assert holds_of(app, two) == holds_of(app, three) == ["released"]
+    assert after[1] == ("failed", short)
+    assert holds_of(app, two) == ["released"]
 
     push(app, one, monkeypatch, provider.VideoState("done"))
     set_balance(app, root, 1000)
-    # 「生成全部视频」把这两镜重新带起来
+    # 「生成全部视频」把第 2 镜重新带起来（上一镜已出片，直接取尾帧开始）
     body = client.post(path + "/videos").json()
-    assert [s["video_status"] for s in body["shots"]][1:] == ["running", "waiting"]
-    assert holds_of(app, two) == holds_of(app, three) == ["released", "active"]
+    assert body["shots"][1]["video_status"] == "running"
+    assert holds_of(app, two) == ["released", "active"]
 
 
+@pytest.mark.skipif(FFMPEG is None, reason="ffmpeg not available")
 def test_first_shot_alone_unaffordable_is_still_402(ecom, monkeypatch):  # noqa: F811
     client, root, app, *_ = ecom
     set_balance(app, root, 1000)
-    project_id, path, (one, two, three) = chained_project(client, root, app)
-    push(app, one, monkeypatch, provider.VideoState("failed", "other", "x"))
+    project_id, path, (one, _two, _three) = chained_project(
+        client, root, app, monkeypatch
+    )
+    push(app, one, monkeypatch, FAILED)
     set_balance(app, root, 1)
     response = client.post(path + f"/shots/{one}/video")
     assert response.status_code == 402
     assert response.json()["error"]["code"] == "GEN_CREDITS_INSUFFICIENT"
-    assert statuses(client, root, project_id)[1:] == [("failed", BROKEN)] * 2
+    assert statuses(client, root, project_id)[1] == ("failed", BROKEN)
+
+
+def test_shots_blocked_by_the_chain_rules_are_not_brought_back(ecom):  # noqa: F811
+    """An old project saved 2 and 3 both chained; E3's rules keep only 2."""
+    client, root, app, *_ = ecom
+    set_balance(app, root, 1000)
+    project = _create(client, root, mode="auto", scenario="demo").json()
+    path = root + f"/projects/{project['id']}"
+    client.post(path + "/images")
+    one, two, three = (
+        s["id"] for s in project_of(client, root, project["id"])["shots"]
+    )
+    with app.state.session_factory() as session:
+        row = session.get(EcomVideoProjectRecord, project["id"])
+        row.settings = {**(row.settings or {}), "chain": [two, three]}
+        for shot_id, error in ((one, "x"), (two, BROKEN), (three, BROKEN)):
+            shot = session.get(EcomVideoShotRecord, shot_id)
+            shot.video_status, shot.video_error = "failed", error
+        session.commit()
+    response = client.post(path + f"/shots/{one}/video")
+    assert response.status_code == 200
+    after = statuses(client, root, project["id"])
+    assert after[1] == ("waiting", None)
+    assert after[2] == ("failed", BROKEN)  # 被规则屏蔽的接镜不带回
+    assert holds_of(app, two) == ["active"] and holds_of(app, three) == []
+
+
+# ------------------------------------------------------------------ 等待时长
+
+
+def since_of(client, root, project_id):
+    value = project_of(client, root, project_id)["shots"][0]["video_waiting_since"]
+    return datetime.fromisoformat(value) if value else None
+
+
+def test_waiting_since_survives_auto_retries_and_restarts_on_manual_retry(
+    ecom,  # noqa: F811
+    monkeypatch,
+):
+    client, root, app, *_ = ecom
+    set_balance(app, root, 1000)
+    project = _create(client, root, mode="single", info="杯子在晨光里转一圈").json()
+    shot_id = project["shots"][0]["id"]
+    clicked = datetime.now(UTC) - timedelta(minutes=7)
+    with app.state.session_factory() as session:
+        hold = session.scalars(select(CreditReservationRecord)).one()
+        hold.created_at = clicked  # 假装 7 分钟前点的生成
+        session.commit()
+    assert since_of(client, root, project["id"]) == clicked
+
+    # 网关繁忙、文字回复各自动重提一次：等待起点不变
+    busy_submits(monkeypatch, BUSY)
+    monkeypatch.setattr(provider, "video_result", lambda *a, **k: TEXT_REPLY)
+    engine = EcomVideoEngine(app.state.session_factory, app.state.settings)
+    for _ in range(3):
+        engine.step(shot_id)
+    with app.state.session_factory() as session:
+        row = session.get(EcomVideoShotRecord, shot_id)
+        assert row.video_status == "running"
+        assert row.video_started_at.replace(tzinfo=UTC) > clicked
+    assert since_of(client, root, project["id"]) == clicked
+
+    engine.step(shot_id)
+    engine.step(shot_id)  # 次数用完 → 失败
+    assert project_of(client, root, project["id"])["shots"][0]["video_status"] == (
+        "failed"
+    )
+    assert since_of(client, root, project["id"]) is None
+
+    # 手动重试：重新计时
+    path = root + f"/projects/{project['id']}/shots/{shot_id}/video"
+    assert client.post(path).status_code == 200
+    again = since_of(client, root, project["id"])
+    assert again is not None and (datetime.now(UTC) - again).total_seconds() < 60

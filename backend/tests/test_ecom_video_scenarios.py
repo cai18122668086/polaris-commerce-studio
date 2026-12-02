@@ -16,6 +16,7 @@ from app import ecom_video_provider as provider
 from app import ecom_video_scenarios as scenarios
 from app.ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
 from app.main import create_app
+from app.models import WorkspaceCreditAccountRecord
 from tests.test_auth_external import (
     FakeExternalAuthBackend,
     external_settings,
@@ -254,6 +255,10 @@ def ecom(tmp_path, monkeypatch):
             real.stop()
         app.state.ecom_video_engine = InlineEngine()
         ws = client.get("/api/v1/workspaces").json()[0]["id"]
+        # 出图出片按生成底座预扣积分（E1 第二轮）：给测试工作区预存积分
+        with app.state.session_factory() as session:
+            session.get(WorkspaceCreditAccountRecord, ws).balance_credits = 100_000
+            session.commit()
         root = f"/api/v1/ecom-video/workspaces/{ws}"
         yield client, root, app, plans, grids
 

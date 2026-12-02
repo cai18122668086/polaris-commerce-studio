@@ -1,0 +1,369 @@
+"""项目/镜头流程接入生成底座：积分与资产（第二轮）。
+
+The older project flow (``ecom_video_routes`` / ``_pipeline`` / ``_engine``)
+keeps its own shot rows and statuses; this module only hooks into it:
+
+* **Hold** when the user asks for work (route, same transaction that marks the
+  shot running/waiting): one hold per shot and action, keyed
+  ``owner_type="ecom_shot"``, ``owner_id=shot.id``, ``charge_action`` =
+  ``gen_image`` | ``gen_video``. Prices come from ``gen_catalog.quote``. A
+  short balance is a 402 ``GEN_CREDITS_INSUFFICIENT`` (same code and body as
+  ``/gen/.../jobs``) and nothing starts.
+* **Reconcile** whenever a shot's status changes (pipeline/engine hooks, same
+  transaction): ready → settle, failed/idle → release, running/waiting →
+  keep. A periodic ``sweep`` does the same for every live hold, so a hold
+  never outlives a deleted shot or a missed hook.
+* **Register** generated outputs as ``gen_assets`` (idempotent): storyboard
+  images and clips get one asset per file; the final cut gets one asset per
+  project that is updated in place when the cut is recomposed. Files are
+  hard-linked into ``gen-assets`` (no extra disk), copied if linking fails.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+import os
+import shutil
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
+
+from . import gen_assets as files
+from . import gen_billing as billing
+from .config import Settings
+from .ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
+from .errors import ApiError
+from .gen_catalog import for_upstream, quote
+from .gen_models import GenAssetRecord
+from .models import CreditReservationRecord
+
+logger = logging.getLogger(__name__)
+
+OWNER_TYPE = "ecom_shot"
+IMAGE = "gen_image"
+VIDEO = "gen_video"
+DEFAULT_IMAGE_MODEL = "gpt-image-2"
+
+
+# ------------------------------------------------------------------ prices
+
+
+def image_price(project: EcomVideoProjectRecord) -> int:
+    model = str((project.settings or {}).get("image_model") or DEFAULT_IMAGE_MODEL)
+    spec = for_upstream("image", model) or for_upstream("image", DEFAULT_IMAGE_MODEL)
+    assert spec is not None
+    return quote(spec, {"count": 1})
+
+
+def video_price(shot: EcomVideoShotRecord) -> int:
+    spec = for_upstream("video", shot.video_model)
+    if spec is None:
+        # 没登记的模型不允许免费出片
+        raise ApiError(
+            400, "GEN_MODEL_UNKNOWN", "这个视频模型没有登记价格，请换一个模型。"
+        )
+    seconds = int(shot.seconds or spec.default_seconds or 5)
+    if spec.seconds and seconds not in spec.seconds:
+        seconds = min(spec.seconds, key=lambda value: abs(value - seconds))
+    return quote(spec, {"seconds": seconds})
+
+
+# ------------------------------------------------------------------ hold
+
+
+def hold(
+    session: Session,
+    project: EcomVideoProjectRecord,
+    images: list[EcomVideoShotRecord] = (),  # type: ignore[assignment]
+    videos: list[EcomVideoShotRecord] = (),  # type: ignore[assignment]
+) -> int:
+    """Reserve credits for these shots' images/clips; returns the total held.
+
+    Call before the shots are marked running, in the request's transaction:
+    a 402 leaves nothing held (the caller's session is rolled back).
+    """
+    wanted: list[tuple[EcomVideoShotRecord, str, int]] = []
+    for shot in images:
+        reconcile_shot(session, project, shot)
+        wanted.append((shot, IMAGE, image_price(project)))
+    for shot in videos:
+        reconcile_shot(session, project, shot)
+        wanted.append((shot, VIDEO, video_price(shot)))
+    total = sum(price for _, _, price in wanted)
+    what = _describe(images, videos)
+    spendable = billing.available(session, project.workspace_id)
+    if spendable is not None and spendable < total:
+        raise billing.insufficient(total, spendable, what)
+    held = 0
+    for shot, action, price in wanted:
+        if billing.active_hold(session, shot.id, owner_type=OWNER_TYPE, action=action):
+            continue  # 这一镜已经扣着（重复点击）
+        try:
+            reservation = billing.hold(
+                session,
+                project.workspace_id,
+                shot.id,
+                action.removeprefix("gen_"),
+                price,
+                owner_type=OWNER_TYPE,
+                what=what,
+            )
+        except ApiError as exc:
+            if exc.code == "GEN_CREDITS_INSUFFICIENT":
+                raise billing.insufficient(total, spendable or 0, what) from None
+            raise
+        held += int(reservation.reserved_credits) if reservation else 0
+    return held
+
+
+def _describe(
+    images: list[EcomVideoShotRecord], videos: list[EcomVideoShotRecord]
+) -> str:
+    parts = []
+    if images:
+        parts.append(f"{len(images)} 张分镜图" if len(images) > 1 else "分镜图")
+    if videos:
+        parts.append(f"{len(videos)} 段镜头视频" if len(videos) > 1 else "镜头视频")
+    return "生成" + "和".join(parts) if parts else ""
+
+
+# ------------------------------------------------------------------ reconcile
+
+
+def _video_pending(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -> bool:
+    if shot.video_status in {"running", "waiting"}:
+        return True
+    # 自由创作：首帧出好后会自动出片，在此之前视频是 idle
+    return (
+        shot.video_status == "idle"
+        and bool((project.settings or {}).get("auto_video"))
+        and shot.image_status == "running"
+    )
+
+
+def reconcile_shot(
+    session: Session,
+    project: EcomVideoProjectRecord | None,
+    shot: EcomVideoShotRecord | None,
+    *,
+    shot_id: str | None = None,
+) -> None:
+    """Settle/release this shot's live holds from its current statuses."""
+    owner = shot.id if shot is not None else shot_id
+    assert owner
+    if shot is None or project is None:
+        billing.release(session, owner, owner_type=OWNER_TYPE, action=IMAGE)
+        billing.release(session, owner, owner_type=OWNER_TYPE, action=VIDEO)
+        return
+    if shot.image_status == "ready":
+        billing.settle(session, owner, owner_type=OWNER_TYPE, action=IMAGE)
+    elif shot.image_status in {"failed", "idle"}:
+        billing.release(session, owner, owner_type=OWNER_TYPE, action=IMAGE)
+    if shot.video_status == "ready":
+        billing.settle(session, owner, owner_type=OWNER_TYPE, action=VIDEO)
+    elif not _video_pending(project, shot):
+        billing.release(session, owner, owner_type=OWNER_TYPE, action=VIDEO)
+
+
+def after_change(
+    session: Session, settings: Settings, project_id: str, shot_ids: list[str]
+) -> None:
+    """Hook: reconcile and register these shots (call before the commit).
+
+    Never raises into the caller: a billing hiccup must not lose a finished
+    image or clip; the sweep retries.
+    """
+    try:
+        with session.begin_nested():
+            project = session.get(EcomVideoProjectRecord, project_id)
+            for shot_id in shot_ids:
+                shot = session.get(EcomVideoShotRecord, shot_id)
+                reconcile_shot(
+                    session,
+                    project,
+                    shot if shot and shot.project_id == project_id else None,
+                    shot_id=shot_id,
+                )
+                if project is not None and shot is not None:
+                    register_shot(session, settings, project, shot)
+    except Exception:
+        logger.exception(
+            "gen project billing hook failed project=%s shots=%s", project_id, shot_ids
+        )
+
+
+def release_shots(session: Session, shot_ids: list[str]) -> None:
+    """Hook for deleted shots/projects: give back whatever they still hold."""
+    for shot_id in shot_ids:
+        reconcile_shot(session, None, None, shot_id=shot_id)
+
+
+def sweep(factory: sessionmaker[Session], settings: Settings, limit: int = 200) -> int:
+    """Resolve every live shot hold from its shot (crash / missed-hook safety)."""
+    with factory() as session:
+        owners = sorted(
+            {
+                str(owner)
+                for owner in session.scalars(
+                    select(CreditReservationRecord.owner_id)
+                    .where(
+                        CreditReservationRecord.owner_type == OWNER_TYPE,
+                        CreditReservationRecord.status == billing.ACTIVE,
+                    )
+                    .limit(limit)
+                )
+                if owner
+            }
+        )
+    done = 0
+    for shot_id in owners:
+        try:
+            with factory() as session:
+                shot = session.get(EcomVideoShotRecord, shot_id)
+                project = (
+                    session.get(EcomVideoProjectRecord, shot.project_id)
+                    if shot is not None
+                    else None
+                )
+                reconcile_shot(session, project, shot, shot_id=shot_id)
+                session.commit()
+                done += 1
+        except Exception:
+            logger.exception("gen project billing sweep failed shot=%s", shot_id)
+    return done
+
+
+# ------------------------------------------------------------------ assets
+
+
+def _asset_id(*parts: str) -> str:
+    return "ast_" + hashlib.sha1("/".join(parts).encode()).hexdigest()[:32]
+
+
+def _link(source: Path, target: Path) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    partial = target.with_name(target.name + ".part")
+    partial.unlink(missing_ok=True)
+    try:
+        os.link(source, partial)
+    except OSError:
+        shutil.copyfile(source, partial)
+    partial.replace(target)
+
+
+def _register(
+    session: Session,
+    settings: Settings,
+    project: EcomVideoProjectRecord,
+    *,
+    asset_id: str,
+    kind: str,
+    source: Path,
+    name: str,
+    ref: str | None,
+    replace: bool = False,
+) -> GenAssetRecord | None:
+    """Create (or, with ``replace``, repoint) the asset for ``source``."""
+    if not source.is_file():
+        return None
+    existing = session.get(GenAssetRecord, asset_id)
+    if existing is not None and (
+        not replace or (existing.meta or {}).get("source_file") == source.name
+    ):
+        return existing
+    directory = files.asset_dir(settings, project.workspace_id)
+    target = directory / f"{asset_id}{source.suffix.lower()}"
+    _link(source, target)
+    files.thumb_path(target).unlink(missing_ok=True)  # 成片换了，缩略图重做
+    meta: dict[str, Any] = files.media_meta(settings, kind, target)
+    meta["source"] = {"kind": "project", "id": project.id, "ref": ref}
+    meta["source_file"] = source.name
+    files.make_thumb(settings, kind, target)
+    if existing is None:
+        existing = GenAssetRecord(
+            id=asset_id,
+            workspace_id=project.workspace_id,
+            owner_user_id=project.owner_user_id,
+            kind=kind,
+            origin="generated",
+            name=name[:200],
+            file=target.name,
+            public_url=None,
+            meta=meta,
+            job_id=None,
+            text=None,
+        )
+        session.add(existing)
+    else:
+        existing.file, existing.meta, existing.name = target.name, meta, name[:200]
+    return existing
+
+
+def _project_dir(settings: Settings, project_id: str) -> Path:
+    return settings.video_media_dir / "ecom-video" / project_id
+
+
+def register_shot(
+    session: Session,
+    settings: Settings,
+    project: EcomVideoProjectRecord,
+    shot: EcomVideoShotRecord,
+) -> None:
+    """Storyboard image (generated ones only) and clip of a ready shot."""
+    directory = _project_dir(settings, project.id)
+    label = shot.role or f"镜头 {shot.position + 1}"
+    if (
+        shot.image_status == "ready"
+        and shot.image_file
+        and shot.image_file.startswith("shot-")  # 不含上传的首帧、上一镜尾帧
+    ):
+        _register(
+            session,
+            settings,
+            project,
+            asset_id=_asset_id(project.id, shot.image_file),
+            kind="image",
+            source=directory / shot.image_file,
+            name=f"{project.title} · {label} 分镜图",
+            ref=shot.id,
+        )
+    if shot.video_status == "ready" and shot.video_file:
+        _register(
+            session,
+            settings,
+            project,
+            asset_id=_asset_id(project.id, shot.video_file),
+            kind="video",
+            source=directory / shot.video_file,
+            name=f"{project.title} · {label}",
+            ref=shot.id,
+        )
+
+
+def register_final(session: Session, settings: Settings, project_id: str) -> None:
+    """The project's final cut: one asset per project, repointed on recompose."""
+    try:
+        with session.begin_nested():
+            project = session.get(EcomVideoProjectRecord, project_id)
+            if (
+                project is None
+                or project.final_status != "ready"
+                or not project.final_file
+            ):
+                return
+            _register(
+                session,
+                settings,
+                project,
+                asset_id=_asset_id(project.id, "final"),
+                kind="video",
+                source=_project_dir(settings, project.id) / project.final_file,
+                name=project.title or "电商视频",
+                ref=None,
+                replace=True,
+            )
+    except Exception:
+        logger.exception("gen project final asset failed project=%s", project_id)

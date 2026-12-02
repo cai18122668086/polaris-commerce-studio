@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from . import ecom_video_provider as provider
 from . import ecom_video_scenarios as scenarios
+from . import gen_project_billing as project_billing
 from .config import Settings
 from .ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
 from .ecom_video_provider import EcomVideoError
@@ -731,6 +732,8 @@ def run_grid(
                 shot.image_error, shot.image_url = None, None
                 if shot.video_status != "running":
                     shot.video_status, shot.video_file = "idle", None
+            session.flush()
+            project_billing.after_change(session, settings, project_id, group)
             session.commit()
 
 
@@ -821,6 +824,10 @@ def release_chain(
             shot.image_file, shot.image_status = name, "ready"
             shot.image_error, shot.image_url = None, None
             start_clip(shot)
+        session.flush()
+        project_billing.after_change(
+            session, settings, project_id, [shot.id for shot in shots]
+        )
         session.commit()
 
 
@@ -935,6 +942,8 @@ def run_image(factory: sessionmaker[Session], settings: Settings, shot_id: str) 
                     # 自由创作：首帧出好就直接出视频，只自动一次
                     project.settings = {**(project.settings or {}), "auto_video": False}
                     start_clip(shot)
+        session.flush()
+        project_billing.after_change(session, settings, shot.project_id, [shot.id])
         session.commit()
 
 
@@ -1061,4 +1070,6 @@ def run_compose(
         else:
             project.final_file, project.final_status = name, "ready"
             project.final_error = None
+            session.flush()
+            project_billing.register_final(session, settings, project_id)
         session.commit()

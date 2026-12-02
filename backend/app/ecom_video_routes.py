@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 from . import ecom_video_pipeline as pipeline
 from . import ecom_video_provider as provider
 from . import ecom_video_scenarios as scenarios
+from . import gen_project_billing as project_billing
 from .auth import SessionDependency, WorkspaceContext, require_workspace_write
 from .config import Settings
 from .ecom_video_engine import get_engine
@@ -588,6 +589,13 @@ async def create_project(
         shots: list[EcomVideoShotRecord] = []
         if mode == "single":
             shots.append(_single_shot(project, directory, description, first_frame))
+            # 积分：自由创作一次扣好首帧（需要出时）和视频；不足 402，什么都不建
+            project_billing.hold(
+                session,
+                project,
+                images=[shots[0]] if shots[0].image_status == "running" else [],
+                videos=[shots[0]],
+            )
         session.add(project)
         session.add_all(shots)
         session.commit()
@@ -661,7 +669,9 @@ def delete_project(
 ) -> None:
     require_workspace_write(workspace)
     project = _own_project(session, workspace, project_id)
-    for shot in _shots(session, project.id):
+    shots = _shots(session, project.id)
+    project_billing.release_shots(session, [shot.id for shot in shots])
+    for shot in shots:
         session.delete(shot)
     session.delete(project)
     session.commit()
@@ -841,6 +851,7 @@ def delete_shot(
         shot.video_status == "waiting"
     ):
         raise ApiError(409, "ECOM_VIDEO_BUSY", "这个镜头还在生成，完成后再删除。")
+    project_billing.release_shots(session, [shot.id])
     session.delete(shot)
     project.final_status, project.final_file = "idle", None
     session.commit()
@@ -954,6 +965,7 @@ def generate_image(
         raise ApiError(409, "ECOM_VIDEO_BUSY", "这张分镜图正在生成。")
     if not shot.image_prompt.strip():
         raise ApiError(422, "ECOM_VIDEO_PROMPT_REQUIRED", "请先写这一镜的画面描述。")
+    project_billing.hold(session, project, images=[shot])
     session.commit()
     shot.image_status = "running"
     shot.image_error = None
@@ -989,6 +1001,7 @@ def generate_images(
         # 接上一镜的镜头首帧取自上一镜尾帧，不用出分镜图
         and not (shot.id in chain and shot.position > 0)
     ]
+    project_billing.hold(session, project, images=pending)
     for shot in pending:
         shot.image_status, shot.image_error = "running", None
         shot.image_started_at = datetime.now(UTC)
@@ -1047,6 +1060,7 @@ def generate_video(
                 "ECOM_VIDEO_CHAIN_PREVIOUS",
                 "这一镜要接上一镜：先生成上一镜的视频。",
             )
+        project_billing.hold(session, project, videos=[shot])
         shot.video_status, shot.video_error = "waiting", None
         session.commit()
         pipeline.release_chain(
@@ -1055,6 +1069,7 @@ def generate_video(
         session.expire_all()
         return _load(request, session, project)
     _check_video(shot)
+    project_billing.hold(session, project, videos=[shot])
     _start_video(shot)
     session.commit()
     return _load(request, session, project)  # resume_running 启动提交与轮询
@@ -1082,6 +1097,7 @@ def generate_videos(
     shots = _shots(session, project.id)
     started = 0
     waiting = False
+    chosen: list[EcomVideoShotRecord] = []
     for index, shot in enumerate(shots):
         if shot.video_status not in {"idle", "failed"} or not shot.video_prompt.strip():
             continue
@@ -1091,14 +1107,17 @@ def generate_videos(
                 shot.video_status, shot.video_error = "waiting", None
                 started += 1
                 waiting = True
+                chosen.append(shot)
             continue
         if shot.image_status == "ready" and shot.image_file:
             _start_video(shot)
             started += 1
+            chosen.append(shot)
     if not started:
         raise ApiError(
             422, "ECOM_VIDEO_NOTHING_TO_DO", "没有可生成的镜头：先生成分镜图。"
         )
+    project_billing.hold(session, project, videos=chosen)
     session.commit()
     if waiting:
         pipeline.release_chain(

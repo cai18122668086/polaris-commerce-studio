@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from . import ecom_video_pipeline as pipeline
 from . import ecom_video_provider as provider
+from . import gen_project_billing as project_billing
 from .config import Settings
 from .ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
 from .ecom_video_provider import EcomVideoError
@@ -38,6 +39,7 @@ POLL_EVERY = timedelta(seconds=10)
 STEP_LEASE = timedelta(seconds=150)  # 一次提交或查询最多占用这么久
 DOWNLOAD_LEASE = timedelta(minutes=12)
 BATCH = 400
+SWEEP_EVERY = 20  # 约 1 分钟
 
 
 def _now() -> datetime:
@@ -89,11 +91,16 @@ class EcomVideoEngine:
             logger.exception("ecom video job crashed")
 
     def _loop(self) -> None:
+        ticks = 0
         while not self._stop.wait(TICK_SECONDS):
             try:
                 self.tick()
             except Exception:
                 logger.exception("ecom video engine tick failed")
+            ticks += 1
+            if ticks % SWEEP_EVERY == 0:
+                # 积分兜底：镜头删了、钩子漏了的预扣，按镜头当前状态结算或退回
+                project_billing.sweep(self.factory, self.settings)
 
     # ------------------------------------------------------------ scheduling
 
@@ -267,6 +274,13 @@ class EcomVideoEngine:
                 .execution_options(synchronize_session=False)
             )
             changed = result.rowcount == 1  # type: ignore[attr-defined]
+            if changed and values.get("video_status") in {"ready", "failed"}:
+                # 积分：出片成功结算、失败退回；成片登记为资产（同一事务）
+                done = session.get(shot, shot_id, populate_existing=True)
+                if done is not None:
+                    project_billing.after_change(
+                        session, self.settings, done.project_id, [shot_id]
+                    )
             if changed and reset_final:
                 row = session.get(shot, shot_id)
                 project = (

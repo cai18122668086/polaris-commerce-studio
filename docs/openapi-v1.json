@@ -2544,6 +2544,12 @@
               }
             ],
             "title": "Scene"
+          },
+          "video_model": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Video Model",
+            "type": "string"
           }
         },
         "required": [
@@ -2612,7 +2618,7 @@
             "type": "number"
           },
           "video_model": {
-            "default": "muse-video",
+            "default": "",
             "maxLength": 60,
             "title": "Video Model",
             "type": "string"
@@ -16129,6 +16135,11 @@
           },
           "enabled": {
             "title": "Enabled",
+            "type": "boolean"
+          },
+          "generate_enabled": {
+            "default": false,
+            "title": "Generate Enabled",
             "type": "boolean"
           },
           "image_models": {
@@ -30553,7 +30564,7 @@
     },
     "/api/v1/ecom-video/workspaces/{workspace_id}/reference/remake": {
       "post": {
-        "description": "参考同款重拍：参考视频 + 人物/商品/场景图 → 逐镜改首帧 → Muse 重拍 → 拼接。",
+        "description": "参考同款重拍：参考视频 + 人物/商品/场景图 → 逐镜改首帧 → 重拍 → 拼接。",
         "operationId": "create_remake_api_v1_ecom_video_workspaces__workspace_id__reference_remake_post",
         "parameters": [
           {

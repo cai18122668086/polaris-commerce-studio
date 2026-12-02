@@ -1993,7 +1993,7 @@ export interface paths {
         put?: never;
         /**
          * Create Remake
-         * @description 参考同款重拍：参考视频 + 人物/商品/场景图 → 逐镜改首帧 → Muse 重拍 → 拼接。
+         * @description 参考同款重拍：参考视频 + 人物/商品/场景图 → 逐镜改首帧 → 重拍 → 拼接。
          */
         post: operations["create_remake_api_v1_ecom_video_workspaces__workspace_id__reference_remake_post"];
         delete?: never;
@@ -7101,6 +7101,11 @@ export interface components {
             product?: string | null;
             /** Scene */
             scene?: string | null;
+            /**
+             * Video Model
+             * @default
+             */
+            video_model: string;
         };
         /** Body_create_replicate_api_v1_ecom_video_workspaces__workspace_id__reference_replicate_post */
         Body_create_replicate_api_v1_ecom_video_workspaces__workspace_id__reference_replicate_post: {
@@ -7139,7 +7144,7 @@ export interface components {
             seconds: number;
             /**
              * Video Model
-             * @default muse-video
+             * @default
              */
             video_model: string;
         };
@@ -11987,6 +11992,11 @@ export interface components {
             consent_text: string;
             /** Enabled */
             enabled: boolean;
+            /**
+             * Generate Enabled
+             * @default false
+             */
+            generate_enabled: boolean;
             /** Image Models */
             image_models: components["schemas"]["RefOption"][];
             /** Markets */

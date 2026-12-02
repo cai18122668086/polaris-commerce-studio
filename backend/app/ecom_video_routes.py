@@ -1157,7 +1157,7 @@ def generate_image(
         # 手持讲解的「重出画面」：首帧走它自己的出图函数（带第 1 镜做参考），
         # 之后这一镜的视频和成片自动重做
         try:
-            talk_flow.redo_frame(session, project, shot)
+            talk_flow.redo_frame(session, project, _shots(session, project.id), shot)
             session.commit()
         except ApiError:
             session.rollback()

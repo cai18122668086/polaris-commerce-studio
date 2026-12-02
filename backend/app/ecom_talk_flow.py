@@ -518,7 +518,10 @@ def apply_settings(
 
 
 def redo_frame(
-    session: Session, project: EcomVideoProjectRecord, shot: EcomVideoShotRecord
+    session: Session,
+    project: EcomVideoProjectRecord,
+    shots: list[EcomVideoShotRecord],
+    shot: EcomVideoShotRecord,
 ) -> None:
     """「重出画面」: this shot's first frame again, then its clip, then the film.
 
@@ -534,6 +537,15 @@ def redo_frame(
         raise ApiError(409, "ECOM_VIDEO_BUSY", "这个镜头正在生成。")
     if project.final_status == "running":
         raise ApiError(409, "ECOM_VIDEO_BUSY", "成片正在合成，完成后再重出。")
+    never_made = [
+        other
+        for other in shots
+        if other.id != shot.id and other.image_status == "idle" and not other.image_file
+    ]
+    if never_made and not busy(project, shots):
+        # 第 1 镜首帧失败时其余镜头没开始：在这一镜上重试 = 把缺的都接着做完
+        start(session, project, shots)
+        return
     # 旧片段作废：先回到「没有」，新预扣才不会被当成已出片结算
     shot.video_status, shot.video_file, shot.video_error = "idle", None, None
     shot.video_task_id = None

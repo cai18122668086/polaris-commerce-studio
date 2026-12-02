@@ -249,9 +249,11 @@ def test_failed_frame_of_a_later_shot_only_stops_that_shot(talk, monkeypatch):  
     assert account(app, root) == (START - quote["credits"], 0)
 
 
+@pytest.mark.parametrize("via", ["produce", "shot"])
 def test_failed_first_frame_stops_the_stage_and_refunds_the_rest(
     talk,  # noqa: F811
     monkeypatch,
+    via,
 ):
     client, root, app, _ = talk
     project = scripted(client, root)
@@ -277,7 +279,11 @@ def test_failed_first_frame_stops_the_stage_and_refunds_the_rest(
     again = client.get(root + f"/projects/{pid}/quote").json()
     assert again["parts"]["voice"] == 0
     assert again["credits"] == quote["credits"] - quote["parts"]["voice"]
-    assert produce(client, root, pid).status_code == 200
+    if via == "produce":
+        assert produce(client, root, pid).status_code == 200
+    else:  # 在第 1 镜上点重试：一样把其余镜头接着做完
+        redo = client.post(root + f"/projects/{pid}/shots/{first}/image")
+        assert redo.status_code == 200, redo.text
     run_clips(app, monkeypatch, pid)
     done = get(client, root, pid)
     assert done["produce"]["stage"] == "ready"

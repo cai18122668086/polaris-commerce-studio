@@ -1,0 +1,526 @@
+"""电商视频生成的三类外部调用：文本/看图模型、分镜图、视频模型。
+
+All three speak OpenAI-compatible HTTP. The video gateway is slow and returns
+occasional 504s on status queries, so polling treats transport errors and 5xx
+as "not yet" and only gives up at the deadline.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import logging
+import re
+import subprocess
+import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+import httpx
+
+from .config import Settings
+
+logger = logging.getLogger(__name__)
+
+
+class EcomVideoError(Exception):
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+@dataclass(frozen=True)
+class VideoModel:
+    id: str
+    label: str
+    note: str
+    seconds: tuple[int, ...]
+    resolutions: tuple[str, ...]
+    # 首帧图怎么传：url = 只收公网图片地址（实测 data URI 报 invalid_request），
+    # data = 接受 data URI
+    reference: str = "url"
+    # 走哪条通道：main = ecom_video_base_url（/v1/videos，seconds/aspect_ratio/
+    # input_reference），wuye = ecom_video_wuye_*（duration/ratio/referenceImages）
+    channel: str = "main"
+
+
+# 通道（new-api /v1/videos）当前提供的视频模型。新增模型只需在这里加一行。
+VIDEO_MODELS: tuple[VideoModel, ...] = (
+    VideoModel(
+        "seedance-2.0fast极速版",
+        "Seedance 2.0 极速版",
+        "出片快（约 3–4 分钟），商品还原好，带环境音",
+        (4, 5, 6, 8, 10, 12, 15),
+        ("720p",),
+        "url",
+        "wuye",
+    ),
+    VideoModel(
+        "seedance-2.0-720p",
+        "Seedance 2.0",
+        "画面更细，适合特写和质感镜头，带环境音",
+        (5, 6, 8, 10, 12, 15),
+        ("720p",),
+        "url",
+        "wuye",
+    ),
+    VideoModel(
+        "Muse-15秒",
+        "Muse 15 秒",
+        "一次直出 15 秒整段，按秒算最便宜",
+        (15,),
+        ("720p",),
+        "url",
+        "wuye",
+    ),
+    VideoModel(
+        "Muse-30秒",
+        "Muse 30 秒",
+        "一次直出 30 秒整段",
+        (30,),
+        ("720p",),
+        "url",
+        "wuye",
+    ),
+    VideoModel(
+        "Muse-60秒",
+        "Muse 60 秒",
+        "一次直出 60 秒整段",
+        (60,),
+        ("720p",),
+        "url",
+        "wuye",
+    ),
+    VideoModel(
+        "firefly-veo31-lite",
+        "Veo 3.1 Lite",
+        "画质稳、带环境音，适合产品特写与场景镜头",
+        (4, 6, 8),
+        ("720p", "1080p"),
+    ),
+    VideoModel(
+        "firefly-omniflash",
+        "Omni Flash",
+        "出片快，时长可选范围大",
+        (3, 4, 5, 6, 8, 10),
+        ("720p",),
+    ),
+    VideoModel(
+        "muse-video",
+        "Muse Video",
+        "按秒计费最便宜，排队时间较长",
+        (3, 4, 5, 6, 8, 10),
+        ("720p",),
+        "data",
+    ),
+)
+VIDEO_MODEL_IDS = {model.id: model for model in VIDEO_MODELS}
+IMAGE_MODELS: tuple[tuple[str, str], ...] = (
+    ("gpt-image-2", "GPT Image 2（商品还原最稳）"),
+    ("gpt-image-2.5", "GPT Image 2.5"),
+    ("nano-banana-2.1-adx3", "Nano Banana 2.1"),
+    ("bytedance-seedream-v5.5-adx3", "Seedream 5.5"),
+)
+ASPECTS = {"9:16": (720, 1280), "16:9": (1280, 720)}
+# 这些生图模型有「-r2」线路：同价，结果托管成公网地址，可直接给视频模型做首帧。
+HOSTED_IMAGE_MODELS = {
+    "gpt-image-2": "gpt-image-2-r2",
+    "gpt-image-2.5": "gpt-image-2.5-r2",
+}
+IMAGE_SIZES = {"9:16": "1024x1536", "16:9": "1536x1024"}
+
+
+def _secret(value: Any, file: Path | None) -> str:
+    key = value.get_secret_value().strip()
+    if not key and file is not None:
+        try:
+            key = file.read_text("utf-8").strip()
+        except OSError:
+            key = ""
+    return key
+
+
+def gateway(settings: Settings) -> tuple[str, str]:
+    base = settings.ecom_video_base_url.strip().rstrip("/")
+    key = _secret(settings.ecom_video_api_key, settings.ecom_video_api_key_file)
+    if not settings.ecom_video_enabled or not base.startswith("https://") or not key:
+        raise EcomVideoError("ECOM_VIDEO_NOT_CONFIGURED", "视频生成服务尚未配置。")
+    return base, key
+
+
+def video_gateway(settings: Settings, model: str) -> tuple[str, str]:
+    """Base URL and key of the channel that serves ``model``."""
+    spec = VIDEO_MODEL_IDS.get(model)
+    if spec is None or spec.channel == "main":
+        return gateway(settings)
+    base = settings.ecom_video_wuye_base_url.strip().rstrip("/")
+    key = _secret(
+        settings.ecom_video_wuye_api_key, settings.ecom_video_wuye_api_key_file
+    )
+    if not settings.ecom_video_enabled or not base.startswith("https://") or not key:
+        raise EcomVideoError(
+            "ECOM_VIDEO_NOT_CONFIGURED",
+            f"{spec.label} 这条线路尚未配置，请换一个视频模型。",
+        )
+    return base, key
+
+
+def llm_route(settings: Settings) -> tuple[str, str, str]:
+    base = settings.ecom_video_llm_base_url.strip().rstrip("/")
+    key = _secret(settings.ecom_video_llm_api_key, settings.ecom_video_llm_api_key_file)
+    if not settings.ecom_video_enabled or not base.startswith("https://") or not key:
+        raise EcomVideoError("ECOM_VIDEO_LLM_NOT_CONFIGURED", "AI 规划服务尚未配置。")
+    return base, key, settings.ecom_video_llm_model
+
+
+def data_uri(path: Path) -> str:
+    suffix = path.suffix.lower().lstrip(".")
+    mime = {"jpg": "jpeg", "jpeg": "jpeg", "png": "png", "webp": "webp"}.get(
+        suffix, "jpeg"
+    )
+    return f"data:image/{mime};base64," + base64.b64encode(path.read_bytes()).decode()
+
+
+# ------------------------------------------------------------------ 文本/看图
+
+
+def chat(
+    settings: Settings,
+    system: str,
+    text: str,
+    images: list[Path] | None = None,
+    *,
+    timeout: float = 240,
+) -> str:
+    base, key, model = llm_route(settings)
+    content: list[dict[str, Any]] = [{"type": "text", "text": text}]
+    for image in images or []:
+        content.append({"type": "image_url", "image_url": {"url": data_uri(image)}})
+    last = EcomVideoError("ECOM_VIDEO_LLM_UNAVAILABLE", "AI 规划服务暂时不可用。")
+    for attempt in range(2):
+        try:
+            response = httpx.post(
+                base + "/v1/chat/completions",
+                headers={"Authorization": f"Bearer {key}"},
+                json={
+                    "model": model,
+                    "messages": [
+                        {"role": "system", "content": system},
+                        {"role": "user", "content": content},
+                    ],
+                },
+                timeout=timeout,
+            )
+        except httpx.HTTPError:
+            time.sleep(2 * (attempt + 1))
+            continue
+        if response.status_code >= 500 or response.status_code == 429:
+            time.sleep(2 * (attempt + 1))
+            continue
+        if response.status_code >= 400:
+            raise EcomVideoError("ECOM_VIDEO_LLM_REJECTED", "AI 没有接受这次请求。")
+        try:
+            answer = response.json()["choices"][0]["message"]["content"]
+        except Exception:
+            continue
+        if isinstance(answer, str) and answer.strip():
+            return answer.strip()
+    raise last
+
+
+def parse_json(answer: str) -> dict[str, Any]:
+    """The model is asked for one JSON object; tolerate code fences and prose."""
+    cleaned = re.sub(r"^```(?:json)?|```$", "", answer.strip(), flags=re.M).strip()
+    for candidate in (cleaned, cleaned[cleaned.find("{") : cleaned.rfind("}") + 1]):
+        try:
+            value = json.loads(candidate)
+        except (ValueError, TypeError):
+            continue
+        if isinstance(value, dict):
+            return value
+    raise EcomVideoError("ECOM_VIDEO_LLM_INVALID", "AI 返回的分镜读不出来，请重试。")
+
+
+# ------------------------------------------------------------------ 分镜图
+
+
+def storyboard_image(
+    settings: Settings,
+    prompt: str,
+    references: list[Path],
+    aspect: str,
+    model: str,
+    *,
+    timeout: float = 300,
+) -> tuple[bytes, str | None]:
+    """Image-to-image on the product photos so the product itself is kept.
+
+    Returns the image bytes and, when the route hosts the result, its public URL.
+    """
+    base, key = gateway(settings)
+    files = [
+        ("image[]" if len(references) > 1 else "image", (p.name, p.read_bytes()))
+        for p in references[:4]
+    ]
+    last = EcomVideoError("ECOM_VIDEO_IMAGE_UNAVAILABLE", "分镜图服务暂时不可用。")
+    for attempt in range(2):
+        try:
+            response = httpx.post(
+                base + "/v1/images/edits",
+                headers={"Authorization": f"Bearer {key}"},
+                data={
+                    "model": HOSTED_IMAGE_MODELS.get(model, model),
+                    "prompt": prompt,
+                    "n": "1",
+                    "size": IMAGE_SIZES.get(aspect, "1024x1536"),
+                },
+                files=files,
+                timeout=timeout,
+            )
+        except httpx.HTTPError:
+            time.sleep(3)
+            continue
+        if response.status_code >= 500 or response.status_code == 429:
+            time.sleep(3 * (attempt + 1))
+            continue
+        if response.status_code >= 400:
+            raise EcomVideoError(
+                "ECOM_VIDEO_IMAGE_REJECTED",
+                "分镜图没有生成成功，可以改一下画面描述再试。",
+            )
+        try:
+            item = response.json()["data"][0]
+            if item.get("b64_json"):
+                return base64.b64decode(item["b64_json"]), None
+            url = item["url"]
+            if not isinstance(url, str) or not url.startswith("https://"):
+                raise ValueError
+            fetched = httpx.get(url, timeout=120, follow_redirects=True)
+            fetched.raise_for_status()
+            return fetched.content, url
+        except Exception:
+            last = EcomVideoError(
+                "ECOM_VIDEO_IMAGE_INVALID", "分镜图服务返回的图片读不出来。"
+            )
+    raise last
+
+
+# ------------------------------------------------------------------ 视频
+
+MOCK_PREFIX = "mock-"
+DONE = {"completed", "succeeded", "success"}
+FAILED = {"failed", "error", "cancelled", "canceled"}
+
+
+def submit_video(
+    settings: Settings,
+    *,
+    model: str,
+    prompt: str,
+    seconds: int,
+    aspect: str,
+    resolution: str,
+    reference: Path | None,
+    reference_url: str | None = None,
+) -> str:
+    if settings.ecom_video_mock:
+        if model not in VIDEO_MODEL_IDS:
+            raise EcomVideoError("ECOM_VIDEO_MODEL_UNKNOWN", "这个视频模型暂不可用。")
+        return f"{MOCK_PREFIX}{time.time():.3f}-{uuid4().hex[:10]}"
+    spec = VIDEO_MODEL_IDS.get(model)
+    if spec is None:
+        raise EcomVideoError("ECOM_VIDEO_MODEL_UNKNOWN", "这个视频模型暂不可用。")
+    base, key = video_gateway(settings, model)
+    length = min(spec.seconds, key=lambda s: abs(s - seconds))
+    if reference is not None and spec.reference == "url" and not reference_url:
+        raise EcomVideoError(
+            "ECOM_VIDEO_REFERENCE_URL_REQUIRED",
+            f"{spec.label} 需要重新出一次分镜图才能生成。",
+        )
+    body: dict[str, Any]
+    if spec.channel == "wuye":
+        body = {
+            "model": model,
+            "prompt": ("以参考图1作为视频首帧。" if reference is not None else "")
+            + prompt,
+            "duration": length,
+            "ratio": aspect,
+            "resolution": resolution if resolution in spec.resolutions else "720p",
+        }
+        if reference is not None:
+            body["referenceImages"] = [reference_url]
+    else:
+        body = {
+            "model": model,
+            "prompt": prompt,
+            "seconds": str(length),
+            "aspect_ratio": aspect,
+        }
+        if len(spec.resolutions) > 1:
+            body["resolution"] = (
+                resolution if resolution in spec.resolutions else "720p"
+            )
+        if reference is not None and spec.reference == "url":
+            body["input_reference"] = reference_url
+        elif reference is not None:
+            body["input_reference"] = data_uri(reference)
+    try:
+        response = httpx.post(
+            base + "/v1/videos",
+            headers={"Authorization": f"Bearer {key}"},
+            json=body,
+            timeout=120,
+        )
+    except httpx.HTTPError:
+        # 不自动重发：超时的那次可能已经建了任务并计费。
+        raise EcomVideoError(
+            "ECOM_VIDEO_SUBMIT_UNAVAILABLE", "视频服务暂时连不上，请稍后重试。"
+        ) from None
+    if response.status_code >= 400:
+        logger.warning(
+            "ecom video submit rejected model=%s status=%s body=%s",
+            model,
+            response.status_code,
+            response.text[:300],
+        )
+        if (
+            "source_fetch_failed" in response.text
+            or "reference_images_unreachable" in response.text
+            or "素材下载失败" in response.text
+        ):
+            raise EcomVideoError(
+                "ECOM_VIDEO_REFERENCE_EXPIRED",
+                "分镜图的在线地址已失效，请重出这一镜的分镜图再生成。",
+            )
+        if (
+            "insufficient" in response.text
+            or "quota" in response.text
+            or "余额不足" in response.text
+        ):
+            raise EcomVideoError(
+                "ECOM_VIDEO_CHANNEL_QUOTA", "视频线路额度不足，请联系管理员充值。"
+            )
+        if "model_not_found" in response.text or "无可用渠道" in response.text:
+            raise EcomVideoError(
+                "ECOM_VIDEO_MODEL_UNAVAILABLE",
+                f"{spec.label} 这条线路暂时不可用，请换一个视频模型再试。",
+            )
+        raise EcomVideoError(
+            "ECOM_VIDEO_SUBMIT_REJECTED", "视频服务没有接受这个镜头，请稍后重试。"
+        )
+    try:
+        task_id = response.json()["id"]
+    except Exception:
+        task_id = None
+    if not isinstance(task_id, str) or not task_id:
+        raise EcomVideoError("ECOM_VIDEO_SUBMIT_INVALID", "视频服务没有返回任务编号。")
+    return task_id
+
+
+def video_status(settings: Settings, task_id: str, model: str = "") -> str:
+    """One status query: ``done`` | ``failed`` | ``pending``.
+
+    The gateway answers status queries with occasional 504s; anything that is
+    not a clear verdict counts as pending and is asked again later.
+    """
+    if task_id.startswith(MOCK_PREFIX):
+        created = float(task_id.split("-")[1])
+        ready = time.time() - created >= settings.ecom_video_mock_seconds
+        return "done" if ready else "pending"
+    base, key = video_gateway(settings, model)
+    try:
+        response = httpx.get(
+            f"{base}/v1/videos/{task_id}",
+            headers={"Authorization": f"Bearer {key}"},
+            timeout=45,
+        )
+        if response.status_code >= 400:
+            return "pending"
+        status = str(response.json().get("status") or "").lower()
+    except (httpx.HTTPError, ValueError):
+        return "pending"
+    if status in DONE:
+        return "done"
+    return "failed" if status in FAILED else "pending"
+
+
+_MOCK_RENDER = threading.BoundedSemaphore(3)  # 模拟出片吃 CPU，别挤占接口
+
+
+def _mock_clip(
+    settings: Settings, source: Path | None, seconds: int, target: Path
+) -> None:
+    """模拟通道：用首帧图做一段缓慢推近的片子，只用于联调和压测。"""
+    args = [settings.video_editing_ffmpeg, "-hide_banner", "-loglevel", "error", "-y"]
+    if source is not None and source.is_file():
+        args += ["-loop", "1", "-i", str(source)]
+        motion = (
+            "scale=iw*1.12:ih*1.12,"
+            f"crop=iw/1.12:ih/1.12:(iw-ow)/2*t/{seconds}:(ih-oh)/2*t/{seconds},"
+            "scale=trunc(iw/2)*2:trunc(ih/2)*2"
+        )
+    else:
+        args += ["-f", "lavfi", "-i", "color=c=0x8a8477:s=720x1280"]
+        motion = "null"
+    args += [
+        "-t",
+        str(seconds),
+        "-vf",
+        f"{motion},fps=24,format=yuv420p",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-crf",
+        "30",
+        str(target),
+    ]
+    with _MOCK_RENDER:
+        result = subprocess.run(args, capture_output=True, timeout=180, check=False)
+    if result.returncode != 0 or not target.is_file():
+        raise EcomVideoError("ECOM_VIDEO_DOWNLOAD_FAILED", "模拟视频没有生成成功。")
+
+
+def download_video(
+    settings: Settings,
+    task_id: str,
+    target: Path,
+    *,
+    mock_source: Path | None = None,
+    seconds: int = 5,
+    model: str = "",
+) -> None:
+    if task_id.startswith(MOCK_PREFIX):
+        _mock_clip(settings, mock_source, seconds, target)
+        return
+    base, key = video_gateway(settings, model)
+    headers = {"Authorization": f"Bearer {key}"}
+    partial = target.with_suffix(".part")
+    for attempt in range(4):
+        try:
+            with httpx.stream(
+                "GET",
+                f"{base}/v1/videos/{task_id}/content",
+                headers=headers,
+                timeout=300,
+                follow_redirects=True,
+            ) as stream:
+                if stream.status_code >= 400:
+                    raise httpx.HTTPError("status")
+                with partial.open("wb") as out:
+                    for chunk in stream.iter_bytes(1024 * 256):
+                        out.write(chunk)
+            if partial.stat().st_size > 10_000:
+                partial.replace(target)
+                return
+        except (httpx.HTTPError, OSError):
+            pass
+        time.sleep(5 * (attempt + 1))
+    partial.unlink(missing_ok=True)
+    raise EcomVideoError(
+        "ECOM_VIDEO_DOWNLOAD_FAILED", "视频已生成但下载失败，请重试这个镜头。"
+    )

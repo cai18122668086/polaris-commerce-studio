@@ -164,6 +164,29 @@ class Settings(BaseSettings):
     video_editing_plan_read_timeout_seconds: float = Field(default=300, ge=30, le=900)
     # 硬违规时把具体违规反馈给模型重答一次（同一次编排，第二次模型调用）。
     video_editing_plan_feedback_retry: bool = True
+    # 电商视频生成（独立板块）：视频/生图走 ecom_video_base_url（new-api /v1/videos、
+    # /v1/images/edits），分镜规划与看图走 ecom_video_llm_*。默认关闭。
+    ecom_video_enabled: bool = False
+    ecom_video_base_url: str = ""
+    ecom_video_api_key: SecretStr = SecretStr("")
+    ecom_video_api_key_file: Path | None = None
+    # 第二条视频线路（无夜，Seedance 等）：/v1/videos 用 duration/ratio/referenceImages。
+    ecom_video_wuye_base_url: str = "https://www.wuyeai.cn"
+    ecom_video_wuye_api_key: SecretStr = SecretStr("")
+    ecom_video_wuye_api_key_file: Path | None = None
+    ecom_video_llm_base_url: str = ""
+    ecom_video_llm_api_key: SecretStr = SecretStr("")
+    ecom_video_llm_api_key_file: Path | None = None
+    ecom_video_llm_model: str = "gpt-6.1-sol"
+    # 单个镜头从提交到出片最多等多久（通道排队慢）。
+    ecom_video_wait_seconds: float = Field(default=2400, ge=120, le=7200)
+    # 同时交给视频模型的镜头数上限；超出的在库里排队，名额空出后自动提交。
+    ecom_video_max_concurrent: int = Field(default=50, ge=1, le=500)
+    # 分镜规划 / 分镜图 / 合成共用的线程数。
+    ecom_video_job_workers: int = Field(default=24, ge=1, le=128)
+    # 模拟通道（只用于联调和压测）：不调用视频模型，用首帧图合成一段推近镜头。
+    ecom_video_mock: bool = False
+    ecom_video_mock_seconds: float = Field(default=20, ge=0, le=600)
     video_writing_workflow_enabled: bool = False
     # 第三轮爆款文案（简报 v2）灰度：开关为真且用户在名单里（逗号分隔 user id）
     # 才走新流程；开关关时名单无效，行为与 b2199c02 一致。

@@ -162,7 +162,7 @@ export function TopNavigation({
               active={pathname === item.href || pathname.startsWith(`${item.href}/`)} />
           ))}
           {renderMegaMenu(ALL_TOOLS_MENU)}
-          {videoStudioAllowed && <a href="/video-studio" target="_blank" rel="noopener noreferrer" className={styles.videoEntry}>视频创作</a>}
+          {videoStudioAllowed && <a href="/video" target="_blank" rel="noopener noreferrer" className={styles.videoEntry}>视频创作</a>}
         </nav>
         <button
           ref={mobileTriggerRef}
@@ -186,7 +186,7 @@ export function TopNavigation({
           menus={AI_NAVIGATION_MENUS}
           onClose={() => setOpenMenu(null)}
           panelRef={mobilePanelRef}
-          primaryLinks={videoStudioAllowed ? [...MOBILE_PRIMARY_NAVIGATION_LINKS, { label: "视频创作", href: "/video-studio" }] : MOBILE_PRIMARY_NAVIGATION_LINKS}
+          primaryLinks={videoStudioAllowed ? [...MOBILE_PRIMARY_NAVIGATION_LINKS, { label: "视频创作", href: "/video" }] : MOBILE_PRIMARY_NAVIGATION_LINKS}
           pathname={pathname}
         />
         <div className="top-nav__actions">

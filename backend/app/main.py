@@ -29,6 +29,7 @@ from .creation_summary import router as creation_summary_router
 from .credit_payment_routes import router as credit_payment_router
 from .credit_routes import router as credit_router
 from .database import Base, build_database
+from .ecom_video_routes import router as ecom_video_router
 from .ecommerce_account_routes import router as ecommerce_account_router
 from .ecommerce_crawl_tasks import (
     recover_interrupted_crawl_tasks,
@@ -249,6 +250,11 @@ def create_app(
             # detail API disables this entire crawler startup path.
             if app_settings.task_dispatcher == "inline":
                 resume_queued_crawl_tasks(application, session_factory)
+        if app_settings.ecom_video_enabled:
+            # 电商视频：进程一起来就接着处理库里排队 / 生成中的镜头。
+            from .ecom_video_engine import get_engine as get_ecom_video_engine
+
+            get_ecom_video_engine(application)
         from .credit_memberships import maintenance_loop
 
         membership_task = asyncio.create_task(maintenance_loop(session_factory))
@@ -639,6 +645,7 @@ def create_app(
     application.include_router(video_personas_router)
     application.include_router(video_avatar_polish_router)
     application.include_router(video_cover_router)
+    application.include_router(ecom_video_router)
     application.include_router(video_editing_router)
     application.include_router(video_editing_native_plan_router)
     application.include_router(video_editing_planning_router)

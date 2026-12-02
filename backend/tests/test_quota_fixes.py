@@ -402,9 +402,9 @@ def test_billing_and_quota_disabled_does_not_write_ledger(
             settle_credits(session, job, 10)
 
             count = session.scalar(
-                select(func.count()).select_from(CreditLedgerEntryRecord).where(
-                    CreditLedgerEntryRecord.job_id == job.id
-                )
+                select(func.count())
+                .select_from(CreditLedgerEntryRecord)
+                .where(CreditLedgerEntryRecord.job_id == job.id)
             )
             # no ledger rows should be written when quota is disabled
             assert count == 0
@@ -602,6 +602,7 @@ def test_retry_releases_source_reservation_integration(
 
     # process to completion (mock provider succeeds quickly)
     from app.outbox import publish_pending_events
+
     publish_pending_events(
         client.app.state.settings,
         client.app.state.session_factory,
@@ -642,8 +643,7 @@ def test_retry_releases_source_reservation_integration(
         account = session.get(WorkspaceCreditAccountRecord, WORKSPACE_ID)
         active_sum = (
             session.scalar(
-                select(func.sum(CreditReservationRecord.reserved_credits))
-                .where(
+                select(func.sum(CreditReservationRecord.reserved_credits)).where(
                     CreditReservationRecord.workspace_id == WORKSPACE_ID,
                     CreditReservationRecord.status
                     == CreditReservationStatus.ACTIVE.value,

@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
@@ -39,60 +39,107 @@ MODERN_RESERVATION_OCCURRED_AT = datetime(2026, 8, 4, 7, 13, tzinfo=UTC)
 
 @pytest.mark.parametrize("charge,requests", [(545000, 3), (680001, 3), (545000, 5)])
 def test_masked_usage_above_estimates_settles_truthfully(
-    client, charge, requests,
+    client,
+    charge,
+    requests,
 ):
     now = utc_now()
     with client.app.state.session_factory() as session:
         job = JobRecord(
-            id=new_id("job"), workspace_id=WORKSPACE_ID, type="local_edit",
-            status="failed", stage="failed", expected_item_count=1,
-            succeeded_item_count=0, failed_item_count=1, finished_at=now,
+            id=new_id("job"),
+            workspace_id=WORKSPACE_ID,
+            type="local_edit",
+            status="failed",
+            stage="failed",
+            expected_item_count=1,
+            succeeded_item_count=0,
+            failed_item_count=1,
+            finished_at=now,
         )
         session.add(job)
         session.flush()
         item = JobItemRecord(
-            id=new_id("item"), workspace_id=WORKSPACE_ID, job_id=job.id,
-            item_key="edit", ordinal=0, status="failed", stage="failed",
+            id=new_id("item"),
+            workspace_id=WORKSPACE_ID,
+            job_id=job.id,
+            item_key="edit",
+            ordinal=0,
+            status="failed",
+            stage="failed",
         )
         session.add(item)
         session.flush()
         attempt = JobAttemptRecord(
-            id=new_id("attempt"), workspace_id=WORKSPACE_ID, job_id=job.id,
-            job_item_id=item.id, attempt_no=1, status="failed", lease_token="t",
-            leased_by="test", lease_expires_at=now, provider="tengli",
-            operation="local_edit", provider_idempotency_key=job.id,
+            id=new_id("attempt"),
+            workspace_id=WORKSPACE_ID,
+            job_id=job.id,
+            job_item_id=item.id,
+            attempt_no=1,
+            status="failed",
+            lease_token="t",
+            leased_by="test",
+            lease_expires_at=now,
+            provider="tengli",
+            operation="local_edit",
+            provider_idempotency_key=job.id,
         )
         session.add(attempt)
         session.flush()
-        session.add(UsageEventRecord(
-            workspace_id=WORKSPACE_ID, job_id=job.id, job_item_id=item.id,
-            attempt_id=attempt.id, provider="tengli", model="gpt-image-2",
-            operation="local_edit", input_image_count=1, output_image_count=1,
-            quality="high", width=1440, height=1920, usage_reported=False,
-            raw_usage={"network_requests": requests}, pricing_version="test",
-            currency="USD", estimated_cost_micros=charge, occurred_at=now,
-        ))
+        session.add(
+            UsageEventRecord(
+                workspace_id=WORKSPACE_ID,
+                job_id=job.id,
+                job_item_id=item.id,
+                attempt_id=attempt.id,
+                provider="tengli",
+                model="gpt-image-2",
+                operation="local_edit",
+                input_image_count=1,
+                output_image_count=1,
+                quality="high",
+                width=1440,
+                height=1920,
+                usage_reported=False,
+                raw_usage={"network_requests": requests},
+                pricing_version="test",
+                currency="USD",
+                estimated_cost_micros=charge,
+                occurred_at=now,
+            )
+        )
         reservation = AuditEventRecord(
-            workspace_id=WORKSPACE_ID, action="provider.beta_job_reserved",
-            resource_type="job", resource_id=job.id, request_id=job.id,
-            details={"ledger_version": 2, "job_type": "local_edit",
-                "estimated_cost_micros": 430000, "provider_request_count": 4,
-                "image_budget_micros": 90000, "planner_reserve_micros": 250000},
+            workspace_id=WORKSPACE_ID,
+            action="provider.beta_job_reserved",
+            resource_type="job",
+            resource_id=job.id,
+            request_id=job.id,
+            details={
+                "ledger_version": 2,
+                "job_type": "local_edit",
+                "estimated_cost_micros": 430000,
+                "provider_request_count": 4,
+                "image_budget_micros": 90000,
+                "planner_reserve_micros": 250000,
+            },
         )
         session.add(reservation)
         session.commit()
         day, month = _period_starts(now)
         for _ in range(2):
-            assert reconcile_and_total(session, workspace_id=WORKSPACE_ID,
-                day_start=day, month_start=month) == (charge, charge, requests)
+            assert reconcile_and_total(
+                session, workspace_id=WORKSPACE_ID, day_start=day, month_start=month
+            ) == (charge, charge, requests)
             session.flush()
-        settlement = session.scalar(select(AuditEventRecord).where(
-            AuditEventRecord.resource_id == job.id,
-            AuditEventRecord.action == "provider.beta_job_settled"))
+        settlement = session.scalar(
+            select(AuditEventRecord).where(
+                AuditEventRecord.resource_id == job.id,
+                AuditEventRecord.action == "provider.beta_job_settled",
+            )
+        )
         assert settlement.details["charged_cost_micros"] == charge
-        assert settlement.details[
-            "observed_cost_over_estimate_micros"
-        ] == charge - 430000
+        assert (
+            settlement.details["observed_cost_over_estimate_micros"] == charge - 430000
+        )
         assert reservation.details["estimated_cost_micros"] == 430000
 
 
@@ -238,8 +285,7 @@ def _seed_terminal_amazon_job_with_image_usage(
                 "image_budget_micros": IMAGE_BUDGET_MICROS,
                 "group_count": planner_required,
                 "estimated_cost_micros": (
-                    IMAGE_BUDGET_MICROS
-                    + planner_required * PLANNER_RESERVE_MICROS
+                    IMAGE_BUDGET_MICROS + planner_required * PLANNER_RESERVE_MICROS
                 ),
                 "provider_request_count": IMAGE_REQUEST_COUNT + planner_required,
                 "daily_limit_micros": 5_000_000,
@@ -294,8 +340,7 @@ def test_legacy_pre_planner_amazon_usage_settles_without_plan(
         assert settlement is not None
         assert settlement.details["charged_cost_micros"] == IMAGE_BUDGET_MICROS
         assert (
-            settlement.details["actual_provider_request_count"]
-            == IMAGE_REQUEST_COUNT
+            settlement.details["actual_provider_request_count"] == IMAGE_REQUEST_COUNT
         )
         assert settlement.details["estimated_fallback_count"] == IMAGE_REQUEST_COUNT
 

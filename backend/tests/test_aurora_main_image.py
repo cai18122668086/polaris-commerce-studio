@@ -277,9 +277,9 @@ def test_v20_visual_judgment_normalizes_fractional_scores_and_routes_baseline_to
     )
     assert baseline["passed"] is False
     assert baseline["score"] == 69
-    assert [
-        item["check"] for item in normalized["all_material_deficiencies"]
-    ] == ["baseline_performance_match"]
+    assert [item["check"] for item in normalized["all_material_deficiencies"]] == [
+        "baseline_performance_match"
+    ]
 
 
 def test_v20_visual_judgment_routes_overlong_search_headline_to_repair() -> None:
@@ -412,9 +412,9 @@ def test_v20_gateway_contract_is_strict_semantic_json_only() -> None:
         "checks",
         "all_material_deficiencies",
     }
-    assert set(
-        ("page_index", "image_sha256", "reviewer", "audit_complete")
-    ).isdisjoint(schema["properties"])
+    assert set(("page_index", "image_sha256", "reviewer", "audit_complete")).isdisjoint(
+        schema["properties"]
+    )
     assert schema["properties"]["observations"]["type"] == "object"
 
 
@@ -844,9 +844,10 @@ def test_balanced_audit_keeps_unrequested_soft_checks_advisory() -> None:
     )
 
     assert judgment["checks"]["page_role_expression"]["passed"] is False
-    assert {
-        item["check"] for item in judgment["all_observed_deficiencies"]
-    } == {"page_role_expression", "selling_point_visible_without_copy"}
+    assert {item["check"] for item in judgment["all_observed_deficiencies"]} == {
+        "page_role_expression",
+        "selling_point_visible_without_copy",
+    }
 
 
 def test_balanced_audit_deficiencies_include_forced_core_proof_failure() -> None:
@@ -925,10 +926,7 @@ def test_balanced_gate_does_not_repair_for_low_soft_score_mean() -> None:
         visual_gate = importlib.import_module("visual_gate")
     finally:
         sys.path.pop(0)
-    blocking = (
-        visual_gate.HARD_BLOCKING_CHECKS
-        | visual_gate.MATERIAL_BLOCKING_CHECKS
-    )
+    blocking = visual_gate.HARD_BLOCKING_CHECKS | visual_gate.MATERIAL_BLOCKING_CHECKS
     checks = {
         name: {
             "passed": name in blocking,
@@ -1265,8 +1263,7 @@ def test_set_role_audit_adapts_tengli_page_reason_and_cover_pass() -> None:
     )
 
     assert all(
-        item["why_not_search_cover"]
-        for item in observation["carousel_distinctions"]
+        item["why_not_search_cover"] for item in observation["carousel_distinctions"]
     )
     assert observation["identified_search_page_index"] == 0
     assert observation["search_role_is_unique"] is True
@@ -1307,8 +1304,7 @@ def test_set_role_audit_adapts_tengli_explaining_evidence_and_set_verdict() -> N
     )
 
     assert all(
-        item["why_not_search_cover"]
-        for item in observation["carousel_distinctions"]
+        item["why_not_search_cover"] for item in observation["carousel_distinctions"]
     )
     assert observation["identified_search_page_index"] == 0
     assert observation["search_role_is_unique"] is True
@@ -1355,9 +1351,10 @@ def test_visual_audit_normalizes_incomplete_evidence_in_complete_shape() -> None
         }
     )
 
-    assert len(
-        normalized["checks"]["page_role_expression"]["observed_evidence"].strip()
-    ) >= 12
+    assert (
+        len(normalized["checks"]["page_role_expression"]["observed_evidence"].strip())
+        >= 12
+    )
 
 
 def test_visual_audit_proof_observation_forces_consistent_material_failures() -> None:
@@ -1686,7 +1683,8 @@ def test_aurora_v20_source_matches_the_original_zip_manifest() -> None:
 
 
 def test_sequential_v20_provider_keeps_native_harness_order(
-    tmp_path: Path, client,
+    tmp_path: Path,
+    client,
 ) -> None:
     job_id = "job_v20_sequential"
     evidence_path = tmp_path / "product.png"
@@ -1725,9 +1723,7 @@ def test_sequential_v20_provider_keeps_native_harness_order(
     identity_path = tmp_path / "identity.json"
     session_path = tmp_path / "session.json"
     input_path.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
-    identity_path.write_text(
-        json.dumps(identity, ensure_ascii=False), encoding="utf-8"
-    )
+    identity_path.write_text(json.dumps(identity, ensure_ascii=False), encoding="utf-8")
     runner = AuroraV20HarnessRunner()
     runner.run("start", tmp_path, {"input": input_path, "session": session_path})
     runner.run(
@@ -1793,28 +1789,48 @@ def test_sequential_v20_provider_keeps_native_harness_order(
     from app.models import JobItemRecord, JobPlanRecord, JobRecord
 
     with client.app.state.session_factory() as db:
-        db.add(JobRecord(
-            id=job_id, workspace_id="ws_test", type=JobType.DOMESTIC_MAIN_IMAGE.value,
-            status=JobStatus.PROCESSING.value, stage="generating", progress=90,
-            configuration={}, expected_item_count=6, currency="USD",
-        ))
+        db.add(
+            JobRecord(
+                id=job_id,
+                workspace_id="ws_test",
+                type=JobType.DOMESTIC_MAIN_IMAGE.value,
+                status=JobStatus.PROCESSING.value,
+                stage="generating",
+                progress=90,
+                configuration={},
+                expected_item_count=6,
+                currency="USD",
+            )
+        )
         db.flush()
         for index in range(6):
-            db.add(JobItemRecord(
-                id=f"item_{uuid4().hex}", workspace_id="ws_test", job_id=job_id,
-                item_key=f"PAGE-{index}", ordinal=index,
-                status=JobItemStatus.SUCCEEDED.value, configuration={},
-            ))
+            db.add(
+                JobItemRecord(
+                    id=f"item_{uuid4().hex}",
+                    workspace_id="ws_test",
+                    job_id=job_id,
+                    item_key=f"PAGE-{index}",
+                    ordinal=index,
+                    status=JobItemStatus.SUCCEEDED.value,
+                    configuration={},
+                )
+            )
         payload = {
             "execution_policy": {"execution_mode": "sequential_v20"},
             "_harness_session": provider.state,
         }
-        db.add(JobPlanRecord(
-            id=f"plan_{uuid4().hex}", workspace_id="ws_test", job_id=job_id,
-            revision=1, schema_version="aurora-main-image-plan-v2", payload=payload,
-            payload_hash=canonical_hash(payload),
-            validation_status=PlanValidationStatus.VALID.value,
-        ))
+        db.add(
+            JobPlanRecord(
+                id=f"plan_{uuid4().hex}",
+                workspace_id="ws_test",
+                job_id=job_id,
+                revision=1,
+                schema_version="aurora-main-image-plan-v2",
+                payload=payload,
+                payload_hash=canonical_hash(payload),
+                validation_status=PlanValidationStatus.VALID.value,
+            )
+        )
         db.commit()
     provider.session_factory = client.app.state.session_factory
     assert asyncio.run(provider.audit_sequential_v20_set(job_id)) is True
@@ -1862,9 +1878,8 @@ def test_parallel_v20_provider_uses_native_snapshot_and_page_local_audit(
     class SparseNativeGateway(FakeXingheGateway):
         async def plan(self, request: PlannerRequest):
             result = await super().plan(request)
-            if (
-                request.planning_profile == "aurora_v20_visual_audit"
-                and isinstance(result.payload, dict)
+            if request.planning_profile == "aurora_v20_visual_audit" and isinstance(
+                result.payload, dict
             ):
                 payload = dict(result.payload)
                 for field in (
@@ -1915,9 +1930,7 @@ def test_parallel_v20_provider_uses_native_snapshot_and_page_local_audit(
     session_path = tmp_path / "session.json"
     request_path = tmp_path / "request.json"
     input_path.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
-    identity_path.write_text(
-        json.dumps(identity, ensure_ascii=False), encoding="utf-8"
-    )
+    identity_path.write_text(json.dumps(identity, ensure_ascii=False), encoding="utf-8")
     runner = AuroraV20HarnessRunner()
     runner.run("start", tmp_path, {"input": input_path, "session": session_path})
     runner.run(
@@ -1943,18 +1956,14 @@ def test_parallel_v20_provider_uses_native_snapshot_and_page_local_audit(
         "page_index": 0,
         "group_key": job_id,
         "prompt": generation_request["prompt"],
-        "imagegen_reference_paths": generation_request[
-            "imagegen_reference_paths"
-        ],
+        "imagegen_reference_paths": generation_request["imagegen_reference_paths"],
         "edit_target": generation_request.get("edit_target"),
         "generation_token": generation_request["generation_token"],
         "page_revision": 0,
         "plan_revision": 1,
         "plan_hash": generation_request["plan_digest"],
         "identity_hash": "identity",
-        "style_lock": generation_request["campaign_constitution"][
-            "campaign_style"
-        ],
+        "style_lock": generation_request["campaign_constitution"]["campaign_style"],
         "source_asset_hashes": {
             "asset_one": hashlib.sha256(evidence_path.read_bytes()).hexdigest()
         },
@@ -2005,23 +2014,17 @@ def test_parallel_v20_provider_uses_native_snapshot_and_page_local_audit(
         / "search-baseline-observation.json"
     ).is_file()
     attempt_workspace = (
-        tmp_path
-        / "work"
-        / job_id
-        / "parallel-v20"
-        / "page-01"
-        / "attempt-attempt_0"
+        tmp_path / "work" / job_id / "parallel-v20" / "page-01" / "attempt-attempt_0"
     )
     judgment = json.loads(
         (attempt_workspace / "judgment-1.json").read_text(encoding="utf-8")
     )
-    generated_path = (
-        attempt_workspace / "generated" / "page-01-attempt-1.jpg"
-    )
+    generated_path = attempt_workspace / "generated" / "page-01-attempt-1.jpg"
     assert judgment["page_index"] == 0
-    assert judgment["image_sha256"] == hashlib.sha256(
-        generated_path.read_bytes()
-    ).hexdigest()
+    assert (
+        judgment["image_sha256"]
+        == hashlib.sha256(generated_path.read_bytes()).hexdigest()
+    )
     assert judgment["reviewer"] == {
         "mode": "AGENT_DIRECT_PIXEL_REVIEW",
         "pixel_inspection_performed": True,
@@ -2236,9 +2239,7 @@ def test_v20_layout_passes_are_downgraded_when_layout_contract_is_missed() -> No
         runtime_image_sha256="a" * 64,
     )
 
-    failed = {
-        item["name"] for item in normalized["checks"] if item["passed"] is False
-    }
+    failed = {item["name"] for item in normalized["checks"] if item["passed"] is False}
     assert {
         "layout_not_cloned",
         "approved_plan_fidelity_match",

@@ -113,8 +113,9 @@ def test_incomplete_plan_fails_planning_without_images(client, tmp_path):
 
 def test_strategy_validation_rejects_unusable_plans():
     good = authored.fake_strategy("湿纸巾", 3)
-    assert authored.validate_strategy(good, 3)["plan"]["pages"][0]["page_role"] == (
-        PAGE_ROLES[0]
+    assert (
+        authored.validate_strategy(good, 3)["plan"]["pages"][0]["page_role"]
+        == (PAGE_ROLES[0])
     )
     # Order, source numbers and similar descriptions are repaired (see
     # test_aurora_main_image_loosened); a missing duty or field is not.

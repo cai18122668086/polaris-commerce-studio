@@ -1,0 +1,15 @@
+{
+  "schema": "tengli.bihuo-runtime-bundle/1",
+  "version": "1.0.0",
+  "runtime": "runtime.py",
+  "files": {
+    "runtime.py": "047710ec611a374171c934ee031d255bde3559819b3bb1517474dbaa4d7cd229"
+  },
+  "fonts": {},
+  "engine_files": {
+    "PlayfairDisplay-Italic.ttf": "a5e26dc5e2e77fb2803a0bf02fd4f81ee136ec8dea863ccdb0c59a263b21378b",
+    "__init__.py": "e2e7a24ba8d13f1e6f2572e1a6736369b0edeb8a41217525191921b073ec97fe",
+    "layer.html": "a37278a08a06252bf8458942b8a953cb90a87ffc08494e3143e3fa26ceadfdca",
+    "runtime.py": "dcad08cfa903cec4bf19dc77acf8ae597698605b1b45687ff47c241a89c4e7b2"
+  }
+}

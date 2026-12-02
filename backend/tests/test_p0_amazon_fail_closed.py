@@ -407,7 +407,8 @@ def _create_amazon_job(
             "configuration": {
                 **(
                     {"auto_start_after_plan": auto_start}
-                    if auto_start is not None else {}
+                    if auto_start is not None
+                    else {}
                 ),
                 "marketplace": "amazon-us",
                 "product_name": "Visible product",
@@ -699,9 +700,12 @@ def test_amazon_quality_failure_redraws_failed_item_and_blocks_after_two_rounds(
         == (2 if item_key == "SECONDARY-01" else 1)
         for item_key in AMAZON_ITEM_KEYS
     )
-    assert next(
-        item for item in completed["items"] if item["item_key"] == "SECONDARY-01"
-    )["error_code"] == "AMAZON_QA_QUALITY_FAILED"
+    assert (
+        next(item for item in completed["items"] if item["item_key"] == "SECONDARY-01")[
+            "error_code"
+        ]
+        == "AMAZON_QA_QUALITY_FAILED"
+    )
 
 
 def test_amazon_quality_review_accepts_duplicate_outputs_without_redraw(

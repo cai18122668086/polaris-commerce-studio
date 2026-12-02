@@ -574,9 +574,9 @@ def test_unknown_fact_and_extra_depth_are_corrected_together(
             assert not authoring.errors_for(payload, _planner_response_format(value))
             # The correction must be allowed to remove a row, not just rename IDs.
             assert len(payload["selling_point_depth_contract"]["claim_depth"]) < len(
-                value.authoring_context["prior_response"]["selling_point_depth_contract"][
-                    "claim_depth"
-                ]
+                value.authoring_context["prior_response"][
+                    "selling_point_depth_contract"
+                ]["claim_depth"]
             )
             if not complete_correction:
                 extra = deepcopy(
@@ -690,8 +690,7 @@ def test_source_structure_facts_are_given_to_native_preflight(client):
     intake["user_facts"][0]["claim_kind"] = "STRUCTURE_COMPONENT"
     issues = authoring.stage_errors(payload, replace(story, detail_intake=intake))
     assert any(
-        e["constraint"] == "native_formula_split"
-        and "every structured" in e["message"]
+        e["constraint"] == "native_formula_split" and "every structured" in e["message"]
         for e in issues
     )
     assert payload["formula_split_contract"]["evaluated_claims"] == []
@@ -714,7 +713,8 @@ def test_unmapped_decision_jobs_are_localized_with_other_errors(
         if errors:
             observed.extend(errors)
             mapping = next(
-                e for e in errors
+                e
+                for e in errors
                 if e["path"] == "/selling_point_depth_contract/claim_depth/0"
             )
             assert mapping["missing_jobs"]
@@ -787,7 +787,8 @@ def test_sparse_correction_only_receipt_restores_original_request_prior(
     planned = client.get(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}").json()
     assert planned["status"] == "awaiting_confirmation", planned.get("error_message")
     initial = next(
-        c for c in gateway.planner_calls
+        c
+        for c in gateway.planner_calls
         if c.authoring_stage == stage
         and not (c.authoring_context or {}).get("validation_errors")
     )
@@ -812,8 +813,8 @@ def test_sparse_correction_only_receipt_restores_original_request_prior(
         shutil.copyfile(path, only_correction / path.name)
     assert len(list(only_correction.glob("*.request.json"))) == 1
     current_binding = deepcopy(binding)
-    current_binding["semantic_request"]["semantics"]["authoring_context"] = (
-        deepcopy(initial.authoring_context)
+    current_binding["semantic_request"]["semantics"]["authoring_context"] = deepcopy(
+        initial.authoring_context
     )
     recovered = authoring.recover_story(initial, only_correction, current_binding)
     assert recovered is not None
@@ -855,7 +856,8 @@ def test_complete_pair_correction_prompt_matches_replacement_contract(
     async def invalid_pair_container(value):
         result = await original(value)
         if value.authoring_stage != "pair" or value.authoring_target_ids != (
-            "M01", "M02"
+            "M01",
+            "M02",
         ):
             return result
         payload = deepcopy(result.payload)

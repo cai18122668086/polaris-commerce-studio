@@ -112,9 +112,10 @@ def test_when_both_drafts_misprint_the_label_the_fewer_mismatches_ships(
     versions = [v for v in provider.state["generated_versions"] if v["page_index"] == 1]
     draft, repair = versions
     check = repair["post_repair_identity_check"]
-    assert check["pre_repair"]["label_mismatch_count"] < check["repaired"][
-        "label_mismatch_count"
-    ]
+    assert (
+        check["pre_repair"]["label_mismatch_count"]
+        < check["repaired"]["label_mismatch_count"]
+    )
     assert draft["status"] == "ACCEPTED_WITH_RESIDUALS"
     assert repair["status"] == "REJECTED_IDENTITY_REGRESSION"
     assert results[1].artifact is not None

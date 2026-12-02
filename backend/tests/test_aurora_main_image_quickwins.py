@@ -194,9 +194,10 @@ def test_page_review_request_carries_fact_pool_and_page_contract(
         "CLOSURE_SPEC_ARCH"
     )
     assert "authorized_fact_pool" in text and "page_contract" in text
-    assert "精光身体乳" in contract["authorized_identity_copy"][
-        "label_and_package_text_source"
-    ]
+    assert (
+        "精光身体乳"
+        in contract["authorized_identity_copy"]["label_and_package_text_source"]
+    )
     assert contract["authorized_identity_copy"]["product_name"] == (
         "OLAY超白瓶美白身体乳"
     )

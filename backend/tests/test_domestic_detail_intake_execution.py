@@ -228,7 +228,8 @@ def test_material_conflicts_are_batched_and_human_choice_reaches_native_harness(
     client.app.state.storage.validator.max_image_pixels = 6_000_000
     confirmed = client.post(
         f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}/plan/confirm",
-        headers=idem(), json=_aurora_approval_payload(planned),
+        headers=idem(),
+        json=_aurora_approval_payload(planned),
     )
     assert confirmed.status_code == 202, confirmed.text
     dispatch_pending(client)
@@ -248,7 +249,6 @@ def test_material_conflicts_are_batched_and_human_choice_reaches_native_harness(
         raw = (detail_workspace(job["id"]) / f"generation-{page:03d}.json").read_bytes()
         assert hashlib.sha256(raw).hexdigest() == context["signed_request_sha256"]
         assert "review_authority" not in json.loads(raw)
-
 
 
 @pytest.mark.parametrize("cost", [None, 0, 1700])

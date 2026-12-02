@@ -854,15 +854,11 @@ def test_admin_account_filters_are_scoped_and_expired_leases_are_not_busy(
         for key, value in expected.items():
             assert items[0][key] == value, query
 
-    no_relogin = client.get(
-        "/api/v1/admin/accounts", params={"needs_relogin": "false"}
-    )
+    no_relogin = client.get("/api/v1/admin/accounts", params={"needs_relogin": "false"})
     assert no_relogin.status_code == 200
     assert no_relogin.json()["data"]["pagination"]["total"] == 3
 
-    expired = client.get(
-        "/api/v1/admin/accounts", params={"platform": "1688"}
-    )
+    expired = client.get("/api/v1/admin/accounts", params={"platform": "1688"})
     assert expired.status_code == 200
     expired_item = expired.json()["data"]["items"][0]
     assert expired_item["profile_busy"] is False

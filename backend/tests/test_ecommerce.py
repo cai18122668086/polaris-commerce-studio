@@ -281,7 +281,7 @@ def test_login_risk_html_discards_all_images() -> None:
             "login_required",
         ),
         ('<html><script>var x5secdata="challenge"</script></html>', "risk_controlled"),
-        ('<html><body>验证码</body></html>', "captcha_required"),
+        ("<html><body>验证码</body></html>", "captcha_required"),
     ],
 )
 def test_taobao_interstitial_markers_have_explicit_access_state(
@@ -397,8 +397,7 @@ def test_unclassified_long_description_overflow_is_reclassified_after_gallery() 
     )
 
     assert [image.url for image in product.images if image.role == "main"] == [
-        f"https://img.alicdn.com/gallery-{index}-800x800.jpg"
-        for index in range(1, 7)
+        f"https://img.alicdn.com/gallery-{index}-800x800.jpg" for index in range(1, 7)
     ]
     assert [image.url for image in product.images if image.role == "detail"] == [
         f"https://img.alicdn.com/imgextra/content-{index}-800x1400.jpg"
@@ -584,8 +583,7 @@ def test_state_uploaded_asset_is_detail_not_main_without_gallery_context() -> No
     main_urls = [image.url for image in product.images if image.role == "main"]
     detail_urls = [image.url for image in product.images if image.role == "detail"]
     assert main_urls == [
-        f"https://img.alicdn.com/main-{index}-800x800.jpg"
-        for index in range(1, 7)
+        f"https://img.alicdn.com/main-{index}-800x800.jpg" for index in range(1, 7)
     ]
     assert detail_urls == ["https://gw.alicdn.com/bao/uploaded/detail-1-800x1200.jpg"]
 
@@ -643,10 +641,10 @@ def test_uploaded_detail_sequence_is_not_dropped_as_a_trailing_block() -> None:
     ]
     html = f"""
     <html><head><title>示例商品</title></head><body>
-      <div class="detail-content">{''.join(f'<img src="{url}">' for url in urls)}</div>
-      <script>window.__DATA__ = {{"descImageUrls": {json.dumps(
-          urls, ensure_ascii=False
-      )}}};</script>
+      <div class="detail-content">{"".join(f'<img src="{url}">' for url in urls)}</div>
+      <script>window.__DATA__ = {{"descImageUrls": {
+        json.dumps(urls, ensure_ascii=False)
+    }}};</script>
     </body></html>
     """
 
@@ -666,12 +664,12 @@ def test_complete_detail_state_sequence_keeps_all_27_images() -> None:
     ]
     html = f"""
     <html><head><title>示例商品</title></head><body>
-      <div class="detail-content">{''.join(
-          f'<img src="{url}">' for url in urls[:16]
-      )}</div>
-      <script>window.__DATA__ = {{"descImageUrls": {json.dumps(
-          urls, ensure_ascii=False
-      )}}};</script>
+      <div class="detail-content">{
+        "".join(f'<img src="{url}">' for url in urls[:16])
+    }</div>
+      <script>window.__DATA__ = {{"descImageUrls": {
+        json.dumps(urls, ensure_ascii=False)
+    }}};</script>
     </body></html>
     """
 

@@ -336,20 +336,26 @@ def test_profile_lease_is_exclusive_and_released(
 
     assert first_profile_id is not None
     assert second_profile_id == first_profile_id
-    assert crawl_tasks._try_acquire_profile_lease(
-        session_factory,
-        profile_id=first_profile_id,
-        platform="taobao",
-        task_id=first["id"],
-        owner_id="worker-one",
-    ) is True
-    assert crawl_tasks._try_acquire_profile_lease(
-        session_factory,
-        profile_id=second_profile_id,
-        platform="taobao",
-        task_id=second["id"],
-        owner_id="worker-two",
-    ) is False
+    assert (
+        crawl_tasks._try_acquire_profile_lease(
+            session_factory,
+            profile_id=first_profile_id,
+            platform="taobao",
+            task_id=first["id"],
+            owner_id="worker-one",
+        )
+        is True
+    )
+    assert (
+        crawl_tasks._try_acquire_profile_lease(
+            session_factory,
+            profile_id=second_profile_id,
+            platform="taobao",
+            task_id=second["id"],
+            owner_id="worker-two",
+        )
+        is False
+    )
 
     with session_factory() as session:
         lease = session.query(CrawlProfileLeaseRecord).one()
@@ -358,41 +364,49 @@ def test_profile_lease_is_exclusive_and_released(
 
     # An expired lease is reclaimable even when the previous worker did not
     # get a chance to run its release path after a process crash.
-    assert crawl_tasks._try_acquire_profile_lease(
-        session_factory,
-        profile_id=first_profile_id,
-        platform="taobao",
-        task_id=first["id"],
-        owner_id="worker-one",
-        ttl_seconds=0,
-    ) is True
-    assert crawl_tasks._try_acquire_profile_lease(
-        session_factory,
-        profile_id=second_profile_id,
-        platform="taobao",
-        task_id=second["id"],
-        owner_id="worker-two",
-    ) is True
+    assert (
+        crawl_tasks._try_acquire_profile_lease(
+            session_factory,
+            profile_id=first_profile_id,
+            platform="taobao",
+            task_id=first["id"],
+            owner_id="worker-one",
+            ttl_seconds=0,
+        )
+        is True
+    )
+    assert (
+        crawl_tasks._try_acquire_profile_lease(
+            session_factory,
+            profile_id=second_profile_id,
+            platform="taobao",
+            task_id=second["id"],
+            owner_id="worker-two",
+        )
+        is True
+    )
     crawl_tasks._release_profile_lease(
         session_factory,
         profile_id=second_profile_id,
         task_id=second["id"],
         owner_id="worker-two",
     )
-    assert crawl_tasks._try_acquire_profile_lease(
-        session_factory,
-        profile_id=second_profile_id,
-        platform="taobao",
-        task_id=second["id"],
-        owner_id="worker-two",
-    ) is True
+    assert (
+        crawl_tasks._try_acquire_profile_lease(
+            session_factory,
+            profile_id=second_profile_id,
+            platform="taobao",
+            task_id=second["id"],
+            owner_id="worker-two",
+        )
+        is True
+    )
     crawl_tasks._release_profile_lease(
         session_factory,
         profile_id=second_profile_id,
         task_id=second["id"],
         owner_id="worker-two",
     )
-
 
 
 def test_stale_lease_cannot_persist_product_snapshot(client, monkeypatch) -> None:
@@ -458,7 +472,6 @@ def test_lease_loss_during_fetch_does_not_commit_failure(client, monkeypatch) ->
         )
 
 
-
 def test_celery_schedule_publishes_to_dedicated_queue(monkeypatch) -> None:
     published: list[tuple[str, int]] = []
 
@@ -467,9 +480,7 @@ def test_celery_schedule_publishes_to_dedicated_queue(monkeypatch) -> None:
 
     monkeypatch.setattr(ecommerce_worker, "enqueue_crawl_task", fake_enqueue)
     app = SimpleNamespace(
-        state=SimpleNamespace(
-            settings=SimpleNamespace(task_dispatcher="celery")
-        )
+        state=SimpleNamespace(settings=SimpleNamespace(task_dispatcher="celery"))
     )
 
     crawl_tasks._schedule(app, "crw_worker_queue", delay_seconds=1)
@@ -552,17 +563,21 @@ def test_recovery_leaves_active_worker_lease_untouched(client, monkeypatch) -> N
         task.attempt_count = 1
         session.commit()
 
-    assert crawl_tasks._try_acquire_profile_lease(
-        client.app.state.session_factory,
-        profile_id="domestic-taobao-tmall",
-        platform="taobao",
-        task_id=task_id,
-        owner_id="live-crawl-worker",
-    ) is True
+    assert (
+        crawl_tasks._try_acquire_profile_lease(
+            client.app.state.session_factory,
+            profile_id="domestic-taobao-tmall",
+            platform="taobao",
+            task_id=task_id,
+            owner_id="live-crawl-worker",
+        )
+        is True
+    )
 
-    assert crawl_tasks.recover_interrupted_crawl_tasks(
-        client.app.state.session_factory
-    ) == []
+    assert (
+        crawl_tasks.recover_interrupted_crawl_tasks(client.app.state.session_factory)
+        == []
+    )
     with client.app.state.session_factory() as session:
         task = session.get(crawl_tasks.CrawlTaskRecord, task_id)
         assert task is not None
@@ -588,14 +603,17 @@ def test_recovery_requeues_expired_worker_task(client, monkeypatch) -> None:
         task.attempt_count = 1
         session.commit()
 
-    assert crawl_tasks._try_acquire_profile_lease(
-        client.app.state.session_factory,
-        profile_id="domestic-taobao-tmall",
-        platform="taobao",
-        task_id=task_id,
-        owner_id="crashed-crawl-worker",
-        ttl_seconds=0,
-    ) is True
+    assert (
+        crawl_tasks._try_acquire_profile_lease(
+            client.app.state.session_factory,
+            profile_id="domestic-taobao-tmall",
+            platform="taobao",
+            task_id=task_id,
+            owner_id="crashed-crawl-worker",
+            ttl_seconds=0,
+        )
+        is True
+    )
 
     assert crawl_tasks.recover_interrupted_crawl_tasks(
         client.app.state.session_factory
@@ -606,9 +624,7 @@ def test_recovery_requeues_expired_worker_task(client, monkeypatch) -> None:
         assert task.status == "queued"
         assert task.error_code is None
         events = (
-            session.query(crawl_tasks.CrawlEventRecord)
-            .filter_by(task_id=task_id)
-            .all()
+            session.query(crawl_tasks.CrawlEventRecord).filter_by(task_id=task_id).all()
         )
         assert any(event.event_type == "recovery_scheduled" for event in events)
 
@@ -787,7 +803,6 @@ def test_orphaned_crawl_asset_cleanup_skips_snapshot_references(
         assert asset.deleted_at is None
 
 
-
 def test_celery_api_startup_leaves_queue_recovery_to_maintenance(
     settings, monkeypatch
 ) -> None:
@@ -809,7 +824,6 @@ def test_celery_api_startup_leaves_queue_recovery_to_maintenance(
 
     assert len(recovered_calls) == 1
     assert resumed_calls == []
-
 
 
 def test_crawl_task_routes_require_admin(client, settings) -> None:

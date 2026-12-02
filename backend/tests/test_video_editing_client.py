@@ -56,6 +56,7 @@ def test_editor_download_verifies_materials_and_never_forwards_grant(tmp_path, f
             tmp_path,
             transport=httpx.MockTransport(server),
         )
+
     if failure:
         with pytest.raises(ValueError):
             call()

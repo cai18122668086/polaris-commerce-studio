@@ -139,4 +139,3 @@ def test_internal_review_tools_only_for_platform_admins(tmp_path: Path):
     assert response.status_code == 200
     assert response.json()["internal_tools"] is True
     assert EMAIL not in response.text
-

@@ -294,9 +294,14 @@ def test_supplier_203_second_reply_respects_shared_timeout_and_campaign_deadline
 
     transport = Transport()
     provider = gateway(transport)
-    result = asyncio.run(provider.plan(request(
-        "aurora_domestic_detail", planning_deadline=1000.0 + remaining,
-    )))
+    result = asyncio.run(
+        provider.plan(
+            request(
+                "aurora_domestic_detail",
+                planning_deadline=1000.0 + remaining,
+            )
+        )
+    )
     dispatch = result.provider_envelope["native_planner_dispatch"]
     if remaining == 0:
         assert result.error_code == "AURORA_PLANNING_DEADLINE"
@@ -332,7 +337,8 @@ def test_serial_authoring_has_one_deadline_and_no_180_second_override(monkeypatc
     deadline = clock[0] + authoring.PLANNING_SECONDS
     for index in range(6):  # story + one correction + four adjacent pairs
         value = request(
-            "aurora_domestic_detail" if index < 2
+            "aurora_domestic_detail"
+            if index < 2
             else "aurora_domestic_modules_completion",
             planning_deadline=deadline,
         )
@@ -362,11 +368,13 @@ def test_long_planner_wait_is_configurable_and_still_honors_deadline(
             self.calls.append(kwargs)
             return 200, response()
 
-    provider = build_tengli_gateway(Settings(
-        _env_file=None,
-        tengli_api_key="synthetic-key",
-        analysis_timeout_seconds=1200,
-    ))
+    provider = build_tengli_gateway(
+        Settings(
+            _env_file=None,
+            tengli_api_key="synthetic-key",
+            analysis_timeout_seconds=1200,
+        )
+    )
     transport = Transport()
     provider.transport = transport
     result = asyncio.run(provider.plan(request(profile)))

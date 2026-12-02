@@ -55,11 +55,7 @@ def _request(*, origin: str = "INITIAL", scope: str = "") -> dict[str, object]:
             },
             "commercial_closure": "安全与陪伴",
         },
-    } | (
-        {"repair": {"scope": scope}}
-        if scope
-        else {}
-    )
+    } | ({"repair": {"scope": scope}} if scope else {})
 
 
 def test_contract_first_prompt_puts_page_duty_before_shared_style() -> None:
@@ -129,7 +125,6 @@ def test_identity_failure_rebuilds_from_original_product_references() -> None:
     assert prepared["edit_target"] is None
     assert prepared["repair_canvas"] is None
     assert prepared["imagegen_reference_paths"] == ["/product.jpg"]
-
 
 
 def test_execution_semantics_prompt_makes_geometry_and_repetition_observable() -> None:

@@ -19,7 +19,9 @@ from app.video_editing_suite_sound import enhance_suite_sound
 def test_every_bihuo_suite_has_a_bounded_sound_palette():
     from app.bihuo_suite.kaipai.fonts import contract
 
-    assert SUITE_FAMILIES.keys() == definitions().keys() - contract()["styles"].keys()
+    assert SUITE_FAMILIES.keys() == definitions().keys() - contract()[
+        "styles"
+    ].keys() - {"jinju-01"}
     assert SUITE_MUSIC.keys() == SUITE_FAMILIES.keys()
     sizes = {
         family: len({row[0] for candidates in actions.values() for row in candidates})

@@ -375,11 +375,16 @@ def test_native_fast_retains_redacted_upstream_failure_without_replaying(
                                 "Bearer secret-value at https://private.test/error"
                             ),
                         },
-                        "provider_attempts": [{
-                            "route": "primary", "host": "images.test",
-                            "model": "image-model", "http_status": 503,
-                            "request_id": None, "authorization": "must-not-persist",
-                        }],
+                        "provider_attempts": [
+                            {
+                                "route": "primary",
+                                "host": "images.test",
+                                "model": "image-model",
+                                "http_status": 503,
+                                "request_id": None,
+                                "authorization": "must-not-persist",
+                            }
+                        ],
                     },
                 },
                 actual_cost_micros=None,
@@ -396,10 +401,15 @@ def test_native_fast_retains_redacted_upstream_failure_without_replaying(
         assert item["error_code"] == "PROVIDER_OUTCOME_UNKNOWN"
         assert item["error_details"]["provider_error"]["code"] == "upstream_unavailable"
         attempts = item["error_details"]["provider_attempts"]
-        assert attempts == [{
-            "route": "primary", "host": "images.test", "model": "image-model",
-            "http_status": 503, "request_id": None,
-        }]
+        assert attempts == [
+            {
+                "route": "primary",
+                "host": "images.test",
+                "model": "image-model",
+                "http_status": 503,
+                "request_id": None,
+            }
+        ]
         assert "secret-value" not in str(item["error_details"])
         assert "private.test" not in str(item["error_details"])
         assert "must-not-persist" not in str(item["error_details"])
@@ -411,7 +421,8 @@ def test_native_fast_retains_redacted_upstream_failure_without_replaying(
         )
         assert "secret-value" not in str(receipts)
     response = client.post(
-        BASE + f"/jobs/{job_id}/retry", headers=idem(),
+        BASE + f"/jobs/{job_id}/retry",
+        headers=idem(),
         json={"scope": "failed", "item_ids": []},
     )
     assert response.status_code == 409

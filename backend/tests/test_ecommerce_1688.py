@@ -52,8 +52,7 @@ def test_1688_punish_redirect_with_generic_body_is_risk_controlled() -> None:
     </body></html>
     """
     resolved_url = (
-        "https://detail.1688.com/offer/123456789012.html/"
-        "_____tmd_____/punish?x5step=1"
+        "https://detail.1688.com/offer/123456789012.html/_____tmd_____/punish?x5step=1"
     )
 
     result = Alibaba1688Adapter().inspect_page(html, resolved_url)
@@ -148,8 +147,9 @@ def test_1688_image_dimensions_cover_tps_placeholders_and_product_assets(
     assert _image_is_allowed(url) is allowed
 
 
-def test_1688_image_parser_keeps_detail_aliases_and_drops_tiny_tps_placeholders(
-) -> None:
+def test_1688_image_parser_keeps_detail_aliases_and_drops_tiny_tps_placeholders() -> (
+    None
+):
     html = """
     <!doctype html>
     <html><head><title>示例商品</title></head><body>
@@ -423,7 +423,7 @@ def test_1688_shadow_dom_images_are_added_to_rendered_content() -> None:
             return (
                 '<div class="shadow-rendered detail html-description">'
                 '<img src="https://cbu01.alicdn.com/img/ibank/shadow-detail-1200x1800.jpg">'
-                '</div>'
+                "</div>"
             )
 
     page = Page()
@@ -661,12 +661,8 @@ def test_1688_ready_session_uses_authorized_browser_before_static_request(
         browser_calls.append((target_url, timeout_ms, profile_dir))
         return browser_product
 
-    monkeypatch.setattr(
-        ecommerce_routes, "crawl_one_1688", unexpected_static_request
-    )
-    monkeypatch.setattr(
-        ecommerce_routes, "crawl_one_1688_browser", authorized_browser
-    )
+    monkeypatch.setattr(ecommerce_routes, "crawl_one_1688", unexpected_static_request)
+    monkeypatch.setattr(ecommerce_routes, "crawl_one_1688_browser", authorized_browser)
 
     try:
         response = client.post(
@@ -827,6 +823,7 @@ def test_capabilities_route_exposes_direct_1688_without_session_secrets(
     assert "cookie" not in body
     assert "token" not in body
 
+
 def test_session_status_route_keeps_taobao_default_and_exposes_1688(
     client: TestClient,
 ) -> None:
@@ -911,9 +908,7 @@ def test_1688_session_start_selects_independent_manager(
     application = client.app
     calls: list[tuple[str, str | None]] = []
 
-    def fake_start(
-        target_url: str | None = None, **_: object
-    ) -> dict[str, object]:
+    def fake_start(target_url: str | None = None, **_: object) -> dict[str, object]:
         calls.append(("1688", target_url))
         return {"state": "login_pending", "platform": "alibaba1688"}
 
@@ -940,6 +935,3 @@ def test_session_start_rejects_platform_hint_mismatch(client: TestClient) -> Non
     )
     assert response.status_code == 400
     assert response.json()["detail"]["code"] == "NETWORK_POLICY_VIOLATION"
-
-
-

@@ -19,7 +19,8 @@ pytest_plugins = ["tests.test_video_generation", "tests.test_video_projects"]
 
 
 def test_interrupted_polish_fails_after_30_minutes_and_frees_its_hold(
-    polish_env, monkeypatch  # noqa: F811
+    polish_env,
+    monkeypatch,  # noqa: F811
 ):
     client, _, root, fake, ws = polish_env
     # The API restarted before the background run started: rows stay queued.
@@ -54,7 +55,8 @@ def test_interrupted_polish_fails_after_30_minutes_and_frees_its_hold(
 
 
 def test_interrupted_ai_image_fails_after_15_minutes_and_frees_its_hold(
-    api, monkeypatch  # noqa: F811
+    api,
+    monkeypatch,  # noqa: F811
 ):
     from app import video_editing_supplement_routes as routes
 

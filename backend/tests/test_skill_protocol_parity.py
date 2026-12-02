@@ -45,8 +45,7 @@ def test_bundled_protocol_preserves_every_authoritative_markdown_byte(
     )
     assert protocol.documents[0].path == "SKILL.md"
     assert all(
-        document.path == "SKILL.md"
-        or document.path.startswith("references/")
+        document.path == "SKILL.md" or document.path.startswith("references/")
         for document in protocol.documents
     )
     assert not any(

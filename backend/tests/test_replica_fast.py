@@ -303,7 +303,8 @@ def test_real_router_selects_fast_provider_without_extra_planning(client):
     assert len(gateway.plans) == len(gateway.images) == 1
     job = client.get(f"/api/v1/workspaces/ws_test/jobs/{job_id}").json()
     delivered = [
-        asset for asset in job["assets"]
+        asset
+        for asset in job["assets"]
         if asset["direction"] == "output" and asset["is_deliverable"]
     ]
     assert len(delivered) == 1
@@ -366,13 +367,16 @@ def test_large_fast_suite_uses_twenty_slots_and_delivers_every_screen(client):
     assert len(gateway.images) == 22
 
 
-@pytest.mark.parametrize("size,canvas", [
-    ((1254, 1254), [1024, 1024]),
-    ((960, 1639), [1024, 1748]),
-    ((959, 1641), [1024, 1753]),
-    ((957, 1643), [1024, 1758]),
-    ((887, 1774), [1024, 2048]),
-])
+@pytest.mark.parametrize(
+    "size,canvas",
+    [
+        ((1254, 1254), [1024, 1024]),
+        ((960, 1639), [1024, 1748]),
+        ((959, 1641), [1024, 1753]),
+        ((957, 1643), [1024, 1758]),
+        ((887, 1774), [1024, 2048]),
+    ],
+)
 def test_native_auto_resolution_preserves_original_bytes(size, canvas):
     output = BytesIO()
     Image.new("RGB", size, "red").save(output, "PNG")
@@ -440,9 +444,12 @@ def test_still_invalid_cached_canvas_regenerates_only_on_explicit_retry(client):
             if len(self.images) == 1:
                 output = BytesIO()
                 Image.new("RGB", (1024, 1024), "red").save(output, "PNG")
-                return replace(result, artifact=FastReplicaProvider._artifact(
-                    output.getvalue(), [1024, 1024]
-                ))
+                return replace(
+                    result,
+                    artifact=FastReplicaProvider._artifact(
+                        output.getvalue(), [1024, 1024]
+                    ),
+                )
             return result
 
     gateway = WrongCanvasGateway(proposal())

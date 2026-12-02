@@ -207,8 +207,7 @@ def test_personal_workspace_owner_outside_allowlist_cannot_manage(client):
     for protected_response in protected_requests:
         assert protected_response.status_code == 403
         assert (
-            protected_response.json()["error"]["code"]
-            == "ANNOUNCEMENT_ADMIN_REQUIRED"
+            protected_response.json()["error"]["code"] == "ANNOUNCEMENT_ADMIN_REQUIRED"
         )
 
 

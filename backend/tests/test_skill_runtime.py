@@ -267,9 +267,7 @@ def _expansion_authorization(
         required_pixels_outside_safe_region_count=(
             required_pixels_outside_safe_region_count
         ),
-        protected_structure_intersection_count=(
-            protected_structure_intersection_count
-        ),
+        protected_structure_intersection_count=(protected_structure_intersection_count),
     )
 
 
@@ -564,15 +562,11 @@ def test_xinghe_profile_defaults_page_bounds_and_iteration_freeze() -> None:
     runtime.authorize(replace(default_request, page_count=12))
     for invalid_page_count in (0, 13):
         with pytest.raises(SkillRuntimeError) as invalid_page:
-            runtime.authorize(
-                replace(default_request, page_count=invalid_page_count)
-            )
+            runtime.authorize(replace(default_request, page_count=invalid_page_count))
         assert invalid_page.value.code == "SKILL_PAGE_COUNT_INVALID"
 
     with pytest.raises(SkillRuntimeError) as domestic:
-        runtime.authorize(
-            replace(default_request, profile_id="domestic_ecommerce_v1")
-        )
+        runtime.authorize(replace(default_request, profile_id="domestic_ecommerce_v1"))
     assert domestic.value.code == "SKILL_PROFILE_NOT_ALLOWED"
 
     for policy in (

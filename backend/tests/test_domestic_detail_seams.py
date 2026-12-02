@@ -85,18 +85,27 @@ def test_foreign_pair_reference_is_repaired_before_approval(
     dispatch_pending(client)
     planned = client.get(f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}").json()
     assert planned["status"] == JobStatus.AWAITING_CONFIRMATION.value, (
-        planned.get("error_code"), planned.get("error_message")
+        planned.get("error_code"),
+        planned.get("error_message"),
     )
     assert [call.authoring_stage for call in gateway.planner_calls] == [
-        "", "story", "pair", "pair", "pair", "pair", "pair",
+        "",
+        "story",
+        "pair",
+        "pair",
+        "pair",
+        "pair",
+        "pair",
     ]
     correction = gateway.planner_calls[4]
     assert correction.authoring_target_ids == ("M03", "M04")
     errors = correction.authoring_context["validation_errors"]
-    assert errors == [{
-        "path": "/modules/1/transition_contract/" + field,
-        "constraint": "native_pair_seam",
-        "message": f"Incoming pair {field} must reference only {expected}",
-    }]
+    assert errors == [
+        {
+            "path": "/modules/1/transition_contract/" + field,
+            "constraint": "native_pair_seam",
+            "message": f"Incoming pair {field} must reference only {expected}",
+        }
+    ]
     assert planned["plan"]["payload"]["native_approval"]["document_sha256"]
     assert gateway.image_calls == []

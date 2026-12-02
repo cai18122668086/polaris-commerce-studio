@@ -118,12 +118,7 @@ def _table_counts(client: TestClient) -> tuple[int, ...]:
     ]
     with client.app.state.session_factory() as session:
         return tuple(
-            int(
-                session.scalar(
-                    select(func.count()).select_from(model)
-                )
-                or 0
-            )
+            int(session.scalar(select(func.count()).select_from(model)) or 0)
             for model in models
         )
 
@@ -328,9 +323,7 @@ def test_viewer_write_gate_has_zero_database_and_storage_side_effects(
 ) -> None:
     source = _upload(client)
     mask = _upload(client, media_kind="mask")
-    draft = _create_local_job(
-        client, source["id"], mask["id"], intent="draft"
-    )
+    draft = _create_local_job(client, source["id"], mask["id"], intent="draft")
     terminal = _create_local_job(client, source["id"], mask["id"])
     cancelled = client.post(
         f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{terminal['id']}/cancel",
@@ -492,9 +485,7 @@ def test_second_submit_with_different_key_is_stable_conflict(
 ) -> None:
     source = _upload(client)
     mask = _upload(client, media_kind="mask")
-    draft = _create_local_job(
-        client, source["id"], mask["id"], intent="draft"
-    )
+    draft = _create_local_job(client, source["id"], mask["id"], intent="draft")
     route = f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{draft['id']}/submit"
 
     first = client.post(route, headers=_idem())

@@ -416,7 +416,8 @@ def test_postgres_agent_concurrency_explicit_retry_and_usage_are_durable(
     assert completed["failed_item_count"] == 1
     retried = client.post(
         f"/api/v1/workspaces/{WORKSPACE_ID}/jobs/{job['id']}/retry",
-        headers=idem(), json={"scope": "failed", "item_ids": []},
+        headers=idem(),
+        json={"scope": "failed", "item_ids": []},
     )
     assert retried.status_code == 201, retried.text
     assert dispatch_pending(client) == 1
@@ -868,7 +869,9 @@ def test_crossborder_detail_prompt_keeps_product_and_style_reference_roles() -> 
         )
     )
 
-    assert "product_reference image(s) are the only source of product identity" in prompt
+    assert (
+        "product_reference image(s) are the only source of product identity" in prompt
+    )
     assert "style_reference image(s) are optional visual references" in prompt
     assert "references/reference-page-analysis.md" in prompt
     assert "Never copy their product, brand, wording" in prompt
@@ -881,14 +884,20 @@ def test_crossborder_transport_declares_fields_required_by_local_validation() ->
 
     from app.xinghe_agent import _SUBJECT_SCALES
 
-    request = replace(_amazon_planner_contract_request(),
-                      planning_profile="crossborder_detail", page_count=8)
+    request = replace(
+        _amazon_planner_contract_request(),
+        planning_profile="crossborder_detail",
+        page_count=8,
+    )
     wire = _planner_response_format(request)
     assert wire["type"] == "json_schema"
     transport = _RecordingTransport()
     gateway = TengliOpenAICompatibleGateway(
-        api_key="test-placeholder-key", base_url="https://api.example.test",
-        planner_model="planner", image_model="image", transport=transport,
+        api_key="test-placeholder-key",
+        base_url="https://api.example.test",
+        planner_model="planner",
+        image_model="image",
+        transport=transport,
     )
     asyncio.run(gateway.plan(request))
     assert transport.json_calls[0]["payload"]["response_format"] == wire
@@ -896,18 +905,33 @@ def test_crossborder_transport_declares_fields_required_by_local_validation() ->
     validator = Draft202012Validator(schema)
     screen_schema = schema["properties"]["plan"]["properties"]["screens"]
     assert screen_schema["minItems"] == screen_schema["maxItems"] == 8
-    assert set(screen_schema["items"]["properties"]["subject_scale"]["enum"]) == _SUBJECT_SCALES
-    assert json.loads(_planner_prompt(request).split("\nresponse_schema=")[-1]) == schema
+    assert (
+        set(screen_schema["items"]["properties"]["subject_scale"]["enum"])
+        == _SUBJECT_SCALES
+    )
+    assert (
+        json.loads(_planner_prompt(request).split("\nresponse_schema=")[-1]) == schema
+    )
 
     payload = _valid_planner_content(8)
     payload["analysis"]["product_master_description"] = {"identity": "visible fan"}
     payload["plan"]["product_consistency_lock"] = {"identity": "same visible fan"}
     payload["plan"]["layout_diversity_lock"] = {"max_same_layout_family": 2}
     for index, screen in enumerate(payload["plan"]["screens"]):
-        screen.update({key: f"authored {key} {index}" for key in (
-            "buyer_question", "layout_family", "camera_angle", "product_position",
-            "background_system", "prop_strategy", "copy_density",
-        )})
+        screen.update(
+            {
+                key: f"authored {key} {index}"
+                for key in (
+                    "buyer_question",
+                    "layout_family",
+                    "camera_angle",
+                    "product_position",
+                    "background_system",
+                    "prop_strategy",
+                    "copy_density",
+                )
+            }
+        )
     validator.validate(payload)
     validate_planner_payload(payload, 8, require_cross_page_locks=True)
     # The production failure omitted layout_family from every screen. The
@@ -916,7 +940,9 @@ def test_crossborder_transport_declares_fields_required_by_local_validation() ->
         missing = deepcopy(payload)
         del missing["plan"]["screens"][0][field]
         errors = list(validator.iter_errors(missing))
-        assert any(error.validator == "required" and field in error.message for error in errors)
+        assert any(
+            error.validator == "required" and field in error.message for error in errors
+        )
 
 
 def test_fake_amazon_plan_matches_original_skill_contract() -> None:
@@ -2559,7 +2585,10 @@ def test_crossborder_16_9_requests_native_canvas_and_delivers_2k() -> None:
     assert image.artifact is not None
     assert (image.artifact.width, image.artifact.height) == (2048, 1152)
     assert image.artifact.locally_resampled is True
-    assert (image.artifact.provider_width, image.artifact.provider_height) == (1536, 864)
+    assert (image.artifact.provider_width, image.artifact.provider_height) == (
+        1536,
+        864,
+    )
 
 
 def test_near_16_9_provider_canvas_is_cover_cropped_onto_delivery_size() -> None:
@@ -3188,7 +3217,7 @@ class _OrderedFailoverTransport:
             return 403, {"error": {"message": "Insufficient account balance"}}
         return 200, {
             "id": "req-ok",
-            "choices": [{"message": {"content": "{\"accepted\": true}"}}],
+            "choices": [{"message": {"content": '{"accepted": true}'}}],
             "usage": {
                 "prompt_tokens": 1,
                 "completion_tokens": 1,
@@ -3283,11 +3312,19 @@ def test_planner_walks_failover_keys_from_top_to_bottom() -> None:
     ]
 
 
-@pytest.mark.parametrize("primary_status,enabled,expected_calls", [
-    (200, True, 1), (403, True, 2), (503, True, 2), (403, False, 1),
-])
+@pytest.mark.parametrize(
+    "primary_status,enabled,expected_calls",
+    [
+        (200, True, 1),
+        (403, True, 2),
+        (503, True, 2),
+        (403, False, 1),
+    ],
+)
 def test_replica_image_fallback_is_independent_of_planner_accounts(
-    primary_status: int, enabled: bool, expected_calls: int,
+    primary_status: int,
+    enabled: bool,
+    expected_calls: int,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import fakeredis
@@ -3296,7 +3333,9 @@ def test_replica_image_fallback_is_independent_of_planner_accounts(
     from app.xinghe_agent import build_tengli_gateway
 
     capacity = fakeredis.FakeRedis()
-    monkeypatch.setattr("app.image_capacity.Redis.from_url", lambda *args, **kwargs: capacity)
+    monkeypatch.setattr(
+        "app.image_capacity.Redis.from_url", lambda *args, **kwargs: capacity
+    )
 
     class Transport(_RecordingTransport):
         async def post_multipart(self, **kwargs: Any) -> tuple[int, dict[str, Any]]:
@@ -3306,23 +3345,41 @@ def test_replica_image_fallback_is_independent_of_planner_accounts(
             return await super().post_multipart(**kwargs)
 
     transport = Transport()
-    gateway = build_tengli_gateway(Settings(
-        _env_file=None,
-        analysis_api_key="text-primary-key", analysis_base_url="https://text.example",
-        tengli_api_key="image-backup-key", tengli_base_url="https://image-backup.example",
-        tengli_image_model="gpt-image-2",
-        image_api_key="image-primary-key", image_base_url="https://image-primary.example",
-        image_model="gpt-image-2.5-flare",
-        provider_failover_enabled=True, provider_failover_api_key="text-backup-key",
-        provider_failover_base_url="https://text-backup.example",
-        replica_image_failover_enabled=enabled,
-    ))
+    gateway = build_tengli_gateway(
+        Settings(
+            _env_file=None,
+            analysis_api_key="text-primary-key",
+            analysis_base_url="https://text.example",
+            tengli_api_key="image-backup-key",
+            tengli_base_url="https://image-backup.example",
+            tengli_image_model="gpt-image-2",
+            image_api_key="image-primary-key",
+            image_base_url="https://image-primary.example",
+            image_model="gpt-image-2.5-flare",
+            provider_failover_enabled=True,
+            provider_failover_api_key="text-backup-key",
+            provider_failover_base_url="https://text-backup.example",
+            replica_image_failover_enabled=enabled,
+        )
+    )
     gateway.transport = transport
-    result = asyncio.run(gateway.edit(ImageEditRequest(
-        workspace_id="ws", job_id="job", job_item_id="item", attempt_id="attempt",
-        page_number=1, group_key="replica", sources=(), prompt="Original cup poster",
-        quality="high", idempotency_key="replica-route-test", size="1024x1024",
-    )))
+    result = asyncio.run(
+        gateway.edit(
+            ImageEditRequest(
+                workspace_id="ws",
+                job_id="job",
+                job_item_id="item",
+                attempt_id="attempt",
+                page_number=1,
+                group_key="replica",
+                sources=(),
+                prompt="Original cup poster",
+                quality="high",
+                idempotency_key="replica-route-test",
+                size="1024x1024",
+            )
+        )
+    )
     assert capacity.zcard("polaris:image-capacity:v1") == 0
     assert len(transport.multipart_calls) == expected_calls
     first = transport.multipart_calls[0]
@@ -3330,7 +3387,10 @@ def test_replica_image_fallback_is_independent_of_planner_accounts(
     assert first["headers"]["Authorization"] == "Bearer image-primary-key"
     assert dict(first["fields"])["model"] == "gpt-image-2.5-flare"
     assert all("text-backup.example" not in c["url"] for c in transport.multipart_calls)
-    assert all("image-backup.example" not in r.planner_base_url for r in gateway._ordered_routes())
+    assert all(
+        "image-backup.example" not in r.planner_base_url
+        for r in gateway._ordered_routes()
+    )
     if expected_calls == 2:
         second = transport.multipart_calls[1]
         assert second["url"] == "https://image-backup.example/v1/images/edits"
@@ -3343,39 +3403,76 @@ def test_replica_image_unknown_outcome_does_not_dispatch_to_backup() -> None:
     class Transport(_RecordingTransport):
         async def post_multipart(self, **kwargs: Any) -> tuple[int, dict[str, Any]]:
             self.multipart_calls.append(kwargs)
-            raise XingheAgentError("PROVIDER_TRANSPORT_FAILED", "Timeout", retryable=True)
+            raise XingheAgentError(
+                "PROVIDER_TRANSPORT_FAILED", "Timeout", retryable=True
+            )
 
     transport = Transport()
     gateway = TengliOpenAICompatibleGateway(
-        api_key="primary-key", base_url="https://primary.example",
-        planner_model="gpt-5.6-sol", image_model="gpt-image-2.5-flare",
-        image_failover_api_key="backup-key", image_failover_base_url="https://backup.example",
+        api_key="primary-key",
+        base_url="https://primary.example",
+        planner_model="gpt-5.6-sol",
+        image_model="gpt-image-2.5-flare",
+        image_failover_api_key="backup-key",
+        image_failover_base_url="https://backup.example",
         transport=transport,
     )
-    result = asyncio.run(gateway.edit(ImageEditRequest(
-        workspace_id="ws", job_id="job", job_item_id="item", attempt_id="attempt",
-        page_number=1, group_key="replica", sources=(), prompt="Original cup poster",
-        quality="high", idempotency_key="replica-unknown-test", size="1024x1024",
-    )))
+    result = asyncio.run(
+        gateway.edit(
+            ImageEditRequest(
+                workspace_id="ws",
+                job_id="job",
+                job_item_id="item",
+                attempt_id="attempt",
+                page_number=1,
+                group_key="replica",
+                sources=(),
+                prompt="Original cup poster",
+                quality="high",
+                idempotency_key="replica-unknown-test",
+                size="1024x1024",
+            )
+        )
+    )
     assert len(transport.multipart_calls) == 1
     assert result.outcome == ProviderOutcome.OUTCOME_UNKNOWN
 
 
 @pytest.mark.parametrize("size", ["1024x1536", "1536x1024", "1024x1366"])
-def test_authorized_new_retry_pins_backup_once_and_keeps_canvas_and_quality(size: str) -> None:
+def test_authorized_new_retry_pins_backup_once_and_keeps_canvas_and_quality(
+    size: str,
+) -> None:
     transport = _RecordingTransport()
     gateway = TengliOpenAICompatibleGateway(
-        api_key="primary-key", base_url="https://primary.example",
-        planner_model="planner", image_model="gpt-image-2.5-flare",
-        image_failover_api_key="backup-key", image_failover_base_url="https://backup.example",
-        image_failover_model="gpt-image-2", transport=transport,
+        api_key="primary-key",
+        base_url="https://primary.example",
+        planner_model="planner",
+        image_model="gpt-image-2.5-flare",
+        image_failover_api_key="backup-key",
+        image_failover_base_url="https://backup.example",
+        image_failover_model="gpt-image-2",
+        transport=transport,
     )
-    result = asyncio.run(gateway.edit(ImageEditRequest(
-        workspace_id="ws", job_id="authorized-child", job_item_id="item", attempt_id="attempt",
-        page_number=1, group_key="replica", sources=(), prompt="Frozen original prompt",
-        quality="high", idempotency_key="new-authorized-child-image", size=size,
-        single_dispatch=True, preserve_provider_artifact=True, image_route="image-failover",
-    )))
+    result = asyncio.run(
+        gateway.edit(
+            ImageEditRequest(
+                workspace_id="ws",
+                job_id="authorized-child",
+                job_item_id="item",
+                attempt_id="attempt",
+                page_number=1,
+                group_key="replica",
+                sources=(),
+                prompt="Frozen original prompt",
+                quality="high",
+                idempotency_key="new-authorized-child-image",
+                size=size,
+                single_dispatch=True,
+                preserve_provider_artifact=True,
+                image_route="image-failover",
+            )
+        )
+    )
     assert result.outcome == ProviderOutcome.SUCCEEDED
     assert len(transport.multipart_calls) == 1
     call = transport.multipart_calls[0]
@@ -3385,7 +3482,9 @@ def test_authorized_new_retry_pins_backup_once_and_keeps_canvas_and_quality(size
     assert fields["model"] == "gpt-image-2"
     assert fields["quality"] == "high" and fields["size"] == size
     assert fields["prompt"] == "Frozen original prompt"
-    assert (result.artifact.width, result.artifact.height) == tuple(map(int, size.split("x")))
+    assert (result.artifact.width, result.artifact.height) == tuple(
+        map(int, size.split("x"))
+    )
     assert result.artifact.locally_resampled is False
 
 
@@ -3397,29 +3496,49 @@ def test_backup_queue_outage_never_posts_and_does_not_block_primary(monkeypatch)
 
     from app.image_capacity import ImageCapacity
 
-    queue = ImageCapacity('redis://localhost', 4, key='backup-account')
+    queue = ImageCapacity("redis://localhost", 4, key="backup-account")
     queue.client = fakeredis.FakeRedis()
+
     def unavailable(*args):
-        raise ConnectionError('Synthetic outage')
-    monkeypatch.setattr(queue.client, 'eval', unavailable)
+        raise ConnectionError("Synthetic outage")
+
+    monkeypatch.setattr(queue.client, "eval", unavailable)
     transport = _RecordingTransport()
     gateway = TengliOpenAICompatibleGateway(
-        api_key='primary-key', base_url='https://primary.example',
-        planner_model='planner', image_model='gpt-image-2.5-flare',
-        image_failover_api_key='backup-key', image_failover_base_url='https://backup.example',
-        image_failover_queue=queue, transport=transport,
+        api_key="primary-key",
+        base_url="https://primary.example",
+        planner_model="planner",
+        image_model="gpt-image-2.5-flare",
+        image_failover_api_key="backup-key",
+        image_failover_base_url="https://backup.example",
+        image_failover_queue=queue,
+        transport=transport,
     )
     request = ImageEditRequest(
-        workspace_id='ws', job_id='child', job_item_id='item', attempt_id='attempt',
-        page_number=1, group_key='replica', sources=(), prompt='Frozen original prompt',
-        quality='high', idempotency_key='child-image', size='1024x1024',
-        single_dispatch=True, preserve_provider_artifact=True, image_route='image-failover',
+        workspace_id="ws",
+        job_id="child",
+        job_item_id="item",
+        attempt_id="attempt",
+        page_number=1,
+        group_key="replica",
+        sources=(),
+        prompt="Frozen original prompt",
+        quality="high",
+        idempotency_key="child-image",
+        size="1024x1024",
+        single_dispatch=True,
+        preserve_provider_artifact=True,
+        image_route="image-failover",
     )
     failed = asyncio.run(gateway.edit(request))
     assert failed.outcome == ProviderOutcome.FAILED
-    assert failed.error_code == 'IMAGE_ROUTE_QUEUE_UNAVAILABLE'
-    assert failed.raw_usage['network_requests'] == gateway.external_network_request_count == 0
+    assert failed.error_code == "IMAGE_ROUTE_QUEUE_UNAVAILABLE"
+    assert (
+        failed.raw_usage["network_requests"]
+        == gateway.external_network_request_count
+        == 0
+    )
     assert transport.multipart_calls == []
-    succeeded = asyncio.run(gateway.edit(replace(request, image_route='primary')))
+    succeeded = asyncio.run(gateway.edit(replace(request, image_route="primary")))
     assert succeeded.outcome == ProviderOutcome.SUCCEEDED
     assert len(transport.multipart_calls) == gateway.external_network_request_count == 1

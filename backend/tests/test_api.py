@@ -1777,9 +1777,7 @@ def test_sequential_v20_retry_requeues_synthetic_style_blockers(
                 job_id=job_id,
                 revision=1,
                 schema_version="aurora-main-image-plan-v2",
-                payload={
-                    "execution_policy": {"execution_mode": "sequential_v20"}
-                },
+                payload={"execution_policy": {"execution_mode": "sequential_v20"}},
                 payload_hash="0" * 64,
                 validation_status=PlanValidationStatus.VALID.value,
                 validation_errors=[],

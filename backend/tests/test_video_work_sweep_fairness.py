@@ -41,7 +41,12 @@ def test_unconfirmed_for_24_hours_fails_and_releases_its_hold(priced):  # noqa: 
     client, _, provider, root, ws, user = priced
     _balance(client, ws, 100)
     batch, job_id = _stuck(
-        client, root, ws, user, provider, stage="lipsync_submitting",
+        client,
+        root,
+        ws,
+        user,
+        provider,
+        stage="lipsync_submitting",
         provider_task_id=None,
         details={"stage_history": [{"stage": "lipsync_submitting"}]},
     )
@@ -65,7 +70,12 @@ def test_unconfirmed_for_24_hours_fails_and_releases_its_hold(priced):  # noqa: 
 def test_unconfirmed_for_less_than_a_day_is_kept(studio):  # noqa: F811
     client, _, provider, root, ws, user = studio
     _batch, job_id = _stuck(
-        client, root, ws, user, provider, stage="lipsync_submitting",
+        client,
+        root,
+        ws,
+        user,
+        provider,
+        stage="lipsync_submitting",
         provider_task_id=None,
     )
     _age(client, job_id, hours=23)
@@ -76,7 +86,8 @@ def test_unconfirmed_for_less_than_a_day_is_kept(studio):  # noqa: F811
 
 
 def test_talking_sweep_visits_the_most_recently_updated_batch_first(
-    studio, monkeypatch  # noqa: F811
+    studio,
+    monkeypatch,  # noqa: F811
 ):
     client, _, provider, root, ws, user = studio
     old = new_batch(client, root, item("旧"))
@@ -87,9 +98,7 @@ def test_talking_sweep_visits_the_most_recently_updated_batch_first(
             session.execute(
                 update(VideoWorkItemRecord)
                 .where(VideoWorkItemRecord.batch_id == batch["id"])
-                .values(
-                    status="queued", updated_at=utc_now() - timedelta(hours=hours)
-                )
+                .values(status="queued", updated_at=utc_now() - timedelta(hours=hours))
             )
         session.commit()
     seen = []

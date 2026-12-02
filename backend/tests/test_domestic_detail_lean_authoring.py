@@ -168,8 +168,9 @@ def test_sparse_creative_replacement_reprojects_aliases_after_merge(
     assert result["status"] == "awaiting_confirmation", result.get("error_message")
     modules = resolve_native_plan(result["plan"]["payload"])["modules"]
     first = modules[0]
-    assert first["expression"]["product_presence_policy"] == (
-        authoring.PRESENCE_BY_ROLE[first["complete_product_role"]]
+    assert (
+        first["expression"]["product_presence_policy"]
+        == (authoring.PRESENCE_BY_ROLE[first["complete_product_role"]])
     )
     assert len(gateway.planner_calls) == 7
     assert not gateway.image_calls

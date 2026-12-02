@@ -32,13 +32,22 @@ logger = logging.getLogger(__name__)
 MOCK_PREFIX = legacy.MOCK_PREFIX
 DONE = legacy.DONE
 FAILED = legacy.FAILED
+# 9:16、16:9 和视频画幅同比例（见 legacy.IMAGE_SIZES）：出来的图不用再裁，公网地址
+# 才留得住。3:4、4:3 只用于图片，仍按原尺寸出图再裁（没实测过对应的自定义尺寸）。
 IMAGE_SIZES = {
-    "9:16": "1024x1536",
+    **legacy.IMAGE_SIZES,
     "3:4": "1024x1536",
-    "16:9": "1536x1024",
     "4:3": "1536x1024",
     "1:1": "1024x1024",
 }
+LEGACY_IMAGE_SIZES = {**IMAGE_SIZES, **legacy.LEGACY_IMAGE_SIZES}
+
+
+def image_size(spec: ModelSpec, aspect: str) -> str:
+    """The size to ask for: exact video aspects only on the hosted routes."""
+    hosted = spec.upstream in legacy.HOSTED_IMAGE_MODELS.values()
+    table = IMAGE_SIZES if hosted else LEGACY_IMAGE_SIZES
+    return table.get(aspect, table["9:16"])
 
 
 def _gateway(settings: Settings, spec: ModelSpec) -> tuple[str, str]:
@@ -168,6 +177,11 @@ def submit_video(
             response.text
         ):
             raise legacy.SubmitBusy("GEN_SUBMIT_BUSY", BUSY_MESSAGE, kind="gateway")
+        if legacy.says_text_reply(response.text):
+            # 提交时就被文字回复式拒绝（比如说地区不支持）：等一会儿自动重提
+            raise legacy.SubmitBusy(
+                "GEN_SUBMIT_REFUSED", REFUSED_MESSAGE, kind=legacy.REFUSED
+            )
         raise _submit_error(spec, response.text)
     try:
         task_id = response.json().get("id") or response.json().get("task_id")
@@ -191,18 +205,8 @@ def _field(spec: ModelSpec, role: str) -> str:
 
 
 def _mime(path: Path) -> str:
-    return {
-        ".jpg": "image/jpeg",
-        ".jpeg": "image/jpeg",
-        ".png": "image/png",
-        ".webp": "image/webp",
-        ".mp4": "video/mp4",
-        ".mov": "video/quicktime",
-        ".webm": "video/webm",
-        ".mp3": "audio/mpeg",
-        ".wav": "audio/wav",
-        ".m4a": "audio/mp4",
-    }.get(path.suffix.lower(), "application/octet-stream")
+    # 图片按文件头判断：后缀和内容不符时通道会以「类型不符」拒收
+    return legacy.media_type(path)
 
 
 def _data_uri(path: Path) -> str:
@@ -255,12 +259,13 @@ def _post_wuye(
         return httpx.post(base + "/v1/videos", headers=headers, json=body, timeout=120)
     # 有素材没有公网地址：全部以表单文件提交
     files = [
-        ("referenceImages", (path.name, path.read_bytes(), _mime(path)))
+        ("referenceImages", (legacy.upload_name(path), path.read_bytes(), _mime(path)))
         for path, _ in images
     ]
     for name, items in others.items():
         files += [
-            (name, (path.name, path.read_bytes(), _mime(path))) for path, _ in items
+            (name, (legacy.upload_name(path), path.read_bytes(), _mime(path)))
+            for path, _ in items
         ]
     return httpx.post(
         base + "/v1/videos", headers=headers, data=fields, files=files, timeout=180
@@ -305,6 +310,7 @@ TEXT_REPLY = legacy.TEXT_REPLY
 RETRY_CODES = legacy.RETRY_CODES
 SubmitBusy = legacy.SubmitBusy
 BUSY_MESSAGE = "视频线路繁忙，这条视频没有提交成功，积分已退回，请稍后重试。"
+REFUSED_MESSAGE = "视频模型连续几次没有接受这条视频，积分已退回，可以直接重试。"
 VideoState = legacy.VideoState
 
 
@@ -456,9 +462,10 @@ def _one_image(
 ) -> tuple[bytes, str | None]:
     base, key = _gateway(settings, spec)
     headers = {"Authorization": f"Bearer {key}"}
-    size = IMAGE_SIZES.get(aspect, "1024x1536")
+    size = image_size(spec, aspect)
     last = EcomVideoError("GEN_IMAGE_UNAVAILABLE", "生图服务暂时不可用，请稍后重试。")
-    for attempt in range(3):
+    busy = rejected = 0
+    while busy < 3:
         try:
             if references:
                 response = httpx.post(
@@ -473,7 +480,11 @@ def _one_image(
                     files=[
                         (
                             "image[]" if len(references) > 1 else "image",
-                            (path.name, path.read_bytes()),
+                            (
+                                legacy.upload_name(path),
+                                path.read_bytes(),
+                                _mime(path),
+                            ),
                         )
                         for path in references
                     ],
@@ -492,18 +503,28 @@ def _one_image(
                     timeout=300,
                 )
         except httpx.HTTPError:
-            time.sleep(3 * (attempt + 1))
+            busy += 1
+            time.sleep(3 * busy)
             continue
         if response.status_code >= 500 or response.status_code == 429:
-            time.sleep(3 * (attempt + 1))
+            busy += 1
+            time.sleep(3 * busy)
             continue
         if response.status_code >= 400:
             logger.warning(
-                "gen image rejected model=%s status=%s body=%s",
+                "gen image rejected model=%s status=%s attempt=%s body=%s",
                 spec.id,
                 response.status_code,
+                rejected + 1,
                 response.text[:300],
             )
+            # 偶发拒绝原样重发（同一笔预扣，不另扣积分）；明说是内容审核的不重发
+            if rejected < legacy.IMAGE_REJECT_RETRIES and not legacy.rejection_is_final(
+                response.text
+            ):
+                rejected += 1
+                time.sleep(legacy.IMAGE_REJECT_WAIT)
+                continue
             raise EcomVideoError(
                 "GEN_IMAGE_REJECTED", "图片没有生成成功，可以改一下描述再试。"
             )
@@ -515,6 +536,7 @@ def _one_image(
             if not isinstance(url, str) or not url.startswith("https://"):
                 raise ValueError("url")
         except Exception:
+            busy += 1
             last = EcomVideoError("GEN_IMAGE_INVALID", "生图服务返回的图片读不出来。")
             continue
         return _fetch(url), url
@@ -548,6 +570,13 @@ def generate_images(
             else:
                 data, url = _one_image(settings, spec, prompt, aspect, references)
             cropped = _crop_to(data, aspect)
+            if url and cropped is not data:
+                # 托管的是没裁的那张：地址不能再用，只收地址的视频型号用不了这张图
+                logger.warning(
+                    "gen image off aspect, public url dropped model=%s aspect=%s",
+                    spec.id,
+                    aspect,
+                )
             results.append((cropped, url if cropped is data else None))
         except EcomVideoError as exc:
             error = exc

@@ -15,6 +15,7 @@ from typing import Any
 
 from PIL import Image, ImageFilter, ImageOps, ImageStat
 
+from . import ecom_video_provider as legacy
 from .config import Settings
 from .gen_catalog import ASPECTS
 
@@ -155,6 +156,19 @@ def _ffmpeg_probe(settings: Settings, path: Path) -> dict[str, Any] | None:
 
 def probe_media(settings: Settings, path: Path) -> dict[str, Any] | None:
     return _ffprobe(settings, path) or _ffmpeg_probe(settings, path)
+
+
+def fix_image_suffix(path: Path) -> Path:
+    """Rename a stored image whose suffix is not its content; returns the path."""
+    actual = legacy.media_type(path)
+    suffix = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}.get(
+        actual
+    )
+    if suffix is None or MEDIA_TYPES.get(path.suffix.lower()) == actual:
+        return path
+    target = path.with_suffix(suffix)
+    path.replace(target)
+    return target
 
 
 def image_meta(path: Path) -> dict[str, Any]:

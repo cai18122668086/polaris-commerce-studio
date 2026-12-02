@@ -816,6 +816,26 @@ def quote(spec: ModelSpec, params: dict[str, Any]) -> int:
     return price.base + price.per_second * seconds * count + price.per_item * count
 
 
+def nearest_seconds(spec: ModelSpec, wanted: float) -> int:
+    """The length the model makes that is closest to ``wanted`` (may be shorter).
+
+    On a tie the shorter one, as the project flow always did.
+    """
+    if not spec.seconds:
+        return int(wanted)
+    return min(spec.seconds, key=lambda value: (abs(value - wanted), value))
+
+
+def seconds_at_least(spec: ModelSpec, needed: float) -> int | None:
+    """The shortest length the model makes that is not shorter than ``needed``.
+
+    For shots cut to a voice-over: a clip shorter than its line cannot be
+    fixed afterwards. None when even the longest is too short (split the shot).
+    """
+    fits = [value for value in spec.seconds if value >= needed]
+    return min(fits) if fits else None
+
+
 def for_upstream(kind: str, model: str) -> ModelSpec | None:
     """The entry behind a model id used by the older project flow.
 

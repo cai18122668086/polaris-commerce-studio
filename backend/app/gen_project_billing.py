@@ -37,7 +37,13 @@ from . import gen_billing as billing
 from .config import Settings
 from .ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
 from .errors import ApiError
-from .gen_catalog import default_video, for_upstream, is_enabled, quote
+from .gen_catalog import (
+    default_video,
+    for_upstream,
+    is_enabled,
+    nearest_seconds,
+    quote,
+)
 from .gen_models import GenAssetRecord
 from .models import CreditReservationRecord
 
@@ -101,9 +107,8 @@ def video_price(shot: EcomVideoShotRecord) -> int:
     spec = for_upstream("video", shot.video_model)
     assert spec is not None
     seconds = int(shot.seconds or spec.default_seconds or 5)
-    if spec.seconds and seconds not in spec.seconds:
-        seconds = min(spec.seconds, key=lambda value: abs(value - seconds))
-    return quote(spec, {"seconds": seconds})
+    # 和提交用同一个取法：按实际提交的秒数计价
+    return quote(spec, {"seconds": nearest_seconds(spec, seconds)})
 
 
 # ------------------------------------------------------------------ hold

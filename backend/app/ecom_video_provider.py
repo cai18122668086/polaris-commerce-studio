@@ -115,7 +115,76 @@ HOSTED_IMAGE_MODELS = {
     "gpt-image-2": "gpt-image-2-r2",
     "gpt-image-2.5": "gpt-image-2.5-r2",
 }
-IMAGE_SIZES = {"9:16": "1024x1536", "16:9": "1536x1024"}
+# 出图尺寸和视频画幅同比例。原来竖屏要的 1024x1536 其实是 2:3：一次直出整段的
+# 型号按首帧比例出片，成片比例就不对。托管线路 12-02 实测能出 864x1536，返回的
+# 公网地址就是这张 9:16 的图，可以直接当首帧。
+IMAGE_SIZES = {"9:16": "864x1536", "16:9": "1536x864"}
+# 其他生图线路没实测过自定义尺寸，仍要原来的尺寸，由调用方裁到画幅。
+LEGACY_IMAGE_SIZES = {"9:16": "1024x1536", "16:9": "1536x1024"}
+
+
+def image_size(aspect: str, upstream: str) -> str:
+    """The size to ask an image route for (``upstream`` is the id it is sent)."""
+    hosted = upstream in HOSTED_IMAGE_MODELS.values()
+    table = IMAGE_SIZES if hosted else LEGACY_IMAGE_SIZES
+    return table.get(aspect, table["9:16"])
+
+
+# ------------------------------------------------------------------ 文件类型
+
+_SUFFIX_TYPES = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".mp4": "video/mp4",
+    ".mov": "video/quicktime",
+    ".webm": "video/webm",
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
+    ".m4a": "audio/mp4",
+}
+_IMAGE_SUFFIX = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
+
+
+def image_type(head: bytes) -> str | None:
+    """``image/jpeg`` | ``image/png`` | ``image/webp`` from the first bytes.
+
+    Image routes answer with JPEG or WebP at times whatever was asked for, and
+    the video channel refuses a file whose declared type is not its content
+    (``media_content_type_mismatch``): the content decides, never the suffix.
+    """
+    if head[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if head[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def image_suffix(data: bytes, default: str = ".png") -> str:
+    """The suffix to store image bytes under (``.jpg`` / ``.png`` / ``.webp``)."""
+    return _IMAGE_SUFFIX.get(image_type(data) or "", default)
+
+
+def media_type(path: Path) -> str:
+    """Content type of a file to submit: images by content, the rest by suffix."""
+    try:
+        with path.open("rb") as file:
+            sniffed = image_type(file.read(16))
+    except OSError:
+        sniffed = None
+    return sniffed or _SUFFIX_TYPES.get(path.suffix.lower(), "application/octet-stream")
+
+
+def upload_name(path: Path) -> str:
+    """File name for a form upload, its suffix corrected to the content."""
+    actual = media_type(path)
+    suffix = _IMAGE_SUFFIX.get(actual)
+    if suffix is None or _SUFFIX_TYPES.get(path.suffix.lower()) == actual:
+        return path.name
+    return path.stem + suffix
 
 
 def _secret(value: Any, file: Path | None) -> str:
@@ -162,11 +231,12 @@ def llm_route(settings: Settings) -> tuple[str, str, str]:
 
 
 def data_uri(path: Path) -> str:
-    suffix = path.suffix.lower().lstrip(".")
-    mime = {"jpg": "jpeg", "jpeg": "jpeg", "png": "png", "webp": "webp"}.get(
-        suffix, "jpeg"
-    )
-    return f"data:image/{mime};base64," + base64.b64encode(path.read_bytes()).decode()
+    """An image as a data URI, typed by its content (the suffix may be wrong)."""
+    raw = path.read_bytes()
+    mime = image_type(raw) or _SUFFIX_TYPES.get(path.suffix.lower(), "image/jpeg")
+    if not mime.startswith("image/"):
+        mime = "image/jpeg"
+    return f"data:{mime};base64," + base64.b64encode(raw).decode()
 
 
 # ------------------------------------------------------------------ 文本/看图
@@ -247,31 +317,53 @@ def storyboard_image(
     """
     base, key = gateway(settings)
     files = [
-        ("image[]" if len(references) > 1 else "image", (p.name, p.read_bytes()))
+        (
+            "image[]" if len(references) > 1 else "image",
+            (upload_name(p), p.read_bytes(), media_type(p)),
+        )
         for p in references[:4]
     ]
+    upstream = HOSTED_IMAGE_MODELS.get(model, model)
     last = EcomVideoError("ECOM_VIDEO_IMAGE_UNAVAILABLE", "分镜图服务暂时不可用。")
-    for attempt in range(2):
+    busy = rejected = 0
+    while busy < 2:
         try:
             response = httpx.post(
                 base + "/v1/images/edits",
                 headers={"Authorization": f"Bearer {key}"},
                 data={
-                    "model": HOSTED_IMAGE_MODELS.get(model, model),
+                    "model": upstream,
                     "prompt": prompt,
                     "n": "1",
-                    "size": IMAGE_SIZES.get(aspect, "1024x1536"),
+                    "size": image_size(aspect, upstream),
                 },
                 files=files,
                 timeout=timeout,
             )
         except httpx.HTTPError:
+            busy += 1
             time.sleep(3)
             continue
         if response.status_code >= 500 or response.status_code == 429:
-            time.sleep(3 * (attempt + 1))
+            busy += 1
+            time.sleep(3 * busy)
             continue
         if response.status_code >= 400:
+            logger.warning(
+                "ecom video image rejected model=%s status=%s attempt=%s body=%s",
+                upstream,
+                response.status_code,
+                rejected + 1,
+                response.text[:300],
+            )
+            # 偶发拒绝：同样的请求再发一次通常就过（12-02 小样 10 条里 2 次）；
+            # 明说是内容审核的不重发
+            if rejected < IMAGE_REJECT_RETRIES and not rejection_is_final(
+                response.text
+            ):
+                rejected += 1
+                time.sleep(IMAGE_REJECT_WAIT)
+                continue
             raise EcomVideoError(
                 "ECOM_VIDEO_IMAGE_REJECTED",
                 "分镜图没有生成成功，可以改一下画面描述再试。",
@@ -287,10 +379,33 @@ def storyboard_image(
             fetched.raise_for_status()
             return fetched.content, url
         except Exception:
+            busy += 1
             last = EcomVideoError(
                 "ECOM_VIDEO_IMAGE_INVALID", "分镜图服务返回的图片读不出来。"
             )
     raise last
+
+
+# 生图被拒（4xx）后原样重发的次数与间隔：和视频自动重提同为 2 次；仍在同一笔
+# 预扣里，不另扣积分
+IMAGE_REJECT_RETRIES = 2
+IMAGE_REJECT_WAIT = 8.0
+_FINAL_REJECTIONS = (
+    "moderation",
+    "content_policy",
+    "safety",
+    "sensitive",
+    "violat",
+    "审核",
+    "违规",
+    "敏感",
+)
+
+
+def rejection_is_final(text: str) -> bool:
+    """A rejection that names content review: sending it again will not help."""
+    lowered = text.lower()
+    return any(token in lowered for token in _FINAL_REJECTIONS)
 
 
 # ------------------------------------------------------------------ 视频
@@ -306,17 +421,7 @@ Ref = tuple[Path, str | None]
 
 def media_data_uri(path: Path) -> str:
     """data URI with the right type for images, clips and audio."""
-    mime = {
-        ".jpg": "image/jpeg",
-        ".jpeg": "image/jpeg",
-        ".png": "image/png",
-        ".webp": "image/webp",
-        ".mp4": "video/mp4",
-        ".mov": "video/quicktime",
-        ".mp3": "audio/mpeg",
-        ".wav": "audio/wav",
-        ".m4a": "audio/mp4",
-    }.get(path.suffix.lower(), "application/octet-stream")
+    mime = media_type(path)
     return f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode()
 
 
@@ -344,6 +449,39 @@ def wuye_images(
     return images, lead
 
 
+def submit_seconds(model: str, seconds: float) -> int:
+    """The length ``submit_video`` really sends for ``seconds`` (nearest step).
+
+    A model only makes the lengths in its registry entry; anything else is
+    snapped to the nearest one, which may be SHORTER (7 becomes 6). Callers
+    that cut to a voice-over must use ``seconds_at_least`` instead and plan
+    the shot with the value it returns.
+    """
+    entry = registry.for_upstream("video", model)
+    if entry is None:
+        raise EcomVideoError("ECOM_VIDEO_MODEL_UNKNOWN", "这个视频模型暂不可用。")
+    return registry.nearest_seconds(entry, seconds)
+
+
+def seconds_at_least(model: str, needed: float) -> int | None:
+    """The shortest length the model makes that is not shorter than ``needed``.
+
+    None when even its longest clip is too short: split the shot.
+    """
+    entry = registry.for_upstream("video", model)
+    if entry is None:
+        raise EcomVideoError("ECOM_VIDEO_MODEL_UNKNOWN", "这个视频模型暂不可用。")
+    return registry.seconds_at_least(entry, needed)
+
+
+@dataclass(frozen=True)
+class Submitted:
+    """A created clip task and the length that was really asked for."""
+
+    task_id: str
+    seconds: int
+
+
 def submit_video(
     settings: Settings,
     *,
@@ -358,23 +496,60 @@ def submit_video(
     reference_videos: Sequence[Ref] = (),
     reference_audios: Sequence[Ref] = (),
 ) -> str:
+    """``submit_clip`` for callers that only need the task id."""
+    return submit_clip(
+        settings,
+        model=model,
+        prompt=prompt,
+        seconds=seconds,
+        aspect=aspect,
+        resolution=resolution,
+        first_frame=first_frame,
+        last_frame=last_frame,
+        reference_images=reference_images,
+        reference_videos=reference_videos,
+        reference_audios=reference_audios,
+    ).task_id
+
+
+def submit_clip(
+    settings: Settings,
+    *,
+    model: str,
+    prompt: str,
+    seconds: int,
+    aspect: str,
+    resolution: str,
+    first_frame: Ref | None = None,
+    last_frame: Ref | None = None,
+    reference_images: Sequence[Ref] = (),
+    reference_videos: Sequence[Ref] = (),
+    reference_audios: Sequence[Ref] = (),
+) -> Submitted:
     """Create the clip task; inputs go by role, like the generation base's jobs.
 
     The project flow fills only ``first_frame`` today. How each role travels
     comes from the registry (``reference`` for image inputs, ``wire`` for the
     others); a role the model cannot take was refused before we get here, and
     one without a registered field is an error rather than silently dropped.
+
+    The answer carries the length really submitted (see ``submit_seconds``).
     """
-    if settings.ecom_video_mock:
-        if model not in VIDEO_MODEL_IDS:
-            raise EcomVideoError("ECOM_VIDEO_MODEL_UNKNOWN", "这个视频模型暂不可用。")
-        return f"{MOCK_PREFIX}{time.time():.3f}-{uuid4().hex[:10]}"
     spec = VIDEO_MODEL_IDS.get(model)
     entry = registry.for_upstream("video", model)
     if spec is None or entry is None:
         raise EcomVideoError("ECOM_VIDEO_MODEL_UNKNOWN", "这个视频模型暂不可用。")
+    length = registry.nearest_seconds(entry, seconds)
+    if length != seconds:
+        logger.warning(
+            "ecom video seconds snapped model=%s asked=%s submitted=%s",
+            model,
+            seconds,
+            length,
+        )
+    if settings.ecom_video_mock:
+        return Submitted(f"{MOCK_PREFIX}{time.time():.3f}-{uuid4().hex[:10]}", length)
     base, key = video_gateway(settings, model)
-    length = min(spec.seconds, key=lambda s: abs(s - seconds))
     pictures = [first_frame, last_frame, *reference_images]
     if spec.reference == "url" and any(
         item is not None and not item[1] for item in pictures
@@ -452,6 +627,8 @@ def submit_video(
         )
         if response.status_code in GATEWAY_BUSY or says_resubmit(response.text):
             raise SubmitBusy("ECOM_VIDEO_SUBMIT_BUSY", BUSY_MESSAGE, kind="gateway")
+        if says_text_reply(response.text):
+            raise SubmitBusy("ECOM_VIDEO_SUBMIT_REFUSED", REFUSED_MESSAGE, kind=REFUSED)
         if (
             "source_fetch_failed" in response.text
             or "reference_images_unreachable" in response.text
@@ -483,7 +660,7 @@ def submit_video(
         task_id = None
     if not isinstance(task_id, str) or not task_id:
         raise EcomVideoError("ECOM_VIDEO_SUBMIT_INVALID", "视频服务没有返回任务编号。")
-    return task_id
+    return Submitted(task_id, length)
 
 
 @dataclass(frozen=True)
@@ -504,9 +681,20 @@ WUYE_UNAVAILABLE = "model_temporarily_unavailable"
 RETRY_CODES = frozenset({TEXT_REPLY, WUYE_UNAVAILABLE})
 
 
+# 提交时就被文字回复式拒绝（上游回一段话，比如说地区不支持；同样的请求重提就过）：
+# 和网关繁忙一样等一会儿自动重提，算在同一个重提次数里
+REFUSED = "refused"
+REFUSED_MESSAGE = "视频模型这次没有接受这个镜头，可以直接重试。"
+
+
 def says_resubmit(text: str) -> bool:
     """A rejected submission whose body says "try again shortly"."""
     return WUYE_UNAVAILABLE in text
+
+
+def says_text_reply(text: str) -> bool:
+    """A rejected submission that is the upstream model's text-reply refusal."""
+    return TEXT_REPLY in text
 
 
 def failure_detail(body: Any) -> tuple[str, str]:

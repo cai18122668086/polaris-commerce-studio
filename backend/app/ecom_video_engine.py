@@ -181,6 +181,17 @@ class EcomVideoEngine:
             }
         try:
             if task_id is None:
+                # 型号没有这个时长时取最近一档（计价本来就按这一档）；实际提交的
+                # 秒数写回镜头，后面的合成、配音都按它算
+                length = provider.submit_seconds(str(snapshot["model"]), shot_seconds)
+                if length != shot_seconds:
+                    logger.warning(
+                        "ecom video shot=%s asked %ss, submitting %ss",
+                        shot_id,
+                        shot_seconds,
+                        length,
+                    )
+                snapshot["seconds"] = length
                 try:
                     new_task = provider.submit_video(self.settings, **snapshot)
                 except provider.SubmitBusy as exc:
@@ -191,6 +202,7 @@ class EcomVideoEngine:
                     shot_id,
                     None,
                     video_task_id=new_task,
+                    seconds=length,
                     video_started_at=_now(),  # 等待上限从真正提交时算起
                     video_lease_until=_now() + POLL_EVERY,
                 )

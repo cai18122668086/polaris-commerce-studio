@@ -414,9 +414,9 @@ def test_project_flow_adapter_takes_inputs_by_role(monkeypatch, tmp_path):
 def test_typical_time_is_published_and_notes_carry_no_lengths(make_gen):
     client, _, root, _ = make_gen("")
     models = {m["id"]: m for m in client.get(root + "/catalog").json()["models"]}
-    assert models["muse-video"]["typical_seconds"] == 210
+    assert models["muse-video"]["typical_seconds"] == 600  # 第六轮按小样实测改
     assert models["Muse-15秒"]["typical_seconds"] == 180
-    assert models["Muse-30秒"]["typical_seconds"] is None  # 没实测
+    assert models["Muse-60秒"]["typical_seconds"] is None  # 没实测
     for spec in (m for m in MODELS if m.kind == "video"):
         assert not re.search(r"\d+\s*秒", spec.note), spec.id  # 时长只看 seconds
 

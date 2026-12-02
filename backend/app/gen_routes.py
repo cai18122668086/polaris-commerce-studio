@@ -506,6 +506,9 @@ async def upload_asset(
     target = directory / f"{asset_id}{suffix}"
     try:
         await _store(file, target, files.UPLOAD_LIMITS[kind], files.LIMIT_LABELS[kind])
+        if kind == "image":
+            # 按内容存后缀（.png 里装着 WebP 的图，提交给视频通道会被拒）
+            target = files.fix_image_suffix(target)
         try:
             meta = await run_in_threadpool(files.media_meta, settings, kind, target)
         except ValueError:

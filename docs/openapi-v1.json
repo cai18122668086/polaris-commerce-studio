@@ -6466,9 +6466,94 @@
         "title": "EcomVideoCatalog",
         "type": "object"
       },
+      "EcomVideoModelCaps": {
+        "additionalProperties": false,
+        "description": "登记表（合同 3）里的能力；页面只按这些判断选项能不能用，不认模型名。",
+        "properties": {
+          "audio_out": {
+            "default": false,
+            "title": "Audio Out",
+            "type": "boolean"
+          },
+          "first_frame": {
+            "default": false,
+            "title": "First Frame",
+            "type": "boolean"
+          },
+          "last_frame": {
+            "default": false,
+            "title": "Last Frame",
+            "type": "boolean"
+          },
+          "max_ref_audios": {
+            "default": 0,
+            "title": "Max Ref Audios",
+            "type": "integer"
+          },
+          "max_ref_images": {
+            "default": 0,
+            "title": "Max Ref Images",
+            "type": "integer"
+          },
+          "max_ref_videos": {
+            "default": 0,
+            "title": "Max Ref Videos",
+            "type": "integer"
+          },
+          "text_only": {
+            "default": true,
+            "title": "Text Only",
+            "type": "boolean"
+          }
+        },
+        "title": "EcomVideoModelCaps",
+        "type": "object"
+      },
+      "EcomVideoModelCredits": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "default": 0,
+            "title": "Base",
+            "type": "integer"
+          },
+          "per_item": {
+            "default": 0,
+            "title": "Per Item",
+            "type": "integer"
+          },
+          "per_second": {
+            "default": 0,
+            "title": "Per Second",
+            "type": "integer"
+          }
+        },
+        "title": "EcomVideoModelCredits",
+        "type": "object"
+      },
       "EcomVideoModelOption": {
         "additionalProperties": false,
         "properties": {
+          "caps": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EcomVideoModelCaps"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "credits": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EcomVideoModelCredits"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "title": "Id",
             "type": "string"

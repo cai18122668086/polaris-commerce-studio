@@ -56,11 +56,14 @@ def foreground_available(settings: Settings) -> bool:
 
 def suite_template_blocker(template_id: str | None, settings: Settings) -> str | None:
     """Chinese reason a full-suite template cannot render here, else None."""
+    from .bihuo_suite.kaipai.fonts import ready
     from .bihuo_suite.registry import definition, is_template
 
     if not is_template(template_id):
         return None
     assert template_id is not None
+    if not ready(template_id):
+        return STYLE_UNAVAILABLE
     if definition(template_id).get("requires_foreground") and not foreground_available(
         settings
     ):

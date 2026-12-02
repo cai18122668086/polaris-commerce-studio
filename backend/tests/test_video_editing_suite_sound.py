@@ -17,7 +17,9 @@ from app.video_editing_suite_sound import enhance_suite_sound
 
 
 def test_every_bihuo_suite_has_a_bounded_sound_palette():
-    assert SUITE_FAMILIES.keys() == definitions().keys()
+    from app.bihuo_suite.kaipai.fonts import contract
+
+    assert SUITE_FAMILIES.keys() == definitions().keys() - contract()["styles"].keys()
     assert SUITE_MUSIC.keys() == SUITE_FAMILIES.keys()
     sizes = {
         family: len({row[0] for candidates in actions.values() for row in candidates})
@@ -30,6 +32,23 @@ def test_every_bihuo_suite_has_a_bounded_sound_palette():
     ]
     assert len(set(cues[:3])) == 3
     assert cues[0] == cues[3]
+
+
+def test_kaipai_retains_the_original_narration_without_suite_effects(tmp_path):
+    from app.bihuo_suite.kaipai.fonts import contract
+
+    base = tmp_path / "master.mp4"
+    for template_id in contract()["styles"]:
+        assert enhance_suite_sound(
+            base,
+            {"template_id": template_id, "config": {}},
+            1000,
+            "source",
+            tmp_path,
+            Settings(_env_file=None),
+            lambda: None,
+            scan_recordings=True,
+        ) == (base, {"family": "kaipai", "events": []})
 
 
 def test_quiet_speech_lowers_the_music_baseline_before_ducking(tmp_path, monkeypatch):

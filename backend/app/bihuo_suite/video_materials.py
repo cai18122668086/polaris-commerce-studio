@@ -25,7 +25,7 @@ NATIVE_VIDEO = {"bihuo-02-v1", "bihuo-03-v1", "bihuo-04-v1"}
 
 def capabilities(meta: dict) -> list[str]:
     values = list(meta.get("capabilities", []))
-    if "video_materials" not in values:
+    if meta.get("material_input", True) and "video_materials" not in values:
         values.append("video_materials")
     return values
 
@@ -114,7 +114,13 @@ def compile_request(
     **kwargs: Any,
 ) -> dict:
     videos = [m for m in resolved.get("materials", []) if m.get("kind") == "video"]
-    if not videos or template_id in NATIVE_VIDEO:
+    from .kaipai.fonts import style_number
+
+    if (
+        not videos
+        or template_id in NATIVE_VIDEO
+        or style_number(template_id) is not None
+    ):
         from .adaptive_layout import compilation
 
         with compilation(template_id):

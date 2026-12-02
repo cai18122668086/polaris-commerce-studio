@@ -16,12 +16,17 @@ from integrated_release import (
 os.umask(0o077)
 ROLES = ("video-api", "editing-worker", "editing-maintenance", "frontend")
 PORTRAIT_FONT_DIR = "/editing-portrait-fonts"
-PORTRAIT_FONT_CHECK = (
-    "from app.bihuo_suite.kaipai.fonts import ready; "
-    "missing = [f'kaipai-{i:02}' for i in range(1, 9) "
-    "if not ready(f'kaipai-{i:02}')]; "
+PORTRAIT_FONT_COMMAND = (
+    "python", "-B", "-c",
+    "import subprocess, sys; "
+    "from app.config import Settings; "
+    "from app.video_editing_pipeline import environment; "
+    "subprocess.run([sys.executable, '-B', '-c', sys.argv[1]], "
+    "env=environment(Settings()), check=True)",
+    "from app.bihuo_suite.kaipai.fonts import contract, ready; "
+    "missing = [template for template in contract()['styles'] if not ready(template)]; "
     "raise SystemExit('Portrait font or recipe check failed: ' + ', '.join(missing) "
-    "if missing else 0)"
+    "if missing else 0)",
 )
 
 
@@ -81,7 +86,7 @@ def check_portrait_fonts(image, path):
         "--env", f"POLARIS_KAIPAI_FONTS_DIR={PORTRAIT_FONT_DIR}",
         "--env", "PYTHONDONTWRITEBYTECODE=1",
         "--mount", f"type=bind,source={path},target={PORTRAIT_FONT_DIR},readonly",
-        "--entrypoint", "python", image, "-c", PORTRAIT_FONT_CHECK,
+        "--entrypoint", PORTRAIT_FONT_COMMAND[0], image, *PORTRAIT_FONT_COMMAND[1:],
     ])
 
 
@@ -133,8 +138,12 @@ def verify(root, *, rollback=False):
             wait_healthy(role)
         if role != "frontend" and environment(current)["POLARIS_AUTH_MODE"] != "external":
             raise ValueError("Authentication changed")
-        if not rollback and role != "frontend" and manifest.get("portrait_fonts"):
-            run(["docker", "exec", name(role), "python", "-c", PORTRAIT_FONT_CHECK])
+        if (
+            not rollback
+            and role != "frontend"
+            and "POLARIS_KAIPAI_FONTS_DIR" in environment(current)
+        ):
+            run(["docker", "exec", name(role), *PORTRAIT_FONT_COMMAND])
     if query("select version_num from alembic_version;") != manifest["schema_before"]:
         raise ValueError("Unexpected schema change")
     result = {

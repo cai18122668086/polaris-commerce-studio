@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import re
 from collections.abc import Callable
@@ -18,6 +19,8 @@ from .config import Settings
 from .errors import ApiError
 from .video_planner_policy import json_planning_options
 from .video_studio_schemas import StrictVideoModel
+
+logger = logging.getLogger(__name__)
 
 
 class _PlannerNotSubmitted(Exception):
@@ -126,6 +129,14 @@ def video_source_url(url: str) -> str:
         "VIDEO_SOURCE_URL_INVALID",
         "请粘贴具体视频链接，或含 modal_id 的视频搜索链接。",
     )
+
+
+class ProviderHttpError(ApiError):
+    """A non-success supplier answer; keeps the upstream status for callers."""
+
+    def __init__(self, provider_status: int, code: str, message: str) -> None:
+        super().__init__(502, code, message)
+        self.provider_status = provider_status
 
 
 class VideoAssistanceProvider:
@@ -240,8 +251,8 @@ class VideoAssistanceProvider:
             if allow_fallback and response.status_code in {401, 402, 403, 404, 429}:
                 raise _PlannerNotSubmitted(f"http_{response.status_code}")
             if not response.is_success:
-                raise ApiError(
-                    502,
+                raise ProviderHttpError(
+                    response.status_code,
                     "VIDEO_ASSISTANCE_OUTCOME_UNKNOWN"
                     if method == "POST"
                     and (response.status_code >= 500 or response.status_code == 408)
@@ -340,19 +351,70 @@ class VideoAssistanceProvider:
     def benchmark_search(
         self, params: dict[str, Any], platform: str = "douyin"
     ) -> dict[str, Any]:
+        """One search page for the site; 抖音 may take several supplier pages.
+
+        The supplier no longer accepts a page size for 抖音 and answers with
+        short pages, so follow next_page_token until the page has the expected
+        number of posts, the supplier has no more, or the page cap is reached.
+        """
         if not benchmark_search_configured(self.settings):
             raise ApiError(503, "VIDEO_ASSISTANCE_DISABLED", "对标搜索尚未配置。")
-        return self.request(
-            "extract",
-            "POST",
-            "/api/v1/social",
-            json=platforms.search_body(
-                platform,
-                params["keyword"],
-                params.get("page_token", ""),
-                params.get("publish_time", "unlimited"),
-            ),
-        )
+        max_pages = platforms.DOUYIN_SEARCH_MAX_PAGES if platform == "douyin" else 1
+        token = params.get("page_token", "")
+        pages: list[dict[str, Any]] = []
+        while True:
+            try:
+                data = self._search_page(platform, params, token)
+            except ApiError as error:
+                if not pages:
+                    raise
+                # 续翻失败：保留已经拿到（已付费）的这几页；令牌仍指向失败的
+                # 那一页，用户点「再看一页」时从那里接着取。
+                logger.warning(
+                    "benchmark search follow-up page failed",
+                    extra={"platform": platform, "error_code": error.code},
+                )
+                break
+            pages.append(data)
+            following = platforms.next_token(data, token)
+            if (
+                following is None
+                or len(pages) >= max_pages
+                or len(platforms.unique_rows(pages))
+                >= platforms.DOUYIN_SEARCH_TARGET_ROWS
+            ):
+                break
+            token = following
+        return platforms.merge_search_pages(pages)
+
+    def _search_page(
+        self, platform: str, params: dict[str, Any], page_token: str
+    ) -> dict[str, Any]:
+        try:
+            return self.request(
+                "extract",
+                "POST",
+                "/api/v1/social",
+                json=platforms.search_body(
+                    platform,
+                    params["keyword"],
+                    page_token,
+                    params.get("publish_time", "unlimited"),
+                ),
+            )
+        except ProviderHttpError as error:
+            if error.provider_status != 422:
+                raise
+            logger.error(
+                "benchmark search parameters rejected by supplier (422)",
+                extra={"platform": platform},
+            )
+            raise ApiError(
+                502,
+                "VIDEO_ASSISTANCE_REJECTED",
+                "数据服务拒绝了这次对标搜索的请求参数（422），没有返回结果。"
+                "请稍后重试；一直出现请联系客服。",
+            ) from None
 
     def benchmark_links(self, links: list[dict[str, str]]) -> dict[str, Any]:
         """One detail call per pasted link; a page of rows like a search page."""

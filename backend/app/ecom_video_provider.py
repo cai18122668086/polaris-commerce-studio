@@ -164,7 +164,7 @@ def video_gateway(settings: Settings, model: str) -> tuple[str, str]:
     if not settings.ecom_video_enabled or not base.startswith("https://") or not key:
         raise EcomVideoError(
             "ECOM_VIDEO_NOT_CONFIGURED",
-            f"{spec.label} 这条线路尚未配置，请换一个视频模型。",
+            f"{spec.label} 这条线路尚未配置，请联系管理员。",
         )
     return base, key
 
@@ -407,7 +407,7 @@ def submit_video(
         if "model_not_found" in response.text or "无可用渠道" in response.text:
             raise EcomVideoError(
                 "ECOM_VIDEO_MODEL_UNAVAILABLE",
-                f"{spec.label} 这条线路暂时不可用，请换一个视频模型再试。",
+                f"{spec.label} 这条线路暂时不可用，请稍后再试。",
             )
         raise EcomVideoError(
             "ECOM_VIDEO_SUBMIT_REJECTED", "视频服务没有接受这个镜头，请稍后重试。"
@@ -421,7 +421,40 @@ def submit_video(
     return task_id
 
 
-def video_status(settings: Settings, task_id: str, model: str = "") -> str:
+@dataclass(frozen=True)
+class VideoState:
+    """One status answer; on failure ``code``/``message`` come from the channel."""
+
+    state: str  # done | failed | pending
+    code: str = ""
+    message: str = ""
+
+
+# 上游模型偶发用一段文字回复代替出片（同样的首帧和提示词重提通常能过）
+TEXT_REPLY = "upstream_text_reply"
+
+
+def failure_detail(body: Any) -> tuple[str, str]:
+    """``(code, message)`` from a failed task body, whatever shape it takes."""
+    if not isinstance(body, dict):
+        return "", ""
+    error = body.get("error")
+    if isinstance(error, dict):
+        return str(error.get("code") or ""), str(error.get("message") or "")
+    message = error or body.get("fail_reason") or body.get("message") or ""
+    return str(body.get("code") or ""), str(message)
+
+
+def video_status(
+    settings: Settings, task_id: str, model: str = "", *, ref: str = ""
+) -> str:
+    """``done`` | ``failed`` | ``pending`` (see ``video_result``)."""
+    return video_result(settings, task_id, model, ref=ref).state
+
+
+def video_result(
+    settings: Settings, task_id: str, model: str = "", *, ref: str = ""
+) -> VideoState:
     """One status query: ``done`` | ``failed`` | ``pending``.
 
     The gateway answers status queries with occasional 504s; anything that is
@@ -430,7 +463,7 @@ def video_status(settings: Settings, task_id: str, model: str = "") -> str:
     if task_id.startswith(MOCK_PREFIX):
         created = float(task_id.split("-")[1])
         ready = time.time() - created >= settings.ecom_video_mock_seconds
-        return "done" if ready else "pending"
+        return VideoState("done" if ready else "pending")
     base, key = video_gateway(settings, model)
     try:
         response = httpx.get(
@@ -439,13 +472,28 @@ def video_status(settings: Settings, task_id: str, model: str = "") -> str:
             timeout=45,
         )
         if response.status_code >= 400:
-            return "pending"
-        status = str(response.json().get("status") or "").lower()
-    except (httpx.HTTPError, ValueError):
-        return "pending"
+            return VideoState("pending")
+        body = response.json()
+        status = str(body.get("status") or "").lower()
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return VideoState("pending")
     if status in DONE:
-        return "done"
-    return "failed" if status in FAILED else "pending"
+        return VideoState("done")
+    if status in FAILED:
+        code, message = failure_detail(body)
+        # 通道判失败：记下它返回的原因，方便排查（响应体里没有密钥）
+        logger.warning(
+            "ecom video failed by channel ref=%s task=%s model=%s status=%s "
+            "code=%s message=%s",
+            ref,
+            task_id,
+            model,
+            status,
+            code,
+            message[:200],
+        )
+        return VideoState("failed", code, message)
+    return VideoState("pending")
 
 
 _MOCK_RENDER = threading.BoundedSemaphore(3)  # 模拟出片吃 CPU，别挤占接口

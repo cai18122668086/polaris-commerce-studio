@@ -3,18 +3,15 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Clapperboard, Copy, Download, LoaderCircle, Plus, RefreshCw, Trash2, Wand2, Waypoints, X } from "lucide-react";
-import { errorMessage } from "@/lib/api/request";
+import { ArrowUpRight, CircleAlert, Clapperboard, Copy, Download, LoaderCircle, Plus, RefreshCw, Trash2, Wand2, Waypoints, X } from "lucide-react";
 import { projectBusy, type EcomCatalog, type EcomProject, type EcomShot, type EcomVideoApi, type PolishKind } from "@/features/ecom-video/api";
+import { failureText } from "@/features/ecom-video/errors";
+import { busyNote, chainReady, chainedShot, optionsWithCurrent, projectProgress, shotError, shotFailed, shotWorking, singleStatus, stageLabel } from "@/features/ecom-video/rules";
 import { DIGITAL_HUMAN_ROUTE, OPEN_IN_CANVAS_READY } from "./sections";
 import styles from "./ecom-video.module.css";
 
 const PLAN_LABEL: Record<string, string> = { draft: "未规划", planning: "正在规划分镜", planned: "分镜已就绪", failed: "规划失败" };
 const pad = (value: number) => String(value).padStart(2, "0");
-
-/** 接上一镜：上一镜这一轮会出片（或已出片），这一镜才能排上。 */
-const chainReady = (previous: EcomShot | undefined) => Boolean(previous && ["ready", "running", "waiting"].includes(previous.video_status));
-const chainedShot = (shot: EcomShot, index: number) => Boolean(shot.chain_previous && index > 0);
 
 /** 左栏 · 项目已建：素材回看 + 整片设置（+ 口播稿）。 */
 function ProjectRail({ project, catalog, api, busy, pending, top }: {
@@ -60,7 +57,7 @@ function ProjectRail({ project, catalog, api, busy, pending, top }: {
         <label className={styles.stack}><span>整片风格</span>
           <textarea rows={3} key={project.style} defaultValue={project.style} maxLength={300} placeholder="光线、色调、质感，所有镜头共用"
             onBlur={event => { if (event.target.value.trim() !== project.style) top("style", () => api.settings(project.id, { style: event.target.value.trim() })); }} /></label>
-        <div className={styles.row}><span>分镜图模型</span><select value={String(project.settings.image_model ?? "")} aria-label="分镜图模型" disabled={busy} onChange={event => top("image-model", () => api.settings(project.id, { image_model: event.target.value }))}>{catalog.image_models.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></div>
+        <div className={styles.row}><span>分镜图模型</span><select value={String(project.settings.image_model ?? "")} aria-label="分镜图模型" disabled={busy} onChange={event => top("image-model", () => api.settings(project.id, { image_model: event.target.value }))}>{optionsWithCurrent(catalog.image_models, String(project.settings.image_model ?? "")).map(item => <option key={item.id} value={item.id} disabled={item.retired}>{item.label}</option>)}</select></div>
       </section>}
       {!single && <section className={styles.group}>
         <h3>重新规划</h3>
@@ -88,25 +85,19 @@ function PromptField({ label, kind, value, placeholder, disabled, projectId, api
   const polish = async () => {
     if (!kind || polishing || !draft.trim()) return;
     setPolishing(true);
-    try { const text = await api.polish(kind, draft.trim(), projectId); setDraft(text); await commit(text); } catch (reason) { onError(errorMessage(reason)); } finally { setPolishing(false); }
+    try { const text = await api.polish(kind, draft.trim(), projectId); setDraft(text); await commit(text); } catch (reason) { onError(failureText(reason)); } finally { setPolishing(false); }
   };
   return <div className={styles.prompt}>
     <div className={styles.labelRow}><label>{label}</label>
       {kind && <button type="button" className={styles.linkButton} disabled={disabled || polishing || !draft.trim()} onClick={() => void polish()}>{polishing ? <LoaderCircle size={13} className={styles.spin} /> : <Wand2 size={13} />}AI 润色</button>}</div>
-    <textarea rows={rows} value={draft} maxLength={1500} placeholder={placeholder} disabled={disabled || polishing} onChange={event => setDraft(event.target.value)} onBlur={() => void commit(draft).catch(reason => onError(errorMessage(reason)))} />
+    <textarea rows={rows} value={draft} maxLength={1500} placeholder={placeholder} disabled={disabled || polishing} onChange={event => setDraft(event.target.value)} onBlur={() => void commit(draft).catch(reason => onError(failureText(reason)))} />
   </div>;
-}
-
-function stageLabel(shot: EcomShot) {
-  if (shot.video_status === "waiting") return "等上一镜出片";
-  if (shot.video_status === "running") return shot.video_stage === "queued" ? "排队中" : "视频生成中";
-  return "出图中";
 }
 
 /** 画布上的一格：有视频放视频，没有放分镜图。 */
 function Tile({ shot, index, project, api, selected, onSelect }: { shot: EcomShot; index: number; project: EcomProject; api: EcomVideoApi; selected: boolean; onSelect: () => void }) {
-  const working = shot.image_status === "running" || shot.video_status === "running" || shot.video_status === "waiting";
-  const failed = shot.video_status === "failed" || shot.image_status === "failed";
+  const working = shotWorking(shot);
+  const failed = !working && shotFailed(shot);
   const chained = chainedShot(shot, index);
   const single = project.mode === "single";
   return <article className={styles.tile} data-selected={selected || undefined} data-chained={chained || undefined}>
@@ -116,13 +107,14 @@ function Tile({ shot, index, project, api, selected, onSelect }: { shot: EcomSho
         ? <video src={api.file(project.id, shot.video_file)} poster={api.file(project.id, shot.image_file)} controls playsInline preload="metadata" />
         : shot.image_file
           ? <img src={api.file(project.id, shot.image_file)} alt={`分镜图 ${index + 1}`} />
-          : <div className={styles.blank}><b>{pad(index + 1)}</b><span>{chained ? "首帧取自上一镜" : shot.image_status === "running" ? "正在出分镜图" : "待出分镜图"}</span></div>}
+          : <div className={styles.blank}><b>{pad(index + 1)}</b><span>{chained ? "首帧取自上一镜" : shot.image_status === "running" ? "正在出分镜图" : shot.image_status === "failed" ? "分镜图没出来" : "待出分镜图"}</span></div>}
       {working && <div className={styles.veil}><LoaderCircle size={18} className={styles.spin} /><span>{stageLabel(shot)}</span></div>}
+      {failed && <p className={styles.failStrip} role="status"><CircleAlert size={13} /><span>{shotError(shot)}</span></p>}
     </div>
     <div className={styles.tileMeta}>
       <b>{pad(index + 1)}</b>
       <button type="button" onClick={onSelect} aria-pressed={selected}><strong>{shot.role || "未命名镜头"}</strong></button>
-      <span data-warn={failed || undefined}>{failed ? "失败，可重试" : shot.video_file ? `视频 · ${shot.seconds} 秒` : shot.image_file ? `分镜图 · ${shot.seconds} 秒` : `${shot.seconds} 秒`}
+      <span data-warn={failed || undefined}>{failed ? (shot.video_status === "failed" ? "视频失败 · 点开重试" : "分镜图失败 · 点开重试") : shot.video_file ? `视频 · ${shot.seconds} 秒` : shot.image_file ? `分镜图 · ${shot.seconds} 秒` : `${shot.seconds} 秒`}
         {single && shot.video_file && <> · <a href={api.file(project.id, shot.video_file, true)} download><Download size={12} />下载</a></>}</span>
     </div>
   </article>;
@@ -153,16 +145,16 @@ function Inspector({ shot, index, previous, project, catalog, api, run, onClose 
   const templates = catalog.shot_templates ?? [];
   const template = templates.find(item => item.id === templateId);
   const model = catalog.video_models.find(item => item.id === shot.video_model) ?? catalog.video_models[0];
-  const locked = shot.image_status === "running" || shot.video_status === "running" || shot.video_status === "waiting";
+  const locked = shotWorking(shot);
   const chained = chainedShot(shot, index);
   const single = project.mode === "single";
   const hasScript = project.shots.some(item => item.voiceover?.trim());
-  const guarded = (action: () => Promise<EcomProject>) => { setError(""); void run(action).catch(reason => setError(errorMessage(reason))); };
+  const guarded = (action: () => Promise<EcomProject>) => { setError(""); void run(action).catch(reason => setError(failureText(reason))); };
   const update = (body: Parameters<EcomVideoApi["updateShot"]>[2]) => run(() => api.updateShot(project.id, shot.id, body));
   const applyTemplate = () => {
     if (!templateId || applying) return;
     setApplying(true); setError("");
-    void run(() => api.template(project.id, shot.id, templateId)).then(() => setTemplateId("")).catch(reason => setError(errorMessage(reason))).finally(() => setApplying(false));
+    void run(() => api.template(project.id, shot.id, templateId)).then(() => setTemplateId("")).catch(reason => setError(failureText(reason))).finally(() => setApplying(false));
   };
   const seconds = model?.seconds.includes(shot.seconds) ? shot.seconds : model?.seconds.reduce((best, item) => Math.abs(item - shot.seconds) < Math.abs(best - shot.seconds) ? item : best, model.seconds[0]);
   const canVideo = Boolean(shot.video_prompt.trim()) && !locked && (chained ? chainReady(previous) : shot.image_status === "ready");
@@ -170,7 +162,7 @@ function Inspector({ shot, index, previous, project, catalog, api, run, onClose 
     <header>
       <b>{pad(index + 1)}</b>
       <input defaultValue={shot.role} maxLength={40} aria-label="镜头作用" disabled={locked}
-        onBlur={event => { if (event.target.value.trim() !== shot.role) void update({ role: event.target.value.trim() }).catch(reason => setError(errorMessage(reason))); }} />
+        onBlur={event => { if (event.target.value.trim() !== shot.role) void update({ role: event.target.value.trim() }).catch(reason => setError(failureText(reason))); }} />
       <button type="button" className={styles.iconButton} aria-label="关闭" onClick={onClose}><X size={16} /></button>
     </header>
     <div className={styles.inspectorBody}>
@@ -180,7 +172,7 @@ function Inspector({ shot, index, previous, project, catalog, api, run, onClose 
       </div>}
       {!single && <div className={styles.pair}>
         <label><span>时长</span><select value={seconds} disabled={locked} onChange={event => guarded(() => api.updateShot(project.id, shot.id, { seconds: Number(event.target.value) }))}>{model?.seconds.map(item => <option key={item} value={item}>{item} 秒</option>)}</select></label>
-        <label><span>视频模型</span><select value={shot.video_model} disabled={locked} onChange={event => guarded(() => api.updateShot(project.id, shot.id, { video_model: event.target.value }))}>{catalog.video_models.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+        <label><span>视频模型</span><select value={shot.video_model} disabled={locked} onChange={event => guarded(() => api.updateShot(project.id, shot.id, { video_model: event.target.value }))}>{optionsWithCurrent(catalog.video_models, shot.video_model).map(item => <option key={item.id} value={item.id} disabled={item.retired}>{item.label}</option>)}</select></label>
       </div>}
       {!single && <ChainSwitch shot={shot} index={index} previous={previous} model={model} locked={locked} onChange={on => guarded(() => api.updateShot(project.id, shot.id, { chain_previous: on }))} />}
       {!single && !chained && templates.length > 0 && <div className={styles.templateRow}>
@@ -199,10 +191,12 @@ function Inspector({ shot, index, previous, project, catalog, api, run, onClose 
       {hasScript && <PromptField key={`vo:${shot.voiceover ?? ""}`} label="口播文案 · 这一段主播要说的话" value={shot.voiceover ?? ""} rows={3} disabled={false} projectId={project.id} api={api}
         placeholder="这一段的口播（画面里人物不开口，后期配音）" onSave={text => update({ voiceover: text })} onError={setError} />}
       {shot.video_file && <p className={styles.hint}>验收看三处：起始帧、动作接触的一瞬、结束帧。逐项核对标签、Logo、数量、比例；价格、字幕和按钮在后期叠加。</p>}
-      {(error || shot.video_error || shot.image_error) && <p role="alert" className={styles.error}>{error || shot.video_error || shot.image_error}</p>}
+      {locked && <p className={styles.hint}><LoaderCircle size={12} className={styles.spin} /> {stageLabel(shot)}。生成中先不能改这一镜，可以离开本页，回来在「生成历史」里继续。</p>}
+      {(error || (!locked && shotError(shot))) && <p role="alert" className={styles.error}>{error || shotError(shot)}</p>}
     </div>
     <footer>
       {!chained && !single && <button type="button" className={styles.secondary} disabled={shot.image_status === "running" || !shot.image_prompt.trim()} onClick={() => guarded(() => api.image(project.id, shot.id))}>{shot.image_file ? "重出分镜图" : "出分镜图"}</button>}
+      {single && !shot.image_file && shot.image_status !== "running" && <button type="button" className={styles.secondary} disabled={locked || !shot.image_prompt.trim()} onClick={() => guarded(() => api.image(project.id, shot.id))}>重新出首帧</button>}
       <button type="button" className={styles.primary} disabled={!canVideo} title={chained && !chainReady(previous) ? "先生成上一镜的视频" : undefined} onClick={() => guarded(() => api.video(project.id, shot.id))}>{shot.video_file ? "重新生成视频" : "生成视频"}</button>
       {!single && <button type="button" className={styles.iconButton} aria-label={`删除镜头 ${index + 1}`} disabled={locked} onClick={() => { onClose(); guarded(() => api.deleteShot(project.id, shot.id)); }}><Trash2 size={15} /></button>}
     </footer>
@@ -227,6 +221,8 @@ function CanvasButton({ project, api }: { project: EcomProject; api: EcomVideoAp
   </>;
 }
 
+const imagesRunning = (shots: EcomShot[]) => shots.some(item => item.image_status === "running");
+
 export function ProjectView({ project, catalog, api, setProject }: { project: EcomProject; catalog: EcomCatalog; api: EcomVideoApi; setProject: (project: EcomProject) => void }) {
   const [error, setError] = useState("");
   const [pending, setPending] = useState("");
@@ -236,7 +232,7 @@ export function ProjectView({ project, catalog, api, setProject }: { project: Ec
   const top = (key: string, action: () => Promise<EcomProject>) => {
     if (pending) return;
     setPending(key); setError("");
-    void run(action).catch(reason => setError(errorMessage(reason))).finally(() => setPending(""));
+    void run(action).catch(reason => setError(failureText(reason))).finally(() => setPending(""));
   };
   // 有任务在跑时每 4 秒刷新；读不到就下次再试，不打断编辑
   const busy = projectBusy(project);
@@ -250,38 +246,36 @@ export function ProjectView({ project, catalog, api, setProject }: { project: Ec
   // 没点过时默认选中第一个镜头；点了关闭（null）就保持收起
   const selectedId = picked === undefined ? shots[0]?.id : picked;
   const selectedIndex = shots.findIndex(item => item.id === selectedId);
-  const imageShots = shots.filter((item, index) => !chainedShot(item, index));
-  const images = imageShots.filter(item => item.image_status === "ready").length;
-  const clips = shots.filter(item => item.video_status === "ready").length;
-  const queued = shots.filter(item => item.video_stage === "queued").length;
-  const generating = shots.filter(item => item.video_stage === "generating").length;
-  const waiting = shots.filter(item => item.video_status === "waiting").length;
-  const needImages = imageShots.some(item => (item.image_status === "idle" || item.image_status === "failed") && item.image_prompt.trim());
-  const needClips = shots.some((item, index) => (item.video_status === "idle" || item.video_status === "failed") && item.video_prompt.trim()
-    && (chainedShot(item, index) ? true : item.image_status === "ready"));
+  const progress = projectProgress(project);
+  const { images, imageTotal, clips, needImages, needClips } = progress;
   const planning = project.plan_status === "planning";
   const wide = project.settings.aspect === "16:9";
-  const total = shots.reduce((sum, item) => sum + item.seconds, 0);
+  const total = progress.seconds;
   const label = project.scenario_title || (project.mode === "benchmark" ? "对标复刻" : "AI 全自动");
-  const busyNote = [generating > 0 ? `${generating} 个生成中` : "", queued > 0 ? `${queued} 个排队` : "", waiting > 0 ? `${waiting} 个等上一镜` : ""].filter(Boolean).join("，");
+  const note = busyNote(progress);
+  const videosRunning = progress.generating + progress.queued + progress.waiting > 0;
+  const empty = !planning && project.plan_status !== "failed" && shots.length === 0;
   return <>
     <ProjectRail project={project} catalog={catalog} api={api} busy={busy} pending={pending} top={top} />
     <section className={styles.canvas} data-wide={wide || undefined} style={{ ["--tile" as string]: `${wide ? size * 1.7 : size}px` }}>
       <div className={styles.canvasBar}>
         <div className={styles.canvasTitle}><h1>{project.title}</h1>
-          <span>{label} · {wide ? "16:9" : "9:16"} · {planning ? PLAN_LABEL.planning : single ? `${total} 秒` : `${shots.length} 个镜头，约 ${total} 秒`}</span></div>
+          <span>{label} · {wide ? "16:9" : "9:16"} · {planning ? PLAN_LABEL.planning : single ? `${total} 秒 · ${singleStatus(project)}` : `${shots.length} 个镜头，约 ${total} 秒`}</span></div>
         {!single && <ol className={styles.progress}>
-          <li data-done={imageShots.length > 0 && images === imageShots.length || undefined}>分镜图<b>{images}/{imageShots.length}</b></li>
-          <li data-done={shots.length > 0 && clips === shots.length || undefined}>视频<b>{clips}/{shots.length}</b>{busyNote && <em>{busyNote}</em>}</li>
-          <li data-done={project.final_status === "ready" || undefined}>成片<b>{project.final_status === "ready" ? "已合成" : project.final_status === "running" ? "合成中" : "—"}</b></li>
+          <li data-done={imageTotal > 0 && images === imageTotal || undefined}>分镜图<b>{images}/{imageTotal}</b></li>
+          <li data-done={shots.length > 0 && clips === shots.length || undefined}>视频<b>{clips}/{shots.length}</b>{note && <em>{note}</em>}</li>
+          <li data-done={project.final_status === "ready" || undefined}>成片<b data-warn={project.final_status === "failed" || undefined}>{project.final_status === "ready" ? "已合成" : project.final_status === "running" ? "合成中" : project.final_status === "failed" ? "失败" : "—"}</b></li>
         </ol>}
         {!single && <label className={styles.zoom}><span>缩放</span><input type="range" min={150} max={340} step={2} value={size} aria-label="画布缩放" onChange={event => setSize(Number(event.target.value))} /></label>}
         <CanvasButton project={project} api={api} />
       </div>
       <div className={styles.stage} onClick={event => { if (event.target === event.currentTarget) setPicked(null); }}>
         {planning && <div className={styles.notice}><LoaderCircle size={20} className={styles.spin} /><div><strong>{project.mode === "benchmark" ? "正在拆解参考视频，逐镜反推拍法" : `正在按「${label}」的结构策划分镜`}</strong><p>通常 1 分钟左右。可以先离开，回来在右侧「生成历史」里继续。</p></div></div>}
-        {project.plan_status === "failed" && <div className={styles.notice} role="alert"><div><strong data-warn>分镜没有规划出来</strong><p>{project.plan_error}</p></div><button type="button" className={styles.secondary} disabled={Boolean(pending)} onClick={() => top("plan", () => api.replan(project.id, ""))}>重新规划</button></div>}
-        {!planning && <div className={styles.board}>
+        {project.plan_status === "failed" && <div className={styles.notice} role="alert"><div><strong data-warn>分镜没有规划出来</strong><p>{project.plan_error || "这次没有拿到分镜结果。可以直接重新规划，或在左栏写一句补充要求再规划。"}</p></div><button type="button" className={styles.secondary} disabled={Boolean(pending)} onClick={() => top("plan", () => api.replan(project.id, ""))}>重新规划</button></div>}
+        {empty && <div className={styles.notice}><div><strong>还没有镜头</strong><p>可以加一个镜头自己写画面，也可以按需求重新规划一版分镜。</p></div>
+          <button type="button" className={styles.secondary} disabled={Boolean(pending)} onClick={() => top("add", () => api.addShot(project.id))}><Plus size={14} />加一个镜头</button>
+          <button type="button" className={styles.secondary} disabled={Boolean(pending)} onClick={() => top("plan", () => api.replan(project.id, ""))}><RefreshCw size={14} />重新规划</button></div>}
+        {!planning && !empty && <div className={styles.board}>
           {shots.map((item, index) => <Tile key={item.id} shot={item} index={index} project={project} api={api} selected={item.id === selectedId} onSelect={() => setPicked(item.id)} />)}
           {!single && shots.length > 0 && shots.length < catalog.max_shots && <button type="button" className={styles.addTile} disabled={Boolean(pending)} onClick={() => top("add", () => api.addShot(project.id))}><Plus size={18} /><span>加一个镜头</span></button>}
           {project.final_file && <article className={`${styles.tile} ${styles.finalTile}`}>
@@ -293,9 +287,10 @@ export function ProjectView({ project, catalog, api, setProject }: { project: Ec
       </div>
       {selectedIndex >= 0 && !planning && <Inspector key={shots[selectedIndex].id} shot={shots[selectedIndex]} index={selectedIndex} previous={shots[selectedIndex - 1]} project={project} catalog={catalog} api={api} run={run} onClose={() => setPicked(null)} />}
       {!planning && !single && shots.length > 0 && <div className={styles.dock} data-shift={selectedIndex >= 0 || undefined}>
-        {error && <p role="alert" className={styles.error}>{error}</p>}
-        <button type="button" disabled={Boolean(pending) || !needImages} title="一次出一张四宫格，同一人物、场景和商品四格一致，再裁成各镜头的首帧" onClick={() => top("images", () => api.images(project.id))}>{pending === "images" && <LoaderCircle size={14} className={styles.spin} />}出全部分镜图</button>
-        <button type="button" disabled={Boolean(pending) || !needClips} onClick={() => top("videos", () => api.videos(project.id))}>{pending === "videos" && <LoaderCircle size={14} className={styles.spin} />}生成全部视频</button>
+        {error && <p role="alert" className={styles.error} title={error}>{error}</p>}
+        {!error && project.final_status === "failed" && <p role="alert" className={styles.error} title={project.final_error ?? undefined}>成片没有合成出来：{project.final_error || "请重试"}</p>}
+        <button type="button" disabled={Boolean(pending) || !needImages} title="一次出一张四宫格，同一人物、场景和商品四格一致，再裁成各镜头的首帧" onClick={() => top("images", () => api.images(project.id))}>{(pending === "images" || imagesRunning(shots)) && <LoaderCircle size={14} className={styles.spin} />}{imagesRunning(shots) ? "分镜图生成中" : "出全部分镜图"}</button>
+        <button type="button" disabled={Boolean(pending) || !needClips} onClick={() => top("videos", () => api.videos(project.id))}>{(pending === "videos" || videosRunning) && <LoaderCircle size={14} className={styles.spin} />}{videosRunning ? `视频生成中 ${clips}/${progress.total}` : "生成全部视频"}</button>
         <button type="button" className={styles.dockPrimary} disabled={Boolean(pending) || clips === 0 || project.final_status === "running"} onClick={() => top("compose", () => api.compose(project.id))}>
           {project.final_status === "running" ? <><LoaderCircle size={14} className={styles.spin} />正在合成</> : <><Clapperboard size={15} />{project.final_file ? "重新合成成片" : "合成成片"}</>}
         </button>

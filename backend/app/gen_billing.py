@@ -53,16 +53,22 @@ def _action(kind: str) -> str:
     return f"gen_{kind}"
 
 
-def active_hold(session: Session, job_id: str) -> CreditReservationRecord | None:
-    return session.scalar(
-        select(CreditReservationRecord)
-        .where(
-            CreditReservationRecord.owner_type == OWNER_TYPE,
-            CreditReservationRecord.owner_id == job_id,
-            CreditReservationRecord.status == ACTIVE,
-        )
-        .execution_options(populate_existing=True)
+def active_hold(
+    session: Session,
+    job_id: str,
+    *,
+    owner_type: str = OWNER_TYPE,
+    action: str | None = None,
+) -> CreditReservationRecord | None:
+    """The owner's live hold (of ``action`` when one owner holds several)."""
+    query = select(CreditReservationRecord).where(
+        CreditReservationRecord.owner_type == owner_type,
+        CreditReservationRecord.owner_id == job_id,
+        CreditReservationRecord.status == ACTIVE,
     )
+    if action is not None:
+        query = query.where(CreditReservationRecord.charge_action == action)
+    return session.scalar(query.execution_options(populate_existing=True))
 
 
 def _ledger(
@@ -90,7 +96,14 @@ def _ledger(
 
 
 def hold(
-    session: Session, workspace_id: str, job_id: str, kind: str, credits: int
+    session: Session,
+    workspace_id: str,
+    job_id: str,
+    kind: str,
+    credits: int,
+    *,
+    owner_type: str = OWNER_TYPE,
+    what: str = "",
 ) -> CreditReservationRecord | None:
     """Reserve ``credits`` for a new job in the caller's transaction."""
     if credits <= 0:
@@ -111,12 +124,12 @@ def hold(
         account = refresh(session, workspace_id)
     available = account.balance_credits - account.reserved_credits
     if enforced and available < credits:
-        raise _insufficient(credits, available)
+        raise _insufficient(credits, available, what)
     reservation = CreditReservationRecord(
         id=new_id("hold"),
         workspace_id=workspace_id,
         job_id=None,
-        owner_type=OWNER_TYPE,
+        owner_type=owner_type,
         owner_id=job_id,
         charge_action=_action(kind),
         reserved_credits=credits,
@@ -144,7 +157,7 @@ def hold(
             .execution_options(synchronize_session=False)
         )
         if cast(CursorResult[Any], changed).rowcount != 1:
-            raise _insufficient(credits, available)
+            raise _insufficient(credits, available, what)
         session.refresh(account)
     session.add(reservation)
     session.flush()
@@ -152,12 +165,17 @@ def hold(
     return reservation
 
 
-def _insufficient(credits: int, available: int) -> ApiError:
+def _insufficient(credits: int, available: int, what: str = "") -> ApiError:
+    return insufficient(credits, available, what)
+
+
+def insufficient(credits: int, available: int, what: str = "") -> ApiError:
+    """402 ``GEN_CREDITS_INSUFFICIENT``; ``what`` names the action in Chinese."""
     return ApiError(
         402,
         "GEN_CREDITS_INSUFFICIENT",
-        f"当前可用积分不足：这次需要 {credits} 积分，可用 {max(0, available)} 积分，"
-        "请充值后再试。",
+        f"当前可用积分不足：{what or '这次'}需要 {credits} 积分，"
+        f"可用 {max(0, available)} 积分，请充值后再试。",
         {"required_credits": credits, "available_credits": max(0, available)},
     )
 
@@ -175,13 +193,20 @@ def _claim(session: Session, reservation: CreditReservationRecord, values: Any) 
     return cast(CursorResult[Any], claimed).rowcount == 1
 
 
-def settle(session: Session, job_id: str, charged: int | None = None) -> int:
+def settle(
+    session: Session,
+    job_id: str,
+    charged: int | None = None,
+    *,
+    owner_type: str = OWNER_TYPE,
+    action: str | None = None,
+) -> int:
     """Charge the job's hold (all of it, or ``charged`` ≤ held); returns charged.
 
     The part not charged (a partly successful image batch) goes back to the
     balance. A second call charges nothing.
     """
-    reservation = active_hold(session, job_id)
+    reservation = active_hold(session, job_id, owner_type=owner_type, action=action)
     if reservation is None:
         return 0
     held = int(reservation.reserved_credits)
@@ -224,9 +249,15 @@ def settle(session: Session, job_id: str, charged: int | None = None) -> int:
     return amount
 
 
-def release(session: Session, job_id: str) -> None:
+def release(
+    session: Session,
+    job_id: str,
+    *,
+    owner_type: str = OWNER_TYPE,
+    action: str | None = None,
+) -> None:
     """Return the job's held credits without charging; idempotent."""
-    reservation = active_hold(session, job_id)
+    reservation = active_hold(session, job_id, owner_type=owner_type, action=action)
     if reservation is None:
         return
     account = session.get(
@@ -256,3 +287,40 @@ def release(session: Session, job_id: str) -> None:
         from .credit_memberships import finish_allocation
 
         finish_allocation(session, account, reservation, 0)
+
+
+def available(session: Session, workspace_id: str) -> int | None:
+    """Spendable credits, or None when this workspace is not being enforced."""
+    if not credit_enforcement_enabled(workspace_id):
+        return None
+    account = session.get(WorkspaceCreditAccountRecord, workspace_id)
+    if account is None:
+        return None
+    return int(account.balance_credits) - int(account.reserved_credits)
+
+
+def bump_retries(
+    session: Session,
+    owner_id: str,
+    *,
+    owner_type: str = OWNER_TYPE,
+    action: str | None = None,
+    limit: int,
+) -> int | None:
+    """Count one automatic resubmission on the live hold; None once used up.
+
+    The counter lives on the hold, so a resubmission is never charged again
+    and a manual retry (a new hold) starts from zero. Without a hold (credits
+    off, or a free model) there is nothing to count against: no auto retry.
+    """
+    reservation = active_hold(session, owner_id, owner_type=owner_type, action=action)
+    if reservation is None:
+        return None
+    snapshot = dict(reservation.pricing_snapshot or {})
+    used = int(snapshot.get("auto_retries") or 0)
+    if used >= limit:
+        return None
+    snapshot["auto_retries"] = used + 1
+    reservation.pricing_snapshot = snapshot
+    session.flush()
+    return used + 1

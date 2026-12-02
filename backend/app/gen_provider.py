@@ -175,7 +175,7 @@ def _submit_error(spec: ModelSpec, text: str) -> EcomVideoError:
         )
     if "model_not_found" in text or "无可用渠道" in text:
         return EcomVideoError(
-            "GEN_MODEL_UNAVAILABLE", f"{spec.label} 这条线路暂时不可用，请换一个模型。"
+            "GEN_MODEL_UNAVAILABLE", f"{spec.label} 这条线路暂时不可用，请稍后再试。"
         )
     if "暂不可用" in text:
         return EcomVideoError(
@@ -191,7 +191,20 @@ def _submit_error(spec: ModelSpec, text: str) -> EcomVideoError:
     )
 
 
-def video_status(settings: Settings, spec: ModelSpec, task_id: str) -> str:
+TEXT_REPLY = legacy.TEXT_REPLY
+VideoState = legacy.VideoState
+
+
+def video_status(
+    settings: Settings, spec: ModelSpec, task_id: str, *, ref: str = ""
+) -> str:
+    """``done`` | ``failed`` | ``pending`` (see ``video_result``)."""
+    return video_result(settings, spec, task_id, ref=ref).state
+
+
+def video_result(
+    settings: Settings, spec: ModelSpec, task_id: str, *, ref: str = ""
+) -> VideoState:
     """``done`` | ``failed`` | ``pending``; 504 and other noise count as pending.
 
     A 5xx is retried twice right away so one gateway hiccup does not cost a
@@ -200,7 +213,7 @@ def video_status(settings: Settings, spec: ModelSpec, task_id: str) -> str:
     if task_id.startswith(MOCK_PREFIX):
         created = float(task_id.split("-")[1])
         ready = time.time() - created >= settings.ecom_video_mock_seconds
-        return "done" if ready else "pending"
+        return VideoState("done" if ready else "pending")
     base, key = _gateway(settings, spec)
     for attempt in range(3):
         try:
@@ -216,15 +229,30 @@ def video_status(settings: Settings, spec: ModelSpec, task_id: str) -> str:
             time.sleep(2 * (attempt + 1))
             continue
         if response.status_code >= 400:
-            return "pending"
+            return VideoState("pending")
         try:
-            status = str(response.json().get("status") or "").lower()
-        except ValueError:
-            return "pending"
+            body = response.json()
+            status = str(body.get("status") or "").lower()
+        except (ValueError, AttributeError):
+            return VideoState("pending")
         if status in DONE:
-            return "done"
-        return "failed" if status in FAILED else "pending"
-    return "pending"
+            return VideoState("done")
+        if status in FAILED:
+            code, message = legacy.failure_detail(body)
+            # 通道判失败：记下它返回的原因，方便排查（响应体里没有密钥）
+            logger.warning(
+                "gen video failed by channel ref=%s task=%s model=%s status=%s "
+                "code=%s message=%s",
+                ref,
+                task_id,
+                spec.id,
+                status,
+                code,
+                message[:200],
+            )
+            return VideoState("failed", code, message)
+        return VideoState("pending")
+    return VideoState("pending")
 
 
 def download_video(

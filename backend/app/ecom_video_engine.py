@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from . import ecom_video_pipeline as pipeline
 from . import ecom_video_provider as provider
+from . import gen_project_billing as project_billing
 from .config import Settings
 from .ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
 from .ecom_video_provider import EcomVideoError
@@ -38,6 +39,7 @@ POLL_EVERY = timedelta(seconds=10)
 STEP_LEASE = timedelta(seconds=150)  # 一次提交或查询最多占用这么久
 DOWNLOAD_LEASE = timedelta(minutes=12)
 BATCH = 400
+SWEEP_EVERY = 20  # 约 1 分钟
 
 
 def _now() -> datetime:
@@ -89,11 +91,16 @@ class EcomVideoEngine:
             logger.exception("ecom video job crashed")
 
     def _loop(self) -> None:
+        ticks = 0
         while not self._stop.wait(TICK_SECONDS):
             try:
                 self.tick()
             except Exception:
                 logger.exception("ecom video engine tick failed")
+            ticks += 1
+            if ticks % SWEEP_EVERY == 0:
+                # 积分兜底：镜头删了、钩子漏了的预扣，按镜头当前状态结算或退回
+                project_billing.sweep(self.factory, self.settings)
 
     # ------------------------------------------------------------ scheduling
 
@@ -181,13 +188,21 @@ class EcomVideoEngine:
                     video_lease_until=_now() + POLL_EVERY,
                 )
                 return
-            state = provider.video_status(
-                self.settings, task_id, str(snapshot["model"])
+            result = provider.video_result(
+                self.settings, task_id, str(snapshot["model"]), ref=shot_id
             )
+            state = result.state
             if state == "failed":
+                if result.code == provider.TEXT_REPLY:
+                    if self._auto_retry(shot_id, task_id):
+                        return
+                    raise EcomVideoError(
+                        "ECOM_VIDEO_GENERATION_FAILED",
+                        "这个镜头连续几次没有生成成功，可以改一下画面描述（比如少一点人物动作）再试。",
+                    )
                 raise EcomVideoError(
                     "ECOM_VIDEO_GENERATION_FAILED",
-                    "这个镜头没有生成成功，可以换个模型重试。",
+                    "这个镜头没有生成成功，可以直接重试，或改一下画面描述再试。",
                 )
             if state != "done":
                 waited = (_now() - started).total_seconds()
@@ -243,6 +258,43 @@ class EcomVideoEngine:
         # 这一镜有了结果：等着「接上一镜」的下一镜可以取尾帧开始，或随之失败
         pipeline.release_chain(self.factory, self.settings, project_id)
 
+    def _auto_retry(self, shot_id: str, task_id: str) -> bool:
+        """Resubmit a clip the upstream model refused with a text reply.
+
+        Clears the task so the next tick submits the shot again (same hold, no
+        new charge). False once ``AUTO_RETRIES`` are used up.
+        """
+        shot = EcomVideoShotRecord
+        with self.factory() as session:
+            attempt = project_billing.bump_retry(session, shot_id)
+            if attempt is None:
+                return False
+            reset = session.execute(
+                update(shot)
+                .where(
+                    shot.id == shot_id,
+                    shot.video_status == "running",
+                    shot.video_task_id == task_id,
+                )
+                .values(
+                    video_task_id=None,
+                    video_lease_until=None,
+                    video_started_at=_now(),
+                )
+                .execution_options(synchronize_session=False)
+            )
+            if reset.rowcount != 1:  # type: ignore[attr-defined]
+                session.rollback()  # 用户已取消或重新发起：什么都不做
+                return True
+            session.commit()
+        logger.info(
+            "ecom video auto resubmit shot=%s task=%s attempt=%s",
+            shot_id,
+            task_id,
+            attempt,
+        )
+        return True
+
     def _write(
         self,
         shot_id: str,
@@ -267,6 +319,13 @@ class EcomVideoEngine:
                 .execution_options(synchronize_session=False)
             )
             changed = result.rowcount == 1  # type: ignore[attr-defined]
+            if changed and values.get("video_status") in {"ready", "failed"}:
+                # 积分：出片成功结算、失败退回；成片登记为资产（同一事务）
+                done = session.get(shot, shot_id, populate_existing=True)
+                if done is not None:
+                    project_billing.after_change(
+                        session, self.settings, done.project_id, [shot_id]
+                    )
             if changed and reset_final:
                 row = session.get(shot, shot_id)
                 project = (

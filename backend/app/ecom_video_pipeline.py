@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from . import ecom_video_provider as provider
 from . import ecom_video_scenarios as scenarios
+from . import gen_project_billing as project_billing
 from .config import Settings
 from .ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
 from .ecom_video_provider import EcomVideoError
@@ -731,6 +732,8 @@ def run_grid(
                 shot.image_error, shot.image_url = None, None
                 if shot.video_status != "running":
                     shot.video_status, shot.video_file = "idle", None
+            session.flush()
+            project_billing.after_change(session, settings, project_id, group)
             session.commit()
 
 
@@ -778,13 +781,23 @@ def tail_frame(settings: Settings, clip: Path, target: Path, aspect: str) -> Non
 def release_chain(
     factory: sessionmaker[Session], settings: Settings, project_id: str
 ) -> None:
-    """Start every waiting shot whose previous shot is done; fail it if that failed."""
+    """Start every waiting shot whose previous shot is done; fail it if that failed.
+
+    The engine submits ``shot.image_file`` as the first frame, so a chained shot
+    borrows that field for the previous clip's tail while its clip runs. The
+    original storyboard is kept in ``settings["frames"]`` and put back as soon
+    as the clip is finished (ready or failed), so turning the switch off later
+    still finds the storyboard the user made.
+    """
     with factory() as session:
         project = session.get(EcomVideoProjectRecord, project_id)
         if project is None:
             return
         directory = project_dir(settings, project_id)
         aspect = (project.settings or {}).get("aspect", "9:16")
+        frames: dict[str, dict[str, str | None]] = dict(
+            (project.settings or {}).get("frames") or {}
+        )
         shots = list(
             session.scalars(
                 select(EcomVideoShotRecord)
@@ -792,6 +805,8 @@ def release_chain(
                 .order_by(EcomVideoShotRecord.position, EcomVideoShotRecord.id)
             ).all()
         )
+        for shot in shots:
+            _restore_storyboard(shot, frames)
         for index, shot in enumerate(shots):
             if shot.video_status != "waiting":
                 continue
@@ -818,10 +833,42 @@ def release_chain(
             except EcomVideoError as exc:
                 shot.video_status, shot.video_error = "failed", exc.message
                 continue
+            frames[shot.id] = {"storyboard": _storyboard_of(shot, frames), "tail": name}
             shot.image_file, shot.image_status = name, "ready"
             shot.image_error, shot.image_url = None, None
             start_clip(shot)
+        if frames != (project.settings or {}).get("frames"):
+            project.settings = {**(project.settings or {}), "frames": frames}
+        session.flush()
+        project_billing.after_change(
+            session, settings, project_id, [shot.id for shot in shots]
+        )
         session.commit()
+
+
+def _storyboard_of(
+    shot: EcomVideoShotRecord, frames: dict[str, dict[str, str | None]]
+) -> str | None:
+    """The shot's own storyboard file (not a tail it borrowed earlier)."""
+    entry = frames.get(shot.id) or {}
+    if shot.image_file and shot.image_file == entry.get("tail"):
+        return entry.get("storyboard")
+    return shot.image_file
+
+
+def _restore_storyboard(
+    shot: EcomVideoShotRecord, frames: dict[str, dict[str, str | None]]
+) -> None:
+    """Clip finished: give the shot its storyboard back in place of the tail."""
+    entry = frames.get(shot.id)
+    if not entry or shot.video_status in {"running", "waiting"}:
+        return
+    if shot.image_file != entry.get("tail"):
+        return  # 用户之后重出过分镜图，以新图为准
+    storyboard = entry.get("storyboard")
+    shot.image_file = storyboard
+    shot.image_status = "ready" if storyboard else "idle"
+    shot.image_error, shot.image_url = None, None
 
 
 def strip_audio(settings: Settings, clip: Path) -> None:
@@ -935,6 +982,8 @@ def run_image(factory: sessionmaker[Session], settings: Settings, shot_id: str) 
                     # 自由创作：首帧出好就直接出视频，只自动一次
                     project.settings = {**(project.settings or {}), "auto_video": False}
                     start_clip(shot)
+        session.flush()
+        project_billing.after_change(session, settings, shot.project_id, [shot.id])
         session.commit()
 
 
@@ -1061,4 +1110,6 @@ def run_compose(
         else:
             project.final_file, project.final_status = name, "ready"
             project.final_error = None
+            session.flush()
+            project_billing.register_final(session, settings, project_id)
         session.commit()

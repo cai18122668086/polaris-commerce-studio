@@ -266,6 +266,33 @@ MODELS: tuple[ModelSpec, ...] = (
         channel="main",
         upstream="gpt-image-2.5-r2",
     ),
+    # 旧分镜流程里还能选的两个生图模型：登记定价，不在新功能里开放
+    ModelSpec(
+        "nano-banana-2.1",
+        "Nano Banana 2.1",
+        "image",
+        "分镜流程可选",
+        False,
+        Caps(max_ref_images=4),
+        Credits(per_item=5),
+        aspects=IMAGE_ASPECTS,
+        max_count=4,
+        channel="main",
+        upstream="nano-banana-2.1-adx3",
+    ),
+    ModelSpec(
+        "seedream-5.5",
+        "Seedream 5.5",
+        "image",
+        "分镜流程可选",
+        False,
+        Caps(max_ref_images=4),
+        Credits(per_item=5),
+        aspects=IMAGE_ASPECTS,
+        max_count=4,
+        channel="main",
+        upstream="bytedance-seedream-v5.5-adx3",
+    ),
     # ------------------------------------------------------------ 文本
     ModelSpec(
         "text-default",
@@ -473,3 +500,15 @@ def quote(spec: ModelSpec, params: dict[str, Any]) -> int:
     seconds = int(params.get("seconds") or 0)
     count = int(params.get("count") or 1)
     return price.base + price.per_second * seconds * count + price.per_item * count
+
+
+def for_upstream(kind: str, model: str) -> ModelSpec | None:
+    """The entry behind a model id used by the older project flow.
+
+    That flow stores provider ids (``seedance-2.0fast极速版``) or the plain image
+    ids (``gpt-image-2``); both resolve here so its prices come from this table.
+    """
+    for spec in MODELS:
+        if spec.kind == kind and model in {spec.id, spec.upstream}:
+            return spec
+    return None

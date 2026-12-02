@@ -191,6 +191,9 @@ class Settings(BaseSettings):
     # 模拟通道（只用于联调和压测）：不调用视频模型，用首帧图合成一段推近镜头。
     ecom_video_mock: bool = False
     ecom_video_mock_seconds: float = Field(default=20, ge=0, le=600)
+    # 手持讲解的数据目录（对标库、场景池、话术库的运行时精简版，只放数据卷，不进仓库）。
+    # 空 = 用仓库里不含样本原话的内置小表。环境变量 POLARIS_ECOM_LIBRARY_DIR。
+    ecom_library_dir: Path | None = None
     video_writing_workflow_enabled: bool = False
     # 第三轮爆款文案（简报 v2）灰度：开关为真且用户在名单里（逗号分隔 user id）
     # 才走新流程；开关关时名单无效，行为与 b2199c02 一致。

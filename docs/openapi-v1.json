@@ -2393,7 +2393,8 @@
             "enum": [
               "benchmark",
               "auto",
-              "single"
+              "single",
+              "talk"
             ],
             "title": "Mode",
             "type": "string"
@@ -2630,6 +2631,60 @@
           "requirement"
         ],
         "title": "Body_create_replicate_api_v1_ecom_video_workspaces__workspace_id__reference_replicate_post",
+        "type": "object"
+      },
+      "Body_create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post": {
+        "properties": {
+          "feature": {
+            "default": "handheld",
+            "maxLength": 24,
+            "title": "Feature",
+            "type": "string"
+          },
+          "images": {
+            "items": {
+              "contentMediaType": "application/octet-stream",
+              "type": "string"
+            },
+            "title": "Images",
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 80,
+            "title": "Name",
+            "type": "string"
+          },
+          "points": {
+            "maxLength": 1500,
+            "title": "Points",
+            "type": "string"
+          },
+          "price": {
+            "default": "",
+            "maxLength": 20,
+            "title": "Price",
+            "type": "string"
+          },
+          "seconds": {
+            "default": 30,
+            "maximum": 120.0,
+            "minimum": 5.0,
+            "title": "Seconds",
+            "type": "integer"
+          },
+          "voice": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Voice",
+            "type": "string"
+          }
+        },
+        "required": [
+          "images",
+          "name",
+          "points"
+        ],
+        "title": "Body_create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post",
         "type": "object"
       },
       "Body_upload_asset_api_v1_gen_workspaces__workspace_id__assets_post": {
@@ -6394,6 +6449,361 @@
         "title": "DraftSentence",
         "type": "object"
       },
+      "EcomTalkLine": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "shot": {
+            "title": "Shot",
+            "type": "integer"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "tag": {
+            "title": "Tag",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "shot",
+          "text",
+          "action",
+          "tag"
+        ],
+        "title": "EcomTalkLine",
+        "type": "object"
+      },
+      "EcomTalkLineUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "EcomTalkLineUpdate",
+        "type": "object"
+      },
+      "EcomTalkProduce": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "failed_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed Stage"
+          },
+          "slow_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slow Seconds"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "typical_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Typical Seconds"
+          }
+        },
+        "required": [
+          "stage"
+        ],
+        "title": "EcomTalkProduce",
+        "type": "object"
+      },
+      "EcomTalkQuote": {
+        "additionalProperties": false,
+        "properties": {
+          "credits": {
+            "title": "Credits",
+            "type": "integer"
+          },
+          "parts": {
+            "$ref": "#/components/schemas/EcomTalkQuoteParts"
+          }
+        },
+        "required": [
+          "credits",
+          "parts"
+        ],
+        "title": "EcomTalkQuote",
+        "type": "object"
+      },
+      "EcomTalkQuoteParts": {
+        "additionalProperties": false,
+        "properties": {
+          "images": {
+            "title": "Images",
+            "type": "integer"
+          },
+          "videos": {
+            "title": "Videos",
+            "type": "integer"
+          },
+          "voice": {
+            "title": "Voice",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "voice",
+          "images",
+          "videos"
+        ],
+        "title": "EcomTalkQuoteParts",
+        "type": "object"
+      },
+      "EcomTalkScene": {
+        "additionalProperties": false,
+        "properties": {
+          "can_change": {
+            "title": "Can Change",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "text",
+          "can_change"
+        ],
+        "title": "EcomTalkScene",
+        "type": "object"
+      },
+      "EcomTalkScript": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "chars": {
+            "title": "Chars",
+            "type": "integer"
+          },
+          "chars_max": {
+            "title": "Chars Max",
+            "type": "integer"
+          },
+          "chars_min": {
+            "title": "Chars Min",
+            "type": "integer"
+          },
+          "dense_text": {
+            "title": "Dense Text",
+            "type": "boolean"
+          },
+          "hand": {
+            "title": "Hand",
+            "type": "string"
+          },
+          "light": {
+            "title": "Light",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/EcomTalkLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "product_word": {
+            "title": "Product Word",
+            "type": "string"
+          },
+          "rewrites_left": {
+            "default": 0,
+            "title": "Rewrites Left",
+            "type": "integer"
+          },
+          "scene": {
+            "$ref": "#/components/schemas/EcomTalkScene"
+          },
+          "subtitles": {
+            "title": "Subtitles",
+            "type": "boolean"
+          },
+          "target_seconds": {
+            "title": "Target Seconds",
+            "type": "integer"
+          },
+          "use_scene": {
+            "title": "Use Scene",
+            "type": "string"
+          },
+          "voice": {
+            "title": "Voice",
+            "type": "string"
+          },
+          "warnings": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "category",
+          "dense_text",
+          "target_seconds",
+          "chars",
+          "chars_min",
+          "chars_max",
+          "scene",
+          "use_scene",
+          "light",
+          "hand",
+          "product_word",
+          "voice",
+          "subtitles",
+          "lines"
+        ],
+        "title": "EcomTalkScript",
+        "type": "object"
+      },
+      "EcomTalkScriptRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "change": {
+            "enum": [
+              "rewrite",
+              "scene"
+            ],
+            "title": "Change",
+            "type": "string"
+          }
+        },
+        "required": [
+          "change"
+        ],
+        "title": "EcomTalkScriptRequest",
+        "type": "object"
+      },
+      "EcomTalkSettingsUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "subtitles": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitles"
+          },
+          "voice": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voice"
+          }
+        },
+        "title": "EcomTalkSettingsUpdate",
+        "type": "object"
+      },
       "EcomVideoCatalog": {
         "additionalProperties": false,
         "properties": {
@@ -6407,6 +6817,14 @@
           "enabled": {
             "title": "Enabled",
             "type": "boolean"
+          },
+          "features": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/EcomVideoFeature"
+            },
+            "title": "Features",
+            "type": "array"
           },
           "film_types": {
             "default": [],
@@ -6453,6 +6871,14 @@
             },
             "title": "Video Models",
             "type": "array"
+          },
+          "voices": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/EcomVideoVoice"
+            },
+            "title": "Voices",
+            "type": "array"
           }
         },
         "required": [
@@ -6464,6 +6890,53 @@
           "max_shots"
         ],
         "title": "EcomVideoCatalog",
+        "type": "object"
+      },
+      "EcomVideoFeature": {
+        "additionalProperties": false,
+        "properties": {
+          "default_seconds": {
+            "title": "Default Seconds",
+            "type": "integer"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "max_images": {
+            "title": "Max Images",
+            "type": "integer"
+          },
+          "seconds": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Seconds",
+            "type": "array"
+          },
+          "summary": {
+            "default": "",
+            "title": "Summary",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "default_seconds",
+          "max_images",
+          "enabled"
+        ],
+        "title": "EcomVideoFeature",
         "type": "object"
       },
       "EcomVideoModelCaps": {
@@ -6681,6 +7154,17 @@
             "title": "Created At",
             "type": "string"
           },
+          "feature": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feature"
+          },
           "final_error": {
             "anyOf": [
               {
@@ -6723,7 +7207,8 @@
             "enum": [
               "benchmark",
               "auto",
-              "single"
+              "single",
+              "talk"
             ],
             "title": "Mode",
             "type": "string"
@@ -6750,6 +7235,16 @@
           "plan_status": {
             "title": "Plan Status",
             "type": "string"
+          },
+          "produce": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EcomTalkProduce"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "product": {
             "additionalProperties": true,
@@ -6789,6 +7284,16 @@
             "default": "",
             "title": "Scenario Title",
             "type": "string"
+          },
+          "script": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EcomTalkScript"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "settings": {
             "additionalProperties": true,
@@ -6868,7 +7373,8 @@
             "enum": [
               "benchmark",
               "auto",
-              "single"
+              "single",
+              "talk"
             ],
             "title": "Mode",
             "type": "string"
@@ -7104,6 +7610,25 @@
             "title": "Image Status",
             "type": "string"
           },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "lines": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
           "position": {
             "title": "Position",
             "type": "integer"
@@ -7126,6 +7651,17 @@
           "role": {
             "title": "Role",
             "type": "string"
+          },
+          "scale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scale"
           },
           "seconds": {
             "title": "Seconds",
@@ -7361,6 +7897,41 @@
           "template_id"
         ],
         "title": "EcomVideoTemplateRequest",
+        "type": "object"
+      },
+      "EcomVideoVoice": {
+        "additionalProperties": false,
+        "properties": {
+          "gender": {
+            "title": "Gender",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "preview_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Url"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "gender"
+        ],
+        "title": "EcomVideoVoice",
         "type": "object"
       },
       "EcommerceAccountCreateRequest": {
@@ -29378,6 +29949,267 @@
         ]
       }
     },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/projects/{project_id}/produce": {
+      "post": {
+        "description": "一键生成：一次预扣全部，之后不用再操作。阶段失败后的「重新生成」也是它。",
+        "operationId": "produce_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__produce_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EcomVideoProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Produce",
+        "tags": [
+          "ecom-video"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/projects/{project_id}/quote": {
+      "get": {
+        "description": "「生成视频」要多少积分（配音 + 还没出的首帧 + 还没出的视频）。不落库。",
+        "operationId": "quote_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__quote_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EcomTalkQuote"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Quote",
+        "tags": [
+          "ecom-video"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/projects/{project_id}/script": {
+      "post": {
+        "description": "重写一版（换话术组合）或换场景（下一个推荐场景）。不扣积分，合计最多 10 次。",
+        "operationId": "rewrite_script_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__script_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EcomTalkScriptRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EcomVideoProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Rewrite Script",
+        "tags": [
+          "ecom-video"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/projects/{project_id}/script/lines/{index}": {
+      "patch": {
+        "description": "改一句口播：只改文字；超出字数只提醒（``script.warnings``），不拦。",
+        "operationId": "update_line_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__script_lines__index__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "index",
+            "required": true,
+            "schema": {
+              "title": "Index",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EcomTalkLineUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EcomVideoProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Update Line",
+        "tags": [
+          "ecom-video"
+        ]
+      }
+    },
     "/api/v1/ecom-video/workspaces/{workspace_id}/projects/{project_id}/shots": {
       "post": {
         "operationId": "add_shot_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__shots_post",
@@ -29784,6 +30616,74 @@
           }
         ],
         "summary": "Generate Video",
+        "tags": [
+          "ecom-video"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/projects/{project_id}/talk": {
+      "patch": {
+        "description": "配音和字幕开关。成片已出时：换音色 = 重配音 + 重合成（预扣一笔配音）；\n开关字幕 = 重合成（不扣）。都不重出视频。",
+        "operationId": "update_talk_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__talk_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EcomTalkSettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EcomVideoProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Update Talk",
         "tags": [
           "ecom-video"
         ]
@@ -30771,6 +31671,64 @@
         "summary": "Create Replicate",
         "tags": [
           "ecom-reference"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/talk/projects": {
+      "post": {
+        "description": "建手持讲解项目并开始写口播稿（不扣积分）。",
+        "operationId": "create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EcomVideoProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Create Talk",
+        "tags": [
+          "ecom-video"
         ]
       }
     },

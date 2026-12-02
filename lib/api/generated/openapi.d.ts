@@ -1675,6 +1675,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/projects/{project_id}/produce": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Produce
+         * @description 一键生成：一次预扣全部，之后不用再操作。阶段失败后的「重新生成」也是它。
+         */
+        post: operations["produce_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__produce_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/projects/{project_id}/quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Quote
+         * @description 「生成视频」要多少积分（配音 + 还没出的首帧 + 还没出的视频）。不落库。
+         */
+        get: operations["quote_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__quote_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/projects/{project_id}/script": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rewrite Script
+         * @description 重写一版（换话术组合）或换场景（下一个推荐场景）。不扣积分，合计最多 10 次。
+         */
+        post: operations["rewrite_script_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__script_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/projects/{project_id}/script/lines/{index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Line
+         * @description 改一句口播：只改文字；超出字数只提醒（``script.warnings``），不拦。
+         */
+        patch: operations["update_line_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__script_lines__index__patch"];
+        trace?: never;
+    };
     "/api/v1/ecom-video/workspaces/{workspace_id}/projects/{project_id}/shots": {
         parameters: {
             query?: never;
@@ -1762,6 +1842,27 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/projects/{project_id}/talk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Talk
+         * @description 配音和字幕开关。成片已出时：换音色 = 重配音 + 重合成（预扣一笔配音）；
+         *     开关字幕 = 重合成（不扣）。都不重出视频。
+         */
+        patch: operations["update_talk_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__talk_patch"];
         trace?: never;
     };
     "/api/v1/ecom-video/workspaces/{workspace_id}/projects/{project_id}/videos": {
@@ -2016,6 +2117,26 @@ export interface paths {
          * @description 爆款复刻：对标视频 + 商品图 + 创作需求 → 映射成我的分镜。
          */
         post: operations["create_replicate_api_v1_ecom_video_workspaces__workspace_id__reference_replicate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/talk/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Talk
+         * @description 建手持讲解项目并开始写口播稿（不扣积分）。
+         */
+        post: operations["create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7034,7 +7155,7 @@ export interface components {
              * Mode
              * @enum {string}
              */
-            mode: "benchmark" | "auto" | "single";
+            mode: "benchmark" | "auto" | "single" | "talk";
             /**
              * Name
              * @default
@@ -7147,6 +7268,35 @@ export interface components {
              * @default
              */
             video_model: string;
+        };
+        /** Body_create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post */
+        Body_create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post: {
+            /**
+             * Feature
+             * @default handheld
+             */
+            feature: string;
+            /** Images */
+            images: string[];
+            /** Name */
+            name: string;
+            /** Points */
+            points: string;
+            /**
+             * Price
+             * @default
+             */
+            price: string;
+            /**
+             * Seconds
+             * @default 30
+             */
+            seconds: number;
+            /**
+             * Voice
+             * @default
+             */
+            voice: string;
         };
         /** Body_upload_asset_api_v1_gen_workspaces__workspace_id__assets_post */
         Body_upload_asset_api_v1_gen_workspaces__workspace_id__assets_post: {
@@ -8546,12 +8696,135 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** EcomTalkLine */
+        EcomTalkLine: {
+            /** Action */
+            action: string;
+            /** End */
+            end?: number | null;
+            /** Index */
+            index: number;
+            /** Shot */
+            shot: number;
+            /** Start */
+            start?: number | null;
+            /** Tag */
+            tag: string;
+            /** Text */
+            text: string;
+        };
+        /** EcomTalkLineUpdate */
+        EcomTalkLineUpdate: {
+            /** Text */
+            text: string;
+        };
+        /** EcomTalkProduce */
+        EcomTalkProduce: {
+            /** Error */
+            error?: string | null;
+            /** Failed Stage */
+            failed_stage?: string | null;
+            /** Slow Seconds */
+            slow_seconds?: number | null;
+            /** Stage */
+            stage: string;
+            /** Started At */
+            started_at?: string | null;
+            /** Typical Seconds */
+            typical_seconds?: number | null;
+        };
+        /** EcomTalkQuote */
+        EcomTalkQuote: {
+            /** Credits */
+            credits: number;
+            parts: components["schemas"]["EcomTalkQuoteParts"];
+        };
+        /** EcomTalkQuoteParts */
+        EcomTalkQuoteParts: {
+            /** Images */
+            images: number;
+            /** Videos */
+            videos: number;
+            /** Voice */
+            voice: number;
+        };
+        /** EcomTalkScene */
+        EcomTalkScene: {
+            /** Can Change */
+            can_change: boolean;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Text */
+            text: string;
+        };
+        /** EcomTalkScript */
+        EcomTalkScript: {
+            /** Category */
+            category: string;
+            /** Chars */
+            chars: number;
+            /** Chars Max */
+            chars_max: number;
+            /** Chars Min */
+            chars_min: number;
+            /** Dense Text */
+            dense_text: boolean;
+            /** Hand */
+            hand: string;
+            /** Light */
+            light: string;
+            /** Lines */
+            lines: components["schemas"]["EcomTalkLine"][];
+            /** Product Word */
+            product_word: string;
+            /**
+             * Rewrites Left
+             * @default 0
+             */
+            rewrites_left: number;
+            scene: components["schemas"]["EcomTalkScene"];
+            /** Subtitles */
+            subtitles: boolean;
+            /** Target Seconds */
+            target_seconds: number;
+            /** Use Scene */
+            use_scene: string;
+            /** Voice */
+            voice: string;
+            /**
+             * Warnings
+             * @default []
+             */
+            warnings: string[];
+        };
+        /** EcomTalkScriptRequest */
+        EcomTalkScriptRequest: {
+            /**
+             * Change
+             * @enum {string}
+             */
+            change: "rewrite" | "scene";
+        };
+        /** EcomTalkSettingsUpdate */
+        EcomTalkSettingsUpdate: {
+            /** Subtitles */
+            subtitles?: boolean | null;
+            /** Voice */
+            voice?: string | null;
+        };
         /** EcomVideoCatalog */
         EcomVideoCatalog: {
             /** Aspects */
             aspects: string[];
             /** Enabled */
             enabled: boolean;
+            /**
+             * Features
+             * @default []
+             */
+            features: components["schemas"]["EcomVideoFeature"][];
             /**
              * Film Types
              * @default []
@@ -8575,6 +8848,34 @@ export interface components {
             shot_templates: components["schemas"]["EcomVideoShotTemplate"][];
             /** Video Models */
             video_models: components["schemas"]["EcomVideoModelOption"][];
+            /**
+             * Voices
+             * @default []
+             */
+            voices: components["schemas"]["EcomVideoVoice"][];
+        };
+        /** EcomVideoFeature */
+        EcomVideoFeature: {
+            /** Default Seconds */
+            default_seconds: number;
+            /** Enabled */
+            enabled: boolean;
+            /** Id */
+            id: string;
+            /** Max Images */
+            max_images: number;
+            /**
+             * Seconds
+             * @default []
+             */
+            seconds: number[];
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+            /** Title */
+            title: string;
         };
         /**
          * EcomVideoModelCaps
@@ -8698,6 +8999,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Feature */
+            feature?: string | null;
             /** Final Error */
             final_error: string | null;
             /** Final File */
@@ -8715,7 +9018,7 @@ export interface components {
              * Mode
              * @enum {string}
              */
-            mode: "benchmark" | "auto" | "single";
+            mode: "benchmark" | "auto" | "single" | "talk";
             /**
              * Notes
              * @default []
@@ -8725,6 +9028,7 @@ export interface components {
             plan_error: string | null;
             /** Plan Status */
             plan_status: string;
+            produce?: components["schemas"]["EcomTalkProduce"] | null;
             /** Product */
             product: {
                 [key: string]: unknown;
@@ -8740,6 +9044,7 @@ export interface components {
              * @default
              */
             scenario_title: string;
+            script?: components["schemas"]["EcomTalkScript"] | null;
             /** Settings */
             settings: {
                 [key: string]: unknown;
@@ -8773,7 +9078,7 @@ export interface components {
              * Mode
              * @enum {string}
              */
-            mode: "benchmark" | "auto" | "single";
+            mode: "benchmark" | "auto" | "single" | "talk";
             /** Plan Status */
             plan_status: string;
             /**
@@ -8855,6 +9160,13 @@ export interface components {
             image_prompt: string;
             /** Image Status */
             image_status: string;
+            /** Kind */
+            kind?: string | null;
+            /**
+             * Lines
+             * @default []
+             */
+            lines: number[];
             /** Position */
             position: number;
             /** Reference Frame */
@@ -8863,6 +9175,8 @@ export interface components {
             reference_note: string;
             /** Role */
             role: string;
+            /** Scale */
+            scale?: string | null;
             /** Seconds */
             seconds: number;
             /** Video Error */
@@ -8919,6 +9233,17 @@ export interface components {
         EcomVideoTemplateRequest: {
             /** Template Id */
             template_id: string;
+        };
+        /** EcomVideoVoice */
+        EcomVideoVoice: {
+            /** Gender */
+            gender: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Preview Url */
+            preview_url?: string | null;
         };
         /** EcommerceAccountCreateRequest */
         EcommerceAccountCreateRequest: {
@@ -17954,6 +18279,143 @@ export interface operations {
             };
         };
     };
+    produce_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__produce_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EcomVideoProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    quote_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__quote_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EcomTalkQuote"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rewrite_script_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__script_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EcomTalkScriptRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EcomVideoProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_line_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__script_lines__index__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                index: number;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EcomTalkLineUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EcomVideoProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     add_shot_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__shots_post: {
         parameters: {
             query?: never;
@@ -18138,6 +18600,42 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EcomVideoProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_talk_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__talk_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EcomTalkSettingsUpdate"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -18712,6 +19210,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RefProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EcomVideoProject"];
                 };
             };
             /** @description Validation Error */

@@ -10390,6 +10390,11 @@ export interface components {
         /** GenJob */
         GenJob: {
             /**
+             * Auto Retries
+             * @default 0
+             */
+            auto_retries: number;
+            /**
              * Created At
              * Format: date-time
              */

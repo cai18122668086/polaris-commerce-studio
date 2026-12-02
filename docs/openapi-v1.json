@@ -11692,6 +11692,11 @@
       "GenJob": {
         "additionalProperties": false,
         "properties": {
+          "auto_retries": {
+            "default": 0,
+            "title": "Auto Retries",
+            "type": "integer"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",

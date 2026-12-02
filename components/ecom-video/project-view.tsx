@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUpRight, CircleAlert, Clapperboard, Copy, Download, LoaderCircle, Plus, RefreshCw, Trash2, Wand2, Waypoints, X } from "lucide-react";
 import { projectBusy, type EcomCatalog, type EcomProject, type EcomShot, type EcomVideoApi, type PolishKind } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
-import { busyNote, chainReady, chainedShot, optionsWithCurrent, projectProgress, shotError, shotFailed, shotWorking, singleStatus, stageLabel, waitKind } from "@/features/ecom-video/rules";
+import { busyNote, chainReady, chainedShot, modelBlock, modelLine, optionsWithCurrent, projectProgress, shotError, shotFailed, shotWorking, singleStatus, stageLabel, waitKind } from "@/features/ecom-video/rules";
 import { useWaitClock } from "@/features/ecom-video/wait-clock";
 import { DIGITAL_HUMAN_ROUTE, OPEN_IN_CANVAS_READY } from "./sections";
 import styles from "./ecom-video.module.css";
@@ -178,7 +178,13 @@ function Inspector({ shot, index, previous, project, catalog, api, run, elapsed,
       </div>}
       {!single && <div className={styles.pair}>
         <label><span>时长</span><select value={seconds} disabled={locked} onChange={event => guarded(() => api.updateShot(project.id, shot.id, { seconds: Number(event.target.value) }))}>{model?.seconds.map(item => <option key={item} value={item}>{item} 秒</option>)}</select></label>
-        <label><span>视频模型</span><select value={shot.video_model} disabled={locked} onChange={event => guarded(() => api.updateShot(project.id, shot.id, { video_model: event.target.value }))}>{optionsWithCurrent(catalog.video_models, shot.video_model).map(item => <option key={item.id} value={item.id} disabled={item.retired}>{item.label}</option>)}</select></label>
+        <label><span>视频模型</span><select value={shot.video_model} disabled={locked} onChange={event => guarded(() => api.updateShot(project.id, shot.id, { video_model: event.target.value }))}>{optionsWithCurrent(catalog.video_models, shot.video_model).map(item => {
+          // 这一镜用不了的模型置灰并写明原因（接上一镜要能收本机首帧；其余镜头要收分镜图作首帧）
+          const option = catalog.video_models.find(entry => entry.id === item.id);
+          const reason = option && item.id !== shot.video_model ? modelBlock(option, chained ? { chained: true } : { firstFrame: true }) : "";
+          return <option key={item.id} value={item.id} disabled={item.retired || Boolean(reason)}>{reason ? `${item.label}（${reason}）` : item.label}</option>;
+        })}</select></label>
+        {model?.id === shot.video_model && <p className={`${styles.hint} ${styles.pairNote}`}>{modelLine(model)}</p>}
       </div>}
       {!single && <ChainSwitch shot={shot} index={index} previous={previous} model={model} locked={locked} onChange={on => guarded(() => api.updateShot(project.id, shot.id, { chain_previous: on }))} />}
       {!single && !chained && templates.length > 0 && <div className={styles.templateRow}>

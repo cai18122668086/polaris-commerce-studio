@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  acceptImages, busyNote, cardStatus, chainReady, chainedShot, missingInput, modelFor, nearest, optionsWithCurrent,
+  acceptImages, busyNote, cardStatus, chainReady, chainedShot, missingInput, nearest, optionsWithCurrent,
+  audioBlock, modelBlock, modelLine, priceText, secondsBlock, secondsFor, secondsHint, secondsText, uploadFrameBlock,
   tickClock, waitKind, elapsedSince, MINUTE,
   projectProgress, shotCountFor, shotError, singleStatus, stageLabel,
 } from "../features/ecom-video/rules.ts";
@@ -50,7 +51,7 @@ test("进度：分镜图都没出、也没有接上一镜时不能出片", () =>
 test("镜头状态文案与失败原因", () => {
   assert.equal(stageLabel(shot({ video_status: "waiting" })), "等上一镜出片");
   assert.equal(stageLabel(shot({ video_status: "running", video_stage: "queued" })), "排队中");
-  assert.match(stageLabel(shot({ video_status: "running", video_stage: "generating" })), /视频生成中/);
+  assert.equal(stageLabel(shot({ video_status: "running", video_stage: "generating" })), "视频生成中", "不写某个模型的分钟数");
   assert.equal(stageLabel(shot({ image_status: "running" })), "正在出分镜图");
   assert.equal(shotError(shot({ video_status: "failed", video_error: "积分不足，已退回" })), "积分不足，已退回");
   assert.match(shotError(shot({ video_status: "failed" })), /可以重试/);
@@ -73,16 +74,52 @@ test("生成历史卡片：部分出片显示段数，自由创作不显示段�
   assert.equal(cardStatus({ final_status: "ready", plan_status: "planned", mode: "auto" }).label, "已出片", "旧接口没有 status 时按成片状态推断");
 });
 
-test("创作框：模型按 catalog 顺序取第一个支持该时长的", () => {
-  const models = [
-    { id: "muse-video", seconds: [4, 5, 8, 10], local_frames: true },
-    { id: "Muse-15秒", seconds: [15], local_frames: false },
-    { id: "Muse-30秒", seconds: [30], local_frames: false },
-  ];
-  assert.equal(modelFor(models, 5).id, "muse-video");
-  assert.equal(modelFor(models, 15).id, "Muse-15秒");
-  assert.equal(modelFor(models, 7).id, "muse-video", "没有合适的就退回 catalog 第一个（默认模型）");
-  assert.equal(modelFor([{ id: "b", seconds: [5] }, { id: "a", seconds: [5], local_frames: true }], 5).id, "b", "不再绕过 catalog 顺序");
+// 夹具里的模型名是任意的：规则只看 seconds / caps / local_frames / credits
+const caps = (over = {}) => ({ text_only: true, first_frame: true, last_frame: false, max_ref_images: 0, max_ref_videos: 0, max_ref_audios: 0, audio_out: true, ...over });
+const local = { id: "m-local", label: "甲", note: "约 2 分钟/条", seconds: [3, 4, 5, 6, 8, 10], local_frames: true, caps: caps(), credits: { base: 0, per_second: 2, per_item: 0 } };
+const hosted = { id: "m-hosted", label: "乙", note: "", seconds: [15], local_frames: false, caps: caps(), credits: { base: 0, per_second: 1, per_item: 0 } };
+const mute = { id: "m-mute", label: "丙", note: "", seconds: [5, 10], local_frames: true, caps: caps({ audio_out: false, last_frame: true }), credits: { base: 10, per_second: 3, per_item: 0 } };
+const textOnly = { id: "m-text", label: "丁", note: "", seconds: [5], local_frames: true, caps: caps({ first_frame: false }) };
+const legacy = { id: "m-old", label: "戊", note: "", seconds: [5], local_frames: false };
+
+test("模型说明：时长与单价都来自 catalog", () => {
+  assert.equal(secondsText([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), "1–10 秒");
+  assert.equal(secondsText([10, 4, 5, 6, 8]), "4、5、6、8、10 秒");
+  assert.equal(secondsText([15]), "15 秒");
+  assert.equal(priceText(local.credits), "2 积分/秒");
+  assert.equal(priceText(mute.credits), "起步 10 积分 + 3 积分/秒");
+  assert.equal(priceText({ base: 0, per_second: 0, per_item: 0 }), "", "还没定价不显示");
+  assert.equal(priceText(undefined), "");
+  assert.equal(modelLine(local), "约 2 分钟/条 · 可选 3、4、5、6、8、10 秒 · 2 积分/秒");
+  assert.equal(modelLine(hosted), "可选 15 秒 · 1 积分/秒");
+});
+
+test("模型不支持的选项置灰并说明原因（按能力，不按名字）", () => {
+  const models = [local, hosted, mute];
+  assert.equal(secondsBlock(local, 5, models), "");
+  assert.equal(secondsBlock(local, 15, models), "甲 没有 15 秒档，换成 乙 可选");
+  assert.equal(secondsBlock(hosted, 7, models), "乙 没有 7 秒档");
+  assert.equal(secondsHint(hosted, [5, 8, 15, 30], models), "乙 只有 15 秒；5、8 秒换成 甲；30 秒暂时没有模型可选。");
+  assert.equal(secondsHint(local, [5, 8], models), "", "都有时不提示");
+  assert.equal(audioBlock(local), "");
+  assert.equal(audioBlock(mute), "丙 不出声音，只能静音");
+  assert.equal(audioBlock(legacy), "", "登记表查不到的模型不置灰");
+  assert.equal(uploadFrameBlock(local), "");
+  assert.match(uploadFrameBlock(hosted), /乙 只收线上图片地址/);
+  assert.equal(uploadFrameBlock(textOnly), "丁 不收首帧图");
+  assert.equal(modelBlock(textOnly, { firstFrame: true }), "不收首帧图");
+  assert.equal(modelBlock(textOnly, {}), "");
+  assert.equal(modelBlock(hosted, { chained: true }), "不能接上一镜");
+  assert.equal(modelBlock(hosted, { firstFrame: true }), "");
+  assert.equal(modelBlock(legacy, { firstFrame: true }), "");
+});
+
+test("换模型：时长没有的档换到最接近的，候选档优先", () => {
+  assert.equal(secondsFor(local, 5), 5);
+  assert.equal(secondsFor(hosted, 5), 15);
+  assert.equal(secondsFor(local, 15), 10);
+  assert.equal(secondsFor(local, 7, [4, 5, 6, 8, 10, 15]), 6, "7 秒不在候选里，取候选里最近的");
+  assert.equal(secondsFor(undefined, 9), 9);
   assert.equal(nearest([4, 5, 8, 10], 7), 8);
   assert.equal(shotCountFor(20, 5, 12), 4);
   assert.equal(shotCountFor(60, 4, 12), 12);
@@ -116,9 +153,9 @@ test("下拉框：老项目用过的下线模型补成「已下线」项", () =>
 test("等待文案随时长变化：自动重提期间不会一句话停 5 分钟", () => {
   const video = shot({ image_status: "ready", video_status: "running", video_stage: "generating" });
   const queued = shot({ image_status: "ready", video_status: "running", video_stage: "queued" });
-  assert.equal(stageLabel(video, 0), "视频生成中，通常 2–4 分钟");
+  assert.equal(stageLabel(video, 0), "视频生成中");
   assert.equal(stageLabel(queued, 30_000), "排队中");
-  assert.equal(stageLabel(video, 2 * MINUTE + 5000), "视频生成中，通常 2–4 分钟 · 已等 2 分钟");
+  assert.equal(stageLabel(video, 2 * MINUTE + 5000), "视频生成中 · 已等 2 分钟");
   assert.equal(stageLabel(queued, 4 * MINUTE), "线路繁忙，正在自动重试 · 已等 4 分钟", "重提时 stage 会回到 queued，文案仍按总时长");
   assert.match(stageLabel(video, 9 * MINUTE), /比平时慢，仍在自动重试 · 已等 9 分钟，可以先离开/);
   assert.equal(stageLabel(shot({ image_status: "running" }), 5 * MINUTE), "出图线路繁忙，仍在生成 · 已等 5 分钟");

@@ -2134,7 +2134,8 @@ export interface paths {
         put?: never;
         /**
          * Create Talk
-         * @description 建手持讲解项目并开始写口播稿（不扣积分）。
+         * @description 建项目并开始写口播稿（不扣积分）。``feature`` 决定用哪套规则；``gender``
+         *     只有穿搭上身用（模特的性别，默认女），手持讲解忽略它。
          */
         post: operations["create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post"];
         delete?: never;
@@ -7276,6 +7277,11 @@ export interface components {
              * @default handheld
              */
             feature: string;
+            /**
+             * Gender
+             * @default
+             */
+            gender: string;
             /** Images */
             images: string[];
             /** Name */

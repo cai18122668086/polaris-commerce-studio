@@ -47,6 +47,7 @@ IMAGE = "gen_image"
 VIDEO = "gen_video"
 DEFAULT_IMAGE_MODEL = "gpt-image-2"
 DEFAULT_VIDEO_MODEL = "muse-video"
+AUTO_RETRIES = 2  # 上游文字回复式拒绝：同一镜头最多自动重提几次
 
 
 # ------------------------------------------------------------------ models
@@ -219,6 +220,13 @@ def after_change(
         logger.exception(
             "gen project billing hook failed project=%s shots=%s", project_id, shot_ids
         )
+
+
+def bump_retry(session: Session, shot_id: str) -> int | None:
+    """One automatic resubmission of this shot's clip (see ``gen_billing``)."""
+    return billing.bump_retries(
+        session, shot_id, owner_type=OWNER_TYPE, action=VIDEO, limit=AUTO_RETRIES
+    )
 
 
 def release_shots(session: Session, shot_ids: list[str]) -> None:

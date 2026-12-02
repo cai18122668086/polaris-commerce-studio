@@ -386,7 +386,9 @@ def test_concurrency_limit_keeps_the_rest_queued(gen):
 
 def test_provider_failure_refunds(gen, monkeypatch):
     client, engine, root, workspace = gen
-    monkeypatch.setattr(gen_provider, "video_status", lambda *a, **k: "failed")
+    monkeypatch.setattr(
+        gen_provider, "video_result", lambda *a, **k: gen_provider.VideoState("failed")
+    )
     job = client.post(root + "/jobs", json=video_body()).json()
     drive(client, engine)
     failed = client.get(root + f"/jobs/{job['id']}").json()
@@ -433,7 +435,9 @@ def test_download_504_is_retried_on_a_later_round(gen, monkeypatch):
 
 def test_timeout_fails_and_refunds(gen, monkeypatch):
     client, engine, root, workspace = gen
-    monkeypatch.setattr(gen_provider, "video_status", lambda *a, **k: "pending")
+    monkeypatch.setattr(
+        gen_provider, "video_result", lambda *a, **k: gen_provider.VideoState("pending")
+    )
     job = client.post(root + "/jobs", json=video_body()).json()
     drive(client, engine, rounds=2)
     assert client.get(root + f"/jobs/{job['id']}").json()["status"] == "running"
@@ -723,3 +727,61 @@ def test_first_frame_is_cropped_when_close_and_padded_when_far(tmp_path):
     with Image.open(out) as image:
         assert image.size == (720, 1280)
         assert image.getpixel((360, 5))[1] > 90  # 没有补边
+
+
+TEXT_REPLY = gen_provider.VideoState(
+    "failed", "upstream_text_reply", "这个视频我没能生成出来。换个拍法我可以帮你做"
+)
+
+
+def answers(monkeypatch, *states):
+    """The channel answers each status query with the next state (last repeats)."""
+    queue = list(states)
+    submits = []
+    real = gen_provider.submit_video
+
+    def submit(*args, **kwargs):
+        submits.append(1)
+        return real(*args, **kwargs)
+
+    def result(*args, **kwargs):
+        return queue.pop(0) if len(queue) > 1 else queue[0]
+
+    monkeypatch.setattr(gen_provider, "video_result", result)
+    monkeypatch.setattr(gen_provider, "submit_video", submit)
+    return submits
+
+
+def test_text_reply_refusal_is_resubmitted_and_charged_once(gen, monkeypatch):
+    client, engine, root, workspace = gen
+    submits = answers(monkeypatch, TEXT_REPLY, gen_provider.VideoState("done"))
+    job = client.post(root + "/jobs", json=video_body()).json()
+    drive(client, engine, rounds=6)
+    done = client.get(root + f"/jobs/{job['id']}").json()
+    assert done["status"] == "ready", done
+    assert len(submits) == 2
+    assert account(client, workspace) == (990, 0)
+    assert ledger(client, workspace) == [("reserve", 0, 10), ("settle", -10, -10)]
+
+
+def test_text_reply_three_times_fails_and_refunds(gen, monkeypatch):
+    client, engine, root, workspace = gen
+    submits = answers(monkeypatch, TEXT_REPLY)
+    job = client.post(root + "/jobs", json=video_body()).json()
+    drive(client, engine, rounds=10)
+    failed = client.get(root + f"/jobs/{job['id']}").json()
+    assert failed["status"] == "failed"
+    assert "连续几次没有生成成功" in failed["error"]
+    assert len(submits) == 3  # 第一次 + 自动重提 2 次
+    assert account(client, workspace) == (1000, 0)
+
+
+def test_other_channel_failures_are_not_resubmitted(gen, monkeypatch):
+    client, engine, root, _ = gen
+    submits = answers(
+        monkeypatch, gen_provider.VideoState("failed", "content_violation", "违规")
+    )
+    job = client.post(root + "/jobs", json=video_body()).json()
+    drive(client, engine)
+    failed = client.get(root + f"/jobs/{job['id']}").json()
+    assert failed["error_code"] == "GEN_GENERATION_FAILED" and len(submits) == 1

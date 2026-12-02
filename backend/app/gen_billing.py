@@ -297,3 +297,30 @@ def available(session: Session, workspace_id: str) -> int | None:
     if account is None:
         return None
     return int(account.balance_credits) - int(account.reserved_credits)
+
+
+def bump_retries(
+    session: Session,
+    owner_id: str,
+    *,
+    owner_type: str = OWNER_TYPE,
+    action: str | None = None,
+    limit: int,
+) -> int | None:
+    """Count one automatic resubmission on the live hold; None once used up.
+
+    The counter lives on the hold, so a resubmission is never charged again
+    and a manual retry (a new hold) starts from zero. Without a hold (credits
+    off, or a free model) there is nothing to count against: no auto retry.
+    """
+    reservation = active_hold(session, owner_id, owner_type=owner_type, action=action)
+    if reservation is None:
+        return None
+    snapshot = dict(reservation.pricing_snapshot or {})
+    used = int(snapshot.get("auto_retries") or 0)
+    if used >= limit:
+        return None
+    snapshot["auto_retries"] = used + 1
+    reservation.pricing_snapshot = snapshot
+    session.flush()
+    return used + 1

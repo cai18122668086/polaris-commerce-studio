@@ -188,10 +188,18 @@ class EcomVideoEngine:
                     video_lease_until=_now() + POLL_EVERY,
                 )
                 return
-            state = provider.video_status(
+            result = provider.video_result(
                 self.settings, task_id, str(snapshot["model"]), ref=shot_id
             )
+            state = result.state
             if state == "failed":
+                if result.code == provider.TEXT_REPLY:
+                    if self._auto_retry(shot_id, task_id):
+                        return
+                    raise EcomVideoError(
+                        "ECOM_VIDEO_GENERATION_FAILED",
+                        "这个镜头连续几次没有生成成功，可以改一下画面描述（比如少一点人物动作）再试。",
+                    )
                 raise EcomVideoError(
                     "ECOM_VIDEO_GENERATION_FAILED",
                     "这个镜头没有生成成功，可以直接重试，或改一下画面描述再试。",
@@ -249,6 +257,43 @@ class EcomVideoEngine:
                 return
         # 这一镜有了结果：等着「接上一镜」的下一镜可以取尾帧开始，或随之失败
         pipeline.release_chain(self.factory, self.settings, project_id)
+
+    def _auto_retry(self, shot_id: str, task_id: str) -> bool:
+        """Resubmit a clip the upstream model refused with a text reply.
+
+        Clears the task so the next tick submits the shot again (same hold, no
+        new charge). False once ``AUTO_RETRIES`` are used up.
+        """
+        shot = EcomVideoShotRecord
+        with self.factory() as session:
+            attempt = project_billing.bump_retry(session, shot_id)
+            if attempt is None:
+                return False
+            reset = session.execute(
+                update(shot)
+                .where(
+                    shot.id == shot_id,
+                    shot.video_status == "running",
+                    shot.video_task_id == task_id,
+                )
+                .values(
+                    video_task_id=None,
+                    video_lease_until=None,
+                    video_started_at=_now(),
+                )
+                .execution_options(synchronize_session=False)
+            )
+            if reset.rowcount != 1:  # type: ignore[attr-defined]
+                session.rollback()  # 用户已取消或重新发起：什么都不做
+                return True
+            session.commit()
+        logger.info(
+            "ecom video auto resubmit shot=%s task=%s attempt=%s",
+            shot_id,
+            task_id,
+            attempt,
+        )
+        return True
 
     def _write(
         self,

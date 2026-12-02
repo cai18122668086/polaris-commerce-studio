@@ -58,7 +58,9 @@ def assets(app):
 
 def run_clip(app, shot_id, monkeypatch, state="done"):
     """Submit, then poll once with the channel answering ``state``."""
-    monkeypatch.setattr(provider, "video_status", lambda *a, **k: state)
+    monkeypatch.setattr(
+        provider, "video_result", lambda *a, **k: provider.VideoState(state)
+    )
     engine = EcomVideoEngine(app.state.session_factory, app.state.settings)
     engine.step(shot_id)  # 提交
     engine.step(shot_id)  # 查询 → 下载 / 失败
@@ -293,3 +295,97 @@ def test_channel_failure_detail_is_logged(monkeypatch, caplog):
     assert state == "failed"
     line = next(r.getMessage() for r in caplog.records if "task_1" in r.getMessage())
     assert "shot_9" in line and "内容审核未通过" in line and "Bearer" not in line
+    detail = provider.failure_detail(
+        {"status": "failed", "error": {"code": "upstream_text_reply", "message": "m"}}
+    )
+    assert detail == ("upstream_text_reply", "m")
+
+
+TEXT_REPLY = provider.VideoState(
+    "failed", "upstream_text_reply", "这个视频我没能生成出来。换个拍法我可以帮你做"
+)
+
+
+def push(app, shot_id, monkeypatch, *states, steps=8):
+    """Drive one shot: each status query gets the next state (last repeats)."""
+    queue = list(states)
+    submits = []
+    real = provider.submit_video
+
+    def submit(*args, **kwargs):
+        submits.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(
+        provider,
+        "video_result",
+        lambda *a, **k: queue.pop(0) if len(queue) > 1 else queue[0],
+    )
+    monkeypatch.setattr(provider, "submit_video", submit)
+    engine = EcomVideoEngine(app.state.session_factory, app.state.settings)
+    for _ in range(steps):
+        with app.state.session_factory() as session:
+            row = session.get(EcomVideoShotRecord, shot_id)
+            if row.video_status != "running":
+                break
+        engine.step(shot_id)
+    return submits
+
+
+def test_shot_refused_with_a_text_reply_is_resubmitted_once_charged(
+    ecom,  # noqa: F811
+    monkeypatch,
+):
+    client, root, app, *_ = ecom
+    set_balance(app, root, 1000)
+    project = _create(client, root, mode="single", info="杯子在晨光里转一圈").json()
+    shot_id = project["shots"][0]["id"]
+    submits = push(app, shot_id, monkeypatch, TEXT_REPLY, provider.VideoState("done"))
+    shot = project_of(client, root, project["id"])["shots"][0]
+    assert shot["video_status"] == "ready"
+    assert len(submits) == 2
+    assert holds(app) == [("gen_video", "settled", 10)]
+    assert account(app, root) == (990, 0)
+
+
+def test_shot_refused_three_times_fails_refunds_and_manual_retry_starts_over(
+    ecom,  # noqa: F811
+    monkeypatch,
+):
+    client, root, app, *_ = ecom
+    set_balance(app, root, 1000)
+    project = _create(client, root, mode="single", info="杯子在晨光里转一圈").json()
+    shot_id = project["shots"][0]["id"]
+    submits = push(app, shot_id, monkeypatch, TEXT_REPLY)
+    shot = project_of(client, root, project["id"])["shots"][0]
+    assert shot["video_status"] == "failed"
+    assert shot["video_error"] == (
+        "这个镜头连续几次没有生成成功，可以改一下画面描述（比如少一点人物动作）再试。"
+    )
+    assert len(submits) == 3  # 第一次 + 自动重提 2 次
+    assert holds(app) == [("gen_video", "released", 0)]
+    assert account(app, root) == (1000, 0)
+
+    # 用户手动重试：重新预扣，自动重提次数从 0 算
+    path = root + f"/projects/{project['id']}/shots/{shot_id}/video"
+    assert client.post(path).status_code == 200
+    submits = push(app, shot_id, monkeypatch, TEXT_REPLY, provider.VideoState("done"))
+    assert len(submits) == 2
+    assert holds(app) == [("gen_video", "released", 0), ("gen_video", "settled", 10)]
+    assert account(app, root) == (990, 0)
+
+
+def test_other_shot_failures_keep_the_plain_message(ecom, monkeypatch):  # noqa: F811
+    client, root, app, *_ = ecom
+    set_balance(app, root, 1000)
+    project = _create(client, root, mode="single", info="杯子在晨光里转一圈").json()
+    shot_id = project["shots"][0]["id"]
+    submits = push(
+        app, shot_id, monkeypatch, provider.VideoState("failed", "other", "x")
+    )
+    shot = project_of(client, root, project["id"])["shots"][0]
+    assert (
+        shot["video_error"]
+        == "这个镜头没有生成成功，可以直接重试，或改一下画面描述再试。"
+    )
+    assert len(submits) == 1

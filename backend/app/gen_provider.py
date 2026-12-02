@@ -191,9 +191,20 @@ def _submit_error(spec: ModelSpec, text: str) -> EcomVideoError:
     )
 
 
+TEXT_REPLY = legacy.TEXT_REPLY
+VideoState = legacy.VideoState
+
+
 def video_status(
     settings: Settings, spec: ModelSpec, task_id: str, *, ref: str = ""
 ) -> str:
+    """``done`` | ``failed`` | ``pending`` (see ``video_result``)."""
+    return video_result(settings, spec, task_id, ref=ref).state
+
+
+def video_result(
+    settings: Settings, spec: ModelSpec, task_id: str, *, ref: str = ""
+) -> VideoState:
     """``done`` | ``failed`` | ``pending``; 504 and other noise count as pending.
 
     A 5xx is retried twice right away so one gateway hiccup does not cost a
@@ -202,7 +213,7 @@ def video_status(
     if task_id.startswith(MOCK_PREFIX):
         created = float(task_id.split("-")[1])
         ready = time.time() - created >= settings.ecom_video_mock_seconds
-        return "done" if ready else "pending"
+        return VideoState("done" if ready else "pending")
     base, key = _gateway(settings, spec)
     for attempt in range(3):
         try:
@@ -218,26 +229,30 @@ def video_status(
             time.sleep(2 * (attempt + 1))
             continue
         if response.status_code >= 400:
-            return "pending"
+            return VideoState("pending")
         try:
-            status = str(response.json().get("status") or "").lower()
-        except ValueError:
-            return "pending"
+            body = response.json()
+            status = str(body.get("status") or "").lower()
+        except (ValueError, AttributeError):
+            return VideoState("pending")
         if status in DONE:
-            return "done"
+            return VideoState("done")
         if status in FAILED:
-            # 通道判失败：记下它返回的原文，方便排查（响应体里没有密钥）
+            code, message = legacy.failure_detail(body)
+            # 通道判失败：记下它返回的原因，方便排查（响应体里没有密钥）
             logger.warning(
-                "gen video failed by channel ref=%s task=%s model=%s status=%s body=%s",
+                "gen video failed by channel ref=%s task=%s model=%s status=%s "
+                "code=%s message=%s",
                 ref,
                 task_id,
                 spec.id,
                 status,
-                response.text[:800],
+                code,
+                message[:200],
             )
-            return "failed"
-        return "pending"
-    return "pending"
+            return VideoState("failed", code, message)
+        return VideoState("pending")
+    return VideoState("pending")
 
 
 def download_video(

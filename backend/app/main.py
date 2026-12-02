@@ -30,6 +30,7 @@ from .credit_payment_routes import router as credit_payment_router
 from .credit_routes import router as credit_router
 from .database import Base, build_database
 from .ecom_canvas_routes import router as ecom_canvas_router
+from .ecom_ref_routes import router as ecom_ref_router
 from .ecom_video_routes import router as ecom_video_router
 from .ecommerce_account_routes import router as ecommerce_account_router
 from .ecommerce_crawl_tasks import (
@@ -657,6 +658,7 @@ def create_app(
     application.include_router(ecom_video_router)
     application.include_router(gen_router)
     application.include_router(ecom_canvas_router)
+    application.include_router(ecom_ref_router)
     application.include_router(video_editing_router)
     application.include_router(video_editing_native_plan_router)
     application.include_router(video_editing_planning_router)

@@ -332,3 +332,26 @@ def bump_retries(
     reservation.pricing_snapshot = snapshot
     session.flush()
     return used + 1
+
+
+def retries_of(
+    session: Session, owner_ids: list[str], *, owner_type: str = OWNER_TYPE
+) -> dict[str, int]:
+    """Automatic resubmissions counted on each owner's latest hold."""
+    if not owner_ids:
+        return {}
+    rows = session.execute(
+        select(
+            CreditReservationRecord.owner_id,
+            CreditReservationRecord.pricing_snapshot,
+        )
+        .where(
+            CreditReservationRecord.owner_type == owner_type,
+            CreditReservationRecord.owner_id.in_(owner_ids),
+        )
+        .order_by(CreditReservationRecord.created_at)
+    ).all()
+    found: dict[str, int] = {}
+    for owner, snapshot in rows:
+        found[str(owner)] = int((snapshot or {}).get("auto_retries") or 0)
+    return found

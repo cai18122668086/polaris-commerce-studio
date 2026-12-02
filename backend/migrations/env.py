@@ -5,6 +5,7 @@ from alembic import context
 from app import (
     admin_commerce_models,  # noqa: F401
     ecom_canvas_models,  # noqa: F401
+    ecom_ref_models,  # noqa: F401
     ecom_video_models,  # noqa: F401
     gen_models,  # noqa: F401
     models,  # noqa: F401

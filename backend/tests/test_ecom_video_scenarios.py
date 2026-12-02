@@ -484,3 +484,49 @@ def test_tail_frame_reports_a_missing_clip(tmp_path):
     with pytest.raises(provider.EcomVideoError):
         pipeline.tail_frame(settings, tmp_path / "none.mp4", tmp_path / "t.jpg", "9:16")
     assert not Path(tmp_path / "t.png").exists()
+
+
+@pytest.mark.skipif(FFMPEG is None, reason="ffmpeg not available")
+def test_strip_audio_keeps_the_picture_and_drops_the_sound(tmp_path):
+    settings = external_settings(tmp_path).model_copy(
+        update={"video_editing_ffmpeg": FFMPEG or "ffmpeg"}
+    )
+    clip = tmp_path / "clip.mp4"
+    subprocess.run(
+        [
+            FFMPEG or "ffmpeg",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=0x30a050:s=320x240:d=1",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=1",
+            "-shortest",
+            "-pix_fmt",
+            "yuv420p",
+            str(clip),
+        ],
+        check=True,
+    )
+    pipeline.strip_audio(settings, clip)
+    probe = subprocess.run(
+        [FFMPEG or "ffmpeg", "-hide_banner", "-i", str(clip)],
+        capture_output=True,
+        text=True,
+    )
+    assert "Video:" in probe.stderr and "Audio:" not in probe.stderr
+    assert not list(tmp_path.glob("silent-*"))
+
+
+def test_scenario_title_falls_back_to_the_description(ecom):
+    client, root, *_ = ecom
+    body = _create(
+        client, root, mode="auto", scenario="pain", info="线材乱成一团", audio="false"
+    ).json()
+    assert body["title"] == "线材乱成一团"
+    assert body["settings"]["audio"] is False

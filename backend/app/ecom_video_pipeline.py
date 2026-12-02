@@ -824,6 +824,34 @@ def release_chain(
         session.commit()
 
 
+def strip_audio(settings: Settings, clip: Path) -> None:
+    """Drop the clip's sound track in place (用户选了静音、后期自己配乐)."""
+    silent = clip.with_name(f"silent-{clip.name}")
+    result = _run(
+        [
+            settings.video_editing_ffmpeg,
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-i",
+            str(clip),
+            "-map",
+            "0:v",
+            "-c",
+            "copy",
+            "-an",
+            str(silent),
+        ],
+        300,
+    )
+    if result.returncode == 0 and silent.is_file() and silent.stat().st_size > 0:
+        silent.replace(clip)
+    else:  # 去不掉就保留原声，不让整段失败
+        silent.unlink(missing_ok=True)
+        logger.warning("ecom video strip audio failed: %s", result.stderr[-300:])
+
+
 def clip_prompt(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -> str:
     """What the video model is told for one clip: the shot, the look, the guards."""
     style = str((project.analysis or {}).get("style") or "")

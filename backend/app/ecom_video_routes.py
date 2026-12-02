@@ -499,6 +499,8 @@ async def create_project(
     image_model: Annotated[str, Form(max_length=60)] = "",
     # 自由创作的首帧：upload = 直接用第一张图；generate = 按描述先出一张
     first_frame: Annotated[Literal["upload", "generate"], Form()] = "upload",
+    # 声音：true = 保留模型生成的环境音；false = 镜头下载后去掉音轨（后期配乐）
+    audio: Annotated[bool, Form()] = True,
     reference: Annotated[UploadFile | None, File()] = None,
 ) -> EcomVideoProject:
     require_workspace_write(workspace)
@@ -556,7 +558,7 @@ async def create_project(
         if mode == "single":
             title = clean_name or description[:24] or "自由创作"
         elif chosen is not None:
-            title = clean_name or f"{chosen.title}视频"
+            title = clean_name or description[:24] or f"{chosen.title}视频"
         else:
             title = clean_name or "对标复刻视频"
         project = EcomVideoProjectRecord(
@@ -577,6 +579,7 @@ async def create_project(
                 "image_model": image_model or provider.IMAGE_MODELS[0][0],
                 "resolution": "720p",
                 "chain": [],
+                "audio": audio,
             },
             files=files,
             plan_status="planned" if mode == "single" else "planning",

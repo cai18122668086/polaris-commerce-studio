@@ -208,6 +208,8 @@ class EcomVideoEngine:
                 seconds=shot_seconds,
                 model=str(snapshot["model"]),
             )
+            if options.get("audio") is False:
+                pipeline.strip_audio(self.settings, directory / name)
             if not self._write(
                 shot_id,
                 task_id,

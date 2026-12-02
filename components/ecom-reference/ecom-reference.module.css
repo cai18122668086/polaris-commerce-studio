@@ -161,7 +161,7 @@ a.fnItem:hover { background: var(--soft); }
 .notice p { color: var(--muted); font-size: 13px; }
 
 .overview { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; max-width: 1240px; margin: 0 auto 22px; padding: 16px 20px; border-radius: 16px; background: var(--panel); }
-.overview dl { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 6px 12px; font-size: 13px; }
+.overview dl { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-content: start; gap: 6px 12px; font-size: 13px; }
 .overview dt { color: var(--faint); }
 .overview dd { color: var(--ink); }
 .overview video { width: 132px; aspect-ratio: 9 / 16; border-radius: 10px; background: #111; object-fit: cover; }

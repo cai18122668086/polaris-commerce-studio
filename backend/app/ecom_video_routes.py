@@ -21,6 +21,8 @@ from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, object_session
 
+from . import ecom_talk_flow as talk_flow
+from . import ecom_talk_script as talk_script
 from . import ecom_video_pipeline as pipeline
 from . import ecom_video_provider as provider
 from . import ecom_video_scenarios as scenarios
@@ -39,8 +41,10 @@ router = APIRouter(
     prefix="/api/v1/ecom-video/workspaces/{workspace_id}", tags=["ecom-video"]
 )
 
-# benchmark = 对标复刻；auto = 场景目录（AI 按场景规则规划）；single = 自由创作（一条）
-Mode = Literal["benchmark", "auto", "single"]
+# benchmark = 对标复刻；auto = 场景目录（AI 按场景规则规划）；single = 自由创作
+# （一条）；
+# talk = 手持讲解（口播稿 + 配音 + 4 个镜头，见 ecom_talk_routes / ecom_talk_flow）
+Mode = Literal["benchmark", "auto", "single", "talk"]
 Aspect = Literal["9:16", "16:9"]
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
 VIDEO_SUFFIXES = {".mp4", ".mov", ".m4v", ".webm"}
@@ -78,6 +82,61 @@ class EcomVideoShot(StrictVideoModel):
     # 这一次出片从用户点生成起算的时间（running / waiting 时才有）；
     # 自动重提不重置，手动重试重新算
     video_waiting_since: datetime | None = None
+    # 手持讲解才有：景别（近景 / 特写 / 中景）、用途（手持展示 / 细节特写 / 使用场景）、
+    # 这一镜讲哪几句（script.lines 的下标）
+    scale: str | None = None
+    kind: str | None = None
+    lines: list[int] = []
+
+
+class EcomTalkScene(StrictVideoModel):
+    key: str
+    name: str
+    text: str
+    can_change: bool
+
+
+class EcomTalkLine(StrictVideoModel):
+    index: int
+    shot: int
+    text: str
+    action: str
+    tag: str
+    # 配音完成前为空
+    start: float | None = None
+    end: float | None = None
+
+
+class EcomTalkScript(StrictVideoModel):
+    category: str
+    dense_text: bool
+    target_seconds: int
+    chars: int
+    chars_min: int
+    chars_max: int
+    scene: EcomTalkScene
+    use_scene: str
+    light: str
+    hand: str
+    product_word: str
+    voice: str
+    subtitles: bool
+    warnings: list[str] = []
+    # 「重写一版」「换场景」合计还能用几次
+    rewrites_left: int = 0
+    lines: list[EcomTalkLine]
+
+
+class EcomTalkProduce(StrictVideoModel):
+    # idle | voice | frames | videos | compose | ready | failed
+    stage: str
+    error: str | None = None
+    # stage = failed 时是哪一步：voice | frames | videos | compose
+    failed_stage: str | None = None
+    # 这一次（生成、重做、换配音、改字幕）的开始时间
+    started_at: datetime | None = None
+    typical_seconds: int | None = None
+    slow_seconds: int | None = None
 
 
 class EcomVideoProject(StrictVideoModel):
@@ -99,6 +158,10 @@ class EcomVideoProject(StrictVideoModel):
     final_file: str | None
     final_error: str | None
     shots: list[EcomVideoShot]
+    # 手持讲解才有（mode = talk）：功能 id、口播稿、一键生成的进度
+    feature: str | None = None
+    script: EcomTalkScript | None = None
+    produce: EcomTalkProduce | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -217,9 +280,24 @@ def _expire(
         session.commit()
 
 
+TALK_UNSUPPORTED = "手持讲解不支持这个操作。"
+
+
+def _no_talk(project: EcomVideoProjectRecord) -> None:
+    """镜头增删改、套模板、重新规划、批量出图出片、换模型：手持讲解都不开放。"""
+    if project.mode == "talk":
+        raise ApiError(422, "ECOM_TALK_UNSUPPORTED", TALK_UNSUPPORTED)
+
+
 def _scenario_title(project: EcomVideoProjectRecord) -> str:
     if project.mode == "single":
         return "自由创作"
+    if project.mode == "talk":
+        feature = (project.settings or {}).get("feature")
+        return next(
+            (str(f["title"]) for f in talk_flow.FEATURES if f["id"] == feature),
+            talk_script.FEATURE_TITLE,
+        )
     found = scenarios.get((project.settings or {}).get("scenario"))
     if found is not None:
         return found.title
@@ -260,7 +338,26 @@ def _response(
     since = (
         project_billing.waiting_since(session, pending) if session is not None else {}
     )
+    talk = project.mode == "talk"
+    talk_shots = talk_flow.shot_extras(project) if talk else {}
+    talk_script_data = talk_flow.script_of(project) if talk else {}
     return EcomVideoProject(
+        feature=(project.settings or {}).get("feature") if talk else None,
+        script=(
+            EcomTalkScript(
+                **talk_script.public(talk_script_data, project.settings or {}),
+                rewrites_left=max(
+                    0,
+                    talk_script.MAX_REWRITES
+                    - int((analysis.get("script_runs") or {}).get("rewrites") or 0),
+                ),
+            )
+            if talk_script_data.get("lines")
+            else None
+        ),
+        produce=(
+            EcomTalkProduce(**talk_flow.produce_view(project, shots)) if talk else None
+        ),
         id=project.id,
         mode=project.mode,  # type: ignore[arg-type]
         title=project.title,
@@ -317,6 +414,7 @@ def _response(
                 chain_block=pipeline.chain_block(
                     shots, index, chain, local=_local_frames(shot.video_model)
                 ),
+                **talk_shots.get(shot.id, {}),
             )
             for index, shot in enumerate(shots)
         ],
@@ -422,6 +520,24 @@ class EcomVideoTemplateRequest(StrictVideoModel):
     template_id: str = Field(min_length=1, max_length=12)
 
 
+class EcomVideoFeature(StrictVideoModel):
+    id: str
+    title: str
+    summary: str = ""
+    seconds: list[int] = []
+    default_seconds: int
+    max_images: int
+    enabled: bool
+
+
+class EcomVideoVoice(StrictVideoModel):
+    id: str
+    name: str
+    gender: str
+    # 音色目录里现成的试听文件；没有就是空，不调配音
+    preview_url: str | None = None
+
+
 class EcomVideoCatalog(StrictVideoModel):
     enabled: bool
     scenarios: list[EcomVideoScenario] = []
@@ -432,6 +548,9 @@ class EcomVideoCatalog(StrictVideoModel):
     aspects: list[str]
     max_product_images: int
     max_shots: int
+    # 「电商视频」里的功能（手持讲解可用，其余即将上线）和手持讲解可选的音色
+    features: list[EcomVideoFeature] = []
+    voices: list[EcomVideoVoice] = []
 
 
 @router.get("/catalog", response_model=EcomVideoCatalog)
@@ -459,6 +578,8 @@ def catalog(request: Request, workspace: VideoWorkspace) -> dict[str, Any]:
         "aspects": list(provider.ASPECTS),
         "max_product_images": MAX_PRODUCT_IMAGES,
         "max_shots": pipeline.MAX_SHOTS,
+        "features": talk_flow.features(),
+        "voices": talk_flow.voices(settings, workspace.workspace_id),
     }
 
 
@@ -757,6 +878,7 @@ def update_settings(
 ) -> EcomVideoProject:
     require_workspace_write(workspace)
     project = _own_project(session, workspace, project_id)
+    _no_talk(project)
     options = dict(project.settings or {})
     if body.video_model is not None:
         project_billing.check_video_model(body.video_model)
@@ -788,6 +910,7 @@ def replan(
     require_workspace_write(workspace)
     settings = _settings(request)
     project = _own_project(session, workspace, project_id)
+    _no_talk(project)
     shots = _shots(session, project.id)
     _expire(session, project, shots)
     if project.plan_status == "planning":
@@ -826,6 +949,7 @@ def update_shot(
 ) -> EcomVideoProject:
     require_workspace_write(workspace)
     project = _own_project(session, workspace, project_id)
+    _no_talk(project)
     shot = _own_shot(session, project, shot_id)
     changes = body.model_dump(exclude_unset=True, exclude_none=True)
     if "video_model" in changes:
@@ -877,6 +1001,7 @@ def add_shot(
 ) -> EcomVideoProject:
     require_workspace_write(workspace)
     project = _own_project(session, workspace, project_id)
+    _no_talk(project)
     shots = _shots(session, project.id)
     if len(shots) >= pipeline.MAX_SHOTS:
         raise ApiError(
@@ -911,6 +1036,7 @@ def delete_shot(
 ) -> EcomVideoProject:
     require_workspace_write(workspace)
     project = _own_project(session, workspace, project_id)
+    _no_talk(project)
     shot = _own_shot(session, project, shot_id)
     if "running" in (shot.image_status, shot.video_status) or (
         shot.video_status == "waiting"
@@ -939,6 +1065,7 @@ def apply_shot_template(
     require_workspace_write(workspace)
     settings = _settings(request)
     project = _own_project(session, workspace, project_id)
+    _no_talk(project)
     shot = _own_shot(session, project, shot_id)
     if "running" in (shot.image_status, shot.video_status):
         raise ApiError(409, "ECOM_VIDEO_BUSY", "这个镜头还在生成，完成后再套用模板。")
@@ -1026,6 +1153,18 @@ def generate_image(
     settings = _settings(request)
     project = _own_project(session, workspace, project_id)
     shot = _own_shot(session, project, shot_id)
+    if project.mode == "talk":
+        # 手持讲解的「重出画面」：首帧走它自己的出图函数（带第 1 镜做参考），
+        # 之后这一镜的视频和成片自动重做
+        try:
+            talk_flow.redo_frame(session, project, _shots(session, project.id), shot)
+            session.commit()
+        except ApiError:
+            session.rollback()
+            raise
+        talk_flow.advance(request.app.state.session_factory, settings, project.id)
+        session.expire_all()
+        return _load(request, session, project)
     if shot.image_status == "running":
         raise ApiError(409, "ECOM_VIDEO_BUSY", "这张分镜图正在生成。")
     if not shot.image_prompt.strip():
@@ -1057,6 +1196,7 @@ def generate_images(
     require_workspace_write(workspace)
     settings = _settings(request)
     project = _own_project(session, workspace, project_id)
+    _no_talk(project)
     chain = pipeline.chained(project)
     pending = [
         shot
@@ -1219,6 +1359,7 @@ def generate_videos(
     require_workspace_write(workspace)
     _settings(request)
     project = _own_project(session, workspace, project_id)
+    _no_talk(project)
     chain = pipeline.chained(project)
     shots = _shots(session, project.id)
     started = 0
@@ -1267,6 +1408,13 @@ def compose(
     _expire(session, project, shots)
     if project.final_status == "running":
         raise ApiError(409, "ECOM_VIDEO_BUSY", "成片正在合成。")
+    if project.mode == "talk":
+        # 手持讲解：带配音和字幕的合成，由编排发起
+        talk_flow.recompose(project, shots)
+        session.commit()
+        talk_flow.advance(request.app.state.session_factory, settings, project.id)
+        session.expire_all()
+        return _load(request, session, project)
     if not any(shot.video_status == "ready" for shot in shots):
         raise ApiError(422, "ECOM_VIDEO_NO_CLIPS", "还没有生成好的镜头。")
     project.final_status, project.final_error = "running", None

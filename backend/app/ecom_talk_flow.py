@@ -1,0 +1,1610 @@
+"""手持讲解：一键生成的编排（第一期，设计 2.1、2.4–2.9；合同 v2 第 3 节）。
+
+After the user confirms the script, ``start`` reserves everything in one
+transaction (配音 + 每镜首帧 + 每镜视频) and the rest runs unattended:
+
+    配音（run_voice）→ 第 1 镜首帧 → 其余首帧（run_frame）→ 各镜视频（现有引擎）
+    → 合成配音和字幕（run_talk_compose）→ 过尺子（measure）
+
+``advance(factory, settings, project_id)`` looks only at the database and starts
+whatever is due; it never raises and may be called any number of times, from any
+process. Callers: every background step here when it ends, the clip engine after
+a shot gets a result, and ``sweep`` about once a minute (process restarts).
+Every start is a conditional UPDATE, so two callers never start the same step.
+
+E1's pieces (``gen_voice.speak_lines``, ``gen_compose.compose_talk``,
+``gen_project_billing.hold_voice / settle_voice / release_voice``,
+``gen_catalog.pick_for``) are imported lazily; until they are merged the
+stand-ins at the bottom of this file are used (silent audio in the mock
+channel, plain concatenation, the same hold bookkeeping).
+"""
+
+from __future__ import annotations
+
+import importlib
+import io
+import logging
+import re
+import subprocess
+import threading
+import wave
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+from PIL import Image
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session, sessionmaker
+
+from . import ecom_talk_script as scripts
+from . import ecom_video_pipeline as pipeline
+from . import ecom_video_provider as provider
+from . import gen_billing as billing
+from . import gen_catalog
+from . import gen_project_billing as project_billing
+from .config import Settings
+from .ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
+from .ecom_video_provider import EcomVideoError
+from .errors import ApiError
+from .video_voice_catalog import VOICES, preview_path
+from .video_voice_names import minimax_display
+
+logger = logging.getLogger(__name__)
+
+# 进程重启后没人接手的步骤，过了这么久由 advance 重新发起（正常耗时见设计 2.1）
+VOICE_LEASE = timedelta(minutes=6)
+FRAME_LEASE = timedelta(minutes=10)
+COMPOSE_LEASE = timedelta(minutes=5)
+SWEEP_WINDOW = timedelta(hours=24)
+IN_PROGRESS = {"voice", "frames", "videos", "compose"}
+MOCK_FAIL = "[mock:fail]"  # 模拟通道：首帧提示词或口播里带它，这一步就失败（联调用）
+SECONDS = (30,)  # 第一期只开 30 秒（合同第 1 节第 2 条）
+MAX_IMAGES = 5
+STEPS_NEEDED = (6, 8, 10)
+
+# 给手持讲解用的音色（音色目录的 key；第一个是默认）
+VOICE_IDS = (
+    "mm-voice-8e7f274efe1d9ae2babb",  # 温暖女声 · 日常种草（小样用的）
+    "mm-voice-922f064b150dcfbd898f",  # 亲切女声 · 生活分享
+    "mm-voice-8b222c735591f6a2c10c",  # 温和男声 · 好物分享
+    "mm-voice-bc013a6bdbebeee55def",  # 直爽少年男声 · 开箱测评
+)
+
+FEATURES: tuple[dict[str, Any], ...] = (
+    {
+        "id": scripts.FEATURE,
+        "title": scripts.FEATURE_TITLE,
+        "summary": "不露脸，手拿着商品边展示边讲，像普通人在家随手拍的。",
+        "enabled": True,
+    },
+    {"id": "koubo", "title": "口播带货", "summary": "", "enabled": False},
+    {"id": "demo", "title": "功能演示", "summary": "", "enabled": False},
+    {"id": "unbox", "title": "开箱", "summary": "", "enabled": False},
+    {"id": "wear", "title": "穿搭上身", "summary": "", "enabled": False},
+)
+
+
+def features() -> list[dict[str, Any]]:
+    return [
+        {
+            **item,
+            "seconds": list(SECONDS),
+            "default_seconds": SECONDS[0],
+            "max_images": MAX_IMAGES,
+        }
+        for item in FEATURES
+    ]
+
+
+def voices(settings: Settings, workspace_id: str) -> list[dict[str, Any]]:
+    """3–4 个音色；试听用音色目录里现成的文件，不调配音。"""
+    root = f"/api/v1/video-studio/workspaces/{workspace_id}"
+    result = []
+    for key in VOICE_IDS:
+        voice = VOICES.get(key)
+        if voice is None:
+            continue
+        shown = minimax_display(voice)
+        result.append(
+            {
+                "id": key,
+                "name": shown["name"] if shown else str(voice["name"]),
+                "gender": shown["gender"] if shown else "未知",
+                "preview_url": root + f"/voices/{key}/preview"
+                if preview_path(settings, key).is_file()
+                else None,
+            }
+        )
+    return result
+
+
+def default_voice() -> str:
+    return next((key for key in VOICE_IDS if key in VOICES), VOICE_IDS[0])
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+def _parse(value: Any) -> datetime | None:
+    try:
+        return _aware(datetime.fromisoformat(str(value))) if value else None
+    except ValueError:
+        return None
+
+
+# ------------------------------------------------------------------ 状态
+
+
+def idle_produce() -> dict[str, Any]:
+    return {"active": False, "stage": "idle", "error": None, "started_at": None}
+
+
+def produce_of(project: EcomVideoProjectRecord) -> dict[str, Any]:
+    stored = (project.settings or {}).get("produce")
+    return {**idle_produce(), **(stored if isinstance(stored, dict) else {})}
+
+
+def _set_produce(project: EcomVideoProjectRecord, produce: dict[str, Any]) -> None:
+    project.settings = {**(project.settings or {}), "produce": produce}
+
+
+def script_of(project: EcomVideoProjectRecord) -> dict[str, Any]:
+    script = (project.analysis or {}).get("script")
+    return dict(script) if isinstance(script, dict) else {}
+
+
+def _set_script(project: EcomVideoProjectRecord, script: dict[str, Any]) -> None:
+    project.analysis = {**(project.analysis or {}), "script": script}
+
+
+def _ordered(session: Session, project_id: str) -> list[EcomVideoShotRecord]:
+    return list(
+        session.scalars(
+            select(EcomVideoShotRecord)
+            .where(EcomVideoShotRecord.project_id == project_id)
+            .order_by(EcomVideoShotRecord.position, EcomVideoShotRecord.id)
+        ).all()
+    )
+
+
+def stage_of(
+    project: EcomVideoProjectRecord, shots: list[EcomVideoShotRecord]
+) -> tuple[str, str | None]:
+    """(stage, error) from what the rows say right now.
+
+    idle | voice | frames | videos | compose | ready | failed. ``frames`` while
+    any first frame is still coming (clips of finished frames already run).
+    """
+    produce = produce_of(project)
+    if produce["stage"] == "idle":
+        return "idle", None
+    if produce.get("voice") == "running":
+        return "voice", None
+    if not script_of(project).get("voice_track"):
+        return "failed", produce.get("error") or "配音没有成功，请重新生成。"
+    if any(shot.image_status == "running" for shot in shots):
+        return "frames", None
+    if any(shot.video_status in {"running", "waiting"} for shot in shots):
+        return "videos", None
+    if shots and all(shot.video_status == "ready" for shot in shots):
+        if project.final_status == "ready":
+            return "ready", produce.get("error")  # 换音色没成功时这里带着原因
+        if project.final_status == "failed":
+            return "failed", project.final_error or "成片合成失败，可以重新合成。"
+        return "compose", None
+    if produce.get("error"):
+        return "failed", str(produce["error"])
+    for shot in shots:
+        number = shot.position + 1
+        if shot.image_status == "failed":
+            return "failed", (
+                f"第 {number} 个镜头的首帧图没有生成成功，这一镜的积分已退回，"
+                "可以单独重试这个镜头。"
+            )
+        if shot.video_status == "failed":
+            return "failed", (
+                f"第 {number} 个镜头的视频没有生成成功，这一镜的积分已退回，"
+                "可以单独重试这个镜头。"
+            )
+    return "failed", "生成中断了，可以重新生成。"
+
+
+def model_times(model: str) -> tuple[int | None, int | None]:
+    spec = gen_catalog.for_upstream("video", model) if model else None
+    return (spec.typical_seconds, spec.slow_seconds) if spec else (None, None)
+
+
+def produce_view(
+    project: EcomVideoProjectRecord, shots: list[EcomVideoShotRecord]
+) -> dict[str, Any]:
+    """The ``produce`` block of the project response (设计 3.2)。"""
+    produce = produce_of(project)
+    stage, error = stage_of(project, shots)
+    typical, slow = model_times(str((project.settings or {}).get("video_model") or ""))
+    failed_stage: str | None = None
+    if stage == "failed":
+        if not script_of(project).get("voice_track"):
+            failed_stage = "voice"
+        elif project.final_status == "failed":
+            failed_stage = "compose"
+        elif any(shot.image_status == "failed" for shot in shots):
+            failed_stage = "frames"
+        else:
+            failed_stage = "videos"
+    return {
+        "stage": stage,
+        "error": error,
+        "failed_stage": failed_stage,
+        "started_at": produce.get("started_at"),
+        "typical_seconds": typical,
+        "slow_seconds": slow,
+    }
+
+
+def shot_extras(project: EcomVideoProjectRecord) -> dict[str, dict[str, Any]]:
+    """``scale / kind / lines`` per shot id, for the response."""
+    return {
+        str(spec.get("shot_id")): {
+            "scale": spec.get("scale"),
+            "kind": spec.get("kind"),
+            "lines": list(spec.get("lines") or []),
+        }
+        for spec in script_of(project).get("shots") or []
+    }
+
+
+# ------------------------------------------------------------------ 后台线程
+
+_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="ecom-talk")
+_HEAVY = threading.BoundedSemaphore(1)  # 合成和尺子同一时间只跑一个（合同第 1 节）
+_LOCKS: dict[str, threading.Lock] = {}
+_LOCKS_GUARD = threading.Lock()
+_RUNNING: set[str] = (
+    set()
+)  # 这个进程正在做的步骤：voice:<项目> / frame:<镜头> / final:<项目>
+
+
+def _guard(job: Callable[..., None], *args: Any) -> None:
+    try:
+        job(*args)
+    except Exception:
+        logger.exception("ecom talk job crashed")
+
+
+def _pool_submit(job: Callable[..., None], *args: Any) -> None:
+    _POOL.submit(_guard, job, *args)
+
+
+# 测试里换成立刻执行
+submit: Callable[..., None] = _pool_submit
+
+
+def _lock(project_id: str) -> threading.Lock:
+    with _LOCKS_GUARD:
+        return _LOCKS.setdefault(project_id, threading.Lock())
+
+
+# ------------------------------------------------------------------ 计价和启动
+
+
+def planned_seconds(script: dict[str, Any], model: str) -> list[int | None]:
+    """每镜提交多少秒：按字数估配音时长，取不短于它的档位；最长档都不够是 None。"""
+    lines = script.get("lines") or []
+    result: list[int | None] = []
+    for spec in script.get("shots") or []:
+        chars = sum(len(scripts.plain(lines[i].get("text", ""))) for i in spec["lines"])
+        estimate = scripts.estimate_seconds(chars, len(spec["lines"]))
+        result.append(provider.seconds_at_least(model, estimate))
+    return result
+
+
+def _video_price(model: str, seconds: int) -> int:
+    project_billing.check_video_model(model, stored=True)
+    spec = gen_catalog.for_upstream("video", model)
+    assert spec is not None
+    return gen_catalog.quote(
+        spec, {"seconds": gen_catalog.nearest_seconds(spec, seconds)}
+    )
+
+
+@dataclass
+class _Plan:
+    model: str
+    seconds: list[int]
+    need_voice: bool
+    images: list[EcomVideoShotRecord]
+    videos: list[EcomVideoShotRecord]
+    parts: dict[str, int]
+
+    @property
+    def credits(self) -> int:
+        return sum(self.parts.values())
+
+
+def _plan(
+    project: EcomVideoProjectRecord,
+    shots: list[EcomVideoShotRecord],
+    *,
+    strict: bool,
+) -> _Plan:
+    """What 「生成视频」 still has to make and what it costs (nothing is changed)."""
+    script = script_of(project)
+    need_voice = not script.get("voice_track")
+    model = pick_model() if need_voice else str(shots[0].video_model if shots else "")
+    if not model:
+        raise ApiError(503, "ECOM_TALK_NO_MODEL", "视频模型暂时不可用，请稍后再试。")
+    seconds: list[int] = []
+    if need_voice:
+        for number, value in enumerate(planned_seconds(script, model), 1):
+            if value is None and strict:
+                raise ApiError(
+                    422,
+                    "ECOM_TALK_LINES_TOO_LONG",
+                    f"第 {number} 个镜头的句子太长，一个镜头放不下，"
+                    "请把这一镜的句子改短一些。",
+                )
+            seconds.append(value or max(STEPS_NEEDED))
+    else:
+        seconds = [int(shot.seconds) for shot in shots]
+    images = [
+        shot for shot in shots if not (shot.image_status == "ready" and shot.image_file)
+    ]
+    videos = [shot for shot in shots if shot.video_status != "ready" or shot in images]
+    chars = int(script.get("chars") or 0)
+    parts = {
+        "voice": voice_price(chars) if need_voice else 0,
+        "images": project_billing.image_price(project) * len(images),
+        "videos": sum(
+            _video_price(model, seconds[shots.index(shot)]) for shot in videos
+        ),
+    }
+    return _Plan(model, seconds, need_voice, images, videos, parts)
+
+
+def quote(
+    project: EcomVideoProjectRecord, shots: list[EcomVideoShotRecord]
+) -> dict[str, Any]:
+    """按钮上显示的总积分（不落库）。"""
+    _require_script(project, shots)
+    plan = _plan(project, shots, strict=False)
+    return {"credits": plan.credits, "parts": plan.parts}
+
+
+def _require_script(
+    project: EcomVideoProjectRecord, shots: list[EcomVideoShotRecord]
+) -> None:
+    if project.mode != "talk":
+        raise ApiError(422, "ECOM_TALK_ONLY", "只有手持讲解项目支持这个操作。")
+    if project.plan_status == "planning":
+        raise ApiError(409, "ECOM_VIDEO_BUSY", "正在写口播稿，请稍等。")
+    if not script_of(project).get("lines") or len(shots) != scripts.SHOTS:
+        raise ApiError(422, "ECOM_TALK_NO_SCRIPT", "还没有口播稿，先写口播稿。")
+
+
+def busy(project: EcomVideoProjectRecord, shots: list[EcomVideoShotRecord]) -> bool:
+    """Something of this project is being generated right now."""
+    return (
+        produce_of(project).get("voice") == "running"
+        or project.final_status == "running"
+        or any(
+            shot.image_status == "running"
+            or shot.video_status in {"running", "waiting"}
+            for shot in shots
+        )
+    )
+
+
+def start(
+    session: Session, project: EcomVideoProjectRecord, shots: list[EcomVideoShotRecord]
+) -> None:
+    """「生成视频」: plan the shot lengths and hold every credit in one transaction.
+
+    Also the retry after a stage failure: it only reserves and queues what is
+    still missing. 402 ``GEN_CREDITS_INSUFFICIENT`` when the balance is short
+    (the caller rolls back; nothing is held or started), 409 while generating,
+    422 when a shot's lines do not fit the longest clip. The caller commits and
+    then calls ``advance``.
+    """
+    _require_script(project, shots)
+    if busy(project, shots):
+        raise ApiError(409, "ECOM_VIDEO_BUSY", "这条视频正在生成。")
+    plan = _plan(project, shots, strict=True)
+    nothing_left = not (plan.need_voice or plan.images or plan.videos)
+    if nothing_left and project.final_status == "ready":
+        raise ApiError(409, "ECOM_TALK_DONE", "这条视频已经生成好了。")
+    spendable = billing.available(session, project.workspace_id)
+    if spendable is not None and spendable < plan.credits:
+        raise billing.insufficient(plan.credits, spendable, "生成这条视频")
+    for shot, seconds in zip(shots, plan.seconds, strict=True):
+        shot.seconds, shot.video_model = seconds, plan.model
+    for shot in plan.videos:
+        # 要重出的片段先回到「没有」：预扣挂在 idle 的镜头上，等首帧好了再排队
+        if shot.video_status != "ready" or shot in plan.images:
+            shot.video_status, shot.video_file, shot.video_error = "idle", None, None
+            shot.video_task_id = None
+    session.flush()
+    produce = produce_of(project)
+    produce.update(active=True, error=None, started_at=_now().isoformat())
+    produce.pop("revoice", None)
+    if plan.need_voice:
+        chars = int(script_of(project).get("chars") or 0)
+        hold_voice(session, project, chars)
+        produce.update(stage="voice", voice="running", voice_at=None)
+    else:
+        produce.update(stage="frames" if plan.images else "videos", voice="done")
+    # 镜头预扣要认 produce.active（E1 的 _video_pending），所以先写状态再预扣
+    project.settings = {
+        **(project.settings or {}),
+        "produce": produce,
+        "video_model": plan.model,
+        "audio": True,
+    }
+    session.flush()
+    project_billing.hold(session, project, images=plan.images, videos=plan.videos)
+    for shot in plan.images:
+        # running 且没有开始时间 = 排着队（等配音或等第 1 镜）；
+        # 预扣因此不会被兜底扫描退掉
+        shot.image_status, shot.image_error = "running", None
+        shot.image_started_at = None
+    if project.final_status != "running":
+        project.final_status, project.final_error = "idle", None
+
+
+def apply_settings(
+    session: Session,
+    project: EcomVideoProjectRecord,
+    shots: list[EcomVideoShotRecord],
+    *,
+    voice: str | None,
+    subtitles: bool | None,
+) -> None:
+    """配音和字幕开关（设计 3.1 ``PATCH /talk``）。
+
+    Before the voice-over exists both are just stored. Afterwards a new voice
+    re-voices and recomposes (one voice hold, clips untouched) and a subtitle
+    change recomposes for free. The caller commits and calls ``advance``.
+    """
+    if project.mode != "talk":
+        raise ApiError(422, "ECOM_TALK_ONLY", "只有手持讲解项目支持这个操作。")
+    options = dict(project.settings or {})
+    script = script_of(project)
+    voiced = bool(script.get("voice_track"))
+    if voice is not None and voice not in VOICE_IDS:
+        raise ApiError(422, "ECOM_TALK_VOICE_UNKNOWN", "没有这个音色。")
+    changing_voice = voice is not None and voice != options.get("voice")
+    changing_subtitles = subtitles is not None and subtitles != (
+        options.get("subtitles") is not False
+    )
+    if (changing_voice or changing_subtitles) and busy(project, shots):
+        raise ApiError(409, "ECOM_VIDEO_BUSY", "正在生成，完成后再改。")
+    produce = produce_of(project)
+    if changing_voice:
+        assert voice is not None
+        if voiced:
+            hold_voice(session, project, int(script.get("chars") or 0))
+            produce.update(
+                active=True,
+                stage="voice",
+                voice="running",
+                voice_at=None,
+                revoice=True,
+                previous_voice=options.get("voice"),
+                error=None,
+                started_at=_now().isoformat(),
+            )
+        options["voice"] = voice
+    if subtitles is not None:
+        options["subtitles"] = subtitles
+    options["produce"] = produce
+    project.settings = options
+    if (
+        changing_subtitles
+        and voiced
+        and not changing_voice
+        and project.final_status in {"ready", "failed"}
+    ):
+        project.final_status, project.final_error = "idle", None
+        produce.update(stage="compose", error=None, started_at=_now().isoformat())
+        project.settings = {**options, "produce": produce}
+
+
+def redo_frame(
+    session: Session,
+    project: EcomVideoProjectRecord,
+    shots: list[EcomVideoShotRecord],
+    shot: EcomVideoShotRecord,
+) -> None:
+    """「重出画面」: this shot's first frame again, then its clip, then the film.
+
+    Holds the image and the clip together (402 when short). Shot 1 does not drag
+    the other shots along: they only used it to match the hand and the light.
+    The caller commits and calls ``advance``.
+    """
+    if produce_of(project).get("voice") == "running" or not script_of(project).get(
+        "voice_track"
+    ):
+        raise ApiError(422, "ECOM_TALK_NOT_STARTED", "先点「生成视频」。")
+    if shot.image_status == "running" or shot.video_status in {"running", "waiting"}:
+        raise ApiError(409, "ECOM_VIDEO_BUSY", "这个镜头正在生成。")
+    if project.final_status == "running":
+        raise ApiError(409, "ECOM_VIDEO_BUSY", "成片正在合成，完成后再重出。")
+    never_made = [
+        other
+        for other in shots
+        if other.id != shot.id and other.image_status == "idle" and not other.image_file
+    ]
+    if never_made and not busy(project, shots):
+        # 第 1 镜首帧失败时其余镜头没开始：在这一镜上重试 = 把缺的都接着做完
+        start(session, project, shots)
+        return
+    # 旧片段作废：先回到「没有」，新预扣才不会被当成已出片结算
+    shot.video_status, shot.video_file, shot.video_error = "idle", None, None
+    shot.video_task_id = None
+    produce = produce_of(project)
+    produce.update(
+        active=True, stage="frames", error=None, started_at=_now().isoformat()
+    )
+    _set_produce(project, produce)
+    session.flush()
+    project_billing.hold(session, project, images=[shot], videos=[shot])
+    shot.image_status, shot.image_error = "running", None
+    shot.image_started_at = None
+
+
+def recompose(
+    project: EcomVideoProjectRecord, shots: list[EcomVideoShotRecord]
+) -> None:
+    """「重新合成」: the caller commits and calls ``advance``, which starts it."""
+    if not script_of(project).get("voice_track") or not all(
+        shot.video_status == "ready" for shot in shots
+    ):
+        raise ApiError(422, "ECOM_VIDEO_NO_CLIPS", "镜头还没有全部生成好。")
+    project.final_status, project.final_error = "idle", None
+    produce = produce_of(project)
+    produce.update(stage="compose", error=None, started_at=_now().isoformat())
+    _set_produce(project, produce)
+
+
+# ------------------------------------------------------------------ advance / sweep
+
+
+def advance(
+    factory: sessionmaker[Session], settings: Settings, project_id: str
+) -> None:
+    """Start whatever this project is ready for. Never raises; safe to repeat."""
+    try:
+        with _lock(project_id):
+            jobs = _advance(factory, settings, project_id)
+    except Exception:
+        logger.exception("ecom talk advance failed project=%s", project_id)
+        return
+    for job, *args in jobs:
+        submit(job, *args)
+
+
+def _claim_frame(
+    session: Session, shot_id: str, previous: datetime | None, now: datetime
+) -> bool:
+    shot = EcomVideoShotRecord
+    same = (
+        shot.image_started_at.is_(None)
+        if previous is None
+        else shot.image_started_at == previous
+    )
+    result = session.execute(
+        update(shot)
+        .where(shot.id == shot_id, shot.image_status == "running", same)
+        .values(image_started_at=now)
+        .execution_options(synchronize_session=False)
+    )
+    return result.rowcount == 1  # type: ignore[attr-defined]
+
+
+def _start_clip(
+    session: Session, project: EcomVideoProjectRecord, shot: EcomVideoShotRecord
+) -> bool:
+    """Queue this shot's clip for the engine, making sure its hold exists.
+
+    The hold was taken at 「生成视频」; if the fallback sweep gave it back in the
+    meantime (the shot sat idle through 配音 and 首帧), it is taken again here.
+    Not enough credits by now → only this shot fails, with the reason.
+    """
+    table = EcomVideoShotRecord
+    claimed = session.execute(
+        update(table)
+        .where(
+            table.id == shot.id,
+            table.video_status == "idle",
+            table.image_status == "ready",
+        )
+        .values(
+            video_status="running",
+            video_error=None,
+            video_task_id=None,
+            video_lease_until=None,
+            video_started_at=_now(),
+        )
+        .execution_options(synchronize_session=False)
+    )
+    if claimed.rowcount != 1:  # type: ignore[attr-defined]
+        return False
+    session.refresh(shot)
+    try:
+        with session.begin_nested():
+            project_billing.hold(session, project, videos=[shot])
+    except ApiError as exc:
+        shot.video_status, shot.video_error = "failed", exc.message
+    return True
+
+
+def _advance(
+    factory: sessionmaker[Session], settings: Settings, project_id: str
+) -> list[tuple[Any, ...]]:
+    jobs: list[tuple[Any, ...]] = []
+    now = _now()
+    with factory() as session:
+        project = session.get(EcomVideoProjectRecord, project_id)
+        if project is None or project.mode != "talk":
+            return jobs
+        produce = produce_of(project)
+        script = script_of(project)
+        if produce["stage"] == "idle" or not script:
+            return jobs
+        if produce.get("voice") == "running":
+            started = _parse(produce.get("voice_at"))
+            stale = started is None or now - started > VOICE_LEASE
+            if stale and f"voice:{project_id}" not in _RUNNING:
+                produce["voice_at"] = now.isoformat()
+                _set_produce(project, produce)
+                session.commit()
+                jobs.append((run_voice, factory, settings, project_id))
+            return jobs
+        if not script.get("voice_track"):
+            return jobs  # 配音失败，等用户重新生成
+        shots = _ordered(session, project_id)
+        if not shots:
+            return jobs
+        touched: list[str] = []
+        first = shots[0]
+        # ---- 首帧：第 1 镜先出，好了再出其余（它们拿它对齐手和光线）
+        for shot in shots:
+            if shot.image_status != "running":
+                continue
+            began = shot.image_started_at
+            if began is None:
+                ready_to_go = shot.id == first.id or first.image_status == "ready"
+                if ready_to_go and _claim_frame(session, shot.id, None, now):
+                    jobs.append((run_frame, factory, settings, shot.id))
+            elif (
+                now - _aware(began) > FRAME_LEASE and f"frame:{shot.id}" not in _RUNNING
+            ) and _claim_frame(session, shot.id, began, now):
+                jobs.append((run_frame, factory, settings, shot.id))
+        waiting = [
+            shot
+            for shot in shots[1:]
+            if shot.image_status == "running" and shot.image_started_at is None
+        ]
+        if first.image_status == "failed" and waiting:
+            # 第 1 镜失败：其余镜头不开始，整个阶段停住，预扣全部退回
+            for shot in waiting:
+                shot.image_status = "idle"
+            produce.update(
+                active=False,
+                error="第 1 个镜头的首帧图没有生成成功，其余镜头没有开始。"
+                "积分已退回，可以重新生成。",
+            )
+            touched = [shot.id for shot in shots]
+        # ---- 视频：首帧好了、片段是空的，就交给引擎
+        for shot in shots:
+            if (
+                shot.image_status == "ready"
+                and shot.image_file
+                and shot.video_status == "idle"
+                and shot.video_prompt.strip()
+                and _start_clip(session, project, shot)
+            ):
+                touched.append(shot.id)
+        session.flush()
+        # ---- 合成：镜头都好了、成片不是最新
+        if all(shot.video_status == "ready" for shot in shots):
+            table = EcomVideoProjectRecord
+            used = script.get("final_clips")
+            if (
+                project.final_status == "ready"
+                and used
+                and used != [str(shot.video_file) for shot in shots]
+            ):
+                # 成片出过之后有镜头重做了：成片不再是最新的
+                project.final_status, project.final_started_at = "idle", None
+                session.flush()
+            began = project.final_started_at
+            stale = (
+                project.final_status == "running"
+                and began is not None
+                and now - _aware(began) > COMPOSE_LEASE
+                and f"final:{project_id}" not in _RUNNING
+            )
+            if project.final_status == "idle" or stale:
+                claimed = session.execute(
+                    update(table)
+                    .where(
+                        table.id == project_id,
+                        table.final_status == project.final_status,
+                        table.final_started_at.is_(None)
+                        if began is None
+                        else table.final_started_at == began,
+                    )
+                    .values(
+                        final_status="running", final_error=None, final_started_at=now
+                    )
+                    .execution_options(synchronize_session=False)
+                )
+                if claimed.rowcount == 1:  # type: ignore[attr-defined]
+                    session.refresh(project)
+                    jobs.append((run_talk_compose, factory, settings, project_id))
+        stage, _error = stage_of(project, shots)
+        if stage != produce["stage"] or (stage in {"ready", "failed"}) == bool(
+            produce["active"]
+        ):
+            produce["stage"] = stage
+            if stage in {"ready", "failed"}:
+                produce["active"] = False
+                if stage == "failed":
+                    touched = [shot.id for shot in shots]  # 没用上的预扣退回
+            _set_produce(project, produce)
+        session.flush()
+        if touched:
+            project_billing.after_change(
+                session, settings, project_id, sorted(set(touched))
+            )
+        session.commit()
+    return jobs
+
+
+def sweep(factory: sessionmaker[Session], settings: Settings) -> None:
+    """About once a minute: pick up talk projects nobody is driving (restarts).
+
+    Never raises. Looks at talk projects touched in the last day that are in
+    progress or whose film is not the latest.
+    """
+    try:
+        with factory() as session:
+            rows = session.execute(
+                select(
+                    EcomVideoProjectRecord.id,
+                    EcomVideoProjectRecord.settings,
+                    EcomVideoProjectRecord.final_status,
+                )
+                .where(
+                    EcomVideoProjectRecord.mode == "talk",
+                    EcomVideoProjectRecord.updated_at > _now() - SWEEP_WINDOW,
+                )
+                .order_by(EcomVideoProjectRecord.updated_at.desc())
+                .limit(200)
+            ).all()
+        due = []
+        for project_id, options, final_status in rows:
+            produce = (options or {}).get("produce") or {}
+            stage = produce.get("stage") or "idle"
+            if stage in IN_PROGRESS or (stage != "idle" and final_status != "ready"):
+                due.append(str(project_id))
+    except Exception:
+        logger.exception("ecom talk sweep failed")
+        return
+    for project_id in due:
+        advance(factory, settings, project_id)
+    if _real(project_billing, "hold_voice") is None:
+        _sweep_voice_holds(factory)
+
+
+# ------------------------------------------------------------------ 配音
+
+
+def channel_voice(key: str) -> str:
+    """音色目录的 key → 配音通道认的 voice_id（``speak_lines`` 要的是后者）。"""
+    voice = VOICES.get(key)
+    return str(voice["voice_id"]) if voice else key
+
+
+def run_voice(
+    factory: sessionmaker[Session], settings: Settings, project_id: str
+) -> None:
+    """配音、校语速、排时间；然后按配音时间写每镜的视频提示词。"""
+    key = f"voice:{project_id}"
+    _RUNNING.add(key)
+    try:
+        _run_voice(factory, settings, project_id)
+    finally:
+        _RUNNING.discard(key)
+    advance(factory, settings, project_id)
+
+
+def _run_voice(
+    factory: sessionmaker[Session], settings: Settings, project_id: str
+) -> None:
+    speak, line_type = voice_api()
+    directory = pipeline.project_dir(settings, project_id)
+    with factory() as session:
+        project = session.get(EcomVideoProjectRecord, project_id)
+        if project is None or produce_of(project).get("voice") != "running":
+            return
+        produce = produce_of(project)
+        produce["voice_at"] = _now().isoformat()
+        _set_produce(project, produce)
+        script = script_of(project)
+        shots = _ordered(session, project_id)
+        options = dict(project.settings or {})
+        voice = str(options.get("voice") or default_voice())
+        target = float(
+            options.get("target_seconds") or script.get("target_seconds") or 30
+        )
+        limits = [max(1.0, int(shot.seconds) - 0.3) for shot in shots]
+        lines = [
+            line_type(text=str(line["text"]), shot=int(line["shot"]))
+            for line in script["lines"]
+        ]
+        session.commit()
+    error: str | None = None
+    track: Any = None
+    try:
+        track = speak(
+            settings,
+            voice=channel_voice(voice),
+            lines=lines,
+            directory=directory,
+            target_seconds=target,
+            shot_limits=limits,  # 硬上限：档位减 0.3 秒的余量在上面减过了
+        )  # 起步语速档由 speak_lines 自己记（每个音色上次校进去的那一档）
+    except EcomVideoError as exc:
+        error = exc.message
+    except Exception:
+        logger.exception("ecom talk voice failed project=%s", project_id)
+        error = "配音没有成功，请重试。"
+    with factory() as session:
+        project = session.get(EcomVideoProjectRecord, project_id)
+        if project is None:
+            return
+        produce = produce_of(project)
+        if produce.get("voice") != "running":
+            return
+        shots = _ordered(session, project_id)
+        revoice = bool(produce.pop("revoice", False))
+        previous = produce.pop("previous_voice", None)
+        if error is not None or track is None:
+            release_voice(session, project_id)
+            if revoice:
+                # 换音色没成功：音色换回去，原来的成片不动
+                produce.update(
+                    voice="done",
+                    error=f"换音色没有成功，仍是原来的配音：{error}配音的积分已退回。",
+                )
+                project.settings = {
+                    **(project.settings or {}),
+                    "voice": previous,
+                    "produce": produce,
+                }
+            else:
+                for shot in shots:
+                    if shot.image_status == "running" and shot.image_started_at is None:
+                        shot.image_status = "idle"
+                produce.update(
+                    active=False,
+                    stage="failed",
+                    voice="failed",
+                    error=f"{error}积分已全部退回。",
+                )
+                _set_produce(project, produce)
+                session.flush()
+                project_billing.after_change(
+                    session, settings, project_id, [shot.id for shot in shots]
+                )
+            session.commit()
+            return
+        script = script_of(project)
+        new_lines = [dict(line) for line in script["lines"]]
+        for line, spoken in zip(new_lines, track.lines, strict=True):
+            line.update(
+                audio=Path(str(spoken.file)).name,
+                dur=round(float(spoken.seconds), 2),
+                start=round(float(spoken.start), 2),
+                end=round(float(spoken.end), 2),
+            )
+        specs = [dict(spec) for spec in script["shots"]]
+        for spec, need in zip(specs, track.shot_seconds, strict=True):
+            spec["need"] = round(float(need), 2)
+        script.update(
+            lines=new_lines,
+            shots=specs,
+            voice_track={
+                "speed": float(track.speed),
+                "total": round(float(track.total), 2),
+                "rate": round(float(track.rate), 2),
+                "voice": voice,
+            },
+        )
+        if not revoice:
+            for position, shot in enumerate(shots):
+                shot.video_prompt = scripts.beat_prompt(
+                    script, position, int(shot.seconds)
+                )[:6000]
+        _set_script(project, script)
+        settle_voice(session, project_id)
+        produce.update(voice="done", error=None)
+        if revoice and project.final_status != "running":
+            project.final_status, project.final_error = "idle", None  # 用新配音重合成
+        _set_produce(project, produce)
+        session.commit()
+
+
+# ------------------------------------------------------------------ 首帧
+
+
+def _mock_frame(source: Path | None, aspect: str, prompt: str) -> bytes:
+    """模拟通道：不调生图，用商品图补边当首帧。"""
+    if MOCK_FAIL in prompt:
+        raise EcomVideoError(
+            "ECOM_VIDEO_IMAGE_REJECTED", "首帧图没有生成成功（模拟失败）。"
+        )
+    size = provider.ASPECTS.get(aspect, (720, 1280))
+    try:
+        assert source is not None
+        with Image.open(source) as image:
+            frame = pipeline.pad_frame(image, aspect)
+    except (AssertionError, OSError, Image.DecompressionBombError):
+        frame = Image.new("RGB", size, (138, 132, 119))
+    out = io.BytesIO()
+    frame.save(out, "JPEG", quality=88)
+    return out.getvalue()
+
+
+def run_frame(factory: sessionmaker[Session], settings: Settings, shot_id: str) -> None:
+    """One shot's first frame (小样 ``step_frames3``)，然后这一镜的视频排队。"""
+    key = f"frame:{shot_id}"
+    _RUNNING.add(key)
+    try:
+        project_id = _run_frame(factory, settings, shot_id)
+    finally:
+        _RUNNING.discard(key)
+    if project_id:
+        advance(factory, settings, project_id)
+
+
+def _run_frame(
+    factory: sessionmaker[Session], settings: Settings, shot_id: str
+) -> str | None:
+    with factory() as session:
+        shot = session.get(EcomVideoShotRecord, shot_id)
+        if shot is None or shot.image_status != "running":
+            return None
+        project = session.get(EcomVideoProjectRecord, shot.project_id)
+        if project is None:
+            return None
+        project_id = project.id
+        directory = pipeline.project_dir(settings, project_id)
+        options = dict(project.settings or {})
+        aspect = str(options.get("aspect") or "9:16")
+        model = str(options.get("image_model") or provider.IMAGE_MODELS[0][0])
+        products = [
+            directory / str(name)
+            for name in (project.files or {}).get("product_images", [])
+        ]
+        base = shot.image_prompt.removeprefix(scripts.FOLLOW)
+        first = _ordered(session, project_id)[0]
+        follow = (
+            shot.id != first.id
+            and first.image_status == "ready"
+            and bool(first.image_file)
+        )
+        if follow:
+            # 第 2 镜起：商品图前 2 张 + 第 1 镜首帧（只对齐手、商品、家、光线）
+            prompt = scripts.FOLLOW + base
+            references = [*products[:2], directory / str(first.image_file)]
+        else:
+            prompt, references = base, products[:3]
+    name: str | None = None
+    hosted: str | None = None
+    error: str | None = None
+    try:
+        if settings.ecom_video_mock:
+            data = _mock_frame(products[0] if products else None, aspect, prompt)
+        else:
+            data, hosted = provider.storyboard_image(
+                settings, prompt, references, aspect, model
+            )
+        name = f"shot-{shot_id[:8]}-{uuid4().hex[:6]}{provider.image_suffix(data)}"
+        (directory / name).write_bytes(data)
+    except EcomVideoError as exc:
+        error = exc.message
+    except Exception:
+        logger.exception("ecom talk frame failed shot=%s", shot_id)
+        error = "首帧图生成失败，请重试。"
+    with factory() as session:
+        shot = session.get(EcomVideoShotRecord, shot_id)
+        if shot is None:
+            return project_id
+        if shot.image_status != "running":
+            if name:
+                (directory / name).unlink(missing_ok=True)
+            return project_id
+        if error is not None or name is None:
+            shot.image_status, shot.image_error = "failed", error
+        else:
+            shot.image_file, shot.image_status, shot.image_error = name, "ready", None
+            shot.image_url, shot.image_prompt = hosted, prompt
+            if shot.video_status != "running":
+                # 首帧换了，旧片段不再对应；新片段在同一个事务里排队
+                shot.video_status, shot.video_file = "idle", None
+                session.flush()
+                project = session.get(EcomVideoProjectRecord, project_id)
+                if project is not None and shot.video_prompt.strip():
+                    _start_clip(session, project, shot)
+        session.flush()
+        project_billing.after_change(session, settings, project_id, [shot_id])
+        session.commit()
+    return project_id
+
+
+# ------------------------------------------------------------------ 合成和尺子
+
+
+def run_talk_compose(
+    factory: sessionmaker[Session], settings: Settings, project_id: str
+) -> None:
+    """裁到配音长度、混音、字幕（E1 ``compose_talk``），然后过尺子。"""
+    key = f"final:{project_id}"
+    _RUNNING.add(key)
+    try:
+        _run_compose(factory, settings, project_id)
+    finally:
+        _RUNNING.discard(key)
+    advance(factory, settings, project_id)
+
+
+def _run_compose(
+    factory: sessionmaker[Session], settings: Settings, project_id: str
+) -> None:
+    compose, clip_type = compose_api()
+    directory = pipeline.project_dir(settings, project_id)
+    with factory() as session:
+        project = session.get(EcomVideoProjectRecord, project_id)
+        if project is None or project.final_status != "running":
+            return
+        script = script_of(project)
+        shots = _ordered(session, project_id)
+        options = dict(project.settings or {})
+        size = provider.ASPECTS.get(str(options.get("aspect") or "9:16"), (720, 1280))
+        used_files = [str(shot.video_file) for shot in shots]
+        ready = bool(script.get("voice_track")) and all(
+            shot.video_status == "ready" and shot.video_file for shot in shots
+        )
+        clips = [
+            clip_type(file=directory / str(shot.video_file), need=float(spec["need"]))
+            for shot, spec in zip(shots, script.get("shots") or [], strict=False)
+            if ready
+        ]
+        lines = list(script.get("lines") or [])
+        name = f"final-{uuid4().hex[:8]}.mp4"
+    error: str | None = None
+    composed: Any = None
+    ruler: dict[str, Any] = {}
+    try:
+        if not ready:
+            raise EcomVideoError("ECOM_VIDEO_NO_CLIPS", "镜头还没有全部生成好。")
+        voice = [
+            (directory / str(line["audio"]), float(line["start"])) for line in lines
+        ]
+        captions = (
+            [
+                (float(line["start"]), float(line["end"]), str(line["text"]))
+                for line in lines
+            ]
+            if options.get("subtitles") is not False
+            else None
+        )
+        with _HEAVY:
+            composed = compose(
+                settings,
+                clips=clips,
+                voice=voice,
+                captions=captions,
+                size=size,
+                target=directory / name,
+            )
+            try:
+                ruler = measure(settings, script, Path(composed.file), composed)
+            except Exception:
+                logger.exception("ecom talk ruler failed project=%s", project_id)
+    except EcomVideoError as exc:
+        error = exc.message
+    except Exception:
+        logger.exception("ecom talk compose failed project=%s", project_id)
+        error = "成片合成失败，请重试。"
+    with factory() as session:
+        project = session.get(EcomVideoProjectRecord, project_id)
+        if project is None:
+            return
+        produce = produce_of(project)
+        if error is not None or composed is None:
+            project.final_status, project.final_error = "failed", error
+            produce.update(active=False, stage="failed")
+            _set_produce(project, produce)
+            session.commit()
+            return
+        shots = _ordered(session, project_id)
+        if [str(shot.video_file) for shot in shots] != used_files:
+            # 合成期间有镜头重做了：这一版作废，下一轮 advance 再合
+            (directory / name).unlink(missing_ok=True)
+            project.final_status, project.final_started_at = "idle", None
+            session.commit()
+            return
+        script = script_of(project)
+        specs = [dict(spec) for spec in script.get("shots") or []]
+        for spec, detail in zip(specs, composed.clips, strict=False):
+            spec.update(
+                used=detail.get("used"),
+                trim=detail.get("trim_head"),
+                stretch=detail.get("stretch"),
+            )
+        script["shots"] = specs
+        script["final_clips"] = used_files
+        project.analysis = {
+            **(project.analysis or {}),
+            "script": script,
+            "ruler": ruler,
+        }
+        project.final_file, project.final_status = Path(composed.file).name, "ready"
+        project.final_error = None
+        produce.update(active=False, stage="ready")
+        _set_produce(project, produce)
+        session.flush()
+        project_billing.register_final(session, settings, project_id)
+        session.commit()
+    if ruler:
+        logger.info(
+            "ecom talk ruler project=%s passed=%s/%s failed=%s",
+            project_id,
+            ruler.get("passed"),
+            ruler.get("total"),
+            [name for name, ok in (ruler.get("checks") or {}).items() if not ok],
+        )
+
+
+def freezes(settings: Settings, video: Path) -> list[list[float | None]]:
+    """ffmpeg freezedetect 找到的静止段 ``[[start, end], …]``（小样 ``freezes``）。"""
+    result = subprocess.run(
+        [
+            settings.video_editing_ffmpeg,
+            "-hide_banner",
+            "-i",
+            str(video),
+            "-vf",
+            "freezedetect=n=-60dB:d=0.3",
+            "-an",
+            "-f",
+            "null",
+            "-",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+    ).stderr
+    starts = [float(x) for x in re.findall(r"freeze_start: ([\d.]+)", result)]
+    ends = [float(x) for x in re.findall(r"freeze_end: ([\d.]+)", result)]
+    return [
+        [round(start, 2), round(ends[i], 2) if i < len(ends) else None]
+        for i, start in enumerate(starts)
+    ]
+
+
+def measure(
+    settings: Settings, script: dict[str, Any], final: Path, composed: Any
+) -> dict[str, Any]:
+    """程序能量的那部分尺子（设计 2.8）。只记录，不拦成片，不给用户看。"""
+    lines = list(script.get("lines") or [])
+    specs = list(script.get("shots") or [])
+    target = float(script.get("target_seconds") or 30)
+    duration = float(getattr(composed, "seconds", 0) or 0)
+    if duration <= 0:
+        duration = pipeline.probe_duration(settings, final)
+    chars = int(script.get("chars") or 0)
+    word = scripts.plain(str(script.get("product_word") or ""))
+    full = "".join(scripts.plain(str(line["text"])) for line in lines)
+    position = full.find(word) if word else -1
+    word_at: float | None = None
+    if position >= 0:
+        seen = 0
+        for line in lines:
+            count = len(scripts.plain(str(line["text"])))
+            if seen + count > position:
+                span = float(line["end"]) - float(line["start"])
+                word_at = round(
+                    float(line["start"]) + span * (position - seen) / max(count, 1), 1
+                )
+                break
+            seen += count
+    rate = round(chars / duration, 2) if duration else 0.0
+    scales = [str(spec.get("scale")) for spec in specs]
+    # 镜头末尾有没有静止：除最后一镜外，每镜结束前 1 秒内不能落在静止段里
+    frozen = freezes(settings, final)
+    cuts: list[float] = []
+    at = 0.0
+    for spec in specs[:-1]:
+        at += float(spec.get("need") or 0)
+        cuts.append(at)
+    tail = [
+        item
+        for item in frozen
+        for cut in cuts
+        if float(item[0] or 0) < cut and float(item[1] or 1e9) > cut - 1.0
+    ]
+    details = [dict(item) for item in getattr(composed, "clips", [])]
+    checks = {
+        "时长与目标相差不超过 3 秒": abs(duration - target) <= 3,
+        "0.5 秒内开口": bool(lines) and float(lines[0]["start"]) <= 0.5,
+        "3 秒内说出商品": word_at is not None and word_at <= 3,
+        "语速 5–6.5 字每秒": 5 <= rate <= 6.5,
+        "镜头数 2–4": 2 <= len(specs) <= 4,
+        "镜头末尾没有静止画面": not tail,
+        "至少两种景别且相邻不同": len(set(scales)) >= 2
+        and all(a != b for a, b in zip(scales, scales[1:], strict=False)),
+        "合成时没有补帧": all(
+            float(item.get("stretch") or 1.0) <= 1.06 for item in details
+        ),
+    }
+    return {
+        "program": {
+            "duration": round(duration, 2),
+            "target": target,
+            "first_line_at": float(lines[0]["start"]) if lines else None,
+            "product_word_at": word_at,
+            "chars": chars,
+            "chars_per_sec": rate,
+            "shots": len(specs),
+            "scales": scales,
+        },
+        "checks": checks,
+        "passed": sum(1 for ok in checks.values() if ok),
+        "total": len(checks),
+        "freezes": frozen,
+        "freezes_at_shot_tail": tail,
+        "clips": details,
+        "measured_at": _now().isoformat(),
+    }
+
+
+# ====================================================================================
+# E1 的四个函数（合同 v2 第 3 节）：取得到真实现就用，取不到用下面的替身。
+# ====================================================================================
+
+
+def _real(module: Any, name: str) -> Any:
+    return getattr(module, name, None)
+
+
+def _module(name: str) -> Any:
+    full = f"{__package__}.{name}"
+    try:
+        return importlib.import_module(full)
+    except ModuleNotFoundError as exc:
+        if exc.name != full:  # 文件在，但它自己的依赖缺了：要让人看见
+            logger.exception("ecom talk: %s failed to import", full)
+        return None
+    except Exception:
+        logger.exception("ecom talk: %s failed to import", full)
+        return None
+
+
+@dataclass(frozen=True)
+class Line:  # 一句口播
+    text: str
+    shot: int
+
+
+@dataclass(frozen=True)
+class Spoken:  # 配好的一句
+    file: str
+    seconds: float
+    start: float
+    end: float
+
+
+@dataclass(frozen=True)
+class VoiceTrack:
+    lines: list[Spoken]
+    speed: float
+    total: float
+    rate: float
+    shot_seconds: list[float]  # 每镜配音需要的秒数
+
+
+@dataclass(frozen=True)
+class Clip:
+    file: Path
+    need: float  # 这一镜要播多久
+
+
+@dataclass(frozen=True)
+class Composed:
+    file: Path
+    seconds: float
+    clips: list[dict[str, Any]]  # 每镜 {used, trim_head, stretch}
+
+
+def voice_api() -> tuple[Callable[..., Any], Callable[..., Any]]:
+    """(speak_lines, Line)：E1 的 ``gen_voice``，没有就用替身。"""
+    module = _module("gen_voice")
+    if module is not None and _real(module, "speak_lines") is not None:
+        return module.speak_lines, module.Line
+    return fake_speak_lines, Line
+
+
+def compose_api() -> tuple[Callable[..., Any], Callable[..., Any]]:
+    """(compose_talk, Clip)：E1 的 ``gen_compose``，没有就用替身。"""
+    module = _module("gen_compose")
+    if module is not None and _real(module, "compose_talk") is not None:
+        return module.compose_talk, module.Clip
+    return fake_compose_talk, Clip
+
+
+def fake_speak_lines(
+    settings: Settings,
+    *,
+    voice: str,
+    lines: list[Any],
+    directory: Path,
+    target_seconds: float,
+    shot_limits: list[float],
+    start_speed: float | None = None,
+) -> VoiceTrack:
+    """替身：模拟通道下按字数出等长的静音文件；真实通道下直接报没接通。"""
+    if not settings.ecom_video_mock:
+        raise EcomVideoError(
+            "ECOM_TALK_VOICE_UNAVAILABLE", "配音还没有接通，暂时不能生成。"
+        )
+    if any(MOCK_FAIL in line.text for line in lines):
+        raise EcomVideoError(
+            "ECOM_TALK_VOICE_FIT", "配音没对上镜头时长，请重试或把句子改短。"
+        )
+    speed = float(start_speed or 1.2)
+    lengths = [
+        max(0.4, len(scripts.plain(line.text)) / scripts.CHARS_PER_SECOND)
+        for line in lines
+    ]
+    count = len(shot_limits)
+
+    def per_shot(values: list[float]) -> list[float]:
+        return [
+            sum(v for v, line in zip(values, lines, strict=True) if line.shot == k)
+            + scripts.GAP * sum(1 for line in lines if line.shot == k)
+            for k in range(count)
+        ]
+
+    # 「校语速」：最长的一镜超了就整体加快，最多加快 20%
+    over = max(
+        (
+            need / limit
+            for need, limit in zip(per_shot(lengths), shot_limits, strict=True)
+        ),
+        default=1.0,
+    )
+    if over > 1.2:
+        raise EcomVideoError(
+            "ECOM_TALK_VOICE_FIT", "配音没对上镜头时长，请重试或把句子改短。"
+        )
+    if over > 1.0:
+        lengths = [value / over for value in lengths]
+        speed = round(speed * over, 2)
+    directory.mkdir(parents=True, exist_ok=True)
+    spoken: list[Spoken] = []
+    at = 0.0
+    tag = uuid4().hex[:6]
+    for index, length in enumerate(lengths):
+        name = f"voice-{index:02d}-{tag}.wav"
+        with wave.open(str(directory / name), "wb") as out:
+            out.setnchannels(1)
+            out.setsampwidth(2)
+            out.setframerate(16000)
+            out.writeframes(b"\x00\x00" * int(16000 * length))
+        spoken.append(
+            Spoken(name, round(length, 3), round(at, 3), round(at + length, 3))
+        )
+        at += length + scripts.GAP
+    needs = per_shot(lengths)
+    needs[-1] = needs[-1] - scripts.GAP + scripts.TAIL  # 最后留 0.4 秒收尾
+    total = at - scripts.GAP + scripts.TAIL
+    chars = sum(len(scripts.plain(line.text)) for line in lines)
+    return VoiceTrack(spoken, speed, round(total, 3), round(chars / total, 2), needs)
+
+
+def fake_compose_talk(
+    settings: Settings,
+    *,
+    clips: list[Any],
+    voice: list[tuple[Path, float]],
+    captions: list[tuple[float, float, str]] | None,
+    size: tuple[int, int],
+    target: Path,
+    ambient: float = 0.10,
+    trim_static_head: float = 0.5,
+) -> Composed:
+    """替身：每镜裁到配音需要的长度后直接拼接，静音轨；不混配音、不贴字幕。"""
+    width, height = size
+    args = [settings.video_editing_ffmpeg, "-hide_banner", "-loglevel", "error", "-y"]
+    filters: list[str] = []
+    details: list[dict[str, Any]] = []
+    total = 0.0
+    for index, clip in enumerate(clips):
+        have = pipeline.probe_duration(settings, clip.file)
+        stretch = clip.need / have if have and clip.need > have else 1.0
+        if not have or stretch > 1.06:
+            raise EcomVideoError(
+                "ECOM_TALK_CLIP_SHORT",
+                f"第 {index + 1} 个镜头的片段比配音短太多，请重做这个镜头。",
+            )
+        args += ["-t", f"{clip.need:.3f}", "-i", str(clip.file)]
+        slow = f"setpts=PTS*{stretch:.4f}," if stretch > 1.0 else ""
+        filters.append(
+            f"[{index}:v]{slow}scale={width}:{height}:"
+            f"force_original_aspect_ratio=increase,crop={width}:{height},setsar=1,"
+            f"fps=30,format=yuv420p[v{index}]"
+        )
+        details.append(
+            {
+                "used": round(min(have, clip.need), 2),
+                "trim_head": 0.0,
+                "stretch": stretch,
+            }
+        )
+        total += clip.need
+    args += ["-f", "lavfi", "-t", f"{total:.3f}", "-i", "anullsrc=r=44100:cl=stereo"]
+    filters.append(
+        "".join(f"[v{i}]" for i in range(len(clips)))
+        + f"concat=n={len(clips)}:v=1:a=0[out]"
+    )
+    args += [
+        "-filter_complex",
+        ";".join(filters),
+        "-map",
+        "[out]",
+        "-map",
+        f"{len(clips)}:a",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "23",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "96k",
+        "-t",
+        f"{total:.3f}",
+        "-movflags",
+        "+faststart",
+        str(target),
+    ]
+    result = subprocess.run(
+        args, capture_output=True, text=True, timeout=900, check=False
+    )
+    if result.returncode != 0 or not target.is_file():
+        logger.error("ecom talk fake compose: %s", result.stderr[-600:])
+        raise EcomVideoError("ECOM_VIDEO_COMPOSE_FAILED", "成片合成失败，请重试。")
+    return Composed(
+        target, round(pipeline.probe_duration(settings, target), 2), details
+    )
+
+
+def pick_model() -> str:
+    """用户不选模型：支持首帧、有 6/8/10 秒档的已启用模型里每秒积分最低的那个。
+
+    只看 caps 和档位，不看模型名（合同 v2 第 1 节）。返回旧流程用的模型 id；
+    没有可用的返回 ""。
+    """
+    real = _real(gen_catalog, "pick_for")
+    spec = real() if real is not None else _fake_pick_for()
+    return (spec.upstream or spec.id) if spec is not None else ""
+
+
+def _fake_pick_for(
+    *, first_frame: bool = True, seconds: tuple[int, ...] = STEPS_NEEDED
+) -> gen_catalog.ModelSpec | None:
+    fits = [
+        spec
+        for spec in (
+            gen_catalog.MODEL_IDS[item] for item in gen_catalog.enabled_video_ids()
+        )
+        if (spec.caps.first_frame or not first_frame)
+        and all(step in spec.seconds for step in seconds)
+        and spec.channel in {"main", "wuye"}
+    ]
+    return min(fits, key=lambda spec: spec.credits.per_second) if fits else None
+
+
+VOICE_OWNER = "ecom_project"
+VOICE_ACTION = "gen_audio"
+VOICE_MODEL = "voice-basic"
+
+
+def voice_price(chars: int) -> int:
+    """配音一笔多少积分：单价来自登记表，不在这里写死（合同第 1 节第 7 条）。"""
+    real = _real(project_billing, "voice_price")
+    if real is not None:
+        return int(real(chars))
+    spec = gen_catalog.MODEL_IDS.get(VOICE_MODEL)
+    return gen_catalog.quote(spec, {"count": 1}) if spec is not None else 0
+
+
+def hold_voice(session: Session, project: EcomVideoProjectRecord, chars: int) -> int:
+    real = _real(project_billing, "hold_voice")
+    if real is not None:
+        return int(real(session, project, chars))
+    if billing.active_hold(
+        session, project.id, owner_type=VOICE_OWNER, action=VOICE_ACTION
+    ):
+        return 0
+    reservation = billing.hold(
+        session,
+        project.workspace_id,
+        project.id,
+        "audio",
+        voice_price(chars),
+        owner_type=VOICE_OWNER,
+        what="配音",
+    )
+    return int(reservation.reserved_credits) if reservation else 0
+
+
+def settle_voice(session: Session, project_id: str) -> None:
+    real = _real(project_billing, "settle_voice")
+    if real is not None:
+        real(session, project_id)
+        return
+    billing.settle(session, project_id, owner_type=VOICE_OWNER, action=VOICE_ACTION)
+
+
+def release_voice(session: Session, project_id: str) -> None:
+    real = _real(project_billing, "release_voice")
+    if real is not None:
+        real(session, project_id)
+        return
+    billing.release(session, project_id, owner_type=VOICE_OWNER, action=VOICE_ACTION)
+
+
+def _sweep_voice_holds(factory: sessionmaker[Session]) -> None:
+    """替身扣费的兜底：项目删了或配音已经不在跑，还挂着的配音预扣退回。"""
+    from .models import CreditReservationRecord
+
+    try:
+        with factory() as session:
+            owners = [
+                str(owner)
+                for owner in session.scalars(
+                    select(CreditReservationRecord.owner_id)
+                    .where(
+                        CreditReservationRecord.owner_type == VOICE_OWNER,
+                        CreditReservationRecord.status == billing.ACTIVE,
+                    )
+                    .limit(200)
+                )
+                if owner
+            ]
+            for project_id in owners:
+                project = session.get(EcomVideoProjectRecord, project_id)
+                if project is None or produce_of(project).get("voice") != "running":
+                    billing.release(
+                        session, project_id, owner_type=VOICE_OWNER, action=VOICE_ACTION
+                    )
+            session.commit()
+    except Exception:
+        logger.exception("ecom talk voice hold sweep failed")

@@ -1,0 +1,20 @@
+{
+ "generated_at": "builtin-0",
+ "note": "仓库内置小表，不含任何样本原话；正式数据在 ecom_library_dir 指向的数据卷目录。",
+ "files": {
+  "benchmarks.json": {
+   "samples": 0
+  },
+  "scene_pool.json": {
+   "pools": 1,
+   "categories": 32
+  },
+  "category_defaults.json": {
+   "categories": 0
+  },
+  "script_patterns.json": {
+   "samples": 0,
+   "version": "builtin-0"
+  }
+ }
+}

@@ -170,7 +170,8 @@ class Settings(BaseSettings):
     ecom_video_base_url: str = ""
     ecom_video_api_key: SecretStr = SecretStr("")
     ecom_video_api_key_file: Path | None = None
-    # 第二条视频线路（无夜，Seedance 等）：/v1/videos 用 duration/ratio/referenceImages。
+    # 第二条视频线路（无夜，Seedance 等）：
+    # /v1/videos 用 duration/ratio/referenceImages。
     ecom_video_wuye_base_url: str = "https://www.wuyeai.cn"
     ecom_video_wuye_api_key: SecretStr = SecretStr("")
     ecom_video_wuye_api_key_file: Path | None = None

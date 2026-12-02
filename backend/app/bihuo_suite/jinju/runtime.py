@@ -307,7 +307,12 @@ def compile_request(
             "text": line["text"],
         }
         word = next((w for w in words if w in line["text"]), None)
-        if word and len(word) < len(line["text"]):
+        # 重点词不连着两行都标，否则满屏金字就没有重点了
+        if (
+            word
+            and len(word) < len(line["text"])
+            and not (captions and "emphasis" in captions[-1])
+        ):
             caption["emphasis"] = {"text": word, "tone": "gold"}
         captions.append(caption)
     closing = resolved.get("conclusion") or {}

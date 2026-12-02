@@ -1551,6 +1551,10 @@ export interface paths {
         /**
          * Generate Images
          * @description Storyboard images for every shot that has a prompt and no image yet.
+         *
+         *     Shots whose video model takes a local first frame come out of 2×2 grids (one
+         *     image call per four shots, same person / outfit / set in every cell); shots
+         *     on models that need the channel-hosted picture are drawn one by one.
          */
         post: operations["generate_images_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__images_post"];
         delete?: never;
@@ -1679,6 +1683,175 @@ export interface paths {
          * @description Clips for every shot that has a storyboard image and no clip yet.
          */
         post: operations["generate_videos_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__videos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gen/workspaces/{workspace_id}/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Assets
+         * @description Newest first; ``before`` = the last asset id of the previous page.
+         */
+        get: operations["list_assets_api_v1_gen_workspaces__workspace_id__assets_get"];
+        put?: never;
+        /** Upload Asset */
+        post: operations["upload_asset_api_v1_gen_workspaces__workspace_id__assets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gen/workspaces/{workspace_id}/assets/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Asset */
+        get: operations["get_asset_api_v1_gen_workspaces__workspace_id__assets__asset_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Asset
+         * @description Allowed even when a canvas still points at it (it shows「素材已删除」).
+         */
+        delete: operations["delete_asset_api_v1_gen_workspaces__workspace_id__assets__asset_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gen/workspaces/{workspace_id}/assets/{asset_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Asset File
+         * @description The file; Range requests are honoured so a video can be scrubbed.
+         */
+        get: operations["asset_file_api_v1_gen_workspaces__workspace_id__assets__asset_id__file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gen/workspaces/{workspace_id}/assets/{asset_id}/thumb": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Asset Thumb */
+        get: operations["asset_thumb_api_v1_gen_workspaces__workspace_id__assets__asset_id__thumb_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gen/workspaces/{workspace_id}/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Catalog */
+        get: operations["get_catalog_api_v1_gen_workspaces__workspace_id__catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gen/workspaces/{workspace_id}/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Jobs */
+        get: operations["list_jobs_api_v1_gen_workspaces__workspace_id__jobs_get"];
+        put?: never;
+        /** Create Job */
+        post: operations["create_job_api_v1_gen_workspaces__workspace_id__jobs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gen/workspaces/{workspace_id}/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Job */
+        get: operations["get_job_api_v1_gen_workspaces__workspace_id__jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gen/workspaces/{workspace_id}/jobs/{job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Job
+         * @description Queued: canceled and refunded. Submitted: marked canceled and refunded;
+         *     the provider may still finish it, its output is discarded.
+         */
+        post: operations["cancel_job_api_v1_gen_workspaces__workspace_id__jobs__job_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gen/workspaces/{workspace_id}/quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Quote */
+        post: operations["post_quote_api_v1_gen_workspaces__workspace_id__quote_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6477,15 +6650,26 @@ export interface components {
              */
             aspect: "9:16" | "16:9";
             /**
+             * Audio
+             * @default true
+             */
+            audio: boolean;
+            /**
              * Extra
              * @default
              */
             extra: string;
             /**
              * Film Type
-             * @default douyin_demo
+             * @default
              */
             film_type: string;
+            /**
+             * First Frame
+             * @default upload
+             * @enum {string}
+             */
+            first_frame: "upload" | "generate";
             /**
              * Image Model
              * @default
@@ -6502,14 +6686,21 @@ export interface components {
              * Mode
              * @enum {string}
              */
-            mode: "benchmark" | "auto";
+            mode: "benchmark" | "auto" | "single";
             /**
              * Name
              * @default
              */
             name: string;
+            /** Pace */
+            pace?: ("fast" | "normal") | null;
             /** Reference */
             reference?: string | null;
+            /**
+             * Scenario
+             * @default
+             */
+            scenario: string;
             /**
              * Shot Count
              * @default 5
@@ -6525,6 +6716,16 @@ export interface components {
              * @default
              */
             video_model: string;
+        };
+        /** Body_upload_asset_api_v1_gen_workspaces__workspace_id__assets_post */
+        Body_upload_asset_api_v1_gen_workspaces__workspace_id__assets_post: {
+            /** File */
+            file: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
         };
         /** Body_upload_asset_api_v1_workspaces__workspace_id__assets_post */
         Body_upload_asset_api_v1_workspaces__workspace_id__assets_post: {
@@ -7892,6 +8093,11 @@ export interface components {
             /** Max Shots */
             max_shots: number;
             /**
+             * Scenarios
+             * @default []
+             */
+            scenarios: components["schemas"]["EcomVideoScenario"][];
+            /**
              * Shot Templates
              * @default []
              */
@@ -7905,6 +8111,11 @@ export interface components {
             id: string;
             /** Label */
             label: string;
+            /**
+             * Local Frames
+             * @default false
+             */
+            local_frames: boolean;
             /**
              * Note
              * @default
@@ -7935,7 +8146,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "image" | "video" | "brief";
+            kind: "image" | "video" | "brief" | "free";
             /** Project Id */
             project_id?: string | null;
             /** Text */
@@ -7959,13 +8170,18 @@ export interface components {
             final_file: string | null;
             /** Final Status */
             final_status: string;
+            /**
+             * Grids
+             * @default []
+             */
+            grids: string[];
             /** Id */
             id: string;
             /**
              * Mode
              * @enum {string}
              */
-            mode: "benchmark" | "auto";
+            mode: "benchmark" | "auto" | "single";
             /**
              * Notes
              * @default []
@@ -7983,6 +8199,13 @@ export interface components {
             product_images: string[];
             /** Reference Video */
             reference_video: string | null;
+            /** Scenario */
+            scenario?: string | null;
+            /**
+             * Scenario Title
+             * @default
+             */
+            scenario_title: string;
             /** Settings */
             settings: {
                 [key: string]: unknown;
@@ -8001,6 +8224,11 @@ export interface components {
         };
         /** EcomVideoProjectSummary */
         EcomVideoProjectSummary: {
+            /**
+             * Clips Ready
+             * @default 0
+             */
+            clips_ready: number;
             /** Cover */
             cover: string | null;
             /** Final Status */
@@ -8011,11 +8239,21 @@ export interface components {
              * Mode
              * @enum {string}
              */
-            mode: "benchmark" | "auto";
+            mode: "benchmark" | "auto" | "single";
             /** Plan Status */
             plan_status: string;
+            /**
+             * Scenario Title
+             * @default
+             */
+            scenario_title: string;
             /** Shot Count */
             shot_count: number;
+            /**
+             * Status
+             * @default planned
+             */
+            status: string;
             /** Title */
             title: string;
             /**
@@ -8023,6 +8261,33 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** EcomVideoScenario */
+        EcomVideoScenario: {
+            /** Goal */
+            goal: string;
+            /** Group */
+            group: string;
+            /** Group Title */
+            group_title: string;
+            /** Id */
+            id: string;
+            /** Pace */
+            pace: string;
+            /** Placeholder */
+            placeholder: string;
+            /** Roles */
+            roles: string[];
+            /** Seconds */
+            seconds: number[];
+            /** Shots */
+            shots: number;
+            /** Summary */
+            summary: string;
+            /** Title */
+            title: string;
+            /** Voiceover */
+            voiceover: boolean;
         };
         /** EcomVideoSettingsUpdate */
         EcomVideoSettingsUpdate: {
@@ -8039,6 +8304,11 @@ export interface components {
         EcomVideoShot: {
             /** Caption */
             caption: string;
+            /**
+             * Chain Previous
+             * @default false
+             */
+            chain_previous: boolean;
             /** Id */
             id: string;
             /** Image Error */
@@ -8071,6 +8341,11 @@ export interface components {
             video_stage?: string | null;
             /** Video Status */
             video_status: string;
+            /**
+             * Voiceover
+             * @default
+             */
+            voiceover: string;
         };
         /** EcomVideoShotTemplate */
         EcomVideoShotTemplate: {
@@ -8087,6 +8362,8 @@ export interface components {
         EcomVideoShotUpdate: {
             /** Caption */
             caption?: string | null;
+            /** Chain Previous */
+            chain_previous?: boolean | null;
             /** Image Prompt */
             image_prompt?: string | null;
             /** Role */
@@ -8097,6 +8374,8 @@ export interface components {
             video_model?: string | null;
             /** Video Prompt */
             video_prompt?: string | null;
+            /** Voiceover */
+            voiceover?: string | null;
         };
         /** EcomVideoTemplateRequest */
         EcomVideoTemplateRequest: {
@@ -9613,6 +9892,158 @@ export interface components {
             remaining: number;
             /** Used */
             used: number;
+        };
+        /** GenAsset */
+        GenAsset: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Job Id */
+            job_id: string | null;
+            /** Kind */
+            kind: string;
+            /** Meta */
+            meta: {
+                [key: string]: unknown;
+            };
+            /** Name */
+            name: string;
+            /** Origin */
+            origin: string;
+            /** Owner User Id */
+            owner_user_id: string;
+            /** Public Url */
+            public_url: string | null;
+            /** Text */
+            text: string | null;
+            /** Thumb Url */
+            thumb_url: string | null;
+            /** Url */
+            url: string;
+            /** Workspace Id */
+            workspace_id: string;
+        };
+        /** GenInput */
+        GenInput: {
+            /** Asset Id */
+            asset_id?: string | null;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "first_frame" | "last_frame" | "reference_image" | "reference_video" | "reference_audio" | "text";
+            /** Text */
+            text?: string | null;
+        };
+        /** GenJob */
+        GenJob: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Credits Charged */
+            credits_charged: number;
+            /** Credits Reserved */
+            credits_reserved: number;
+            /** Error */
+            error: string | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Id */
+            id: string;
+            /** Inputs */
+            inputs: {
+                [key: string]: unknown;
+            }[];
+            /** Kind */
+            kind: string;
+            /** Model */
+            model: string;
+            /** Output Assets */
+            output_assets: components["schemas"]["GenAsset"][];
+            /** Outputs */
+            outputs: string[];
+            /** Owner User Id */
+            owner_user_id: string;
+            /** Params */
+            params: {
+                [key: string]: unknown;
+            };
+            /** Source */
+            source: {
+                [key: string]: unknown;
+            } | null;
+            /** Stage */
+            stage: string | null;
+            /** Started At */
+            started_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "ready" | "failed" | "canceled";
+            /** Workspace Id */
+            workspace_id: string;
+        };
+        /** GenJobCreate */
+        GenJobCreate: {
+            /** Inputs */
+            inputs?: components["schemas"]["GenInput"][];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "text" | "image" | "video" | "audio";
+            /** Model */
+            model: string;
+            params?: components["schemas"]["GenParams"];
+            source?: components["schemas"]["GenSource"] | null;
+        };
+        /** GenParams */
+        GenParams: {
+            /** Aspect */
+            aspect?: string | null;
+            /** Audio */
+            audio?: boolean | null;
+            /** Count */
+            count?: number | null;
+            /**
+             * Prompt
+             * @default
+             */
+            prompt: string;
+            /** Resolution */
+            resolution?: string | null;
+            /** Seconds */
+            seconds?: number | null;
+            /** System */
+            system?: string | null;
+            /** Voice */
+            voice?: string | null;
+        };
+        /** GenQuote */
+        GenQuote: {
+            /** Credits */
+            credits: number;
+        };
+        /** GenSource */
+        GenSource: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "canvas" | "project" | "tool";
+            /** Ref */
+            ref?: string | null;
         };
         /** GenerationRequest */
         GenerationRequest: {
@@ -16572,6 +17003,409 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EcomVideoProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_assets_api_v1_gen_workspaces__workspace_id__assets_get: {
+        parameters: {
+            query?: {
+                kind?: ("image" | "video" | "audio" | "text") | null;
+                origin?: ("upload" | "generated" | "parsed") | null;
+                limit?: number;
+                before?: string | null;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenAsset"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_asset_api_v1_gen_workspaces__workspace_id__assets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_asset_api_v1_gen_workspaces__workspace_id__assets_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenAsset"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_asset_api_v1_gen_workspaces__workspace_id__assets__asset_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenAsset"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_asset_api_v1_gen_workspaces__workspace_id__assets__asset_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    asset_file_api_v1_gen_workspaces__workspace_id__assets__asset_id__file_get: {
+        parameters: {
+            query?: {
+                download?: boolean;
+            };
+            header?: never;
+            path: {
+                asset_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    asset_thumb_api_v1_gen_workspaces__workspace_id__assets__asset_id__thumb_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_catalog_api_v1_gen_workspaces__workspace_id__catalog_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_jobs_api_v1_gen_workspaces__workspace_id__jobs_get: {
+        parameters: {
+            query?: {
+                ids?: string | null;
+                source_kind?: string | null;
+                source_id?: string | null;
+                status?: ("queued" | "running" | "ready" | "failed" | "canceled") | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenJob"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_job_api_v1_gen_workspaces__workspace_id__jobs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenJobCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_job_api_v1_gen_workspaces__workspace_id__jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_job_api_v1_gen_workspaces__workspace_id__jobs__job_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenJob"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_quote_api_v1_gen_workspaces__workspace_id__quote_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenJobCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenQuote"];
                 };
             };
             /** @description Validation Error */

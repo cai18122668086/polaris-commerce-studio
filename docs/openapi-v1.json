@@ -2318,6 +2318,11 @@
             "title": "Aspect",
             "type": "string"
           },
+          "audio": {
+            "default": true,
+            "title": "Audio",
+            "type": "boolean"
+          },
           "extra": {
             "default": "",
             "maxLength": 500,
@@ -2325,9 +2330,18 @@
             "type": "string"
           },
           "film_type": {
-            "default": "douyin_demo",
+            "default": "",
             "maxLength": 24,
             "title": "Film Type",
+            "type": "string"
+          },
+          "first_frame": {
+            "default": "upload",
+            "enum": [
+              "upload",
+              "generate"
+            ],
+            "title": "First Frame",
             "type": "string"
           },
           "image_model": {
@@ -2353,7 +2367,8 @@
           "mode": {
             "enum": [
               "benchmark",
-              "auto"
+              "auto",
+              "single"
             ],
             "title": "Mode",
             "type": "string"
@@ -2363,6 +2378,21 @@
             "maxLength": 80,
             "title": "Name",
             "type": "string"
+          },
+          "pace": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fast",
+                  "normal"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pace"
           },
           "reference": {
             "anyOf": [
@@ -2375,6 +2405,12 @@
               }
             ],
             "title": "Reference"
+          },
+          "scenario": {
+            "default": "",
+            "maxLength": 24,
+            "title": "Scenario",
+            "type": "string"
           },
           "shot_count": {
             "default": 5,
@@ -2402,6 +2438,26 @@
           "images"
         ],
         "title": "Body_create_project_api_v1_ecom_video_workspaces__workspace_id__projects_post",
+        "type": "object"
+      },
+      "Body_upload_asset_api_v1_gen_workspaces__workspace_id__assets_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_asset_api_v1_gen_workspaces__workspace_id__assets_post",
         "type": "object"
       },
       "Body_upload_asset_api_v1_workspaces__workspace_id__assets_post": {
@@ -6062,6 +6118,14 @@
             "title": "Max Shots",
             "type": "integer"
           },
+          "scenarios": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/EcomVideoScenario"
+            },
+            "title": "Scenarios",
+            "type": "array"
+          },
           "shot_templates": {
             "default": [],
             "items": {
@@ -6099,6 +6163,11 @@
           "label": {
             "title": "Label",
             "type": "string"
+          },
+          "local_frames": {
+            "default": false,
+            "title": "Local Frames",
+            "type": "boolean"
           },
           "note": {
             "default": "",
@@ -6149,7 +6218,8 @@
             "enum": [
               "image",
               "video",
-              "brief"
+              "brief",
+              "free"
             ],
             "title": "Kind",
             "type": "string"
@@ -6228,6 +6298,14 @@
             "title": "Final Status",
             "type": "string"
           },
+          "grids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Grids",
+            "type": "array"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -6235,7 +6313,8 @@
           "mode": {
             "enum": [
               "benchmark",
-              "auto"
+              "auto",
+              "single"
             ],
             "title": "Mode",
             "type": "string"
@@ -6285,6 +6364,22 @@
               }
             ],
             "title": "Reference Video"
+          },
+          "scenario": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario"
+          },
+          "scenario_title": {
+            "default": "",
+            "title": "Scenario Title",
+            "type": "string"
           },
           "settings": {
             "additionalProperties": true,
@@ -6336,6 +6431,11 @@
       "EcomVideoProjectSummary": {
         "additionalProperties": false,
         "properties": {
+          "clips_ready": {
+            "default": 0,
+            "title": "Clips Ready",
+            "type": "integer"
+          },
           "cover": {
             "anyOf": [
               {
@@ -6358,7 +6458,8 @@
           "mode": {
             "enum": [
               "benchmark",
-              "auto"
+              "auto",
+              "single"
             ],
             "title": "Mode",
             "type": "string"
@@ -6367,9 +6468,19 @@
             "title": "Plan Status",
             "type": "string"
           },
+          "scenario_title": {
+            "default": "",
+            "title": "Scenario Title",
+            "type": "string"
+          },
           "shot_count": {
             "title": "Shot Count",
             "type": "integer"
+          },
+          "status": {
+            "default": "planned",
+            "title": "Status",
+            "type": "string"
           },
           "title": {
             "title": "Title",
@@ -6392,6 +6503,81 @@
           "updated_at"
         ],
         "title": "EcomVideoProjectSummary",
+        "type": "object"
+      },
+      "EcomVideoScenario": {
+        "additionalProperties": false,
+        "properties": {
+          "goal": {
+            "title": "Goal",
+            "type": "string"
+          },
+          "group": {
+            "title": "Group",
+            "type": "string"
+          },
+          "group_title": {
+            "title": "Group Title",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "pace": {
+            "title": "Pace",
+            "type": "string"
+          },
+          "placeholder": {
+            "title": "Placeholder",
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Roles",
+            "type": "array"
+          },
+          "seconds": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Seconds",
+            "type": "array"
+          },
+          "shots": {
+            "title": "Shots",
+            "type": "integer"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "voiceover": {
+            "title": "Voiceover",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "group",
+          "group_title",
+          "title",
+          "summary",
+          "goal",
+          "voiceover",
+          "seconds",
+          "shots",
+          "pace",
+          "roles",
+          "placeholder"
+        ],
+        "title": "EcomVideoScenario",
         "type": "object"
       },
       "EcomVideoSettingsUpdate": {
@@ -6458,6 +6644,11 @@
           "caption": {
             "title": "Caption",
             "type": "string"
+          },
+          "chain_previous": {
+            "default": false,
+            "title": "Chain Previous",
+            "type": "boolean"
           },
           "id": {
             "title": "Id",
@@ -6564,6 +6755,11 @@
           "video_status": {
             "title": "Video Status",
             "type": "string"
+          },
+          "voiceover": {
+            "default": "",
+            "title": "Voiceover",
+            "type": "string"
           }
         },
         "required": [
@@ -6631,6 +6827,17 @@
             ],
             "title": "Caption"
           },
+          "chain_previous": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chain Previous"
+          },
           "image_prompt": {
             "anyOf": [
               {
@@ -6691,6 +6898,18 @@
               }
             ],
             "title": "Video Prompt"
+          },
+          "voiceover": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voiceover"
           }
         },
         "title": "EcomVideoShotUpdate",
@@ -10988,6 +11207,522 @@
           "remaining"
         ],
         "title": "FreeEditAllowance",
+        "type": "object"
+      },
+      "GenAsset": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": true,
+            "title": "Meta",
+            "type": "object"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "origin": {
+            "title": "Origin",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "title": "Owner User Id",
+            "type": "string"
+          },
+          "public_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Url"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "thumb_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumb Url"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "owner_user_id",
+          "kind",
+          "origin",
+          "name",
+          "public_url",
+          "meta",
+          "job_id",
+          "text",
+          "created_at",
+          "url",
+          "thumb_url"
+        ],
+        "title": "GenAsset",
+        "type": "object"
+      },
+      "GenInput": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_id": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
+          "role": {
+            "enum": [
+              "first_frame",
+              "last_frame",
+              "reference_image",
+              "reference_video",
+              "reference_audio",
+              "text"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "maxLength": 8000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "GenInput",
+        "type": "object"
+      },
+      "GenJob": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "credits_charged": {
+            "title": "Credits Charged",
+            "type": "integer"
+          },
+          "credits_reserved": {
+            "title": "Credits Reserved",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "inputs": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Inputs",
+            "type": "array"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "output_assets": {
+            "items": {
+              "$ref": "#/components/schemas/GenAsset"
+            },
+            "title": "Output Assets",
+            "type": "array"
+          },
+          "outputs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Outputs",
+            "type": "array"
+          },
+          "owner_user_id": {
+            "title": "Owner User Id",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "ready",
+              "failed",
+              "canceled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "workspace_id": {
+            "title": "Workspace Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "owner_user_id",
+          "kind",
+          "model",
+          "params",
+          "inputs",
+          "status",
+          "stage",
+          "error_code",
+          "error",
+          "credits_reserved",
+          "credits_charged",
+          "outputs",
+          "source",
+          "created_at",
+          "started_at",
+          "finished_at",
+          "output_assets"
+        ],
+        "title": "GenJob",
+        "type": "object"
+      },
+      "GenJobCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "inputs": {
+            "items": {
+              "$ref": "#/components/schemas/GenInput"
+            },
+            "maxItems": 20,
+            "title": "Inputs",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "text",
+              "image",
+              "video",
+              "audio"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "model": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Model",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/GenParams"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GenSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "model"
+        ],
+        "title": "GenJobCreate",
+        "type": "object"
+      },
+      "GenParams": {
+        "additionalProperties": false,
+        "properties": {
+          "aspect": {
+            "anyOf": [
+              {
+                "maxLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aspect"
+          },
+          "audio": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "maximum": 8.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count"
+          },
+          "prompt": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Prompt",
+            "type": "string"
+          },
+          "resolution": {
+            "anyOf": [
+              {
+                "maxLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "maximum": 120.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds"
+          },
+          "system": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System"
+          },
+          "voice": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voice"
+          }
+        },
+        "title": "GenParams",
+        "type": "object"
+      },
+      "GenQuote": {
+        "additionalProperties": false,
+        "properties": {
+          "credits": {
+            "title": "Credits",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "credits"
+        ],
+        "title": "GenQuote",
+        "type": "object"
+      },
+      "GenSource": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "canvas",
+              "project",
+              "tool"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "ref": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "title": "GenSource",
         "type": "object"
       },
       "GenerationRequest": {
@@ -26753,7 +27488,7 @@
     },
     "/api/v1/ecom-video/workspaces/{workspace_id}/projects/{project_id}/images": {
       "post": {
-        "description": "Storyboard images for every shot that has a prompt and no image yet.",
+        "description": "Storyboard images for every shot that has a prompt and no image yet.\n\nShots whose video model takes a local first frame come out of 2×2 grids (one\nimage call per four shots, same person / outfit / set in every cell); shots\non models that need the channel-hosted picture are drawn one by one.",
         "operationId": "generate_images_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__images_post",
         "parameters": [
           {
@@ -27342,6 +28077,819 @@
         "summary": "Generate Videos",
         "tags": [
           "ecom-video"
+        ]
+      }
+    },
+    "/api/v1/gen/workspaces/{workspace_id}/assets": {
+      "get": {
+        "description": "Newest first; ``before`` = the last asset id of the previous page.",
+        "operationId": "list_assets_api_v1_gen_workspaces__workspace_id__assets_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "image",
+                    "video",
+                    "audio",
+                    "text"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "upload",
+                    "generated",
+                    "parsed"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GenAsset"
+                  },
+                  "title": "Response List Assets Api V1 Gen Workspaces  Workspace Id  Assets Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "List Assets",
+        "tags": [
+          "gen"
+        ]
+      },
+      "post": {
+        "operationId": "upload_asset_api_v1_gen_workspaces__workspace_id__assets_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_asset_api_v1_gen_workspaces__workspace_id__assets_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenAsset"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Upload Asset",
+        "tags": [
+          "gen"
+        ]
+      }
+    },
+    "/api/v1/gen/workspaces/{workspace_id}/assets/{asset_id}": {
+      "delete": {
+        "description": "Allowed even when a canvas still points at it (it shows「素材已删除」).",
+        "operationId": "delete_asset_api_v1_gen_workspaces__workspace_id__assets__asset_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Delete Asset",
+        "tags": [
+          "gen"
+        ]
+      },
+      "get": {
+        "operationId": "get_asset_api_v1_gen_workspaces__workspace_id__assets__asset_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenAsset"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Get Asset",
+        "tags": [
+          "gen"
+        ]
+      }
+    },
+    "/api/v1/gen/workspaces/{workspace_id}/assets/{asset_id}/file": {
+      "get": {
+        "description": "The file; Range requests are honoured so a video can be scrubbed.",
+        "operationId": "asset_file_api_v1_gen_workspaces__workspace_id__assets__asset_id__file_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "download",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Download",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Asset File",
+        "tags": [
+          "gen"
+        ]
+      }
+    },
+    "/api/v1/gen/workspaces/{workspace_id}/assets/{asset_id}/thumb": {
+      "get": {
+        "operationId": "asset_thumb_api_v1_gen_workspaces__workspace_id__assets__asset_id__thumb_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Asset Thumb",
+        "tags": [
+          "gen"
+        ]
+      }
+    },
+    "/api/v1/gen/workspaces/{workspace_id}/catalog": {
+      "get": {
+        "operationId": "get_catalog_api_v1_gen_workspaces__workspace_id__catalog_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Catalog Api V1 Gen Workspaces  Workspace Id  Catalog Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Get Catalog",
+        "tags": [
+          "gen"
+        ]
+      }
+    },
+    "/api/v1/gen/workspaces/{workspace_id}/jobs": {
+      "get": {
+        "operationId": "list_jobs_api_v1_gen_workspaces__workspace_id__jobs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 4100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ids"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source_kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 16,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "queued",
+                    "running",
+                    "ready",
+                    "failed",
+                    "canceled"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GenJob"
+                  },
+                  "title": "Response List Jobs Api V1 Gen Workspaces  Workspace Id  Jobs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "List Jobs",
+        "tags": [
+          "gen"
+        ]
+      },
+      "post": {
+        "operationId": "create_job_api_v1_gen_workspaces__workspace_id__jobs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenJobCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenJob"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Create Job",
+        "tags": [
+          "gen"
+        ]
+      }
+    },
+    "/api/v1/gen/workspaces/{workspace_id}/jobs/{job_id}": {
+      "get": {
+        "operationId": "get_job_api_v1_gen_workspaces__workspace_id__jobs__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenJob"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Get Job",
+        "tags": [
+          "gen"
+        ]
+      }
+    },
+    "/api/v1/gen/workspaces/{workspace_id}/jobs/{job_id}/cancel": {
+      "post": {
+        "description": "Queued: canceled and refunded. Submitted: marked canceled and refunded;\nthe provider may still finish it, its output is discarded.",
+        "operationId": "cancel_job_api_v1_gen_workspaces__workspace_id__jobs__job_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenJob"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Cancel Job",
+        "tags": [
+          "gen"
+        ]
+      }
+    },
+    "/api/v1/gen/workspaces/{workspace_id}/quote": {
+      "post": {
+        "operationId": "post_quote_api_v1_gen_workspaces__workspace_id__quote_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenJobCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenQuote"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Post Quote",
+        "tags": [
+          "gen"
         ]
       }
     },

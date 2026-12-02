@@ -8663,6 +8663,8 @@ export interface components {
              * @default []
              */
             seconds: number[];
+            /** Typical Seconds */
+            typical_seconds?: number | null;
         };
         /** EcomVideoPlanRequest */
         EcomVideoPlanRequest: {

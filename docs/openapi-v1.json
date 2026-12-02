@@ -6587,6 +6587,17 @@
             },
             "title": "Seconds",
             "type": "array"
+          },
+          "typical_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Typical Seconds"
           }
         },
         "required": [

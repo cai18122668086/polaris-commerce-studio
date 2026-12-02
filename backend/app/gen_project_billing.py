@@ -25,6 +25,7 @@ import hashlib
 import logging
 import os
 import shutil
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -221,6 +222,30 @@ def after_change(
         logger.exception(
             "gen project billing hook failed project=%s shots=%s", project_id, shot_ids
         )
+
+
+def waiting_since(session: Session, shot_ids: list[str]) -> dict[str, datetime]:
+    """When the user asked for each shot's current clip (its live hold's time).
+
+    Automatic resubmissions keep the hold, so the time does not move; a manual
+    retry is a new hold and starts over.
+    """
+    if not shot_ids:
+        return {}
+    rows = session.execute(
+        select(
+            CreditReservationRecord.owner_id, CreditReservationRecord.created_at
+        ).where(
+            CreditReservationRecord.owner_type == OWNER_TYPE,
+            CreditReservationRecord.owner_id.in_(shot_ids),
+            CreditReservationRecord.charge_action == VIDEO,
+            CreditReservationRecord.status == "active",
+        )
+    ).all()
+    return {
+        str(owner): created if created.tzinfo else created.replace(tzinfo=UTC)
+        for owner, created in rows
+    }
 
 
 def bump_retry(session: Session, shot_id: str, kind: str = "") -> int | None:

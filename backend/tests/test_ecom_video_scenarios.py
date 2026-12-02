@@ -614,3 +614,117 @@ def test_scenario_title_falls_back_to_the_description(ecom):
     ).json()
     assert body["title"] == "线材乱成一团"
     assert body["settings"]["audio"] is False
+
+
+# ------------------------------------------------------------ 第三轮：接镜保商品
+
+
+def _shots_of(client, root, project_id):
+    return client.get(root + f"/projects/{project_id}").json()["shots"]
+
+
+def test_chain_switch_refuses_close_ups_and_back_to_back_chains(ecom):
+    client, root, app, *_ = ecom
+    project = _create(client, root, mode="auto", scenario="demo").json()
+    path = root + f"/projects/{project['id']}"
+    client.post(path + "/shots")  # 规划替身出 3 镜，补到 4 镜
+    shots = _shots_of(client, root, project["id"])
+    assert len(shots) >= 4
+    blocks = [shot["chain_block"] for shot in shots]
+    assert blocks[0] == pipeline.CHAIN_FIRST
+
+    # 第 2 镜开：第 3 镜不能再开（连续两镜），第 1 镜之后的说明也跟着变
+    assert (
+        client.patch(
+            path + f"/shots/{shots[1]['id']}", json={"chain_previous": True}
+        ).status_code
+        == 200
+    )
+    shots = _shots_of(client, root, project["id"])
+    assert shots[1]["chain_previous"] is True and shots[1]["chain_block"] is None
+    assert shots[2]["chain_block"] == pipeline.CHAIN_AFTER_CHAIN
+    refused = client.patch(
+        path + f"/shots/{shots[2]['id']}", json={"chain_previous": True}
+    )
+    assert refused.status_code == 422
+    assert refused.json()["error"]["code"] == "ECOM_VIDEO_CHAIN_BLOCKED"
+
+    # 第 4 镜改成商品特写：不能开
+    client.patch(path + f"/shots/{shots[3]['id']}", json={"role": "瓶身标签特写"})
+    shots = _shots_of(client, root, project["id"])
+    assert shots[3]["chain_block"] == pipeline.CHAIN_CLOSEUP
+    refused = client.patch(
+        path + f"/shots/{shots[3]['id']}", json={"chain_previous": True}
+    )
+    assert refused.status_code == 422
+    assert pipeline.CHAIN_CLOSEUP in refused.json()["error"]["message"]
+
+    # 关掉第 2 镜后，第 3 镜可以开；开了以后第 2 镜反过来被挡住
+    client.patch(path + f"/shots/{shots[1]['id']}", json={"chain_previous": False})
+    assert (
+        client.patch(
+            path + f"/shots/{shots[2]['id']}", json={"chain_previous": True}
+        ).status_code
+        == 200
+    )
+    shots = _shots_of(client, root, project["id"])
+    assert shots[1]["chain_block"] == pipeline.CHAIN_BEFORE_CHAIN
+    assert shots[2]["chain_block"] is None  # 已开的随时能关
+
+
+def test_stored_back_to_back_or_close_up_chains_do_not_count(ecom):
+    """老数据里连续接、或开了接镜的特写镜头：按自己的分镜图出，不等尾帧。"""
+    client, root, app, *_ = ecom
+    project = _create(client, root, mode="auto", scenario="demo").json()
+    client.post(root + f"/projects/{project['id']}/shots")
+    shots = _shots_of(client, root, project["id"])
+    ids = [shot["id"] for shot in shots]
+    with _session(app) as session:
+        row = session.get(EcomVideoProjectRecord, project["id"])
+        assert row is not None
+        records = (
+            session.query(EcomVideoShotRecord)
+            .filter_by(project_id=project["id"])
+            .order_by(EcomVideoShotRecord.position)
+            .all()
+        )
+        records[3].role = "细节佐证"
+        row.settings = {**(row.settings or {}), "chain": ids[1:]}
+        session.commit()
+        assert pipeline.chained(row) == {ids[1]}
+    shots = _shots_of(client, root, project["id"])
+    assert [shot["chain_previous"] for shot in shots] == [False, True, False, False]
+
+
+def test_chained_clip_prompt_guards_the_package(ecom):
+    client, root, app, *_ = ecom
+    project = _create(client, root, mode="auto", scenario="zhongcao").json()
+    path = root + f"/projects/{project['id']}"
+    shots = _shots_of(client, root, project["id"])
+    target = next(
+        shot
+        for index, shot in enumerate(shots)
+        if index > 0 and shot["chain_block"] is None
+    )
+    client.patch(path + f"/shots/{target['id']}", json={"chain_previous": True})
+    with _session(app) as session:
+        row = session.get(EcomVideoProjectRecord, project["id"])
+        chained_shot = session.get(EcomVideoShotRecord, target["id"])
+        plain = session.get(EcomVideoShotRecord, shots[0]["id"])
+        assert row is not None and chained_shot is not None and plain is not None
+        assert pipeline.CHAIN_GUARD in pipeline.clip_prompt(row, chained_shot)
+        assert pipeline.CHAIN_GUARD not in pipeline.clip_prompt(row, plain)
+
+
+def test_close_up_detection():
+    def shot(role, prompt=""):
+        return EcomVideoShotRecord(
+            id="x", project_id="p", role=role, image_prompt=prompt
+        )
+
+    assert pipeline.closeup(shot("细节佐证"))
+    assert pipeline.closeup(shot("卖点三·标签特写"))
+    assert pipeline.closeup(shot("包装展示"))
+    assert pipeline.closeup(shot("卖点演示", "微距拍耳罩纹理"))
+    assert not pipeline.closeup(shot("开场钩子", "中近景，人物拿起耳机"))
+    assert not pipeline.closeup(shot("下单号召"))

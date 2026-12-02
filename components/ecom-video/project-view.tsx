@@ -6,7 +6,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUpRight, CircleAlert, Clapperboard, Copy, Download, LoaderCircle, Plus, RefreshCw, Trash2, Wand2, Waypoints, X } from "lucide-react";
 import { projectBusy, type EcomCatalog, type EcomProject, type EcomShot, type EcomVideoApi, type PolishKind } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
-import { busyNote, chainReady, chainedShot, optionsWithCurrent, projectProgress, shotError, shotFailed, shotWorking, singleStatus, stageLabel } from "@/features/ecom-video/rules";
+import { busyNote, chainReady, chainedShot, optionsWithCurrent, projectProgress, shotError, shotFailed, shotWorking, singleStatus, stageLabel, waitKind } from "@/features/ecom-video/rules";
+import { useWaitClock } from "@/features/ecom-video/wait-clock";
 import { DIGITAL_HUMAN_ROUTE, OPEN_IN_CANVAS_READY } from "./sections";
 import styles from "./ecom-video.module.css";
 
@@ -95,7 +96,7 @@ function PromptField({ label, kind, value, placeholder, disabled, projectId, api
 }
 
 /** 画布上的一格：有视频放视频，没有放分镜图。 */
-function Tile({ shot, index, project, api, selected, onSelect }: { shot: EcomShot; index: number; project: EcomProject; api: EcomVideoApi; selected: boolean; onSelect: () => void }) {
+function Tile({ shot, index, project, api, selected, elapsed, onSelect }: { shot: EcomShot; index: number; project: EcomProject; api: EcomVideoApi; selected: boolean; elapsed: number; onSelect: () => void }) {
   const working = shotWorking(shot);
   const failed = !working && shotFailed(shot);
   const chained = chainedShot(shot, index);
@@ -108,7 +109,7 @@ function Tile({ shot, index, project, api, selected, onSelect }: { shot: EcomSho
         : shot.image_file
           ? <img src={api.file(project.id, shot.image_file)} alt={`分镜图 ${index + 1}`} />
           : <div className={styles.blank}><b>{pad(index + 1)}</b><span>{chained ? "首帧取自上一镜" : shot.image_status === "running" ? "正在出分镜图" : shot.image_status === "failed" ? "分镜图没出来" : "待出分镜图"}</span></div>}
-      {working && <div className={styles.veil}><LoaderCircle size={18} className={styles.spin} /><span>{stageLabel(shot)}</span></div>}
+      {working && <div className={styles.veil}><LoaderCircle size={18} className={styles.spin} /><span>{stageLabel(shot, elapsed)}</span></div>}
       {failed && <p className={styles.failStrip} role="status"><CircleAlert size={13} /><span>{shotError(shot)}</span></p>}
     </div>
     <div className={styles.tileMeta}>
@@ -120,24 +121,29 @@ function Tile({ shot, index, project, api, selected, onSelect }: { shot: EcomSho
   </article>;
 }
 
+const CHAIN_NOTE = "沿用上一镜的结尾画面，动作更连贯；商品特写镜头不建议开，包装细节可能走样。";
+
 function ChainSwitch({ shot, index, previous, model, locked, onChange }: {
   shot: EcomShot; index: number; previous?: EcomShot; model?: EcomCatalog["video_models"][number]; locked: boolean; onChange: (on: boolean) => void;
 }) {
   if (index === 0 || !previous) return null;
-  const supported = model?.local_frames !== false;
   const on = Boolean(shot.chain_previous);
-  return <div className={styles.switchRow}>
-    <div><strong>接上一镜</strong><p className={styles.hint}>{supported
-      ? "用上一镜视频的最后一帧作这一镜的首帧，前后连贯；要等上一镜出片后才开始生成。"
-      : "当前视频模型只收在线图片地址，不能用上一镜的尾帧。"}</p></div>
-    <button type="button" role="switch" aria-checked={on} aria-label={`镜头 ${index + 1} 接上一镜`} className={styles.switch} disabled={locked || (!supported && !on)} onClick={() => onChange(!on)}><span /></button>
+  // 为什么不能开由后端给（第一镜 / 模型不支持 / 商品特写 / 前后已有接镜）；老接口没有这个字段时只看模型
+  const block = on ? null : shot.chain_block !== undefined ? shot.chain_block : model?.local_frames === false ? "当前视频模型不能用上一镜的尾帧作首帧。" : null;
+  const noteId = `chain-note-${shot.id}`;
+  return <div className={styles.switchRow} data-blocked={block ? true : undefined}>
+    <div><strong>接上一镜</strong>
+      <p className={styles.hint} id={noteId}>{CHAIN_NOTE}{on ? " 要等上一镜出片后才开始生成。" : ""}</p>
+      {block && <p className={styles.chainBlock}>{block}</p>}</div>
+    <button type="button" role="switch" aria-checked={on} aria-label={`镜头 ${index + 1} 接上一镜`} aria-describedby={noteId} title={block ?? undefined}
+      className={styles.switch} disabled={locked || Boolean(block)} onClick={() => onChange(!on)}><span /></button>
   </div>;
 }
 
 /** 画布右侧浮层：选中镜头的提示词与操作。 */
-function Inspector({ shot, index, previous, project, catalog, api, run, onClose }: {
+function Inspector({ shot, index, previous, project, catalog, api, run, elapsed, onClose }: {
   shot: EcomShot; index: number; previous?: EcomShot; project: EcomProject; catalog: EcomCatalog; api: EcomVideoApi;
-  run: (action: () => Promise<EcomProject>) => Promise<void>; onClose: () => void;
+  run: (action: () => Promise<EcomProject>) => Promise<void>; elapsed: number; onClose: () => void;
 }) {
   const [error, setError] = useState("");
   const [templateId, setTemplateId] = useState("");
@@ -191,7 +197,7 @@ function Inspector({ shot, index, previous, project, catalog, api, run, onClose 
       {hasScript && <PromptField key={`vo:${shot.voiceover ?? ""}`} label="口播文案 · 这一段主播要说的话" value={shot.voiceover ?? ""} rows={3} disabled={false} projectId={project.id} api={api}
         placeholder="这一段的口播（画面里人物不开口，后期配音）" onSave={text => update({ voiceover: text })} onError={setError} />}
       {shot.video_file && <p className={styles.hint}>验收看三处：起始帧、动作接触的一瞬、结束帧。逐项核对标签、Logo、数量、比例；价格、字幕和按钮在后期叠加。</p>}
-      {locked && <p className={styles.hint}><LoaderCircle size={12} className={styles.spin} /> {stageLabel(shot)}。生成中先不能改这一镜，可以离开本页，回来在「生成历史」里继续。</p>}
+      {locked && <p className={styles.hint}><LoaderCircle size={12} className={styles.spin} /> {stageLabel(shot, elapsed)}。生成中先不能改这一镜，可以离开本页，回来在「生成历史」里继续。</p>}
       {(error || (!locked && shotError(shot))) && <p role="alert" className={styles.error}>{error || shotError(shot)}</p>}
     </div>
     <footer>
@@ -247,6 +253,9 @@ export function ProjectView({ project, catalog, api, setProject }: { project: Ec
   const selectedId = picked === undefined ? shots[0]?.id : picked;
   const selectedIndex = shots.findIndex(item => item.id === selectedId);
   const progress = projectProgress(project);
+  // 每个在跑的镜头各一个等待时钟（等上一镜 / 出图 / 出片分开计）
+  const clockKey = (shot: EcomShot) => `${shot.id}:${waitKind(shot)}`;
+  const elapsedOf = useWaitClock(project.id, shots.filter(item => waitKind(item)).map(clockKey));
   const { images, imageTotal, clips, needImages, needClips } = progress;
   const planning = project.plan_status === "planning";
   const wide = project.settings.aspect === "16:9";
@@ -260,7 +269,7 @@ export function ProjectView({ project, catalog, api, setProject }: { project: Ec
     <section className={styles.canvas} data-wide={wide || undefined} style={{ ["--tile" as string]: `${wide ? size * 1.7 : size}px` }}>
       <div className={styles.canvasBar}>
         <div className={styles.canvasTitle}><h1>{project.title}</h1>
-          <span>{label} · {wide ? "16:9" : "9:16"} · {planning ? PLAN_LABEL.planning : single ? `${total} 秒 · ${singleStatus(project)}` : `${shots.length} 个镜头，约 ${total} 秒`}</span></div>
+          <span>{label} · {wide ? "16:9" : "9:16"} · {planning ? PLAN_LABEL.planning : single ? `${total} 秒 · ${singleStatus(project, shots[0] ? elapsedOf(clockKey(shots[0])) : 0)}` : `${shots.length} 个镜头，约 ${total} 秒`}</span></div>
         {!single && <ol className={styles.progress}>
           <li data-done={imageTotal > 0 && images === imageTotal || undefined}>分镜图<b>{images}/{imageTotal}</b></li>
           <li data-done={shots.length > 0 && clips === shots.length || undefined}>视频<b>{clips}/{shots.length}</b>{note && <em>{note}</em>}</li>
@@ -276,7 +285,7 @@ export function ProjectView({ project, catalog, api, setProject }: { project: Ec
           <button type="button" className={styles.secondary} disabled={Boolean(pending)} onClick={() => top("add", () => api.addShot(project.id))}><Plus size={14} />加一个镜头</button>
           <button type="button" className={styles.secondary} disabled={Boolean(pending)} onClick={() => top("plan", () => api.replan(project.id, ""))}><RefreshCw size={14} />重新规划</button></div>}
         {!planning && !empty && <div className={styles.board}>
-          {shots.map((item, index) => <Tile key={item.id} shot={item} index={index} project={project} api={api} selected={item.id === selectedId} onSelect={() => setPicked(item.id)} />)}
+          {shots.map((item, index) => <Tile key={item.id} shot={item} index={index} project={project} api={api} selected={item.id === selectedId} elapsed={elapsedOf(clockKey(item))} onSelect={() => setPicked(item.id)} />)}
           {!single && shots.length > 0 && shots.length < catalog.max_shots && <button type="button" className={styles.addTile} disabled={Boolean(pending)} onClick={() => top("add", () => api.addShot(project.id))}><Plus size={18} /><span>加一个镜头</span></button>}
           {project.final_file && <article className={`${styles.tile} ${styles.finalTile}`}>
             <div className={styles.mat}><video src={api.file(project.id, project.final_file)} controls playsInline preload="metadata" /></div>
@@ -285,7 +294,7 @@ export function ProjectView({ project, catalog, api, setProject }: { project: Ec
           </article>}
         </div>}
       </div>
-      {selectedIndex >= 0 && !planning && <Inspector key={shots[selectedIndex].id} shot={shots[selectedIndex]} index={selectedIndex} previous={shots[selectedIndex - 1]} project={project} catalog={catalog} api={api} run={run} onClose={() => setPicked(null)} />}
+      {selectedIndex >= 0 && !planning && <Inspector key={shots[selectedIndex].id} shot={shots[selectedIndex]} index={selectedIndex} previous={shots[selectedIndex - 1]} project={project} catalog={catalog} api={api} run={run} elapsed={elapsedOf(clockKey(shots[selectedIndex]))} onClose={() => setPicked(null)} />}
       {!planning && !single && shots.length > 0 && <div className={styles.dock} data-shift={selectedIndex >= 0 || undefined}>
         {error && <p role="alert" className={styles.error} title={error}>{error}</p>}
         {!error && project.final_status === "failed" && <p role="alert" className={styles.error} title={project.final_error ?? undefined}>成片没有合成出来：{project.final_error || "请重试"}</p>}

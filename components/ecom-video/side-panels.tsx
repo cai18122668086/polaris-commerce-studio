@@ -6,6 +6,7 @@ import { LoaderCircle, RefreshCw, Trash2, X } from "lucide-react";
 import type { EcomSummary, EcomVideoApi } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
 import { cardStatus } from "@/features/ecom-video/rules";
+import { useWaitClock } from "@/features/ecom-video/wait-clock";
 import { ECOM_SECTIONS, localFeature, type EcomSection } from "./sections";
 import styles from "./ecom-video.module.css";
 
@@ -46,6 +47,8 @@ export function HistoryPanel({ items, loaded, failed, api, open, onClose, onOpen
   onClose: () => void; onOpen: (id: string) => void; onRemoved: () => void; onRetry: () => void;
 }) {
   const [removeError, setRemoveError] = useState("");
+  // 生成中的卡片按等了多久换文案（线路繁忙时后端自动重试，可能要 5–10 分钟）
+  const elapsedOf = useWaitClock("history", items.filter(item => item.status === "generating").map(item => item.id));
   return <>
     {open && <div className={styles.scrim} onClick={onClose} aria-hidden="true" />}
     <aside className={styles.history} data-open={open || undefined} aria-label="生成历史">
@@ -56,7 +59,7 @@ export function HistoryPanel({ items, loaded, failed, api, open, onClose, onOpen
       {loaded && !failed && items.length === 0 && <p className={styles.historyEmpty}>还没有作品。生成之后会出现在这里，随时回来接着改。</p>}
       {removeError && <p role="alert" className={`${styles.error} ${styles.historyEmpty}`}>{removeError}</p>}
       <ul className={styles.cards}>{items.map(item => {
-        const { status, label, spinning } = cardStatus(item);
+        const { status, label, spinning } = cardStatus(item, elapsedOf(item.id));
         return <li key={item.id} className={styles.card}>
           <button type="button" onClick={() => onOpen(item.id)}>
             {item.cover ? <img src={api.file(item.id, item.cover)} alt="" /> : <span className={styles.cardBlank} />}

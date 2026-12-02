@@ -39,6 +39,8 @@ export type EcomShot = Omit<Generated["EcomVideoShot"], "video_status" | "video_
   video_stage?: "queued" | "generating" | "waiting" | null;
   voiceover?: string;
   chain_previous?: boolean;
+  /** 「接上一镜」为什么不能打开（null = 可以；已开的总能关） */
+  chain_block?: string | null;
 };
 
 export type EcomProject = Omit<Generated["EcomVideoProject"], "mode" | "shots"> & {

@@ -18,7 +18,7 @@ from uuid import uuid4
 
 from PIL import Image, ImageFilter, ImageOps, ImageStat
 from sqlalchemy import select
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session, object_session, sessionmaker
 
 from . import ecom_video_provider as provider
 from . import ecom_video_scenarios as scenarios
@@ -742,8 +742,88 @@ def run_grid(
 # video_status = waiting 里等（调度只取 running），出片后取尾帧再排队。
 
 
+# 连续接尾帧会让商品越接越走样（只剩一张侧着的尾帧作参考），商品特写/细节镜头也
+# 必须用自己的分镜图：这两类即使开关存着，也不算接镜（见 effective_chain）。
+CLOSEUP_ROLE = re.compile(r"特写|细节|微距|局部|标签|包装|质感|logo", re.IGNORECASE)
+CLOSEUP_PROMPT = re.compile(r"特写|微距")
+
+CHAIN_NOTE = (
+    "沿用上一镜的结尾画面，动作更连贯；商品特写镜头不建议开，包装细节可能走样。"
+)
+CHAIN_FIRST = "第一个镜头前面没有可以接的镜头。"
+CHAIN_UNSUPPORTED = "当前视频模型不能用上一镜的尾帧作首帧，换成 Muse Video 再打开。"
+CHAIN_CLOSEUP = "商品特写、细节镜头要用自己的分镜图，接上一镜容易让包装和标签走样。"
+CHAIN_AFTER_CHAIN = "上一镜已经接了它的上一镜，不能连续两镜都接，否则商品会越接越走样。"
+CHAIN_BEFORE_CHAIN = "下一镜已经接了这一镜，不能连续两镜都接。"
+CHAIN_GUARD = (
+    "首帧来自上一镜的结尾画面，动作顺势接续；商品包装、标签和 Logo 保持与首帧一致，"
+    "不重绘文字、不出现新的图文；镜头不推近到商品标签特写。"
+)
+
+
+def closeup(shot: EcomVideoShotRecord) -> bool:
+    """A product close-up / detail shot (judged from its role and image prompt)."""
+    return bool(
+        CLOSEUP_ROLE.search(shot.role or "")
+        or CLOSEUP_PROMPT.search(shot.image_prompt or "")
+    )
+
+
+def effective_chain(shots: list[EcomVideoShotRecord], wanted: set[str]) -> set[str]:
+    """The switched-on shots that really chain: never the first, never a close-up,
+    never right after another chained shot (shots in position order)."""
+    kept: set[str] = set()
+    previous_kept = False
+    for index, shot in enumerate(shots):
+        keep = (
+            index > 0 and shot.id in wanted and not previous_kept and not closeup(shot)
+        )
+        if keep:
+            kept.add(shot.id)
+        previous_kept = keep
+    return kept
+
+
+def _ordered_shots(session: Session, project_id: str) -> list[EcomVideoShotRecord]:
+    return list(
+        session.scalars(
+            select(EcomVideoShotRecord)
+            .where(EcomVideoShotRecord.project_id == project_id)
+            .order_by(EcomVideoShotRecord.position, EcomVideoShotRecord.id)
+        ).all()
+    )
+
+
 def chained(project: EcomVideoProjectRecord) -> set[str]:
-    return {str(item) for item in (project.settings or {}).get("chain") or []}
+    """Shots that take the previous clip's tail as first frame (rules applied)."""
+    wanted = {str(item) for item in (project.settings or {}).get("chain") or []}
+    session = object_session(project)
+    if not wanted or session is None:
+        return wanted
+    return effective_chain(_ordered_shots(session, project.id), wanted)
+
+
+def chain_block(
+    shots: list[EcomVideoShotRecord], index: int, chain: set[str], *, local: bool
+) -> str | None:
+    """Why the switch of ``shots[index]`` cannot be turned on (None: it can).
+
+    ``chain`` is the effective set; a shot already in it can always be switched off.
+    """
+    shot = shots[index]
+    if shot.id in chain:
+        return None
+    if index == 0:
+        return CHAIN_FIRST
+    if not local:
+        return CHAIN_UNSUPPORTED
+    if closeup(shot):
+        return CHAIN_CLOSEUP
+    if shots[index - 1].id in chain:
+        return CHAIN_AFTER_CHAIN
+    if index + 1 < len(shots) and shots[index + 1].id in chain:
+        return CHAIN_BEFORE_CHAIN
+    return None
 
 
 def tail_frame(settings: Settings, clip: Path, target: Path, aspect: str) -> None:
@@ -915,6 +995,7 @@ def clip_prompt(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -> s
         shot.video_prompt
         + (f"。整体风格：{style}" if style else "")
         + "。商品外观和包装图文保持与首帧一致，不变形，不新增文字。"
+        + (CHAIN_GUARD if shot.id in chained(project) else "")
         + scenarios.video_suffix(scenario)
     )
 

@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse
 from PIL import Image
 from pydantic import Field
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from . import ecom_video_pipeline as pipeline
 from . import ecom_video_provider as provider
@@ -70,8 +70,13 @@ class EcomVideoShot(StrictVideoModel):
     video_stage: str | None = None
     voiceover: str = ""
     chain_previous: bool = False
+    # 「接上一镜」开关为什么不能打开（None = 可以开；已开的总能关）
+    chain_block: str | None = None
     video_file: str | None
     video_error: str | None
+    # 这一次出片从用户点生成起算的时间（running / waiting 时才有）；
+    # 自动重提不重置，手动重试重新算
+    video_waiting_since: datetime | None = None
 
 
 class EcomVideoProject(StrictVideoModel):
@@ -249,6 +254,11 @@ def _response(
     segments = analysis.get("segments") or []
     voiceover = analysis.get("voiceover") or {}
     chain = pipeline.chained(project)
+    session = object_session(project)
+    pending = [s.id for s in shots if s.video_status in {"running", "waiting"}]
+    since = (
+        project_billing.waiting_since(session, pending) if session is not None else {}
+    )
     return EcomVideoProject(
         id=project.id,
         mode=project.mode,  # type: ignore[arg-type]
@@ -296,14 +306,28 @@ def _response(
                 ),
                 video_file=shot.video_file,
                 video_error=shot.video_error,
+                video_waiting_since=(
+                    since.get(shot.id) or _utc(shot.video_started_at)
+                    if shot.id in pending
+                    else None
+                ),
                 voiceover=str(voiceover.get(shot.id) or ""),
                 chain_previous=shot.id in chain and index > 0,
+                chain_block=pipeline.chain_block(
+                    shots, index, chain, local=_local_frames(shot.video_model)
+                ),
             )
             for index, shot in enumerate(shots)
         ],
         created_at=project.created_at,
         updated_at=project.updated_at,
     )
+
+
+def _utc(value: datetime | None) -> datetime | None:
+    if value is None or value.tzinfo is not None:
+        return value
+    return value.replace(tzinfo=UTC)
 
 
 def _load(
@@ -785,17 +809,19 @@ def _set_chain(
     if shot.video_status in {"running", "waiting"}:
         raise ApiError(409, "ECOM_VIDEO_BUSY", "这个镜头还在生成，完成后再改。")
     shots = _shots(session, project.id)
-    if on and (not shots or shots[0].id == shot.id):
-        raise ApiError(
-            422, "ECOM_VIDEO_CHAIN_FIRST", "第一个镜头前面没有可以接的镜头。"
-        )
-    if on and not _local_frames(shot.video_model):
-        raise ApiError(
-            422,
-            "ECOM_VIDEO_CHAIN_UNSUPPORTED",
-            "当前视频模型不能用上一镜的尾帧作首帧，换成 Muse Video 再打开。",
-        )
     chain = pipeline.chained(project)
+    index = next((i for i, item in enumerate(shots) if item.id == shot.id), -1)
+    block = (
+        pipeline.chain_block(shots, index, chain, local=_local_frames(shot.video_model))
+        if on and index >= 0
+        else None
+    )
+    if on and (index <= 0 or block == pipeline.CHAIN_FIRST):
+        raise ApiError(422, "ECOM_VIDEO_CHAIN_FIRST", pipeline.CHAIN_FIRST)
+    if block == pipeline.CHAIN_UNSUPPORTED:
+        raise ApiError(422, "ECOM_VIDEO_CHAIN_UNSUPPORTED", block)
+    if block is not None:
+        raise ApiError(422, "ECOM_VIDEO_CHAIN_BLOCKED", block)
     chain = chain | {shot.id} if on else chain - {shot.id}
     project.settings = {**(project.settings or {}), "chain": sorted(chain)}
 

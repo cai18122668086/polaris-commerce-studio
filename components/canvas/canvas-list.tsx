@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, LoaderCircle, Plus, Trash2, X } from "lucide-react";
 import { errorMessage } from "@/lib/api/request";
@@ -27,7 +26,6 @@ function kinds(project: CanvasProjectSummary) {
 /** /ecom-video/canvas：我的画布 + 模板库 */
 export function CanvasList({ workspaceId }: { workspaceId: string }) {
   const api = useMemo(() => canvasApi(workspaceId), [workspaceId]);
-  const router = useRouter();
   const queryClient = useQueryClient();
   const projects = useQuery({ queryKey: ["canvas-projects", workspaceId], queryFn: ({ signal }) => api.projects(signal), retry: 1 });
   const templates = useQuery({ queryKey: ["canvas-templates", workspaceId], queryFn: ({ signal }) => api.templates(signal), staleTime: 300_000, retry: 1 });
@@ -113,11 +111,11 @@ export function CanvasList({ workspaceId }: { workspaceId: string }) {
         </div>}
     </section>
 
-    {detail && <TemplateDetail template={detail} onClose={() => setDetail(null)} onUse={() => router.push(canvasRoute({ kind: "template", id: detail.id }))} />}
+    {detail && <TemplateDetail template={detail} onClose={() => setDetail(null)} />}
   </main>;
 }
 
-function TemplateDetail({ template, onClose, onUse }: { template: CanvasTemplate; onClose: () => void; onUse: () => void }) {
+function TemplateDetail({ template, onClose }: { template: CanvasTemplate; onClose: () => void }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKey);
@@ -134,7 +132,7 @@ function TemplateDetail({ template, onClose, onUse }: { template: CanvasTemplate
       <p className={styles.hint}>节点不会自动运行。打开后先上传商品图，再逐个节点生成，每次生成按模型扣积分。</p>
       <footer>
         <button type="button" className={styles.secondary} onClick={onClose}>再看看</button>
-        <button type="button" className={styles.primary} autoFocus onClick={onUse}>使用此模板</button>
+        <Link href={canvasRoute({ kind: "template", id: template.id })} className={styles.primary} autoFocus>使用此模板</Link>
       </footer>
     </div>
   </div>;

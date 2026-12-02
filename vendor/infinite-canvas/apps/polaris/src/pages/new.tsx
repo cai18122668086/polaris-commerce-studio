@@ -31,9 +31,10 @@ export default function NewCanvasPage() {
             await storage.projects.setItem(id, { ...source, id, title: title || source.title, createdAt: now, updatedAt: now });
             // 模板一般比一屏大：按节点范围算好缩放，打开就能看到全貌（视角是设备偏好，存在本机）
             await storage.preferences.setItem(id, { viewport: fitViewport(source.nodes), backgroundMode: "lines", showImageInfo: false }).catch(() => undefined);
-            // 画布列表在启动时读取，整页重新载入后直接打开新工程
-            location.replace(`${location.pathname}${location.search}#/canvas/${encodeURIComponent(id)}`);
-            location.reload();
+            // 从存储把新工程读进画布状态再跳转（不能先改地址再整页刷新：改地址的瞬间
+            // 旧页面找不到这个工程，会退回列表并通知父页面「返回」）
+            await useCanvasStore.getState().receiveProject(id);
+            navigate(`/canvas/${encodeURIComponent(id)}`, { replace: true });
         })().catch((reason) => {
             console.error("[polaris-canvas] create", reason);
             setError(reason instanceof Error && reason.message ? reason.message : "暂时无法新建画布，请重试。");

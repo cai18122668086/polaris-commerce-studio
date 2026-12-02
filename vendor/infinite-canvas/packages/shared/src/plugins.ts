@@ -135,6 +135,11 @@ export function readPluginPackage(value: unknown): PluginPackage {
 }
 
 export function getPluginErrorMessage(error: unknown) {
+    // polaris: 插件命令包了一层的模型错误（积分不足、模型不支持的输入等），显示模型给出的具体原因
+    if (error instanceof PluginError && error.code === "PLUGIN_OPERATION_FAILED") {
+        const cause = (error as Error & { cause?: unknown }).cause as { code?: unknown; message?: unknown } | undefined;
+        if (cause && typeof cause.code === "string" && cause.code.startsWith("MODEL_") && typeof cause.message === "string" && cause.message) return cause.message;
+    }
     return error instanceof PluginError ? pluginErrorMessages[error.code] : pluginErrorMessages.PLUGIN_OPERATION_FAILED;
 }
 

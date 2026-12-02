@@ -7,6 +7,7 @@ E1-C 扣费和选模型：talk 项目的预扣不被兜底扫描退掉、``pick_
 只用模拟通道和打桩的 ``video_tts.synthesize``，没有任何真实调用。
 """
 
+import subprocess
 import sys
 import time
 import types
@@ -27,7 +28,7 @@ from app.ecom_video_provider import EcomVideoError
 from app.errors import ApiError
 from app.gen_voice import Line, speak_lines
 from app.models import CreditReservationRecord, WorkspaceCreditAccountRecord
-from tests.test_ecom_video_scenarios import _create, ecom  # noqa: F401
+from tests.test_ecom_video_scenarios import FFMPEG, _create, ecom  # noqa: F401
 
 VOICE = "Chinese (Mandarin)_Warm_Girl"
 # 4 个镜头、10 句、共 160 个字：30 秒手持讲解的典型规格
@@ -274,6 +275,28 @@ def test_lines_must_follow_the_shots(tmp_path):
         speak(settings, tmp_path, lines=[Line("第二镜", 1), Line("第一镜", 0)])
     with pytest.raises(ValueError):
         speak(settings, tmp_path, lines=[Line("第五镜", 4)])
+
+
+@pytest.mark.skipif(FFMPEG is None, reason="ffmpeg not available")
+def test_mp3_length_is_measured_by_decoding_it(tmp_path):
+    """真实配音是 MP3：时长要解码量出来（文件头里的只是估计值）。"""
+    settings = Settings(video_editing_ffmpeg=str(FFMPEG))
+    speech = tmp_path / "line.mp3"
+    made = subprocess.run(
+        [str(FFMPEG), "-hide_banner", "-nostdin", "-y", "-f", "lavfi"]
+        + ["-i", "sine=f=440:d=1.7", "-c:a", "libmp3lame", "-b:a", "128k", str(speech)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert made.returncode == 0, made.stderr[-400:]
+    assert gen_voice.media_seconds(settings, speech) == pytest.approx(1.7, abs=0.1)
+    broken = tmp_path / "broken.mp3"
+    broken.write_bytes(b"not audio")
+    with pytest.raises(EcomVideoError) as caught:
+        gen_voice.media_seconds(settings, broken)
+    assert caught.value.code == "ECOM_TALK_VOICE_FAILED"
 
 
 # ------------------------------------------------------------------ 配音预扣

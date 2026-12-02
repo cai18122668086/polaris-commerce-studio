@@ -6,9 +6,12 @@ import { BookOpen } from "lucide-react";
 import { PromptSelectDialog } from "@workbench/components/prompts/prompt-select-dialog";
 import { canvasThemes } from "@workbench/lib/canvas-theme";
 import { useThemeStore } from "@workbench/stores/use-theme-store";
+import { polarisHidden } from "@workbench/lib/polaris-hidden";
 
 export function CanvasPromptLibrary({ onSelect }: { onSelect: (prompt: string) => void }) {
     const [open, setOpen] = useState(false);
+    // polaris: 提示词库从第三方网站拉取，嵌入极光时不提供
+    if (polarisHidden("builtin:prompts")) return null;
     const theme = canvasThemes[useThemeStore((state) => state.theme)];
 
     return (

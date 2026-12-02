@@ -5,6 +5,7 @@ import { PluginError } from "@infinite-canvas/shared/plugins";
 import { z } from "zod";
 import { pluginRegistry } from "./registry";
 import { getPluginContributions, runPluginCallback } from "./runtime";
+import { polarisHidden } from "../polaris-hidden";
 
 type ResolvedApplicationAction = { item: PluginApplicationAction; ctx: PluginContext; entry: RegisteredContribution<PluginApplicationActions>; assertActive: () => void };
 const actionsSchema = z.array(applicationActionSchema);
@@ -59,5 +60,6 @@ export function resolveApplicationActions(target: PluginApplicationActionsTarget
             console.error(`[plugins] ${entry.pluginId} ${label} transform failed`, error);
         }
     }
-    return resolved.filter(({ item }) => !item.hidden);
+    // polaris: 嵌入极光时隐藏的入口
+    return resolved.filter(({ item }) => !item.hidden && !polarisHidden(item.id));
 }

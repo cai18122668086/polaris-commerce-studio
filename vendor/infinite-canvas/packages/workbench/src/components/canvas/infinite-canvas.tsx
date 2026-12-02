@@ -226,6 +226,8 @@ export function InfiniteCanvas({ containerRef, viewport, tool, backgroundMode = 
             onContextMenu={onContextMenu}
             onDragOver={(event) => event.preventDefault()}
             onDrop={onDrop}
+            // polaris: 输入框获得焦点时浏览器会滚动这个 overflow-hidden 容器，画布就错位了；始终保持在原点
+            onScroll={(event) => { if (event.currentTarget.scrollTop || event.currentTarget.scrollLeft) event.currentTarget.scrollTo(0, 0); }}
         >
             <CanvasGrid viewport={viewport} mode={backgroundMode} />
             <div

@@ -203,7 +203,8 @@ function MentionHighlightText({ value, labels, placeholder }: { value: string; l
         <>
             {value.split(pattern).map((part, index) =>
                 labels.includes(part) ? (
-                    <span key={`${part}-${index}`} className="rounded-md bg-[#2f80ff]/16 px-1 py-0.5 font-medium text-[#2f80ff] ring-1 ring-[#2f80ff]/24">
+                    // polaris: 引用标签跟随画布强调色（极光为墨色），不用蓝色
+                    <span key={`${part}-${index}`} className="rounded-md bg-[var(--canvas-node-activeStroke,#2f80ff)]/10 px-1 py-0.5 font-medium text-[var(--canvas-node-activeStroke,#2f80ff)] ring-1 ring-[var(--canvas-node-activeStroke,#2f80ff)]/20">
                         {part}
                     </span>
                 ) : (

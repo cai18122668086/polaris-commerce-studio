@@ -1,3 +1,4 @@
+import { polarisHidden } from "../polaris-hidden";
 import type { PluginCanvas, PluginContext, PluginMenuItem, PluginMenuTarget } from "@infinite-canvas/plugin-sdk";
 import { readonlySnapshot } from "@infinite-canvas/plugin-sdk/readonly-snapshot";
 import type { ScopeBinding } from "@infinite-canvas/plugin-sdk/runtime";
@@ -75,7 +76,8 @@ export function resolvePluginMenu(target: PluginMenuTarget, defaults: readonly P
     }
     const visible: PluginMenuItem[] = [];
     for (const item of items) {
-        if (item.hidden || (item.type === "separator" && (!visible.length || visible.at(-1)?.type === "separator"))) continue;
+        // polaris: 嵌入极光时隐藏的入口
+        if (item.hidden || polarisHidden(item.id) || (item.type === "separator" && (!visible.length || visible.at(-1)?.type === "separator"))) continue;
         visible.push(item);
     }
     if (visible.at(-1)?.type === "separator") visible.pop();

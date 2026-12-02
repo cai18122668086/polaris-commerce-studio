@@ -1,10 +1,12 @@
+import { polarisHidden } from "../polaris-hidden";
 import { canvasSideTabs } from "@infinite-canvas/plugin-sdk/builtin";
 import { PluginScope } from "@infinite-canvas/plugin-sdk/scope";
 import { useCanvasSidePanelStore } from "@workbench/stores/use-canvas-side-panel-store";
 import { getPluginContributions } from "./runtime";
 
 export function resolveCanvasSideTabs(selectedId: string) {
-    const tabs = getPluginContributions(canvasSideTabs).filter(({ item }) => !item.hidden);
+    // polaris: 嵌入极光时隐藏的面板页
+    const tabs = getPluginContributions(canvasSideTabs).filter(({ item, entry }) => !item.hidden && !polarisHidden(entry.id));
     const activeId = tabs.find(({ entry }) => entry.id === selectedId)?.entry.id ?? tabs.find(({ ctx }) => ctx.id === "builtin")?.entry.id;
     return { tabs, activeId };
 }

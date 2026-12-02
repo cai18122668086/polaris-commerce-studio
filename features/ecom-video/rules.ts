@@ -24,7 +24,7 @@ export function shotError(shot: Pick<EcomShot, "image_status" | "video_status" |
 
 /* —— 等待时长 ——
    线路繁忙时后端会自动重提，镜头一直是 running（可能 5–10 分钟），文案要随等待时长变，
-   不让人以为卡死。等待从页面第一次看到它在跑算起（重提会重置后端的开始时间）。 */
+   不让人以为卡死。优先用后端的 video_waiting_since（重提不重置）；没有时用页面自己的时钟兜底。 */
 
 export const MINUTE = 60_000;
 export const BUSY_AFTER = 4 * MINUTE;
@@ -55,6 +55,18 @@ export function stageLabel(shot: Pick<EcomShot, "image_status" | "video_status" 
     return elapsed >= MINUTE ? `正在出分镜图 · ${waited(elapsed)}` : "正在出分镜图";
   }
   return "";
+}
+
+/**
+ * 已经等了多久：后端时间能解析就用它（跨设备一致），否则用本地时钟；不会是负数。
+ * 后端时间比本机时钟还晚（两边钟差）时按 0 算。
+ */
+export function elapsedSince(serverSince: string | null | undefined, localSince: number | undefined, now: number) {
+  // 后端按 UTC 存；不带时区的字符串浏览器会当本地时间，补上 Z
+  const text = serverSince && !/(?:[zZ]|[+-]\d\d:?\d\d)$/.test(serverSince) ? `${serverSince}Z` : serverSince;
+  const server = text ? Date.parse(text) : Number.NaN;
+  const since = Number.isFinite(server) ? server : localSince;
+  return since === undefined ? 0 : Math.max(0, now - since);
 }
 
 /**

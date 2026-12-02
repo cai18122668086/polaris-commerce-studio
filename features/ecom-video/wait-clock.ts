@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { tickClock } from "./rules";
+import { elapsedSince, tickClock } from "./rules";
 
 const PREFIX = "ecom-video:wait:";
 
@@ -15,8 +15,9 @@ function read(key: string): Record<string, number> {
 }
 
 /**
- * 等待时钟：active 里的每个 key 从第一次出现开始计时，存在 localStorage（按 scope 分开），
- * 刷新页面或后端自动重提都不归零；有在跑的就每 15 秒更新一次。返回「某个 key 已经等了多久」。
+ * 等待时钟：有在跑的就每 15 秒更新一次，返回「某个 key 已经等了多久」。
+ * 传了后端的开始时间（video_waiting_since）就以它为准；没有时用本地记录兜底——
+ * active 里的每个 key 从第一次出现开始计时，存在 localStorage（按 scope 分开），刷新不归零。
  */
 export function useWaitClock(scope: string, active: string[]) {
   const signature = active.join("|");
@@ -37,8 +38,5 @@ export function useWaitClock(scope: string, active: string[]) {
     const timer = keys.length ? setInterval(update, 15_000) : undefined;
     return () => { clearTimeout(first); if (timer) clearInterval(timer); };
   }, [scope, signature]);
-  return (key: string) => {
-    const since = clock.since[key];
-    return since === undefined ? 0 : Math.max(0, clock.now - since);
-  };
+  return (key: string, serverSince?: string | null) => clock.now ? elapsedSince(serverSince, clock.since[key], clock.now) : 0;
 }

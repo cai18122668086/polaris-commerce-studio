@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy import select, update
 
-from app import gen_engine, gen_provider, services
+from app import gen_catalog, gen_engine, gen_provider, services
 from app.ecom_video_provider import EcomVideoError
 from app.gen_assets import fit_first_frame
 from app.gen_engine import GenEngine, _aware
@@ -852,3 +852,97 @@ def test_no_connection_on_submit_is_resubmitted_only_once(gen, monkeypatch):
     assert failed["error_code"] == "GEN_SUBMIT_UNAVAILABLE"
     assert len(calls) == 2
     assert account(client, workspace) == (1000, 0)
+
+
+# ------------------------------------------------- 模拟通道强制失败（给 E2 联调）
+
+
+def mock_video(marker):
+    return video_body(params={"prompt": f"杯子在木桌上 {marker}", "seconds": 5})
+
+
+def get_job(client, root, job_id):
+    return client.get(root + f"/jobs/{job_id}").json()
+
+
+def test_mock_fail_marker_fails_the_clip_and_refunds(gen):
+    client, engine, root, workspace = gen
+    job = client.post(root + "/jobs", json=mock_video("[mock:fail]")).json()
+    drive(client, engine)
+    failed = get_job(client, root, job["id"])
+    assert failed["status"] == "failed"
+    assert failed["error"] == "这条视频没有生成成功，积分已退回，可以改一下描述再试。"
+    assert failed["auto_retries"] == 0
+    assert account(client, workspace) == (1000, 0)
+
+
+def test_mock_text_reply_marker_retries_twice_then_fails(gen):
+    client, engine, root, workspace = gen
+    job = client.post(root + "/jobs", json=mock_video("[mock:text_reply]")).json()
+    drive(client, engine, rounds=2)  # 提交 → 查询：文字回复 → 自动重提
+    mid = get_job(client, root, job["id"])
+    assert mid["status"] == "running" and mid["stage"] == "submitting"
+    assert mid["auto_retries"] == 1
+    assert account(client, workspace) == (1000, 10)  # 仍是那一笔预扣
+    drive(client, engine, rounds=8)
+    failed = get_job(client, root, job["id"])
+    assert failed["status"] == "failed" and failed["auto_retries"] == 2
+    assert "连续几次没有生成成功" in failed["error"]
+    assert account(client, workspace) == (1000, 0)
+    assert ledger(client, workspace) == [("reserve", 0, 10), ("release", 0, -10)]
+
+
+def test_mock_busy_marker_takes_the_gateway_retry_path(gen):
+    client, engine, root, workspace = gen
+    job = client.post(root + "/jobs", json=mock_video("[mock:busy]")).json()
+    engine.tick(dispatch=False)
+    engine.step(job["id"])
+    mid = get_job(client, root, job["id"])
+    assert mid["status"] == "running" and mid["stage"] == "submitting"
+    assert mid["auto_retries"] == 1
+    drive(client, engine, rounds=6)
+    failed = get_job(client, root, job["id"])
+    assert failed["status"] == "failed" and failed["error_code"] == "GEN_SUBMIT_BUSY"
+    assert failed["error"] == gen_provider.BUSY_MESSAGE
+    assert failed["auto_retries"] == 2
+    assert account(client, workspace) == (1000, 0)
+
+
+def test_mock_fail_marker_fails_images_and_refunds(gen):
+    client, engine, root, workspace = gen
+    body = {
+        "kind": "image",
+        "model": "gpt-image-2",
+        "params": {"prompt": "台灯 [mock:fail]", "count": 2},
+    }
+    job = client.post(root + "/jobs", json=body).json()
+    drive(client, engine)
+    failed = get_job(client, root, job["id"])
+    assert failed["status"] == "failed"
+    assert failed["error"] == "图片没有生成成功，可以改一下描述再试。"
+    assert account(client, workspace) == (1000, 0)
+
+
+def test_markers_mean_nothing_on_the_real_channel(gen, monkeypatch):
+    client, *_ = gen
+    settings = client.app.state.settings.model_copy(update={"ecom_video_mock": False})
+
+    class Answer:
+        status_code = 200
+        text = '{"id": "task_real"}'
+
+        def json(self):
+            return {"id": "task_real"}
+
+    monkeypatch.setattr(gen_provider, "_gateway", lambda *a: ("https://gw", "k"))
+    monkeypatch.setattr(gen_provider.httpx, "post", lambda *a, **k: Answer())
+    task = gen_provider.submit_video(
+        settings,
+        gen_catalog.MODEL_IDS["muse-video"],
+        prompt="杯子 [mock:busy] [mock:fail]",
+        seconds=5,
+        aspect="9:16",
+        resolution="720p",
+        first_frame=None,
+    )
+    assert task == "task_real"

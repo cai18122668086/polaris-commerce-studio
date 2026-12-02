@@ -140,6 +140,8 @@ class GenJob(StrictVideoModel):
     started_at: datetime | None
     finished_at: datetime | None
     output_assets: list[GenAsset]
+    # 视频：这一单已自动重提几次（文字回复式拒绝 / 网关繁忙 / 连不上，合计最多 2）
+    auto_retries: int = 0
 
 
 # ------------------------------------------------------------------ helpers
@@ -179,7 +181,9 @@ def asset_response(row: GenAssetRecord) -> GenAsset:
     )
 
 
-def job_response(row: GenJobRecord, assets: dict[str, GenAssetRecord]) -> GenJob:
+def job_response(
+    row: GenJobRecord, assets: dict[str, GenAssetRecord], retries: int = 0
+) -> GenJob:
     outputs = [str(item) for item in row.outputs or []]
     return GenJob(
         id=row.id,
@@ -203,6 +207,7 @@ def job_response(row: GenJobRecord, assets: dict[str, GenAssetRecord]) -> GenJob
         output_assets=[
             asset_response(assets[item]) for item in outputs if item in assets
         ],
+        auto_retries=retries,
     )
 
 
@@ -218,7 +223,10 @@ def _jobs_response(session: Session, rows: list[GenJobRecord]) -> list[GenJob]:
         if ids
         else {}
     )
-    return [job_response(row, assets) for row in rows]
+    retries = billing.retries_of(
+        session, [row.id for row in rows if row.kind == "video"]
+    )
+    return [job_response(row, assets, retries.get(row.id, 0)) for row in rows]
 
 
 def _own_job(

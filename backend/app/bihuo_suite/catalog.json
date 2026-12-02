@@ -790,6 +790,27 @@
       ],
       "requires_foreground": false,
       "enabled": true
+    },
+    {
+      "id": "jinju-01",
+      "bundle": "jinju-01",
+      "index": 201,
+      "name": "金句口播",
+      "category": "口播模板",
+      "description": "适合观点、干货类口播。人物全屏，衬线白字字幕配金色重点词，开场大标题、序号要点、镜头推近，说到素材时全屏切图。",
+      "visual_features": [
+        "金色重点词",
+        "序号要点与镜头推近"
+      ],
+      "capabilities": [
+        "images",
+        "title",
+        "subtitle",
+        "cover",
+        "reference_script"
+      ],
+      "requires_foreground": false,
+      "enabled": true
     }
   ]
 }

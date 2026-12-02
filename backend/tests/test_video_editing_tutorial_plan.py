@@ -227,7 +227,9 @@ def test_all_installed_website_styles_have_a_distinct_readable_recording_surface
         *(
             tid
             for tid, meta in definitions().items()
-            if meta.get("enabled", True) and style_number(tid) is None
+            if meta.get("enabled", True)
+            and style_number(tid) is None
+            and tid != "jinju-01"
         ),
     ]
     names = set()

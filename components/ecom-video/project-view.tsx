@@ -256,6 +256,8 @@ export function ProjectView({ project, catalog, api, setProject }: { project: Ec
   // 每个在跑的镜头各一个等待时钟（等上一镜 / 出图 / 出片分开计）
   const clockKey = (shot: EcomShot) => `${shot.id}:${waitKind(shot)}`;
   const elapsedOf = useWaitClock(project.id, shots.filter(item => waitKind(item)).map(clockKey));
+  // 出片、等上一镜有后端的开始时间；出分镜图没有，用本地时钟
+  const waitedFor = (shot: EcomShot) => elapsedOf(clockKey(shot), waitKind(shot) === "image" ? null : shot.video_waiting_since);
   const { images, imageTotal, clips, needImages, needClips } = progress;
   const planning = project.plan_status === "planning";
   const wide = project.settings.aspect === "16:9";
@@ -269,7 +271,7 @@ export function ProjectView({ project, catalog, api, setProject }: { project: Ec
     <section className={styles.canvas} data-wide={wide || undefined} style={{ ["--tile" as string]: `${wide ? size * 1.7 : size}px` }}>
       <div className={styles.canvasBar}>
         <div className={styles.canvasTitle}><h1>{project.title}</h1>
-          <span>{label} · {wide ? "16:9" : "9:16"} · {planning ? PLAN_LABEL.planning : single ? `${total} 秒 · ${singleStatus(project, shots[0] ? elapsedOf(clockKey(shots[0])) : 0)}` : `${shots.length} 个镜头，约 ${total} 秒`}</span></div>
+          <span>{label} · {wide ? "16:9" : "9:16"} · {planning ? PLAN_LABEL.planning : single ? `${total} 秒 · ${singleStatus(project, shots[0] ? waitedFor(shots[0]) : 0)}` : `${shots.length} 个镜头，约 ${total} 秒`}</span></div>
         {!single && <ol className={styles.progress}>
           <li data-done={imageTotal > 0 && images === imageTotal || undefined}>分镜图<b>{images}/{imageTotal}</b></li>
           <li data-done={shots.length > 0 && clips === shots.length || undefined}>视频<b>{clips}/{shots.length}</b>{note && <em>{note}</em>}</li>
@@ -285,7 +287,7 @@ export function ProjectView({ project, catalog, api, setProject }: { project: Ec
           <button type="button" className={styles.secondary} disabled={Boolean(pending)} onClick={() => top("add", () => api.addShot(project.id))}><Plus size={14} />加一个镜头</button>
           <button type="button" className={styles.secondary} disabled={Boolean(pending)} onClick={() => top("plan", () => api.replan(project.id, ""))}><RefreshCw size={14} />重新规划</button></div>}
         {!planning && !empty && <div className={styles.board}>
-          {shots.map((item, index) => <Tile key={item.id} shot={item} index={index} project={project} api={api} selected={item.id === selectedId} elapsed={elapsedOf(clockKey(item))} onSelect={() => setPicked(item.id)} />)}
+          {shots.map((item, index) => <Tile key={item.id} shot={item} index={index} project={project} api={api} selected={item.id === selectedId} elapsed={waitedFor(item)} onSelect={() => setPicked(item.id)} />)}
           {!single && shots.length > 0 && shots.length < catalog.max_shots && <button type="button" className={styles.addTile} disabled={Boolean(pending)} onClick={() => top("add", () => api.addShot(project.id))}><Plus size={18} /><span>加一个镜头</span></button>}
           {project.final_file && <article className={`${styles.tile} ${styles.finalTile}`}>
             <div className={styles.mat}><video src={api.file(project.id, project.final_file)} controls playsInline preload="metadata" /></div>
@@ -294,7 +296,7 @@ export function ProjectView({ project, catalog, api, setProject }: { project: Ec
           </article>}
         </div>}
       </div>
-      {selectedIndex >= 0 && !planning && <Inspector key={shots[selectedIndex].id} shot={shots[selectedIndex]} index={selectedIndex} previous={shots[selectedIndex - 1]} project={project} catalog={catalog} api={api} run={run} elapsed={elapsedOf(clockKey(shots[selectedIndex]))} onClose={() => setPicked(null)} />}
+      {selectedIndex >= 0 && !planning && <Inspector key={shots[selectedIndex].id} shot={shots[selectedIndex]} index={selectedIndex} previous={shots[selectedIndex - 1]} project={project} catalog={catalog} api={api} run={run} elapsed={waitedFor(shots[selectedIndex])} onClose={() => setPicked(null)} />}
       {!planning && !single && shots.length > 0 && <div className={styles.dock} data-shift={selectedIndex >= 0 || undefined}>
         {error && <p role="alert" className={styles.error} title={error}>{error}</p>}
         {!error && project.final_status === "failed" && <p role="alert" className={styles.error} title={project.final_error ?? undefined}>成片没有合成出来：{project.final_error || "请重试"}</p>}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   acceptImages, busyNote, cardStatus, chainReady, chainedShot, missingInput, modelFor, nearest, optionsWithCurrent,
-  tickClock, waitKind, MINUTE,
+  tickClock, waitKind, elapsedSince, MINUTE,
   projectProgress, shotCountFor, shotError, singleStatus, stageLabel,
 } from "../features/ecom-video/rules.ts";
 
@@ -151,4 +151,16 @@ test("历史卡片：生成中按等待时长换文案", () => {
   assert.equal(cardStatus(card, 2 * MINUTE).label, "生成中 · 已等 2 分钟");
   assert.equal(cardStatus(card, 5 * MINUTE).label, "线路繁忙，自动重试中 · 已等 5 分钟");
   assert.equal(cardStatus({ status: "ready", mode: "auto" }, 9 * MINUTE).label, "已出片");
+});
+
+test("等待时长优先用后端的开始时间，没有或解析不了时用本地时钟", () => {
+  const now = Date.parse("2026-12-02T08:10:00Z");
+  assert.equal(elapsedSince("2026-12-02T08:04:00Z", now - MINUTE, now), 6 * MINUTE, "后端时间优先");
+  assert.equal(elapsedSince("2026-12-02T08:04:00+00:00", undefined, now), 6 * MINUTE);
+  assert.equal(elapsedSince("2026-12-02T08:04:00", undefined, now), 6 * MINUTE, "不带时区按 UTC");
+  assert.equal(elapsedSince("2026-12-02T16:04:00+08:00", undefined, now), 6 * MINUTE);
+  assert.equal(elapsedSince(null, now - 2 * MINUTE, now), 2 * MINUTE, "字段为空用本地");
+  assert.equal(elapsedSince("不是时间", now - 3 * MINUTE, now), 3 * MINUTE);
+  assert.equal(elapsedSince(undefined, undefined, now), 0);
+  assert.equal(elapsedSince("2026-12-02T08:11:00Z", undefined, now), 0, "钟差导致的未来时间按 0");
 });

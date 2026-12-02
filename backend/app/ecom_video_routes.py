@@ -70,6 +70,8 @@ class EcomVideoShot(StrictVideoModel):
     video_stage: str | None = None
     voiceover: str = ""
     chain_previous: bool = False
+    # 「接上一镜」开关为什么不能打开（None = 可以开；已开的总能关）
+    chain_block: str | None = None
     video_file: str | None
     video_error: str | None
 
@@ -298,6 +300,9 @@ def _response(
                 video_error=shot.video_error,
                 voiceover=str(voiceover.get(shot.id) or ""),
                 chain_previous=shot.id in chain and index > 0,
+                chain_block=pipeline.chain_block(
+                    shots, index, chain, local=_local_frames(shot.video_model)
+                ),
             )
             for index, shot in enumerate(shots)
         ],
@@ -785,17 +790,19 @@ def _set_chain(
     if shot.video_status in {"running", "waiting"}:
         raise ApiError(409, "ECOM_VIDEO_BUSY", "这个镜头还在生成，完成后再改。")
     shots = _shots(session, project.id)
-    if on and (not shots or shots[0].id == shot.id):
-        raise ApiError(
-            422, "ECOM_VIDEO_CHAIN_FIRST", "第一个镜头前面没有可以接的镜头。"
-        )
-    if on and not _local_frames(shot.video_model):
-        raise ApiError(
-            422,
-            "ECOM_VIDEO_CHAIN_UNSUPPORTED",
-            "当前视频模型不能用上一镜的尾帧作首帧，换成 Muse Video 再打开。",
-        )
     chain = pipeline.chained(project)
+    index = next((i for i, item in enumerate(shots) if item.id == shot.id), -1)
+    block = (
+        pipeline.chain_block(shots, index, chain, local=_local_frames(shot.video_model))
+        if on and index >= 0
+        else None
+    )
+    if on and (index <= 0 or block == pipeline.CHAIN_FIRST):
+        raise ApiError(422, "ECOM_VIDEO_CHAIN_FIRST", pipeline.CHAIN_FIRST)
+    if block == pipeline.CHAIN_UNSUPPORTED:
+        raise ApiError(422, "ECOM_VIDEO_CHAIN_UNSUPPORTED", block)
+    if block is not None:
+        raise ApiError(422, "ECOM_VIDEO_CHAIN_BLOCKED", block)
     chain = chain | {shot.id} if on else chain - {shot.id}
     project.settings = {**(project.settings or {}), "chain": sorted(chain)}
 

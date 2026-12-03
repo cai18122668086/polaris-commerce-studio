@@ -29,7 +29,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from PIL import Image
 from sqlalchemy import func, or_, select, update
@@ -203,7 +203,7 @@ class GenEngine:
                 .order_by(job.created_at, job.id)
                 .limit(BATCH)
             ).all()
-            for job_id, kind, status, params in due:
+            for job_id, kind, status, params in cast(Any, due):
                 if kind == "text":
                     if status == "running":
                         stale_text.append(job_id)  # 进程在同步调用中途退出

@@ -37,7 +37,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 from PIL import Image
@@ -399,7 +399,7 @@ def held_back(session: Session, settings: Settings, project: Any) -> bool:
         )
     ).all()
     active: list[tuple[str, str]] = []
-    for row_id, options in rows:
+    for row_id, options in cast(Any, rows):
         produce = (options or {}).get("produce") or {}
         if produce.get("active") and produce.get("stage") in IN_PROGRESS:
             active.append((str(produce.get("started_at") or ""), str(row_id)))
@@ -422,7 +422,7 @@ def _waiting_projects(session: Session, project: Any) -> list[str]:
     ).all()
     return [
         str(row_id)
-        for row_id, options in rows
+        for row_id, options in cast(Any, rows)
         if ((options or {}).get("produce") or {}).get("active")
     ]
 
@@ -1097,7 +1097,7 @@ def sweep(factory: sessionmaker[Session], settings: Settings) -> None:
                 .limit(200)
             ).all()
         due = []
-        for project_id, options, final_status in rows:
+        for project_id, options, final_status in cast(Any, rows):
             produce = (options or {}).get("produce") or {}
             stage = produce.get("stage") or "idle"
             if stage in IN_PROGRESS or (stage != "idle" and final_status != "ready"):

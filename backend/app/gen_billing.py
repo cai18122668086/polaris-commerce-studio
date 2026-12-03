@@ -352,6 +352,6 @@ def retries_of(
         .order_by(CreditReservationRecord.created_at)
     ).all()
     found: dict[str, int] = {}
-    for owner, snapshot in rows:
+    for owner, snapshot in cast(Any, rows):
         found[str(owner)] = int((snapshot or {}).get("auto_retries") or 0)
     return found

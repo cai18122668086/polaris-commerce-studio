@@ -313,7 +313,7 @@ const HANDHELD_COPY: TalkCopy = {
 const TALK_COPY: Record<string, TalkCopy> = {
   handheld: HANDHELD_COPY,
   wear: {
-    lead: "模特把衣服或鞋穿上身：全身亮相、细节、侧身走两步、回到正面。全程画外音讲解，逐句字幕。",
+    lead: "模特把衣服或鞋穿上身：全身亮相、细节、侧身走两步、回到正面。可以配画外音讲解和字幕，也可以不加配音。",
     slot: "服装或鞋",
     imageHint: "上传服装或鞋的图片，白底图或平铺图都可以。这个功能适合衣服、鞋、包这类穿戴的商品。",
     namePlaceholder: "例如：燕麦色粗针织开衫",

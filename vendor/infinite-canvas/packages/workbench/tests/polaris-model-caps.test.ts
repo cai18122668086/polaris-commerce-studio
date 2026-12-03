@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { effectiveVideoMode, nearestAspect, nearestResolution, nearestSeconds, referenceProblems, referenceSummary, videoImageRoles, videoModes, type ModelCaps } from "../src/lib/canvas/model-caps";
+import { videoModeName, effectiveVideoMode, nearestAspect, nearestResolution, nearestSeconds, referenceProblems, referenceSummary, videoImageRoles, videoModes, type ModelCaps } from "../src/lib/canvas/model-caps";
 
 const base: ModelCaps = { label: "", note: "", kind: "video", textOnly: true, firstFrame: false, lastFrame: false, maxRefImages: 0, maxRefVideos: 0, maxRefAudios: 0, audioOut: true, seconds: [], aspects: [], resolutions: [] };
 // 只有首帧（如现在的 Muse）
@@ -16,6 +16,8 @@ test("模式来自能力：首帧决定首尾帧模式，参考素材决定全�
     assert.deepEqual(videoModes(full), ["frames", "reference"]);
     assert.deepEqual(videoModes(refOnly), ["reference"]);
     assert.deepEqual(videoModes(base), []);
+    assert.equal(videoModeName(base, "frames"), "纯文字");
+    assert.equal(videoModeName(firstOnly, "frames"), "首帧模式");
     assert.equal(effectiveVideoMode(firstOnly, "reference"), "frames");
     assert.equal(effectiveVideoMode(refOnly, "frames"), "reference");
     assert.equal(effectiveVideoMode(full, "reference"), "reference");

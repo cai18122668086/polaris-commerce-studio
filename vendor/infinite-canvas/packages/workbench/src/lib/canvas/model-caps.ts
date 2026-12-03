@@ -116,6 +116,8 @@ export function effectiveVideoMode(caps: ModelCaps | undefined, requested: strin
 
 export function videoModeName(caps: ModelCaps | undefined, mode: VideoMode) {
     if (mode === "reference") return "全能参考模式";
+    // 不收首帧也不收参考素材的模型：只按文字出片
+    if (caps && videoModes(caps).length === 0) return "纯文字";
     return caps && !caps.lastFrame ? "首帧模式" : "首尾帧模式";
 }
 

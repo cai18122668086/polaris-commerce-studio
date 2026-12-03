@@ -406,6 +406,28 @@ export function voiceName(voices: Pick<EcomVoice, "id" | "name">[] | undefined, 
   return list.find(item => item.id === id)?.name ?? "已下线的音色";
 }
 
+/** 声音库页面（视频创作里的「声音」）：克隆在那里做，电商视频不另做一套。 */
+export const VOICE_LIBRARY_PATH = "/video-studio/voices";
+
+const MANDARIN = "中文 (普通话)";
+
+/**
+ * 电商视频能选的音色，从数字人口播的音色列表里取：系统音色库的普通话音色（口播稿是中文）和自己的克隆音色。
+ * 数字人通道自带的公共音色（qy-voice-）只能跟着数字人用，不能单独配音，不列；legacy 是原来固定的几个音色，一直保留。
+ */
+export function ecomVoices<T extends { id: string; source?: string; available?: boolean; language?: string }>(voices: T[], legacy: string[] = []): T[] {
+  return voices.filter(item => item.available !== false && (item.source === "own"
+    ? item.id.startsWith("cv-voice-")
+    : item.id.startsWith("mm-voice-") && (item.language === MANDARIN || legacy.includes(item.id))));
+}
+
+/** 「我的声音」还没有克隆音色时的入口：开通了就去声音库克隆；没开通照实说，按钮不可点。 */
+export function voiceCloneEntry(open: boolean) {
+  return open
+    ? { label: "去声音库克隆", hint: "" }
+    : { label: "去声音库克隆（暂未开通）", hint: "声音克隆暂未开通，可以先用系统声音。" };
+}
+
 type TalkProject = Pick<EcomProject, "plan_status" | "final_status" | "shots"> & Partial<Pick<EcomProject, "produce" | "script" | "final_error" | "plan_error">>;
 
 /** 手持讲解项目页现在该显示哪个状态。 */

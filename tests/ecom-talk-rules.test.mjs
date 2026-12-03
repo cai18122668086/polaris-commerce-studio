@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   actionBlock, fitNotice, genderName, lineBlock, narrationName, QUOTE_NOTE, TALK_NARRATIONS, TALK_SILENT_NOTE, TALK_SILENT_SECONDS, talkSilent, pickFeature, quoteDetail, quoteLabel, rewriteBlock, scriptNotes, talkBusy, talkCopy, talkFailure, talkGroups, talkLength, talkMissing, TALK_GENDERS,
-  talkClipMuted, talkSecondsLabel, talkShotNote, talkShotQueue, talkShotStatus, talkSteps, talkView, talkWait, voiceName, MINUTE,
+  talkClipMuted, talkSecondsLabel, talkShotNote, talkShotQueue, talkShotStatus, talkSteps, talkView, talkWait, voiceName, MINUTE, ecomVoices, voiceCloneEntry, VOICE_LIBRARY_PATH,
 } from "../features/ecom-video/rules.ts";
 
 const shot = (over = {}) => ({
@@ -333,4 +333,31 @@ test("配音阶段第 1 镜已经在出首帧：第 1 镜不写「正在配音�
   const p = { produce: produce("voice"), shots: running };
   assert.equal(talkShotStatus(running[0], "producing", talkShotQueue(p, 0)), "正在出首帧图");
   assert.equal(talkShotStatus(running[1], "producing", talkShotQueue(p, 1)), "等第 1 镜的首帧图");
+});
+
+test("音色来源和数字人口播同一套：系统音色库的普通话音色 + 我的克隆音色", () => {
+  const list = [
+    { id: "qy-voice-1", name: "数字人自带", language: undefined },
+    { id: "mm-voice-a", name: "温暖女声", language: "中文 (普通话)" },
+    { id: "mm-voice-b", name: "粤语女声", language: "中文 (粤语)" },
+    { id: "mm-voice-c", name: "English", language: "英文" },
+    { id: "mm-voice-d", name: "停用的", language: "中文 (普通话)", available: false },
+    { id: "cv-voice-1", name: "我的声音", source: "own", available: true },
+    { id: "cv-voice-2", name: "账号变了的", source: "own", available: false },
+  ];
+  assert.deepEqual(ecomVoices(list).map(item => item.id), ["mm-voice-a", "cv-voice-1"]);
+  // 原来固定的几个音色一直保留
+  assert.deepEqual(ecomVoices(list, ["mm-voice-b"]).map(item => item.id), ["mm-voice-a", "mm-voice-b", "cv-voice-1"]);
+  // 没有克隆音色：「我的声音」是空的，系统音色照常
+  const none = ecomVoices(list.filter(item => item.source !== "own"));
+  assert.equal(none.some(item => item.source === "own"), false);
+  assert.equal(none.length, 1);
+});
+
+test("没有克隆音色时的入口：开通了去声音库克隆，没开通照实说", () => {
+  assert.equal(VOICE_LIBRARY_PATH, "/video-studio/voices");
+  assert.deepEqual(voiceCloneEntry(true), { label: "去声音库克隆", hint: "" });
+  const closed = voiceCloneEntry(false);
+  assert.match(closed.label, /暂未开通/);
+  assert.match(closed.hint, /先用系统声音/);
 });

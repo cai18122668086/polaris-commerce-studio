@@ -41,6 +41,8 @@ export function ecomVideoApi(workspaceId: string) {
   const shot = (id: string, shotId: string) => ({ ...base(), params: { path: { ...path, project_id: id, shot_id: shotId } } });
   const line = (id: string, index: number) => ({ ...base(), params: { path: { ...path, project_id: id, index } } });
   return {
+    /** 当前工作区：选音色时读口播那边的音色列表要用 */
+    workspaceId,
     catalog: async () => unwrapApiResponse(await apiClient.GET(`${root}/catalog`, { ...base(), params: { path } })) as EcomCatalog,
     list: async () => unwrapApiResponse(await apiClient.GET(`${root}/projects`, { ...base(), params: { path } })) as EcomSummary[],
     get: async (id: string) => asProject(unwrapApiResponse(await apiClient.GET(`${root}/projects/{project_id}`, project(id)))),
@@ -96,7 +98,7 @@ export function ecomVideoApi(workspaceId: string) {
     /** 重写一版或换场景；返回的项目回到 planning。有镜头在生成时 409，重写超过 10 次时后端给中文提示。 */
     talkScript: async (id: string, change: TalkScriptChange) =>
       asProject(unwrapApiResponse(await loose.POST(`${root}/projects/{project_id}/script`, { ...project(id), body: { change } }))),
-    /** 改配音、字幕开关。成片已出时：换配音会重配音并重新合成（扣一笔配音），改字幕只重新合成。 */
+    /** 改音色、字幕开关。成片已出时：换音色会重配音并重新合成（扣一笔配音），改字幕只重新合成。 */
     talkSettings: async (id: string, body: TalkSettingsUpdate) =>
       asProject(unwrapApiResponse(await loose.PATCH(`${root}/projects/{project_id}/talk`, { ...project(id), body }))),
     /** 一键生成要多少积分（不落库）。 */

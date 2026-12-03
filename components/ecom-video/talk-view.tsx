@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ChevronDown, CircleAlert, Download, LoaderCircle, RefreshCw } from "lucide-react";
 import type { EcomCatalog, EcomProject, EcomVideoApi, TalkQuote } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
-import { redoConfirm, fitNotice, quoteDetail, quoteLabel, shotFailed, shotWorking, talkBusy, talkClipMuted, talkFailure, talkGroups, talkShotNote, talkShotQueue, talkShotStatus, talkSilent, talkSteps, talkView, talkWait, voiceName, type TalkGroup, type TalkStepKey, type TalkView as TalkViewState } from "@/features/ecom-video/rules";
+import { QUEUED_LABEL, redoConfirm, fitNotice, quoteDetail, quoteLabel, shotFailed, shotWorking, talkBusy, talkClipMuted, talkFailure, talkGroups, talkShotNote, talkShotQueue, talkShotStatus, talkSilent, talkSteps, talkView, talkWait, voiceName, type TalkGroup, type TalkStepKey, type TalkView as TalkViewState } from "@/features/ecom-video/rules";
 import { useWaitClock } from "@/features/ecom-video/wait-clock";
 import { ConfirmDock, SceneGroup, ScriptPanel } from "./talk-script";
 import { useVoiceChoice } from "./voice-choice";
@@ -184,7 +184,7 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
         onRewrite={rewrite} onProduce={() => run("produce", () => api.talkProduce(project.id))} onQuoteRetry={() => setQuoteTry(value => value + 1)} />}
       {view === "producing" && <div className={styles.dock}>
         {error && <p role="alert" className={styles.error} title={error}>{error}</p>}
-        <span className={styles.dockNote}><LoaderCircle size={14} className={styles.spin} />{doing ? (silent && doing.key === "compose" ? "正在合成" : DOING[doing.key]) : "生成中"}，可以先离开</span>
+        <span className={styles.dockNote}>{produce?.queued ? QUEUED_LABEL : <><LoaderCircle size={14} className={styles.spin} />{doing ? (silent && doing.key === "compose" ? "正在合成" : DOING[doing.key]) : "生成中"}，可以先离开</>}</span>
       </div>}
       {view === "ready" && project.final_file && <div className={styles.dock}>
         {error && <p role="alert" className={styles.error} title={error}>{error}</p>}

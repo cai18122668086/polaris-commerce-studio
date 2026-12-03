@@ -7058,7 +7058,10 @@ export interface components {
              * @default
              */
             title: string;
-            /** Video */
+            /**
+             * Video
+             * Format: binary
+             */
             video: string;
         };
         /** Body_create_avatar_api_v1_video_studio_workspaces__workspace_id__avatar_clones_post */
@@ -7067,7 +7070,10 @@ export interface components {
             consent: boolean;
             /** Consent Version */
             consent_version: string;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Name */
             name: string;
@@ -7084,7 +7090,10 @@ export interface components {
              * @constant
              */
             consent: "own-voice-2026-11-05";
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Name */
             name: string;
@@ -7107,7 +7116,10 @@ export interface components {
             count: number;
             /** Description */
             description: string;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * Request Id
@@ -7315,7 +7327,10 @@ export interface components {
         };
         /** Body_upload_asset_api_v1_gen_workspaces__workspace_id__assets_post */
         Body_upload_asset_api_v1_gen_workspaces__workspace_id__assets_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * Name
@@ -7325,7 +7340,10 @@ export interface components {
         };
         /** Body_upload_asset_api_v1_workspaces__workspace_id__assets_post */
         Body_upload_asset_api_v1_workspaces__workspace_id__assets_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** @default image */
             media_kind: components["schemas"]["AssetMediaKind"];
@@ -7334,7 +7352,10 @@ export interface components {
         };
         /** Body_upload_audio_api_v1_video_studio_workspaces__workspace_id__audio_files_post */
         Body_upload_audio_api_v1_video_studio_workspaces__workspace_id__audio_files_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_material_api_v1_video_studio_workspaces__workspace_id__projects__project_id__editing_materials_post */
@@ -7343,7 +7364,10 @@ export interface components {
             description: string;
             /** Feedback Observation */
             feedback_observation?: string | null;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Label */
             label: string;
@@ -7357,7 +7381,10 @@ export interface components {
         Body_upload_source_api_v1_video_studio_workspaces__workspace_id__editing_sources_post: {
             /** Confirmed Version Id */
             confirmed_version_id?: string | null;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * Project Id

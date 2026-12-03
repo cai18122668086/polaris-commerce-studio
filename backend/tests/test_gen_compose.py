@@ -520,11 +520,13 @@ def test_voice_gain_is_measured_once_and_safe_when_there_is_nothing_to_measure(
     assert loudest(composed.file, 0.0, 0.5) <= gen_compose.VOICE_PEAK + 0.2
 
 
-@pytest.mark.parametrize("volume", [0.05, 4.0])
+@pytest.mark.parametrize("volume", [0.03, 0.05, 4.0])
 def test_film_without_a_voice_keeps_the_clips_own_sound_at_a_low_level(
     settings, tmp_path, volume
 ):
-    # 不加配音的片子：只有片段自带的环境声，原来很小或很大都压到约 -26 LUFS
+    # 不加配音的片子：只有片段自带的环境声，原来很小或很大都规整到约 -26 LUFS。
+    # 0.03 约 -50 LUFS，和 12-03 真实片段（-48～-53）一样小：原来最多加 6 dB，
+    # 成片只有 -43 左右
     clips = []
     for number in range(2):
         clip = tmp_path / f"amb-{number}.mp4"
@@ -558,22 +560,37 @@ def test_film_without_a_voice_keeps_the_clips_own_sound_at_a_low_level(
     )
     assert abs(composed.seconds - 5.6) < 0.15
     integrated, peak = loudness(composed.file)
-    low, high = gen_compose.AMBIENT_GAIN_RANGE
-    if volume < 1:
-        # 本来就很小声：最多只加 6 dB，不把底噪放大
-        quiet = compose_talk(
-            settings,
-            clips=clips,
-            voice=[],
-            captions=None,
-            size=SIZE,
-            target=tmp_path / "as-is.mp4",
-            ambient=1.0,
-        )
-        assert abs(integrated - (loudness(quiet.file)[0] + high)) <= 1.5
-    else:
-        assert abs(integrated - gen_compose.AMBIENT_LOUDNESS) <= 2.0
+    as_is = compose_talk(
+        settings,
+        clips=clips,
+        voice=[],
+        captions=None,
+        size=SIZE,
+        target=tmp_path / "as-is.mp4",
+        ambient=1.0,
+    )
+    if volume < 0.04:
+        assert loudness(as_is.file)[0] < gen_compose.AMBIENT_LOUDNESS - 18
+    assert abs(integrated - gen_compose.AMBIENT_LOUDNESS) <= 2.0
     assert peak <= gen_compose.VOICE_PEAK + 0.2
+
+
+def test_ambient_gain_reaches_the_target_but_watches_the_peak():
+    target, ceiling = gen_compose.AMBIENT_LOUDNESS, gen_compose.VOICE_PEAK
+    room = gen_compose.AMBIENT_PEAK_ROOM
+    low, high = gen_compose.AMBIENT_GAIN_RANGE
+    # 12-03 半身裙：-45 LUFS、峰值 -25 → 加 19 dB 到 -26，峰值 -6，限幅器不用动
+    assert gen_compose.ambient_gain(-45.0, -25.0) == target + 45.0
+    # 再小也最多加到上限
+    assert gen_compose.ambient_gain(-58.0, -40.0) == high
+    # 很小但有一声很响的：加到峰值超出上限 room dB 为止
+    assert gen_compose.ambient_gain(-45.0, -8.0) == ceiling + room + 8.0
+    # 峰值已经顶格：不加，也不因为峰值反过来压低
+    assert gen_compose.ambient_gain(-40.0, 2.0) == 0.0
+    # 太响照常往下压；没量到峰值时只看响度
+    assert gen_compose.ambient_gain(-10.0, -0.5) == target + 10.0
+    assert gen_compose.ambient_gain(-80.0, None) == high
+    assert gen_compose.ambient_gain(20.0, None) == low
 
 
 def test_ambient_share_is_one_when_there_is_nothing_to_measure(settings, material):

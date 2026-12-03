@@ -61,9 +61,15 @@ HEAD_JOIN = 0.1  # 片头静止中间隔着一两帧噪点时，接着算同一�
 VOICE_LOUDNESS = -16.0  # 配音规整到的响度（LUFS），短视频平台常见水平
 VOICE_PEAK = -1.5  # 成片峰值上限（dB）
 VOICE_GAIN_RANGE = (-20.0, 25.0)  # 规整响度时最多减、加多少 dB
-# 不配音的片子只留片段自带的环境声：压到这个响度（比配音低 10 LU，听得见但不抢）
+# 不配音的片子只留片段自带的环境声：规整到这个响度（比配音低 10 LU，听得见但不抢）
 AMBIENT_LOUDNESS = -26.0
-AMBIENT_GAIN_RANGE = (-30.0, 6.0)  # 最多减、加多少 dB（不把底噪放大太多）
+# 最多减、加多少 dB。片段自带的声音很小：12-03 穿搭上身半身裙 4 段是 -48～-53 LUFS
+# （混成立体声后约 -45），峰值 -25～-35 dBFS。原来最多只加 6 dB，成片只有 -43 LUFS；
+# 要加到 20 dB 左右才到目标，所以上限放到 24 dB，响的那头由下面的峰值把关
+AMBIENT_GAIN_RANGE = (-30.0, 24.0)
+# 往上加时，峰值最多超出成片峰值上限（VOICE_PEAK）这么多 dB，超出的部分交给限幅器
+# （偶尔一声磕碰）；再多就少加一点，不让限幅器长时间压着、听起来发闷或破
+AMBIENT_PEAK_ROOM = 3.0
 FPS = 30
 _ONE_AT_A_TIME = threading.Lock()
 # 合成那条 ffmpeg 的线程数。不限的话它按机器的核数开：预览站容器看得到 8 个核，
@@ -446,6 +452,7 @@ _AUDIO = "aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo"
 
 
 _LOUDNESS = re.compile(r"I:\s+(-?\d+(?:\.\d+)?) LUFS")
+_TRUE_PEAK = re.compile(r"True peak:\s+Peak:\s+(-?\d+(?:\.\d+)?|-inf) dBFS")
 
 
 def voice_gain(
@@ -515,18 +522,33 @@ def ambient_share(
     ]
     filters.append(
         "".join(f"[a{i}]" for i in range(len(clips)))
-        + f"concat=n={len(clips)}:v=0:a=1,ebur128[out]"
+        + f"concat=n={len(clips)}:v=0:a=1,ebur128=peak=true[out]"
     )
     args += ["-filter_complex", ";".join(filters), "-map", "[out]", "-f", "null", "-"]
     try:
-        found = _LOUDNESS.findall(_run(args, 300, "loudness").stderr)
+        stderr = _run(args, 300, "loudness").stderr
     except EcomVideoError:
         return 1.0
+    found = _LOUDNESS.findall(stderr)
     if not found or float(found[-1]) < -60:
         return 1.0
-    low, high = AMBIENT_GAIN_RANGE
-    gain = min(high, max(low, AMBIENT_LOUDNESS - float(found[-1])))
+    peaks = [float(value) for value in _TRUE_PEAK.findall(stderr) if value != "-inf"]
+    gain = ambient_gain(float(found[-1]), peaks[-1] if peaks else None)
     return round(10 ** (gain / 20), 4)
+
+
+def ambient_gain(integrated: float, peak: float | None) -> float:
+    """dB to add to the clips' own sound (integrated LUFS, true peak dBFS).
+
+    Toward ``AMBIENT_LOUDNESS`` within ``AMBIENT_GAIN_RANGE``; when turning
+    up, no more than leaves the peak ``AMBIENT_PEAK_ROOM`` dB over the film's
+    ceiling (the limiter takes that much off a rare knock, not more).
+    """
+    low, high = AMBIENT_GAIN_RANGE
+    gain = min(high, max(low, AMBIENT_LOUDNESS - integrated))
+    if peak is not None and gain > 0:
+        gain = max(0.0, min(gain, VOICE_PEAK + AMBIENT_PEAK_ROOM - peak))
+    return round(gain, 2)
 
 
 def caption_top(height: int, caption_height: int) -> int:

@@ -642,3 +642,32 @@ def test_projects_over_the_user_limit_wait_instead_of_failing(talk, monkeypatch)
     cards = {item["id"]: item for item in client.get(root + "/projects").json()}
     assert not cards[first]["queued"] and not cards[second]["queued"]
     assert live(app) == [] and account(app, root)[1] == 0
+
+
+def test_compose_command_limits_ffmpeg_threads() -> None:
+    """合成不限线程时一条片子吃 585MB：每个片段的解码、滤镜、编码都限成 2 个线程。"""
+    from pathlib import Path
+
+    from app import gen_compose
+    from app.config import Settings
+
+    args = gen_compose._args(
+        Settings(),
+        [gen_compose.Clip(Path("a.mp4"), 2.0), gen_compose.Clip(Path("b.mp4"), 2.0)],
+        [{"trim_head": 0.0, "used": 2.0, "stretch": 1.0, "has_audio": True}] * 2,
+        [(Path("line.mp3"), 0.0)],
+        [],
+        (720, 1280),
+        4.0,
+        0.1,
+        Path("out.mp4"),
+    )
+    limit = str(gen_compose.FFMPEG_THREADS)
+    assert gen_compose.FFMPEG_THREADS == 2
+    assert args[args.index("-filter_complex_threads") + 1] == limit
+    for clip in ("a.mp4", "b.mp4"):
+        at = args.index(clip)
+        assert args[at - 3 : at] == ["-threads", limit, "-i"]
+    encoder = args.index("libx264")
+    assert args[encoder:].count("-threads") == 1
+    assert args[args.index("-threads", encoder) + 1] == limit

@@ -665,7 +665,7 @@ def test_compose_command_limits_ffmpeg_threads() -> None:
     limit = str(gen_compose.FFMPEG_THREADS)
     assert gen_compose.FFMPEG_THREADS == 2
     assert args[args.index("-filter_complex_threads") + 1] == limit
-    for clip in ("a.mp4", "b.mp4"):
+    for clip in ("a.mp4", "b.mp4", "line.mp3"):
         at = args.index(clip)
         assert args[at - 3 : at] == ["-threads", limit, "-i"]
     encoder = args.index("libx264")

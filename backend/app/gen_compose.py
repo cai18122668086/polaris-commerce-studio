@@ -580,7 +580,7 @@ def _args(
     filters.append(f"[amb]volume={max(0.0, ambient):.3f}[bg]")
     spoken = [(file, start) for file, start in voice if start < total]
     for number, (file, start) in enumerate(spoken):
-        args += ["-i", str(file)]
+        args += ["-threads", threads, "-i", str(file)]
         delay = max(0, round(start * 1000))
         filters.append(f"[{count + number}:a]{_AUDIO},adelay={delay}:all=1[s{number}]")
     # 限幅留一点余量：AAC 编码后的峰值会比限幅值略高
@@ -600,7 +600,7 @@ def _args(
     last = "base"
     first_page = count + len(spoken)
     for number, (start, end, image, w, h) in enumerate(pages):
-        args += ["-i", str(image)]
+        args += ["-threads", threads, "-i", str(image)]
         x = f"({width}-{w})/2"
         y = str(caption_top(height, h))
         filters.append(

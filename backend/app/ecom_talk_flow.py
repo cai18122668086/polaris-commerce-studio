@@ -194,7 +194,11 @@ def produce_of(project: EcomVideoProjectRecord) -> dict[str, Any]:
 
 
 def _set_produce(project: EcomVideoProjectRecord, produce: dict[str, Any]) -> None:
-    project.settings = {**(project.settings or {}), "produce": produce}
+    # 存一份拷贝：settings 是不跟踪原地修改的 JSON 列，SQLAlchemy 拿新值和上次
+    # 写库时的值按内容比。存的若是调用方手里那个字典，写过一次（flush / commit）
+    # 之后再原地改它，「上次写库的值」也跟着变，两边一比相同，后面的改动就不写库
+    # （advance 中途记了排队，同一轮里阶段、失败、active 的更新全丢）
+    project.settings = {**(project.settings or {}), "produce": dict(produce)}
 
 
 def script_of(project: EcomVideoProjectRecord) -> dict[str, Any]:
@@ -255,6 +259,9 @@ def stage_of(
                 f"第 {number} 个镜头的视频没有生成成功，这一镜的积分已退回，"
                 "可以单独重试这个镜头。"
             )
+    if produce.get("active") and produce.get("queued"):
+        # 首帧已经有了、片段还没开始，又排在别的项目后面：是在排队，不是中断
+        return "videos", None
     return "failed", "生成中断了，可以重新生成。"
 
 
@@ -953,7 +960,10 @@ def _advance(
             # 记下来给页面看：排在后面还没开始的项目显示「排队中」，不是卡住
             produce["queued"] = held
             _set_produce(project, produce)
-            session.commit()
+            if held or voicing:
+                session.commit()
+            # 轮到了：和下面「开始出片段」一起提交。先单独提交的话，页面正好在这中间
+            # 查一次，会看到「不排队、片段也没开始」，闪一下「生成中断了」
         if voicing:
             started = _parse(produce.get("voice_at"))
             stale = started is None or now - started > VOICE_LEASE
@@ -1221,7 +1231,10 @@ def _run_voice(
         logger.warning("ecom talk voice retry project=%s reason=%s", project_id, error)
         if not settings.ecom_video_mock:
             time.sleep(STEP_RETRY_WAIT)
-    with factory() as session:
+    # 拿项目锁再读写：advance 在锁里读 produce、中途会写回（记排队），不排开的话
+    # 它会把读到的「配音中」连同排队标记一起写回去，盖掉这里写的「配好了」，
+    # 项目要等配音租约（6 分钟）过期重配
+    with _lock(project_id), factory() as session:
         project = session.get(EcomVideoProjectRecord, project_id)
         if project is None:
             return

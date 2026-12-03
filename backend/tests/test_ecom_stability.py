@@ -7,6 +7,7 @@
 * 同一用户同时在做的项目数、通道同时在途的任务数（两个引擎合在一起算）。
 """
 
+import threading
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -14,7 +15,7 @@ from sqlalchemy import select
 
 from app import ecom_talk_flow as flow
 from app import ecom_video_provider as provider
-from app import gen_compose, gen_provider, gen_retry, gen_voice
+from app import gen_compose, gen_project_billing, gen_provider, gen_retry, gen_voice
 from app.ecom_video_engine import EcomVideoEngine
 from app.ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
 from app.gen_models import GenJobRecord
@@ -642,6 +643,223 @@ def test_projects_over_the_user_limit_wait_instead_of_failing(talk, monkeypatch)
     cards = {item["id"]: item for item in client.get(root + "/projects").json()}
     assert not cards[first]["queued"] and not cards[second]["queued"]
     assert live(app) == [] and account(app, root)[1] == 0
+
+
+def test_a_queued_project_with_frames_ready_is_not_marked_failed(talk, monkeypatch):  # noqa: F811
+    """首帧已经好了的项目排到别人后面（片段失败后重新生成、或几条同一时刻点生成）：
+    以前会被当成「生成中断了」直接判失败并退款，现在是排队，轮到了接着出片段。"""
+    client, root, app, _ = talk
+    second = scripted(client, root, name="MORI 焖烧杯")["id"]
+    assert produce(client, root, second).status_code == 200
+    run_clips(app, monkeypatch, second, fail=(0, 1, 2, 3, 4, 5))
+    assert get(client, root, second)["produce"]["stage"] == "failed"
+    monkeypatch.setattr(app.state.settings, "ecom_talk_max_active_per_user", 1)
+    first = scripted(client, root)["id"]
+    assert produce(client, root, first).status_code == 200
+    assert produce(client, root, second).status_code == 200
+    body = get(client, root, second)
+    assert all(shot["image_status"] == "ready" for shot in body["shots"])
+    assert body["produce"]["stage"] == "videos" and body["produce"]["queued"] is True
+    flow.sweep(app.state.session_factory, app.state.settings)
+    assert get(client, root, second)["produce"]["stage"] == "videos"
+    run_clips(app, monkeypatch, first)
+    assert get(client, root, first)["produce"]["stage"] == "ready"
+    after = get(client, root, second)
+    assert after["produce"]["stage"] == "videos" and after["produce"]["queued"] is False
+    run_clips(app, monkeypatch, second)
+    assert get(client, root, second)["produce"]["stage"] == "ready"
+    assert live(app) == [] and account(app, root)[1] == 0
+
+
+def _five_at_once(client, root, app, monkeypatch):
+    """同一用户同时点 5 条（上限 3），而且请求落库的先后和点的先后不一样：
+    第 4 条的请求先落库、先开始了配音和首帧（首帧都出好了，配音还在做），先点的
+    第 3 条随后才落库，按点的时间排在它前面，第 4 条就排到了后面。第 5 条是普通的
+    排队（什么都还没开始）。返回 5 条的 id。"""
+    factory, settings = app.state.session_factory, app.state.settings
+    monkeypatch.setattr(settings, "ecom_talk_max_active_per_user", 3)
+    ids = [scripted(client, root, name=f"同时点 {n}")["id"] for n in range(5)]
+    first, second, third, fourth, fifth = ids
+    for pid in (first, second):
+        assert produce(client, root, pid).status_code == 200
+    voices = []
+
+    def voice_later(job, *args):
+        if job.__name__ == "run_voice":
+            voices.append((job, args))
+        else:
+            job(*args)
+
+    monkeypatch.setattr(flow, "submit", voice_later)
+    assert produce(client, root, fourth).status_code == 200
+    monkeypatch.setattr(flow, "submit", lambda job, *args: job(*args))
+    body = get(client, root, fourth)
+    assert [shot["image_status"] for shot in body["shots"]] == ["ready"] * 4
+    assert body["produce"]["stage"] == "voice" and not body["produce"]["queued"]
+    assert produce(client, root, third).status_code == 200
+    with factory() as session:
+        early = session.get(EcomVideoProjectRecord, third)
+        later = session.get(EcomVideoProjectRecord, fourth)
+        clicked = datetime.fromisoformat(flow.produce_of(later)["started_at"])
+        moved = {
+            **flow.produce_of(early),
+            "started_at": (clicked - timedelta(seconds=1)).isoformat(),
+        }
+        early.settings = {**(early.settings or {}), "produce": moved}
+        session.commit()
+    flow.advance(factory, settings, third)  # 它排在前 3 个里：开始做
+    assert get(client, root, third)["produce"]["queued"] is False
+    assert produce(client, root, fifth).status_code == 200
+    # 第 4 条的配音这时才做完：它已经排在后面，片段不开始，但不能判失败
+    for job, args in voices:
+        job(*args)
+    return ids
+
+
+def _queued_as_expected(client, root, fourth, fifth):
+    body = get(client, root, fourth)
+    assert body["produce"]["stage"] == "videos", body["produce"]
+    assert body["produce"]["queued"] is True and body["produce"]["error"] is None
+    assert [shot["image_status"] for shot in body["shots"]] == ["ready"] * 4
+    assert [shot["video_status"] for shot in body["shots"]] == ["idle"] * 4
+    waiting = get(client, root, fifth)["produce"]
+    assert waiting["stage"] == "voice" and waiting["queued"] is True
+    cards = {item["id"]: item for item in client.get(root + "/projects").json()}
+    assert cards[fourth]["status"] == "generating" and cards[fourth]["queued"] is True
+
+
+def _run_all_to_the_end(client, root, app, monkeypatch, ids):
+    first, second, third, fourth, fifth = ids
+    run_clips(app, monkeypatch, first)
+    assert get(client, root, first)["produce"]["stage"] == "ready"
+    # 第 1 条做完：第 4 条轮到了，接着出片段（首帧不重出）；第 5 条还在排
+    after = get(client, root, fourth)
+    assert after["produce"]["queued"] is False
+    assert [shot["video_status"] for shot in after["shots"]] == ["running"] * 4
+    assert get(client, root, fifth)["produce"]["queued"] is True
+    run_clips(app, monkeypatch, second)
+    assert get(client, root, fifth)["produce"]["queued"] is False
+    for pid in (third, fourth, fifth):
+        run_clips(app, monkeypatch, pid)
+    for pid in ids:
+        done = get(client, root, pid)["produce"]
+        assert done["stage"] == "ready" and done["error"] is None, (pid, done)
+    assert live(app) == [] and account(app, root)[1] == 0
+
+
+def test_five_at_once_over_the_limit_wait_and_all_finish(talk, monkeypatch):  # noqa: F811
+    """12-03 冒烟：同一用户 5 条同时点生成，排在后面的第 4、5 条被判「生成中断了」
+    直接失败退款（5 条错 2 条）。排队的那条首帧已经好了、片段没开始、什么都没在跑，
+    以前这就算中断；现在是排队，轮到了接着出片段，5 条都出片。"""
+    client, root, app, _ = talk
+    ids = _five_at_once(client, root, app, monkeypatch)
+    _queued_as_expected(client, root, ids[3], ids[4])
+    flow.sweep(app.state.session_factory, app.state.settings)  # 兜底扫描也不动它
+    _queued_as_expected(client, root, ids[3], ids[4])
+    _run_all_to_the_end(client, root, app, monkeypatch, ids)
+
+
+def test_queued_projects_carry_on_after_a_restart(talk, monkeypatch):  # noqa: F811
+    """排队期间进程重启：新进程没有任何在做的步骤、租约都算过期，排队的两条仍是
+    排队（不判中断、预扣不退、不插队），前面的做完后照常接着做完。"""
+    client, root, app, _ = talk
+    factory, settings = app.state.session_factory, app.state.settings
+    ids = _five_at_once(client, root, app, monkeypatch)
+    holds_before = live(app)
+    monkeypatch.setattr(flow, "_RUNNING", set())
+    leases = {
+        name: getattr(flow, name)
+        for name in ("VOICE_LEASE", "FRAME_LEASE", "COMPOSE_LEASE")
+    }
+    for lease in leases:
+        monkeypatch.setattr(flow, lease, timedelta(0))
+    started = []
+    monkeypatch.setattr(flow, "submit", lambda job, *args: started.append(args[-1]))
+    flow.sweep(factory, settings)
+    gen_project_billing.sweep(factory, settings)
+    _queued_as_expected(client, root, ids[3], ids[4])
+    assert ids[4] not in started  # 第 5 条的配音没有被当成没人管而发起
+    assert live(app) == holds_before
+    monkeypatch.setattr(flow, "submit", lambda job, *args: job(*args))
+    flow.sweep(factory, settings)
+    _queued_as_expected(client, root, ids[3], ids[4])
+    for lease, value in leases.items():
+        monkeypatch.setattr(flow, lease, value)
+    _run_all_to_the_end(client, root, app, monkeypatch, ids)
+
+
+def test_a_really_stopped_project_is_still_called_interrupted(talk, monkeypatch):  # noqa: F811
+    """排队的豁免只给真的排在别人后面的项目。前面的做完了、它还是什么都开始不了
+    （这里是片段提示词丢了），就算页面上次看到的还是「排队中」，兜底扫描也照样判
+    「生成中断了」、退回预扣，不会一直挂着排队。"""
+    client, root, app, _ = talk
+    factory, settings = app.state.session_factory, app.state.settings
+    ids = _five_at_once(client, root, app, monkeypatch)
+    first, second, third, fourth, fifth = ids
+    with factory() as session:
+        for shot in flow._ordered(session, fourth):
+            shot.video_prompt = ""
+        session.commit()
+    # 前面的做完时不顺带推它一下（比如那一刻进程重启了），只剩每分钟的兜底扫描
+    monkeypatch.setattr(
+        flow,
+        "submit",
+        lambda job, *args: None if job is flow.advance else job(*args),
+    )
+    for pid in (first, second, third):
+        run_clips(app, monkeypatch, pid)
+    assert get(client, root, fourth)["produce"]["queued"] is True  # 上次记下的
+    flow.sweep(factory, settings)
+    stopped = get(client, root, fourth)["produce"]
+    assert stopped["stage"] == "failed" and stopped["queued"] is False
+    assert stopped["error"] == "生成中断了，可以重新生成。"
+    with factory() as session:
+        project = session.get(EcomVideoProjectRecord, fourth)
+        assert flow.produce_of(project)["active"] is False
+        owners = {shot.id for shot in flow._ordered(session, fourth)}
+        assert not session.scalars(
+            select(CreditReservationRecord).where(
+                CreditReservationRecord.owner_id.in_(owners),
+                CreditReservationRecord.status == "active",
+            )
+        ).all()
+    # 第 5 条不受影响：轮到了照常做完
+    monkeypatch.setattr(flow, "submit", lambda job, *args: job(*args))
+    flow.sweep(factory, settings)
+    run_clips(app, monkeypatch, fifth)
+    assert get(client, root, fifth)["produce"]["stage"] == "ready"
+
+
+def test_marking_a_project_queued_does_not_undo_a_finished_voice(talk, monkeypatch):  # noqa: F811
+    """几条同时点时，「记下排队」和配音完成会撞在一起：advance 读到的还是「配音中」，
+    配音这时写了「配好了」，advance 再把读到的那份连同排队标记写回去，配音又成了
+    「配音中」，要等 6 分钟租约过期重配（12-03 夜复测里排队的一条因此晚了 6 分钟）。"""
+    client, root, app, _ = talk
+    factory, settings = app.state.session_factory, app.state.settings
+    pid = scripted(client, root)["id"]
+    monkeypatch.setattr(flow, "submit", lambda job, *args: None)
+    assert produce(client, root, pid).status_code == 200  # 配音被领走，还没做
+    entered, go = threading.Event(), threading.Event()
+
+    def slow_held_back(*_args):
+        entered.set()
+        go.wait(10)
+        return True  # 这一轮发现自己排到了后面：要把排队标记写回去
+
+    monkeypatch.setattr(flow, "held_back", slow_held_back)
+    marking = threading.Thread(target=flow.advance, args=(factory, settings, pid))
+    marking.start()
+    assert entered.wait(10)
+    voicing = threading.Thread(target=flow._run_voice, args=(factory, settings, pid))
+    voicing.start()
+    voicing.join(3)  # 配音在 advance 读完之后做完
+    go.set()
+    marking.join(10)
+    voicing.join(30)
+    assert not marking.is_alive() and not voicing.is_alive()
+    with factory() as session:
+        stored = flow.produce_of(session.get(EcomVideoProjectRecord, pid))
+    assert stored["voice"] == "done" and stored["queued"] is True
 
 
 def test_compose_command_limits_ffmpeg_threads() -> None:

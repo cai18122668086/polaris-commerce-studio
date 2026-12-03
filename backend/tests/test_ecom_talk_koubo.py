@@ -12,6 +12,7 @@ from app import ecom_talk_features as features
 from app import ecom_talk_flow as flow
 from app import ecom_talk_koubo as koubo
 from app import ecom_talk_script as scripts
+from app import ecom_talk_usage as usage
 from app import ecom_video_provider as provider
 from app.ecom_video_models import EcomVideoProjectRecord
 from app.ecom_video_provider import EcomVideoError
@@ -139,7 +140,10 @@ def test_koubo_has_its_own_rules_and_the_last_two_are_still_coming():
     by_id = {item["id"]: item for item in flow.features()}
     assert by_id["koubo"]["enabled"] and by_id["koubo"]["title"] == "口播带货"
     assert by_id["koubo"]["summary"]
-    assert by_id["koubo"]["seconds"] == by_id["handheld"]["seconds"]
+    # 口播带货成片约 25 秒（人物镜头 8 秒档装不下更多字），页面写「约」
+    assert by_id["koubo"]["seconds"] == [25] and by_id["koubo"]["about_seconds"]
+    assert by_id["handheld"]["seconds"] == [30]
+    assert not by_id["handheld"]["about_seconds"]
     assert not any(by_id[key]["enabled"] for key in ("demo", "unbox"))
 
 
@@ -199,7 +203,7 @@ def test_the_person_says_two_short_lines():
 )
 def test_a_close_up_may_not_move_the_product_away_from_the_lens(action):
     problems = koubo.script_problems(with_line(1, 0, action=action), 30, FOUND)[1]
-    assert any("镜头 2 是手持特写，动作里不能" in p for p in problems)
+    assert any("镜头 2 是手持特写，动作里" in p for p in problems)
     # 人物镜头里往前送一下再收回是可以的
     assert koubo.script_problems(with_line(0, 0, action=action), 30, FOUND)[1] == []
 
@@ -376,10 +380,11 @@ def test_a_frame_is_redrawn_at_most_twice_and_the_last_one_is_used(tmp_path):
     assert len(drawn) == flow.FRAME_REDOS == 2
     assert hosted == "hosted-2" and (tmp_path / name).read_bytes() == b"again-2"
     # 没过也用它，不卡住流程；留一个记号，成片页在这一镜上给一句提示
-    assert sorted(path.name for path in tmp_path.iterdir()) == [
-        name,
-        f"{name}.unsure",
-    ]
+    assert sorted(
+        path.name for path in tmp_path.iterdir() if path.name != usage.FILE
+    ) == [name, f"{name}.unsure"]
+    # 实际出了几张、核对了几次都记着（第一张不是这里出的）
+    assert usage.totals(tmp_path)["frame_checks"] == 3
     assert flow.unsure_mark(tmp_path / name).read_text(encoding="utf-8") == "三"
 
 
@@ -845,3 +850,84 @@ def test_handheld_and_wear_never_reach_the_koubo_steps(talk, monkeypatch):  # no
         record = session.get(EcomVideoProjectRecord, pid)
         assert "语速 5–6.5 字每秒" in record.analysis["ruler"]["checks"]
         assert all("sync" not in spec for spec in record.analysis["script"]["shots"])
+
+
+# ------------------------------------------------------------------ 打磨二轮
+
+
+@pytest.mark.parametrize("action", ["把杯子放下再拿起", "换手握住杯身", "把杯子摆正"])
+def test_a_close_up_keeps_one_grip(action):
+    problems = koubo.script_problems(with_line(1, 1, action=action), 30, FOUND)[1]
+    assert any("镜头 2 是手持特写" in p and "同一种握法" in p for p in problems)
+    assert "不要写放下、换手、松开重新抓、摆正这类动作" in koubo.system_prompt(
+        25, FOUND
+    )
+
+
+def test_the_close_up_video_prompt_holds_the_grip_to_the_last_frame():
+    script = assembled()
+    for line in script["lines"]:
+        line.update(start=0.0, end=3.0)
+    close = koubo.beat_prompt(script, 1, 8)
+    assert scripts.HOLD in close and scripts.KEEP_ON in close
+    assert scripts.HOLD not in koubo.beat_prompt(script, 0, 8)
+
+
+def test_koubo_is_about_25_seconds_and_the_char_range_does_not_move():
+    assert koubo.SECONDS == (25,) and features.KOUBO.seconds == (25,)
+    assert features.KOUBO.about and not features.HANDHELD.about
+    assert features.HANDHELD.seconds == features.WEAR.seconds == (30,)
+    # 旧项目存的目标是 30：字数范围一样（103–136），重写不会突然要更多字
+    assert koubo.chars_range(25) == koubo.chars_range(30) == (103, 136)
+    assert "成片约 25 秒" in koubo.system_prompt(25, FOUND)
+
+
+def test_a_koubo_project_defaults_to_25_seconds_and_refuses_30(spoken):
+    client, root, _app, _writer = spoken
+    made = create(client, root, feature="koubo")
+    assert made.status_code == 200, made.text
+    assert get(client, root, made.json()["id"])["script"]["target_seconds"] == 25
+    refused = create(client, root, feature="koubo", seconds="30")
+    assert refused.status_code == 422
+    assert refused.json()["error"]["message"] == "目前只支持 25 秒。"
+    # 手持讲解仍是 30 秒，不认 25
+    assert create(client, root, seconds="25").status_code == 422
+    plain = create(client, root).json()
+    assert get(client, root, plain["id"])["script"]["target_seconds"] == 30
+
+
+def test_a_respoken_line_is_logged_and_counted(tmp_path, monkeypatch, caplog):
+    made = []
+
+    def fake_speak(_settings, _voice, speed, text, target, _mock):
+        made.append((speed, text))
+        target.write_bytes(b"x")
+
+    monkeypatch.setattr(koubo, "_speak", fake_speak)
+    monkeypatch.setattr(koubo, "media_seconds", lambda *_a: 2.0)
+    monkeypatch.setattr(dubbing, "envelope", lambda *_a: [])
+    monkeypatch.setattr(dubbing, "voiced", lambda *_a: [])
+    seen = {}
+
+    def fake_retime(_settings, **kwargs):
+        seen["first"] = kwargs["respeak"](0, 1.3)
+        seen["again"] = kwargs["respeak"](0, 1.3)  # 同一档已经配过：不再配、不再记
+        return "retimed"
+
+    monkeypatch.setattr(dubbing, "retime", fake_retime)
+    script = {
+        "lines": [{"text": "这只杯子我用了很久", "audio": "a.mp3"}],
+        "shots": [{"lines": [0], "kind": koubo.TALK}],
+        "voice_track": {"speed": 1.2},
+    }
+
+    class Real:
+        ecom_video_mock = False
+
+    with caplog.at_level("WARNING"):
+        assert (
+            koubo.dub(Real(), tmp_path, script, [tmp_path / "c.mp4"], "v") == "retimed"
+        )
+    assert len(made) == 1 and seen["first"] is not None and seen["again"] is not None
+    assert usage.totals(tmp_path)["respoken_lines"] == 1
+    assert sum("ecom talk respeak dir=" in r.getMessage() for r in caplog.records) == 1

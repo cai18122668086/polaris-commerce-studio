@@ -89,7 +89,7 @@ async def create_talk(
     points: Annotated[str, Form(max_length=1500)],
     feature: Annotated[str, Form(max_length=24)] = scripts.FEATURE,
     price: Annotated[str, Form(max_length=20)] = "",
-    seconds: Annotated[int, Form(ge=5, le=120)] = flow.SECONDS[0],
+    seconds: Annotated[int, Form(ge=0, le=120)] = 0,
     voice: Annotated[str, Form(max_length=60)] = "",
     gender: Annotated[str, Form(max_length=12)] = "",
     narration: Annotated[str, Form(max_length=8)] = "",
@@ -112,8 +112,14 @@ async def create_talk(
         raise ApiError(
             422, "ECOM_VIDEO_IMAGES_REQUIRED", f"请上传 1–{flow.MAX_IMAGES} 张商品图。"
         )
-    if seconds not in flow.SECONDS:
-        raise ApiError(422, "ECOM_TALK_SECONDS", "目前只支持 30 秒。")
+    lengths = flow.seconds_of(feature)
+    seconds = seconds or lengths[0]  # 不传就是这个功能的默认时长
+    if seconds not in lengths:
+        raise ApiError(
+            422,
+            "ECOM_TALK_SECONDS",
+            "目前只支持 " + "、".join(str(item) for item in lengths) + " 秒。",
+        )
     if voice and voice not in flow.VOICE_IDS:
         raise ApiError(422, "ECOM_TALK_VOICE_UNKNOWN", "没有这个音色。")
     try:

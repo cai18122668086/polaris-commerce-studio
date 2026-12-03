@@ -3,7 +3,8 @@
 After the user confirms the script, ``start`` reserves everything in one
 transaction (配音 + 每镜首帧 + 每镜视频) and the rest runs unattended:
 
-    配音（run_voice）→ 第 1 镜首帧 → 其余首帧（run_frame）→ 各镜视频（现有引擎）
+    配音（run_voice）和第 1 镜首帧同时开始 → 第 1 镜首帧好了出其余首帧（run_frame）
+    → 配音和这一镜的首帧都好了，出这一镜的视频（现有引擎）
     → 合成配音和字幕（run_talk_compose）→ 过尺子（measure）
 
 ``advance(factory, settings, project_id)`` looks only at the database and starts
@@ -27,6 +28,7 @@ import logging
 import re
 import subprocess
 import threading
+import time
 import wave
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -42,6 +44,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from . import ecom_talk_features as features_table
 from . import ecom_talk_script as scripts
+from . import ecom_talk_usage as usage
 from . import ecom_video_pipeline as pipeline
 from . import ecom_video_provider as provider
 from . import gen_billing as billing
@@ -63,13 +66,20 @@ COMPOSE_LEASE = timedelta(minutes=5)
 SWEEP_WINDOW = timedelta(hours=24)
 IN_PROGRESS = {"voice", "frames", "videos", "compose"}
 MOCK_FAIL = "[mock:fail]"  # 模拟通道：首帧提示词或口播里带它，这一步就失败（联调用）
-SECONDS = (30,)  # 第一期只开 30 秒（合同第 1 节第 2 条）
+SECONDS = (
+    30,
+)  # 第一期只开 30 秒（合同第 1 节第 2 条）；功能可以另定（规则表 seconds）
 MAX_IMAGES = 5
 STEPS_NEEDED = (6, 8, 10)
 # 镜头至少比这一镜的配音长出这么多（秒）：片段正好是整秒，合成要一点富余才不用放慢
 CLIP_MARGIN = 0.1
 FRAME_REDOS = 2  # 首帧没过功能自己的核对时最多重出几次
 FRAME_FIX = "上一张图的问题，这一张必须改正："
+# 生图被通道拒绝（提到审核的 4xx）或服务不可用：隔这么久原样再发 1 次，提示词不改
+FRAME_RETRY_WAIT = 6.0
+FRAME_RETRY_CODES = {"ECOM_VIDEO_IMAGE_UNAVAILABLE", "ECOM_VIDEO_IMAGE_INVALID"}
+# 换音色：新配音放不进现有片段时，最多加快到这么多倍去贴合（再多听得出来）
+REVOICE_TEMPO = 1.12
 
 # 给手持讲解用的音色（音色目录的 key；第一个是默认）
 VOICE_IDS = (
@@ -100,16 +110,27 @@ FEATURES: tuple[dict[str, Any], ...] = (
 )
 
 
+def seconds_of(feature: str) -> tuple[int, ...]:
+    """这个功能可选的成片时长；没登记规则的（还没上线）按默认。"""
+    rules = features_table.RULES.get(feature)
+    return rules.seconds if rules else SECONDS
+
+
 def features() -> list[dict[str, Any]]:
-    return [
-        {
-            **item,
-            "seconds": list(SECONDS),
-            "default_seconds": SECONDS[0],
-            "max_images": MAX_IMAGES,
-        }
-        for item in FEATURES
-    ]
+    result = []
+    for item in FEATURES:
+        lengths = seconds_of(str(item["id"]))
+        rules = features_table.RULES.get(str(item["id"]))
+        result.append(
+            {
+                **item,
+                "seconds": list(lengths),
+                "default_seconds": lengths[0],
+                "about_seconds": bool(rules and rules.about),
+                "max_images": MAX_IMAGES,
+            }
+        )
+    return result
 
 
 def voices(settings: Settings, workspace_id: str) -> list[dict[str, Any]]:
@@ -259,7 +280,16 @@ def produce_view(
         "started_at": produce.get("started_at"),
         "typical_seconds": typical,
         "slow_seconds": slow,
+        "usage": usage_of(project),
     }
+
+
+def usage_of(project: EcomVideoProjectRecord) -> dict[str, int] | None:
+    """这条片子实际出了几张图、重配了几句（最近一次合成时的合计）；没合成过是 None。"""
+    stored = (project.analysis or {}).get("usage")
+    if not isinstance(stored, dict):
+        return None
+    return {key: int(stored.get(key) or 0) for key in usage.KEYS}
 
 
 def shot_extras(project: EcomVideoProjectRecord) -> dict[str, dict[str, Any]]:
@@ -276,7 +306,8 @@ def shot_extras(project: EcomVideoProjectRecord) -> dict[str, dict[str, Any]]:
 
 # ------------------------------------------------------------------ 后台线程
 
-_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="ecom-talk")
+# 配音、出首帧都是在等通道回话，几条片子同时做时 4 个线程会让首帧互相排队
+_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="ecom-talk")
 _HEAVY = threading.BoundedSemaphore(1)  # 合成和尺子同一时间只跑一个（合同第 1 节）
 _LOCKS: dict[str, threading.Lock] = {}
 _LOCKS_GUARD = threading.Lock()
@@ -812,7 +843,8 @@ def _advance(
         script = script_of(project)
         if produce["stage"] == "idle" or not script:
             return jobs
-        if produce.get("voice") == "running":
+        voicing = produce.get("voice") == "running"
+        if voicing:
             started = _parse(produce.get("voice_at"))
             stale = started is None or now - started > VOICE_LEASE
             if stale and f"voice:{project_id}" not in _RUNNING:
@@ -820,8 +852,10 @@ def _advance(
                 _set_produce(project, produce)
                 session.commit()
                 jobs.append((run_voice, factory, settings, project_id))
-            return jobs
-        if not script.get("voice_track"):
+            if produce.get("revoice"):
+                return jobs  # 换音色：片段都在，只等新配音
+            # 第一次配音：首帧不用等它（只有出视频才要每镜的秒数），下面照常出首帧
+        elif not script.get("voice_track"):
             return jobs  # 配音失败，等用户重新生成
         shots = _ordered(session, project_id)
         if not shots:
@@ -856,10 +890,11 @@ def _advance(
                 "积分已退回，可以重新生成。",
             )
             touched = [shot.id for shot in shots]
-        # ---- 视频：首帧好了、片段是空的，就交给引擎
+        # ---- 视频：配音和首帧都好了、片段是空的，就交给引擎
         for shot in shots:
             if (
-                shot.image_status == "ready"
+                not voicing
+                and shot.image_status == "ready"
                 and shot.image_file
                 and shot.video_status == "idle"
                 and shot.video_prompt.strip()
@@ -868,7 +903,7 @@ def _advance(
                 touched.append(shot.id)
         session.flush()
         # ---- 合成：镜头都好了、成片不是最新
-        if all(shot.video_status == "ready" for shot in shots):
+        if not voicing and all(shot.video_status == "ready" for shot in shots):
             table = EcomVideoProjectRecord
             used = script.get("final_clips")
             if (
@@ -1018,6 +1053,7 @@ def _run_voice(
             line_type(text=str(line["text"]), shot=int(line["shot"]))
             for line in script["lines"]
         ]
+        revoicing = bool(produce.get("revoice"))
         session.commit()
     error: str | None = None
     track: Any = None
@@ -1029,6 +1065,8 @@ def _run_voice(
             directory=directory,
             target_seconds=target,
             shot_limits=limits,  # 硬上限：余量在上面减过了
+            # 换音色：片段长度已经定了，新配音略长时允许小幅加快去贴合
+            **({"max_tempo": REVOICE_TEMPO} if revoicing else {}),
         )  # 起步语速档由 speak_lines 自己记（每个音色上次校进去的那一档）
     except EcomVideoError as exc:
         error = exc.message
@@ -1059,14 +1097,20 @@ def _run_voice(
                     "produce": produce,
                 }
             else:
+                # 第 1 镜首帧和配音是同时开始的：还在出的那张不要了（run_frame 回来
+                # 看到状态不是 running 会把图丢掉），预扣退回；已经出好的留着，
+                # 照常计费，重新生成时不再出
                 for shot in shots:
-                    if shot.image_status == "running" and shot.image_started_at is None:
-                        shot.image_status = "idle"
+                    if shot.image_status == "running":
+                        shot.image_status, shot.image_started_at = "idle", None
+                kept = any(shot.image_status == "ready" for shot in shots)
                 produce.update(
                     active=False,
                     stage="failed",
                     voice="failed",
-                    error=f"{error}积分已全部退回。",
+                    error=f"{error}已经出的首帧图会留着，其余积分已退回。"
+                    if kept
+                    else f"{error}积分已全部退回。",
                 )
                 _set_produce(project, produce)
                 session.flush()
@@ -1075,6 +1119,20 @@ def _run_voice(
                 )
             session.commit()
             return
+        tempo_lines = int(getattr(track, "tempo_lines", 0) or 0)
+        if tempo_lines:
+            usage.note(
+                directory,
+                "tempo",
+                lines=tempo_lines,
+                factor=float(getattr(track, "tempo", 1.0) or 1.0),
+            )
+            logger.warning(
+                "ecom talk revoice tempo project=%s lines=%s factor=%s",
+                project_id,
+                tempo_lines,
+                getattr(track, "tempo", None),
+            )
         script = script_of(project)
         new_lines = [dict(line) for line in script["lines"]]
         for line, spoken in zip(new_lines, track.lines, strict=True):
@@ -1164,6 +1222,7 @@ def checked_frame(
     """
     for attempt in range(FRAME_REDOS + 1):
         problem = check(settings, script, position, products, directory / name)
+        usage.note(directory, "frame_check", shot=position, passed=not problem)
         logger.info(
             "ecom talk frame check shot=%s attempt=%s problem=%s",
             stem,
@@ -1192,6 +1251,50 @@ def checked_frame(
         (directory / name).unlink(missing_ok=True)
         name, hosted = fresh, again
     return name, hosted
+
+
+def draw_frame(
+    settings: Settings,
+    directory: Path,
+    position: int,
+    why: str,
+    prompt: str,
+    references: list[Path],
+    aspect: str,
+    model: str,
+) -> tuple[bytes, str | None]:
+    """向通道要一张首帧图，并记账（``why``：first 第一次出 / redraw 核对没过重出）。
+
+    被通道拒绝（回复里提到审核的 4xx，例如 477「需要审核，请更换提示词后重试」）
+    或服务不可用时，隔 ``FRAME_RETRY_WAIT`` 秒原样再发 1 次，仍不行才算失败。
+    提示词一个字不改：不是去绕审核，是这类拒绝多数是偶发的（12-03 两条线共 7 次，
+    原样重发都过了）。别的 4xx ``storyboard_image`` 自己已经重发过，这里不再发。
+    """
+    for attempt in range(2):
+        try:
+            data, hosted = provider.storyboard_image(
+                settings, prompt, references, aspect, model
+            )
+        except EcomVideoError as exc:
+            again = attempt == 0 and (
+                exc.code in FRAME_RETRY_CODES
+                or (isinstance(exc, provider.ImageRejected) and exc.final)
+            )
+            usage.note(directory, "image_refused", shot=position, code=exc.code)
+            logger.warning(
+                "ecom talk frame refused dir=%s shot=%s code=%s retry=%s",
+                directory.name,
+                position + 1,
+                exc.code,
+                again,
+            )
+            if not again:
+                raise
+            time.sleep(FRAME_RETRY_WAIT)
+            continue
+        usage.note(directory, "image", shot=position, why=why, retried=bool(attempt))
+        return data, hosted
+    raise AssertionError("unreachable")
 
 
 def unsure_mark(frame: Path) -> Path:
@@ -1266,8 +1369,15 @@ def _run_frame(
         if settings.ecom_video_mock:
             data = _mock_frame(products[0] if products else None, aspect, prompt)
         else:
-            data, hosted = provider.storyboard_image(
-                settings, prompt, references, aspect, model
+            data, hosted = draw_frame(
+                settings,
+                directory,
+                position,
+                "first",
+                prompt,
+                references,
+                aspect,
+                model,
             )
         name = f"shot-{shot_id[:8]}-{uuid4().hex[:6]}{provider.image_suffix(data)}"
         (directory / name).write_bytes(data)
@@ -1281,8 +1391,15 @@ def _run_frame(
                 directory=directory,
                 name=name,
                 hosted=hosted,
-                redraw=lambda fix: provider.storyboard_image(
-                    settings, prompt + fix, references, aspect, model
+                redraw=lambda fix: draw_frame(
+                    settings,
+                    directory,
+                    position,
+                    "redraw",
+                    prompt + fix,
+                    references,
+                    aspect,
+                    model,
                 ),
                 stem=f"shot-{shot_id[:8]}",
             )
@@ -1309,7 +1426,14 @@ def _run_frame(
                 shot.video_status, shot.video_file = "idle", None
                 session.flush()
                 project = session.get(EcomVideoProjectRecord, project_id)
-                if project is not None and shot.video_prompt.strip():
+                # 配音还在做（它和第 1 镜首帧同时开始）：这一镜的秒数和提示词还没定，
+                # 等配音完成后的 advance 来排
+                if (
+                    project is not None
+                    and shot.video_prompt.strip()
+                    and produce_of(project).get("voice") != "running"
+                    and script_of(project).get("voice_track")
+                ):
                     _start_clip(session, project, shot)
         session.flush()
         project_billing.after_change(session, settings, project_id, [shot_id])
@@ -1469,6 +1593,7 @@ def _run_compose(
             **(project.analysis or {}),
             "script": script,
             "ruler": ruler,
+            "usage": usage.totals(directory),
         }
         project.final_file, project.final_status = Path(composed.file).name, "ready"
         project.final_error = None
@@ -1477,6 +1602,11 @@ def _run_compose(
         session.flush()
         project_billing.register_final(session, settings, project_id)
         session.commit()
+    logger.warning(
+        "ecom talk usage project=%s %s",
+        project_id,
+        " ".join(f"{key}={value}" for key, value in usage.totals(directory).items()),
+    )
     if ruler:
         logger.info(
             "ecom talk ruler project=%s passed=%s/%s failed=%s",
@@ -1694,6 +1824,7 @@ def fake_speak_lines(
     target_seconds: float,
     shot_limits: list[float],
     start_speed: float | None = None,
+    max_tempo: float = 1.0,
 ) -> VoiceTrack:
     """替身：模拟通道下按字数出等长的静音文件；真实通道下直接报没接通。"""
     if not settings.ecom_video_mock:

@@ -141,6 +141,10 @@ class EcomTalkProduce(StrictVideoModel):
     started_at: datetime | None = None
     typical_seconds: int | None = None
     slow_seconds: int | None = None
+    # 这条片子实际用掉的（最近一次合成时的合计，核成本用，页面不显示）：
+    # images 出图张数、image_refused 生图被拒次数、frame_redraws 首帧核对重出张数、
+    # frame_checks 看图核对次数、respoken_lines 重配句数、tempo_lines 变速句数
+    usage: dict[str, int] | None = None
 
 
 class EcomVideoProject(StrictVideoModel):
@@ -538,6 +542,8 @@ class EcomVideoFeature(StrictVideoModel):
     summary: str = ""
     seconds: list[int] = []
     default_seconds: int
+    # 时长是大约的（页面写「约 N 秒」）：成片长度由画面里的人说话快慢定
+    about_seconds: bool = False
     max_images: int
     enabled: bool
 

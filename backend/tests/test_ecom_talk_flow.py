@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import select
 
 from app import ecom_talk_flow as flow
+from app import ecom_talk_usage as usage
 from app import ecom_video_provider as provider
 from app import gen_project_billing, gen_voice
 from app.ecom_video_engine import EcomVideoEngine
@@ -384,21 +385,23 @@ def test_a_restarted_process_picks_the_project_up_where_it_stopped(
     # 进程在配音刚被领走时死掉：任务没有执行
     monkeypatch.setattr(flow, "submit", lambda job, *args: dropped.append(job.__name__))
     body = produce(client, root, pid).json()
-    assert dropped == ["run_voice"] and body["produce"]["stage"] == "voice"
+    # 配音和第 1 镜首帧是同时发起的
+    assert dropped == ["run_voice", "run_frame"]
+    assert body["produce"]["stage"] == "voice"
     assert account(app, root) == (START, quote["credits"])
     # 兜底扫描：租约没到不重复发起，预扣也不动
     flow.sweep(factory, settings)
-    assert dropped == ["run_voice"]
+    assert dropped == ["run_voice", "run_frame"]
     gen_project_billing.sweep(factory, settings)
     assert account(app, root) == (START, quote["credits"])
     # 新进程：租约过期后由 sweep 接手配音
     monkeypatch.setattr(flow, "VOICE_LEASE", timedelta(0))
     flow.sweep(factory, settings)
-    assert dropped == ["run_voice", "run_voice"]
-    # 这次配音做完了，但进程又在第 1 镜首帧被领走后死掉
+    assert dropped == ["run_voice", "run_frame", "run_voice"]
+    # 这次配音做完了；第 1 镜首帧早先被领走后进程死掉了，租约内不重复发起
     flow._run_voice(factory, settings, pid)
     flow.advance(factory, settings, pid)
-    assert dropped[-1] == "run_frame"
+    assert dropped == ["run_voice", "run_frame", "run_voice"]
     assert get(client, root, pid)["produce"]["stage"] == "frames"
     flow.sweep(factory, settings)
     assert dropped.count("run_frame") == 1  # 租约内不重复
@@ -682,3 +685,157 @@ def test_revoice_aims_at_the_existing_film_length_and_the_clips(talk, monkeypatc
     done = get(client, root, pid)
     assert done["produce"]["stage"] == "ready" and done["produce"]["error"] is None
     assert done["script"]["voice"] == flow.VOICE_IDS[1]
+
+
+# ------------------------------------------------------------------ 打磨二轮
+
+
+def _channel(monkeypatch, answers):
+    calls: list[str] = []
+
+    def image(_settings, prompt, _references, _aspect, _model):
+        calls.append(prompt)
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(provider, "storyboard_image", image)
+    monkeypatch.setattr(flow, "FRAME_RETRY_WAIT", 0)
+    return calls
+
+
+def _review():
+    return provider.ImageRejected("ECOM_VIDEO_IMAGE_REJECTED", "被拒", final=True)
+
+
+def _draw(tmp_path):
+    return flow.draw_frame(None, tmp_path, 1, "first", "提示词", [], "9:16", "m")
+
+
+def test_a_frame_refused_for_review_is_sent_again_once_unchanged(tmp_path, monkeypatch):
+    calls = _channel(monkeypatch, [_review(), (b"img", "https://x/1.png")])
+    assert _draw(tmp_path) == (b"img", "https://x/1.png")
+    assert calls == ["提示词", "提示词"]  # 提示词一个字不改
+    totals = usage.totals(tmp_path)
+    assert totals["images"] == 1 and totals["image_refused"] == 1
+
+
+def test_a_frame_refused_twice_fails(tmp_path, monkeypatch):
+    calls = _channel(monkeypatch, [_review(), _review(), (b"img", None)])
+    with pytest.raises(provider.EcomVideoError) as caught:
+        _draw(tmp_path)
+    assert caught.value.code == "ECOM_VIDEO_IMAGE_REJECTED" and len(calls) == 2
+    totals = usage.totals(tmp_path)
+    assert totals["images"] == 0 and totals["image_refused"] == 2
+
+
+def test_an_unavailable_image_service_is_tried_once_more(tmp_path, monkeypatch):
+    busy = provider.EcomVideoError("ECOM_VIDEO_IMAGE_UNAVAILABLE", "不可用")
+    calls = _channel(monkeypatch, [busy, (b"img", None)])
+    assert _draw(tmp_path) == (b"img", None) and len(calls) == 2
+
+
+def test_other_rejections_are_not_sent_again_here(tmp_path, monkeypatch):
+    # 不提审核的 4xx：storyboard_image 自己已经原样重发过两次
+    plain = provider.ImageRejected("ECOM_VIDEO_IMAGE_REJECTED", "被拒", final=False)
+    calls = _channel(monkeypatch, [plain, (b"img", None)])
+    with pytest.raises(provider.EcomVideoError):
+        _draw(tmp_path)
+    assert len(calls) == 1
+    # 没配置这类错误也不重发
+    off = provider.EcomVideoError("ECOM_VIDEO_NOT_CONFIGURED", "没配置")
+    calls = _channel(monkeypatch, [off, (b"img", None)])
+    with pytest.raises(provider.EcomVideoError):
+        _draw(tmp_path)
+    assert len(calls) == 1
+
+
+def test_the_first_frame_starts_with_the_voice_and_clips_wait_for_the_voice(
+    talk,  # noqa: F811
+    monkeypatch,
+):
+    client, root, app, _ = talk
+    pid = scripted(client, root)["id"]
+    jobs: list[tuple] = []
+    monkeypatch.setattr(flow, "submit", lambda job, *args: jobs.append((job, args)))
+    body = produce(client, root, pid).json()
+    assert [job.__name__ for job, _ in jobs] == ["run_voice", "run_frame"]
+    assert body["produce"]["stage"] == "voice"
+    voice, frame = jobs
+    jobs.clear()
+    # 第 1 镜首帧先回来：配音还没好，这一镜的秒数和提示词没定，视频不排
+    frame[0](*frame[1])
+    body = get(client, root, pid)
+    assert body["produce"]["stage"] == "voice"
+    assert body["shots"][0]["image_status"] == "ready"
+    assert [s["video_status"] for s in body["shots"]] == ["idle"] * 4
+    # 其余 3 张首帧不用等配音，第 1 镜好了就开始
+    assert [job.__name__ for job, _ in jobs] == ["run_frame"] * 3
+    others = list(jobs)
+    jobs.clear()
+    others[0][0](*others[0][1])
+    assert get(client, root, pid)["shots"][1]["video_status"] == "idle"
+    # 配音好了：已经有首帧的两镜马上排视频
+    voice[0](*voice[1])
+    body = get(client, root, pid)
+    assert [s["video_status"] for s in body["shots"]] == [
+        "running",
+        "running",
+        "idle",
+        "idle",
+    ]
+    for job, args in others[1:]:
+        job(*args)
+    body = get(client, root, pid)
+    assert body["produce"]["stage"] == "videos"
+    assert [s["video_status"] for s in body["shots"]] == ["running"] * 4
+    assert all(s["seconds"] for s in body["shots"])
+
+
+def test_a_voice_failure_drops_the_frame_that_is_still_being_drawn(
+    talk,  # noqa: F811
+    monkeypatch,
+):
+    client, root, app, _ = talk
+    pid = scripted(client, root)["id"]
+    jobs: list[tuple] = []
+    monkeypatch.setattr(flow, "submit", lambda job, *args: jobs.append((job, args)))
+
+    def unfit(*_args, **_kwargs):
+        raise provider.EcomVideoError("ECOM_TALK_VOICE_FIT", "配音没对上。")
+
+    monkeypatch.setattr(gen_voice, "speak_lines", unfit)
+    produce(client, root, pid)
+    voice, frame = jobs
+    voice[0](*voice[1])  # 配音失败时第 1 镜首帧还在出
+    frame[0](*frame[1])  # 它回来以后不留图、不计费
+    body = get(client, root, pid)
+    assert body["produce"]["stage"] == "failed"
+    assert body["produce"]["error"] == "配音没对上。积分已全部退回。"
+    assert {s["image_status"] for s in body["shots"]} == {"idle"}
+    assert not any(s["image_file"] for s in body["shots"])
+    assert account(app, root) == (START, 0) and live(app) == []
+
+
+def test_the_finished_project_says_what_it_really_used(talk, monkeypatch):  # noqa: F811
+    client, root, app, _ = talk
+    pid = scripted(client, root)["id"]
+    assert get(client, root, pid)["produce"]["usage"] is None
+    directory = flow.pipeline.project_dir(app.state.settings, pid)
+    # 真实通道下出图时记的账（模拟通道不调生图，这里手写三行）
+    usage.note(directory, "image", shot=0, why="first")
+    usage.note(directory, "image", shot=0, why="redraw")
+    usage.note(directory, "image_refused", shot=1, code="ECOM_VIDEO_IMAGE_REJECTED")
+    produce(client, root, pid)
+    run_clips(app, monkeypatch, pid)
+    body = get(client, root, pid)
+    assert body["produce"]["stage"] == "ready"
+    assert body["produce"]["usage"] == {
+        "images": 2,
+        "image_refused": 1,
+        "frame_redraws": 1,
+        "frame_checks": 0,
+        "respoken_lines": 0,
+        "tempo_lines": 0,
+    }

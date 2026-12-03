@@ -675,6 +675,7 @@ def test_catalog_lists_the_features_and_voices(talk):
         "title": "手持讲解",
         "summary": by_id["handheld"]["summary"],
         "seconds": [30],
+        "about_seconds": False,
         "default_seconds": 30,
         "max_images": 5,
         "enabled": True,
@@ -763,6 +764,7 @@ def test_create_writes_a_script_without_charging(talk):
         "started_at": None,
         "typical_seconds": 600,
         "slow_seconds": project["produce"]["slow_seconds"],
+        "usage": None,
     }
     shots = project["shots"]
     assert [(s["scale"], s["kind"], s["lines"]) for s in shots] == [

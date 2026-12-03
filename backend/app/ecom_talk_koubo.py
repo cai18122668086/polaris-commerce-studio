@@ -15,17 +15,21 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
 from pathlib import Path
 from typing import Any
 
 from . import ecom_talk_dub as dubbing
 from . import ecom_talk_script as scripts
+from . import ecom_talk_usage as usage
 from . import ecom_video_provider as provider
 from .config import Settings
 from .ecom_library import Library
 from .ecom_video_provider import EcomVideoError
 from .gen_voice import DEFAULT_SPEED, _speak, media_seconds
+
+logger = logging.getLogger(__name__)
 
 FEATURE = "koubo"
 FEATURE_TITLE = "口播带货"
@@ -43,9 +47,12 @@ TALK_LINES = 2  # 人物镜头恰好两句
 TALK_LINE = (9, 17)  # 每句字数（提示词里写 10–16，这里各放宽 1）
 TALK_CHARS = (24, 32)  # 人物镜头两句合计：再长，模型在 8 秒里说不完
 CLOSE_CHARS = (27, 37)  # 特写镜头的画外音：再长就要多一档片段
-# 全片口播字数（30 秒：约 103–136 字）。人物镜头照视频模型自己的语速走（连停顿约每秒
-# 4.4 字），比配音慢，所以总字数比手持讲解少
-CHARS_PER_TARGET = (3.45, 4.55)
+# 成片约 25 秒：4 个镜头、人物镜头 8 秒档装不下更多字，实测成片 25–27 秒
+# （12-03 总控定：接受这个时长，不放开 10 秒档）。尺子的时长项按它量
+SECONDS = (25,)
+# 全片口播字数。人物镜头照视频模型自己的语速走（连停顿约每秒 4.4 字），比配音慢，
+# 所以总字数比手持讲解少。字数跟着镜头结构走，不随目标时长变
+CHARS = (103, 136)
 # 配音校语速时按每秒几个字算目标总长：取配音允许范围里偏慢的一头，
 # 画外音的语速和人物镜头里（照模型的语速重配的）更接近
 VOICE_RATE = 5.3
@@ -170,7 +177,8 @@ def pick_scene(
 
 
 def chars_range(target: int) -> tuple[int, int]:
-    return int(target * CHARS_PER_TARGET[0]), int(target * CHARS_PER_TARGET[1])
+    del target  # 旧项目存的是 30，字数范围一样
+    return CHARS
 
 
 def system_prompt(target: int, found: dict[str, Any]) -> str:
@@ -196,7 +204,7 @@ def system_prompt(target: int, found: dict[str, Any]) -> str:
 - 口语、第一人称、有个人感受，像真人随口说的。不要书面语、排比、广告腔，不要「它不仅…还…」。
 【动作】每句话配一个动作（action，不超过 25 字）：
 - 人物口播镜头里，人一直在对镜头说话，动作只能是这些简单的：把商品轻轻晃一下、用另一只手的手指点一下商品、点头、把商品稍微往前送一点再收回。商品不要挡住嘴。动作里不用再写「对镜头说话」。
-- 手持特写镜头里只有手指在动：可以有一个一步到位的上手动作（例如「拇指在杯身上慢慢抹一下」「指尖轻按一下按键」），动作慢、幅度小。手和商品离镜头的远近不变：不要写把商品往前送、举起来、拿远、递到镜头前这类动作（镜头一拉开就会把人拍进来）。
+- 手持特写镜头里只有手指在动：可以有一个一步到位的上手动作（例如「拇指在杯身上慢慢抹一下」「指尖轻按一下按键」），动作慢、幅度小。手和商品离镜头的远近不变：不要写把商品往前送、举起来、拿远、递到镜头前这类动作（镜头一拉开就会把人拍进来）。握着商品的那只手从第一句到最后一句握法和位置都不变，商品留在原位、朝向不变；另一只手的动作只从指、轻点、沿表面慢慢滑过、轻捏或轻按里选，不要写放下、换手、松开重新抓、摆正这类动作（视频模型一遇到就会把商品重画走样）。
 - 全片不转动、不翻面、不开盖：商品正面始终朝向镜头，手指不要挡住品牌字；泵头、盖子等部件不离开商品本体。口播讲到商品图上看不见的部位时，画面不去展示它。
 - tag 从这些里选：{TAGS}
 【人物和场景】
@@ -287,7 +295,15 @@ def script_problems(
                     f"镜头 {number} 是手持特写，口播 {count} 字，"
                     f"必须 {CLOSE_CHARS[0] + 1}–{CLOSE_CHARS[1] - 1} 字"
                 )
-            if _PULL.search(actions):
+            regrip = scripts.regrip_problem(
+                [str(line.get("action") or "") for line in lines]
+            )
+            if regrip:
+                problems.append(
+                    f"镜头 {number} 是手持特写，{regrip}；整个镜头同一只手、"
+                    "同一种握法、商品留在原位，另一只手只做指、轻点、沿表面滑过、轻捏"
+                )
+            elif _PULL.search(actions):
                 problems.append(
                     f"镜头 {number} 是手持特写，动作里不能把商品往前送、举起或"
                     "拿远拿近，只写手指的小动作"
@@ -448,10 +464,10 @@ def beat_prompt(script: dict[str, Any], index: int, seconds: int) -> str:
         f"全程只有{script['hand']}和这件商品，镜头对面没有人。"
         "画面里从头到尾不出现人脸和人的上半身：没有脸、下巴、嘴、头发、肩膀、胸口，"
         "镜头不上移、不拉远、不抬头，手和商品离镜头的远近不变，人不探头进画面。"
-        "整个镜头保持特写，镜头不推拉、不切换画面。"
+        f"整个镜头保持特写，镜头不推拉、不切换画面。{scripts.HOLD}"
         "按时间依次做这些动作，动作慢、幅度小、连贯自然："
         f"{scripts.beats(script, index, seconds)}。"
-        f"动作一直持续到最后一秒，画面不要静止。{PROD}"
+        f"{scripts.KEEP_ON}{PROD}"
         "没有人说话，没有旁白，没有音乐，只有很轻的环境声和手接触物品的声音。不要字幕。"
     )
 
@@ -611,7 +627,21 @@ def dub(
             try:
                 _speak(settings, voice, speed, text, target, False)
             except EcomVideoError:
+                logger.warning(
+                    "ecom talk respeak failed dir=%s line=%s speed=%s",
+                    directory.name,
+                    index + 1,
+                    speed,
+                )
                 return None
+            # 真的又配了一句（不另收积分）：记日志和用量，核成本用
+            usage.note(directory, "respeak", line=index, speed=speed)
+            logger.warning(
+                "ecom talk respeak dir=%s line=%s speed=%s",
+                directory.name,
+                index + 1,
+                speed,
+            )
         return measured(target, speed)
 
     return dubbing.retime(

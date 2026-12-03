@@ -85,6 +85,9 @@ class FeatureRules:
     shot_note: Callable[[dict[str, Any], bool], str] | None = None
     # 尺子里「语速」一项的合理范围（字每秒）
     ruler_rate: tuple[float, float] = (5.0, 6.5)
+    # 可选的成片时长（秒），第一个是默认；``about``：页面上写「约 N 秒」
+    seconds: tuple[int, ...] = (30,)
+    about: bool = False
 
 
 def _no_options(**_ignored: Any) -> dict[str, Any]:
@@ -193,6 +196,8 @@ KOUBO = FeatureRules(
     ),
     shot_note=koubo.shot_note,
     ruler_rate=koubo.RULER_RATE,
+    seconds=koubo.SECONDS,
+    about=True,
 )
 
 RULES: dict[str, FeatureRules] = {

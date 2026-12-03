@@ -492,7 +492,7 @@ export function talkShotStatus(shot: Pick<EcomShot, "image_status" | "video_stat
   if (shot.image_status === "running") return queue === "voice" ? "正在配音" : queue === "first" ? "等第 1 镜的首帧图" : "正在出首帧图";
   if (shot.video_status === "ready") return `视频已出 · ${shot.seconds} 秒`;
   if (shot.image_status === "ready") return producing ? "首帧图已出，等出视频" : "首帧图已出";
-  return producing ? "排队中" : view === "confirm" ? "确认口播稿后生成" : "待生成";
+  return producing ? "排队中" : view === "confirm" ? "确认后生成" : "待生成";
 }
 
 /**

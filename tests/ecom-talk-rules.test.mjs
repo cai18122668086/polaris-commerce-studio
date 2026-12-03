@@ -144,7 +144,7 @@ test("失败在哪一步：后端给了就用，否则按镜头、成片、配�
 });
 
 test("镜头卡片状态", () => {
-  assert.equal(talkShotStatus(shot(), "confirm"), "确认口播稿后生成");
+  assert.equal(talkShotStatus(shot(), "confirm"), "确认后生成");
   assert.equal(talkShotStatus(shot(), "producing"), "排队中");
   assert.equal(talkShotStatus(shot(), "failed"), "待生成");
   assert.equal(talkShotStatus(shot({ image_status: "running" }), "producing"), "正在出首帧图");

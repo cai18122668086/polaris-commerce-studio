@@ -46,7 +46,7 @@ export function VideoHubGate() {
 
 const BOARDS = [
   { href: "/video-studio", tag: "数字人出镜 · 口播", title: "数字人口播视频", points: ["写爆款文案，或导入自己的稿子", "选数字人形象和声音，生成口播", "自动剪辑、配字幕和封面，出成片"], enter: "进入口播创作" },
-  { href: "/ecom-video", tag: "商品出镜 · 画面", title: "电商视频生成", points: ["上传商品图，AI 策划分镜并生成视频", "上传对标视频，逐镜反推拍法换成你的商品", "提示词可自己写，AI 帮你润色"], enter: "进入电商视频" },
+  { href: "/ecom-video", tag: "商品出镜 · 画面", title: "电商视频生成", points: ["手持讲解、口播带货、穿搭上身：给商品图和卖点，出带配音和字幕的成片", "自由创作：一张图加一句描述，出一段视频", "无限画布：连节点搭流程，自己选模型"], enter: "进入电商视频" },
 ];
 
 function VideoHub() {

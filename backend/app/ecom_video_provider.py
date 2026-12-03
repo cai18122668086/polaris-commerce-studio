@@ -785,7 +785,10 @@ TEXT_REPLY = "upstream_text_reply"
 # 其他通道有已知的同类错误码时加在这里，其余失败走通用失败
 # 无夜文档：「上游该模型线路短时不可用（自动恢复中），稍等片刻重新提交即可」
 WUYE_UNAVAILABLE = "model_temporarily_unavailable"
-RETRY_CODES = frozenset({TEXT_REPLY, WUYE_UNAVAILABLE})
+# 12-04 起主通道把同一类回复（「这个视频我现在做不了，账号所在地区不可用…」）
+# 换成了这个码：任务判失败、回复是一段说明。和文字回复一样原样重提
+SELECTION_REQUIRED = "upstream_selection_required"
+RETRY_CODES = frozenset({TEXT_REPLY, SELECTION_REQUIRED, WUYE_UNAVAILABLE})
 
 
 # 提交时就被文字回复式拒绝（上游回一段话，比如说地区不支持；同样的请求重提就过）：
@@ -801,7 +804,7 @@ def says_resubmit(text: str) -> bool:
 
 def says_text_reply(text: str) -> bool:
     """A rejected submission that is the upstream model's text-reply refusal."""
-    return TEXT_REPLY in text
+    return TEXT_REPLY in text or SELECTION_REQUIRED in text
 
 
 def failure_detail(body: Any) -> tuple[str, str]:

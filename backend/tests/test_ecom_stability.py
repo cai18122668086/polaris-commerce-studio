@@ -7,6 +7,7 @@
 * 同一用户同时在做的项目数、通道同时在途的任务数（两个引擎合在一起算）。
 """
 
+import json
 import threading
 from datetime import UTC, datetime, timedelta
 
@@ -362,6 +363,79 @@ def test_job_text_reply_waits_and_is_charged_once(gen, monkeypatch):  # noqa: F8
         left = (row.lease_until.replace(tzinfo=UTC) - datetime.now(UTC)).total_seconds()
         assert 5 < left <= 15
     drive(client, engine, rounds=8)
+    done = client.get(root + f"/jobs/{job['id']}").json()
+    assert done["status"] == "ready" and done["auto_retries"] == 2
+    assert job_account(client, workspace) == (990, 0)
+
+
+# 12-04 真实验证：通道把「地区不可用」那类回复换成了 upstream_selection_required
+SELECTION = provider.VideoState(
+    "failed",
+    provider.SELECTION_REQUIRED,
+    "这个 10 秒视频我现在做不了。视频生成从 12 月 2 日起被服务方限制了"
+    "（账号所在地区不可用）",
+)
+
+
+def test_selection_required_is_resubmitted_like_a_text_reply(ecom, monkeypatch):  # noqa: F811
+    client, root, app, engine, pid, shot_id = one_shot(ecom)
+    calls = busy_submits(monkeypatch)
+    answers(monkeypatch, SELECTION, SELECTION, DONE)
+    engine.step(shot_id)  # 提交
+    engine.step(shot_id)  # 第 1 次 → 等 15 秒重提
+    assert row_of(app, shot_id).video_task_id is None
+    assert 5 < wait_of(app, shot_id) <= 15
+    engine.step(shot_id)
+    engine.step(shot_id)  # 第 2 次 → 等 45 秒重提
+    assert 35 < wait_of(app, shot_id) <= 45
+    engine.step(shot_id)
+    engine.step(shot_id)  # 第 3 次出片
+    assert project_of(client, root, pid)["shots"][0]["video_status"] == "ready"
+    assert len(calls) == 3
+    assert retries_on_hold(app, shot_id)["auto_retries_refusal"] == 2
+    assert holds(app) == [("gen_video", "settled", 10)]
+    assert account(app, root) == (990, 0)
+
+
+def test_selection_required_every_time_fails_and_refunds_without_naming_it(
+    ecom,  # noqa: F811
+    monkeypatch,
+):
+    client, root, app, engine, pid, shot_id = one_shot(ecom)
+    calls = busy_submits(monkeypatch)
+    answers(monkeypatch, SELECTION)
+    for _ in range(12):
+        engine.step(shot_id)
+    body = project_of(client, root, pid)
+    shot = body["shots"][0]
+    assert shot["video_status"] == "failed" and len(calls) == 3
+    assert "连续几次没有生成成功" in shot["video_error"]
+    shown = json.dumps(body, ensure_ascii=False)
+    for word in ("地区", "服务方", "限制", "selection"):
+        assert word not in shown
+    assert holds(app) == [("gen_video", "released", 0)]
+    assert account(app, root) == (1000, 0)
+
+
+def test_selection_required_on_submit_waits_and_resubmits():
+    assert provider.says_text_reply(
+        '{"error":{"code":"upstream_selection_required","message":"做不了"}}'
+    )
+    assert not provider.says_text_reply('{"error":{"code":"bad_request"}}')
+
+
+def test_job_selection_required_is_resubmitted_and_charged_once(gen, monkeypatch):  # noqa: F811
+    client, engine, root, workspace = gen
+    refused = gen_provider.VideoState("failed", provider.SELECTION_REQUIRED, "做不了")
+    queue = [refused, refused, gen_provider.VideoState("done")]
+    monkeypatch.setattr(
+        gen_provider,
+        "video_result",
+        lambda *a, **k: queue.pop(0) if len(queue) > 1 else queue[0],
+    )
+    job = client.post(root + "/jobs", json=video_body()).json()
+    engine.tick(dispatch=False)
+    drive(client, engine, rounds=10)
     done = client.get(root + f"/jobs/{job['id']}").json()
     assert done["status"] == "ready" and done["auto_retries"] == 2
     assert job_account(client, workspace) == (990, 0)

@@ -536,6 +536,132 @@ def test_actions_that_keep_the_facing_are_allowed(action):
     assert not any("转动" in problem for problem in problems), action
 
 
+# ---- 打磨轮：切到使用场景时商品走样（出在出视频这一步：商品小、被拿起、换握法）
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        "右手握住提手竖直提起少许",
+        "把杯子拿起来再放回原处",
+        "双手把耳机从桌上举起",
+        "把包往右挪一点",
+    ],
+)
+def test_use_scene_shot_may_not_lift_or_move_the_product(action):
+    script = make_script()
+    script["shots"][2]["lines"][0]["action"] = action
+    _chars, problems = scripts.script_problems(script, 30)
+    assert any("使用场景镜头" in p and "拿起" in p for p in problems), problems
+    # 同样的动作写在手持的镜头里不归这一条管
+    other = make_script()
+    other["shots"][0]["lines"][1]["action"] = action
+    _chars, elsewhere = scripts.script_problems(other, 30)
+    assert not any("使用场景镜头" in p for p in elsewhere), elsewhere
+
+
+@pytest.mark.parametrize(
+    "action", ["右手伸进来轻轻搭在提手上", "手指点一下杯身正面", "左手扶住包的一侧"]
+)
+def test_use_scene_shot_may_touch_point_and_steady(action):
+    script = make_script()
+    script["shots"][2]["lines"][0]["action"] = action
+    assert scripts.script_problems(script, 30)[1] == []
+
+
+def test_prompts_keep_the_product_the_same_when_the_scene_changes():
+    system = scripts.system_prompt(30)
+    assert "整个镜头都不离开原位" in system and "不换手、不松开重新抓" in system
+    script = scripts._assemble(
+        make_script(1),
+        160,
+        target=30,
+        category="厨具餐具",
+        dense=False,
+        pick=scripts.pick_scene(builtin(), "厨具餐具", []),
+    )
+    # 首帧：使用场景的中景里商品占一半高（原来三分之一，出视频时会被重画），光线不染色
+    middle = scripts.frame_prompt(script, 2)
+    assert "占画面高度的一半左右" in middle and "三分之一" not in middle
+    for index in range(4):
+        frame = scripts.frame_prompt(script, index)
+        assert scripts.EVEN_LIGHT in frame and scripts.KEEP in frame
+    for line, (start, end) in zip(
+        script["lines"], [(0, 3.7), (3.82, 7.52)] * 4, strict=True
+    ):
+        line.update(start=start, end=end)
+    for spec in script["shots"]:
+        spec["need"] = 7.76
+    for index in range(4):
+        prompt = scripts.beat_prompt(script, index, 8)
+        assert scripts.SAME in prompt
+        assert prompt.index(scripts.SAME) < prompt.index("按时间依次做这些动作")
+        # 使用场景镜头：商品放着不动；手拿着的镜头：不换握法
+        assert (scripts.STAY in prompt) is (index == 2)
+        assert (scripts.HOLD in prompt) is (index != 2)
+
+
+# ---- 打磨轮：规则禁止的开头（打招呼、痛点提问）
+
+
+def _opening(text: str) -> list[str]:
+    script = make_script()
+    script["shots"][0]["lines"][0]["text"] = text
+    return scripts.opening_problems(script)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "手机壳拿着总打滑，到底该怎么挑啊？",  # 修复轮真实出现过的那一句
+        "你是不是也觉得保温杯越用越不保温",
+        "有没有人和我一样，耳机戴久了耳朵疼？",
+        "保温杯老是漏水怎么办",
+        "身体乳涂完黏糊糊的，烦不烦？",
+        "还在为选不到合适的包发愁吗",
+    ],
+)
+def test_pain_point_question_openings_are_rejected(text):
+    problems = _opening(text)
+    assert problems and "痛点提问" in problems[0], text
+    script = make_script()
+    script["shots"][0]["lines"][0]["text"] = text
+    assert any("痛点提问" in p for p in scripts.script_problems(script, 30)[1])
+
+
+@pytest.mark.parametrize("text", ["大家好，今天说说这个保温杯", "姐妹们这个包我要夸"])
+def test_greeting_openings_are_rejected(text):
+    problems = _opening(text)
+    assert problems and "打招呼" in problems[0], text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "奶白色头戴式蓝牙耳机，选它是图什么？",  # 具体的问题：规则允许的开头
+        "我手里这个是MORI家的五百毫升保温杯。",
+        "没想到这只手提包，还能腾出我的手。",
+        "之前的杯子总漏水，换了这个保温杯就没再漏过。",  # 讲自己的小麻烦，不是提问
+        "OLAY超白瓶身体乳，用下来省事这一点我挺满意。",
+        "总的来说这个保温杯我挺满意",
+    ],
+)
+def test_allowed_openings_pass(text):
+    assert _opening(text) == [], text
+
+
+def test_a_pain_point_opening_is_sent_back_for_a_rewrite(talk):
+    client, root, _app, writer = talk
+    bad = make_script(7)
+    bad["shots"][0]["lines"][0]["text"] = "杯子总是漏水怎么办" + filler(7, 0, 11)
+    writer.queue.append(bad)
+    project = create(client, root).json()
+    body = client.get(root + f"/projects/{project['id']}").json()
+    assert body["plan_status"] == "planned"
+    assert not body["script"]["lines"][0]["text"].startswith("杯子总是漏水")
+    assert any("痛点提问" in text for text in writer.scripts_written)
+
+
 # ------------------------------------------------------------------ 接口
 
 
@@ -603,6 +729,7 @@ def test_create_writes_a_script_without_charging(talk):
         "product_word",
         "voice",
         "subtitles",
+        "silent",
         "warnings",
         "rewrites_left",
         "lines",

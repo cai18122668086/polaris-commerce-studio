@@ -55,6 +55,9 @@ SIMILAR = 0.4  # E5 基线：真实爆款两两最大 0.35，改稿前的小样�
 RECENT = 5
 MAX_REWRITES = 10  # 同一项目「重写一版 / 换场景」合计上限（合同第 1 节第 8 条）
 SCALES = ("近景", "特写", "中景")
+# 不配音的片子：每镜提交的秒数、成片里每镜用多少秒（留一点给裁片头静止）
+SILENT_CLIP = 6
+SILENT_NEED = 5.5
 
 TAGS = (
     "亮相|指点包装上的卖点|开盖或拆封|挤出、按压或倒出|质地或材质特写|上手试用|"
@@ -97,7 +100,7 @@ def system_prompt(target: int) -> str:
 - 相邻两个镜头的景别必须明显不同（近景、特写、中景三种里换着来），不能连续两个镜头是差不多的画面。
 - 镜头 1：近景，在主场景里手持商品亮相（kind 写「手持展示」）。
 - 必须有一个特写镜头（kind 写「细节特写」）：镜头贴得很近，只拍商品的一个局部，或质地、上手的细节。
-- 必须有一个使用场景镜头（kind 写「使用场景」，where 写「使用场景」）：商品放到它真实会被用到的地方（见 use_scene），镜头退后拍成中景，看得到周围环境，手从画面一侧伸进来拿它或用它。
+- 必须有一个使用场景镜头（kind 写「使用场景」，where 写「使用场景」）：商品放到它真实会被用到的地方（见 use_scene），镜头退后一些拍成中景，看得到周围环境。商品稳稳放在承托面上，整个镜头都不离开原位；手从画面一侧伸进来轻轻碰它、指它、扶它，或在它旁边做使用的动作。这个镜头里不要写拿起、提起、拎起、举起、端起、挪开、放回这类让商品离开原位的动作：商品在画面里比较小，一动视频模型就会把它重画走样。
 - 近景和中景镜头里，商品离镜头的远近保持不变：不要写「拿近、移近、靠近镜头、举到镜头前」这类动作，否则镜头末尾会变得和下一个特写一样。要看细节就交给特写镜头；特写镜头里也不要把商品拉远。
 - 特写镜头里整件商品放不下，只有被拍的那个局部在画面里。
 - 最后一个镜头的最后一句：商品正面朝镜头停在画面中央。
@@ -107,6 +110,7 @@ def system_prompt(target: int) -> str:
 - 动作是这句话期间手和商品看得见的动作，要「说到哪、演示到哪」。
 - 同一个镜头里的两三个动作要能在原地连续做完，从上一句自然接到下一句，不要让手突然换位置。
 - 动作要简单、慢、幅度小，AI 视频模型才做得稳。不要写需要精细手指操作或液体飞溅的动作。不出现人脸。
+- 手拿着商品的镜头里，握住商品的位置不变：不换手、不松开重新抓、不把商品举高放低；另一只手可以指、轻拍、沿边缘抚过。
 - 全片不转动、不翻面、不倾斜商品：视频模型只见过商品图上的那一面，一转就会自己编没见过的那一面。手只做平移、指点、扶、托、轻拍、沿边缘抚过这类不改变商品朝向的动作；要看细节交给特写镜头，特写也只拍商品图上看得见的部位。
 - 动作里禁用这些会引导转动的写法：转一圈、转过来、翻过来、换个角度、换一面、侧过来、侧面朝镜头、背面、底部朝上、倒过来、立起来、放倒。商品在整条片子里都是商品图上的那个朝向。
 - 口播讲到商品图上看不见的部位（背面的接口、底部、内侧）时，画面不要去指它、不要去展示它：动作写成扶稳商品，或指点图上看得见的部位。动作里不要出现图上看不见的部位的名字。
@@ -227,18 +231,37 @@ SCALE_TEXT = {
         "被拍的这个局部占满大半个画面，只在边缘露出一点虚化的环境。"
     ),
     "中景": (
-        "景别是中景：镜头退后，整件商品放在环境里，只占画面三分之一左右，"
-        "周围的环境看得清楚。"
+        "景别是中景：镜头退后一些，整件商品放在环境里，正面朝镜头，"
+        "占画面高度的一半左右，周围的环境看得清楚。"
     ),
 }
 DENSE_MID = (
     "景别是中景：镜头退后，整件商品放在环境里，正面正对镜头，占画面高度的一半左右，"
     "周围的环境看得清楚。"
 )
+# 环境光不改商品的颜色（暖光把白色染黄、窗影在商品上打出条纹，出视频时更容易走样）
+EVEN_LIGHT = (
+    "光线柔和均匀地落在商品上：商品上没有强烈的光斑、条纹状的影子和有色的光，"
+    "商品的颜色深浅和参考图一样。"
+)
 # 第 2 镜起带上第 1 镜的首帧做参考时，加在提示词最前面
 FOLLOW = (
     "最后一张参考图是同一条视频的第一个镜头，只用来对齐这几样：同一双手、同一件商品、"
     "同一个家、同一种光线。现在是另一个镜头，机位和景别换了，不要画成和它一样的构图。"
+)
+# 出视频时商品走样的三种情况（12-03 逐镜诊断）：中景里商品小、被拿起来、手换握法。
+# SAME 每镜都说；STAY 给使用场景镜头（商品放着不动）；HOLD 给手拿着商品的镜头。
+SAME = (
+    "视频里每一帧的商品都和第一帧是同一件：颜色深浅、形状比例、表面纹理、"
+    "部件的数量和位置、文字标识都不变；不多出第一帧里没有的按键、接口、盖子、锁扣、"
+    "带子和文字，也不少掉任何部件。周围环境保持第一帧的样子，背景里的东西不换、不增减。"
+)
+STAY = (
+    "商品一直放在第一帧里的位置上：不被拿起、不离开承托面、不挪动；"
+    "手只在它上面或旁边轻轻碰、指、扶。"
+)
+HOLD = (
+    "手握住商品的位置基本不变：不换手、不松开重新抓，商品不举高、不放低、不拉近拉远。"
 )
 # 不转动的硬规则：放在出视频提示词的最前面（场景之后、动作之前），结尾再说一次
 FACING = (
@@ -278,7 +301,7 @@ def frame_prompt(script: dict[str, Any], index: int) -> str:
     )
     around = PROPS.format(props="、".join(props)) if props and scale != "特写" else ""
     return (
-        f"{STYLE}地点：{place}。{around}光线：{script['light']}。{scale_text}"
+        f"{STYLE}地点：{place}。{around}光线：{script['light']}。{EVEN_LIGHT}{scale_text}"
         f"画面：{spec['view']}。{script['hand']}，{first['action']}。{KEEP}{NOTXT}"
     )
 
@@ -323,7 +346,7 @@ def beat_prompt(script: dict[str, Any], index: int, seconds: int) -> str:
     return (
         f"普通人在家里用手机竖拍的真实生活视频，{CAMERA[scale]}，{script['light']}。"
         f"{place}。全程只有{script['hand']}和这件商品，不出现人脸。"
-        f"{FACING}"
+        f"{FACING}{SAME}{STAY if spec.get('kind') == '使用场景' else HOLD}"
         f"整个镜头保持{scale}，商品在画面里的大小从头到尾基本不变，镜头不推拉、不切换画面。"
         + ("第 0 秒手就已经在动，不要先停着不动。" if index == 0 else "")
         + f"按时间依次做这些动作，动作慢、幅度小、连贯自然：{timed}。"
@@ -634,6 +657,53 @@ _ROTATE = re.compile(
 _PART_WORDS = ("翻盖", "翻领", "翻毛", "转轴", "转盘", "转接", "旋转按钮", "转换")
 
 
+# 使用场景镜头里让商品离开原位的写法（中景里商品小，一动就被重画）
+_LIFT = re.compile(
+    r"拿起|提起|拎起|举起|抬起|端起|抱起|捧起|抓起|拿走|拿开|挪|移开|移到|放回|落回|放下"
+)
+# 开头：写稿规则「不要打招呼，不要用『你是不是也…』这种痛点提问开头」
+_GREETING = re.compile(
+    r"^(?:大家好|哈喽|哈啰|嗨|嘿|hello|hi|hey|姐妹们?|家人们|宝子们?|宝宝们|宝贝们|"
+    r"朋友们|同学们|集美们?)",
+    re.IGNORECASE,
+)
+# 对着观众问：不管问什么都算
+_ASK_YOU = re.compile(
+    r"你们?(?:是不是|有没有|会不会|是否|也)|是不是也|有没有(?:人|姐妹|朋友|宝子|发现|觉得)"
+    r"|谁懂|谁还没|还在(?:为|用|忍)|有谁"
+)
+_QUESTION = re.compile(r"[？?]|吗|呢[，。！]?$|怎么办|怎么挑|怎么选|咋办|咋选")
+# 痛点的说法：老出问题、烦、怕
+_PAIN = re.compile(
+    r"总(?![结体共的之算])|老是|每次|动不动|经常|烦|愁|头疼|头痛|困扰|麻烦|受不了|崩溃|"
+    r"难受|尴尬|踩雷|踩坑|担心|害怕|(?<!不)怕|不好用|不够用"
+)
+
+
+def opening_problems(raw: dict[str, Any]) -> list[str]:
+    """第一句是不是规则禁止的开头：打招呼、对着观众问、拿痛点提问。
+
+    「一个和商品有关的具体问题」是允许的开头（OPENING_GUIDE 的 question），
+    所以只拦两种问法：对着观众问（你是不是也…、有没有人…），和带痛点的提问
+    （「手机壳拿着总打滑，到底该怎么挑啊？」）。
+    """
+    shots = raw.get("shots")
+    first_shot = shots[0] if isinstance(shots, list) and shots else None
+    lines = first_shot.get("lines") if isinstance(first_shot, dict) else None
+    first = lines[0] if isinstance(lines, list) and lines else None
+    text = str(first.get("text") or "").strip() if isinstance(first, dict) else ""
+    if not text:
+        return []
+    if _GREETING.search(text):
+        return ["第 1 句是打招呼开头，不要打招呼，直接从商品说起"]
+    if _ASK_YOU.search(text) or (_QUESTION.search(text) and _PAIN.search(text)):
+        return [
+            "第 1 句是痛点提问式开头（先说一个麻烦再反问，或对着观众问"
+            "「你是不是也…」），规则不允许；换成直接说商品、说结论或说一个具体场合的开头"
+        ]
+    return []
+
+
 def _rotates(action: str) -> bool:
     for word in _PART_WORDS:
         action = action.replace(word, "")
@@ -678,6 +748,11 @@ def script_problems(raw: dict[str, Any], target: int) -> tuple[int, list[str]]:
                 f"镜头 {number} 的动作里有转动、翻面或倾斜；全片不能转动商品，"
                 "只做平移、指点、扶、托"
             )
+        if shot.get("kind") == "使用场景" and _LIFT.search(actions):
+            problems.append(
+                f"镜头 {number} 是使用场景镜头，动作里不能把商品拿起、提起或挪开；"
+                "商品放在原位不动，手只碰、指、扶，或在旁边做使用的动作"
+            )
         previous = shots[number - 2] if number > 1 else None
         if isinstance(previous, dict) and scale == previous.get("scale"):
             problems.append(
@@ -693,6 +768,7 @@ def script_problems(raw: dict[str, Any], target: int) -> tuple[int, list[str]]:
     for field in ("scene", "use_scene", "light", "hand"):
         if not str(raw.get(field) or "").strip():
             problems.append(f"缺少 {field}")
+    problems += opening_problems(raw)
     return total, problems
 
 
@@ -1151,6 +1227,13 @@ def warnings(script: dict[str, Any]) -> list[str]:
     if script.get("fit_note"):
         notes.append(str(script["fit_note"]))  # 这件商品不太适合这个功能（只提醒）
     lines = script.get("lines") or []
+    if script.get("silent"):
+        # 不配音：没有口播，只看画面说明有没有空的
+        return notes + [
+            f"第 {line['shot'] + 1} 个镜头有一条画面说明是空的"
+            for line in lines
+            if not str(line.get("action") or "").strip()
+        ]
     for line in lines:
         count = len(plain(line.get("text", "")))
         if count > LINE_MAX:
@@ -1192,6 +1275,18 @@ def edit_line(script: dict[str, Any], index: int, text: str) -> dict[str, Any]:
     return updated
 
 
+ACTION_MAX = 40
+
+
+def edit_action(script: dict[str, Any], index: int, action: str) -> dict[str, Any]:
+    """改一条画面说明（不配音的片子在确认页改的就是它）：只改 ``action``。"""
+    lines = [dict(line) for line in script.get("lines") or []]
+    if not 0 <= index < len(lines):
+        raise IndexError(index)
+    lines[index]["action"] = action.strip()
+    return {**script, "lines": lines}
+
+
 def public(script: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
     """What the page gets (设计 3.2)。组合、范例、相似度这些内部记录不返回。"""
     scene = script.get("scene") or {}
@@ -1213,7 +1308,8 @@ def public(script: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
         "hand": str(script.get("hand") or ""),
         "product_word": str(script.get("product_word") or ""),
         "voice": str(options.get("voice") or ""),
-        "subtitles": options.get("subtitles") is not False,
+        "subtitles": options.get("subtitles") is not False and not script.get("silent"),
+        "silent": bool(script.get("silent")),
         "warnings": warnings(script),
         "lines": [
             {
@@ -1350,7 +1446,11 @@ def run_script(
             shot_id = str(uuid4())
             spec["shot_id"] = shot_id
             chars = sum(len(plain(lines[i]["text"])) for i in spec["lines"])
-            estimate = estimate_seconds(chars, len(spec["lines"]))
+            estimate = (
+                float(SILENT_CLIP)
+                if script.get("silent")
+                else estimate_seconds(chars, len(spec["lines"]))
+            )
             seconds = (
                 provider.seconds_at_least(model, estimate) if model else None
             ) or 10

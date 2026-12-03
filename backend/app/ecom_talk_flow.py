@@ -45,6 +45,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from . import ecom_talk_features as features_table
 from . import ecom_talk_script as scripts
 from . import ecom_talk_usage as usage
+from . import ecom_talk_voices as talk_voices
 from . import ecom_video_pipeline as pipeline
 from . import ecom_video_provider as provider
 from . import gen_billing as billing
@@ -81,13 +82,9 @@ FRAME_RETRY_CODES = {"ECOM_VIDEO_IMAGE_UNAVAILABLE", "ECOM_VIDEO_IMAGE_INVALID"}
 # 换音色：新配音放不进现有片段时，最多加快到这么多倍去贴合（再多听得出来）
 REVOICE_TEMPO = 1.12
 
-# 给手持讲解用的音色（音色目录的 key；第一个是默认）
-VOICE_IDS = (
-    "mm-voice-8e7f274efe1d9ae2babb",  # 温暖女声 · 日常种草（小样用的）
-    "mm-voice-922f064b150dcfbd898f",  # 亲切女声 · 生活分享
-    "mm-voice-8b222c735591f6a2c10c",  # 温和男声 · 好物分享
-    "mm-voice-bc013a6bdbebeee55def",  # 直爽少年男声 · 开箱测评
-)
+# 原来固定的 4 个音色（第一个是默认）；现在能选的是整个系统音色库和自己的克隆音色，
+# 见 ecom_talk_voices
+VOICE_IDS = talk_voices.VOICE_IDS
 
 
 def _open(rules: features_table.FeatureRules) -> dict[str, Any]:
@@ -134,7 +131,11 @@ def features() -> list[dict[str, Any]]:
 
 
 def voices(settings: Settings, workspace_id: str) -> list[dict[str, Any]]:
-    """3–4 个音色；试听用音色目录里现成的文件，不调配音。"""
+    """原来固定的 3–4 个音色（第一个是默认音色）；试听用音色目录里现成的文件。
+
+    选择器列的是口播那边的 ``/voices``（系统音色库 + 我的克隆音色），这一份只用来
+    定默认音色，以及音色库读不到时兜底。
+    """
     root = f"/api/v1/video-studio/workspaces/{workspace_id}"
     result = []
     for key in VOICE_IDS:
@@ -622,6 +623,7 @@ def start(
 
 def apply_settings(
     session: Session,
+    settings: Settings,
     project: EcomVideoProjectRecord,
     shots: list[EcomVideoShotRecord],
     *,
@@ -643,9 +645,12 @@ def apply_settings(
             422, "ECOM_TALK_SILENT", "这条视频没有配音，不能换音色或开关字幕。"
         )
     voiced = bool(script.get("voice_track"))
-    if voice is not None and voice not in VOICE_IDS:
-        raise ApiError(422, "ECOM_TALK_VOICE_UNKNOWN", "没有这个音色。")
     changing_voice = voice is not None and voice != options.get("voice")
+    if changing_voice:
+        assert voice is not None
+        talk_voices.check(
+            settings, session, project.workspace_id, project.owner_user_id, voice
+        )
     changing_subtitles = subtitles is not None and subtitles != (
         options.get("subtitles") is not False
     )
@@ -997,10 +1002,19 @@ def sweep(factory: sessionmaker[Session], settings: Settings) -> None:
 # ------------------------------------------------------------------ 配音
 
 
-def channel_voice(key: str) -> str:
-    """音色目录的 key → 配音通道认的 voice_id（``speak_lines`` 要的是后者）。"""
-    voice = VOICES.get(key)
-    return str(voice["voice_id"]) if voice else key
+def channel_voice(
+    settings: Settings, session: Session, project: EcomVideoProjectRecord, key: str
+) -> str:
+    """音色 id → 配音通道认的音色（``speak_lines`` 要的是后者）。
+
+    克隆音色在这里再核一遍归属和状态，用不了抛 ``EcomVideoError``（中文原因）。
+    """
+    try:
+        return talk_voices.channel(
+            settings, session, project.workspace_id, project.owner_user_id, key
+        )
+    except ApiError as exc:
+        raise EcomVideoError("ECOM_TALK_VOICE_FAILED", exc.message) from None
 
 
 def run_voice(
@@ -1054,13 +1068,20 @@ def _run_voice(
             for line in script["lines"]
         ]
         revoicing = bool(produce.get("revoice"))
+        channel: str | None = None
+        error: str | None = None
+        try:
+            channel = channel_voice(settings, session, project, voice)
+        except EcomVideoError as exc:
+            error = exc.message  # 克隆音色选完之后被删了，或者暂时用不了
         session.commit()
-    error: str | None = None
     track: Any = None
     try:
+        if channel is None:
+            raise EcomVideoError("ECOM_TALK_VOICE_FAILED", error or "")
         track = speak(
             settings,
-            voice=channel_voice(voice),
+            voice=channel,
             lines=lines,
             directory=directory,
             target_seconds=target,
@@ -1483,9 +1504,14 @@ def _run_compose(
         silent = is_silent(script)
         name = f"final-{uuid4().hex[:8]}.mp4"
         rules = features_table.of(options)
-        voice_id = channel_voice(
-            str((script.get("voice_track") or {}).get("voice") or default_voice())
+        voice_key = str(
+            (script.get("voice_track") or {}).get("voice") or default_voice()
         )
+        try:
+            voice_id = channel_voice(settings, session, project, voice_key)
+        except EcomVideoError:
+            # 只有个别句子要重配时才用得到；音色用不了就不重配，照现有配音合成
+            voice_id = voice_key
     error: str | None = None
     composed: Any = None
     ruler: dict[str, Any] = {}

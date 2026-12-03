@@ -3,11 +3,14 @@
 重做视频更新 ``started_at``；历史列表的状态按一键生成的阶段；删项目立刻退配音预扣。
 """
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 
 from app import ecom_talk_flow as flow
 from app import ecom_video_provider as provider
 from app import gen_voice
+from app.ecom_video_models import EcomVideoShotRecord
 from tests.test_ecom_talk_flow import (
     START,
     finished,
@@ -79,3 +82,25 @@ def test_deleting_a_project_gives_the_voice_hold_back_at_once(
     assert any(item[1] == flow.VOICE_ACTION for item in live(app))
     assert client.delete(root + f"/projects/{project['id']}").status_code == 204
     assert live(app) == [] and account(app, root) == (START, 0)
+
+
+def test_a_slow_frame_still_being_drawn_is_not_called_interrupted(talk):  # noqa: F811
+    """首帧在本进程里还在做（排队、被拒重发、核对重出）时，查项目不能把它判成中断。"""
+    client, root, app, _ = talk
+    project = scripted(client, root)
+    shot_id = project["shots"][2]["id"]
+    with app.state.session_factory() as session:
+        shot = session.get(EcomVideoShotRecord, shot_id)
+        shot.image_status = "running"
+        shot.image_started_at = datetime.now(UTC) - timedelta(minutes=13)
+        session.commit()
+    key = f"frame:{shot_id}"
+    flow._RUNNING.add(key)
+    try:
+        assert get(client, root, project["id"])["shots"][2]["image_status"] == "running"
+    finally:
+        flow._RUNNING.discard(key)
+    # 没有人在做（比如进程重启过，租约也没被重新认领）：照旧判中断，让用户重试
+    after = get(client, root, project["id"])["shots"][2]
+    assert after["image_status"] == "failed"
+    assert "被中断" in after["image_error"]

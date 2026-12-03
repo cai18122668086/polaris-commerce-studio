@@ -282,7 +282,17 @@ def _expire(
     for shot in shots:
         started = _aware(shot.image_started_at)
         if shot.image_status == "running" and started and started < cutoff:
-            shot.image_status, shot.image_error = "failed", "分镜图生成被中断，请重试。"
+            if project.mode == "talk" and f"frame:{shot.id}" in talk_flow._RUNNING:
+                # 这张首帧还在本进程里做（线路排队、被拒重发、核对后重出都会拖过这个
+                # 时限）：不能判成中断，否则出好的图会被丢掉。进程重启后没人接手的，
+                # 由 talk_flow 的租约重新认领
+                continue
+            shot.image_status, shot.image_error = (
+                "failed",
+                "首帧图生成被中断，请重试。"
+                if project.mode == "talk"
+                else "分镜图生成被中断，请重试。",
+            )
             changed = True
     if changed:
         session.commit()

@@ -1,0 +1,635 @@
+"""稳定性：通道抖动时不用人工介入的保护（12-03 真实跑片里出现过的每一种失败）。
+
+* 视频提交被网关拒、连不上；通道接了任务只回一段文字；任务完成却取不到视频；
+  任务太久没有结果——各自的自动重提、次数上限、间隔，都挂在同一笔预扣上；
+* 配音失败、合成失败各自动再做 1 次；
+* 排在线程池里的步骤不被当成没人管而重复发起；
+* 同一用户同时在做的项目数、通道同时在途的任务数（两个引擎合在一起算）。
+"""
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from sqlalchemy import select
+
+from app import ecom_talk_flow as flow
+from app import ecom_video_provider as provider
+from app import gen_compose, gen_provider, gen_retry, gen_voice
+from app.ecom_video_engine import EcomVideoEngine
+from app.ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
+from app.gen_models import GenJobRecord
+from app.models import CreditReservationRecord
+from tests.test_ecom_talk_flow import (
+    START,
+    get,
+    live,
+    produce,
+    run_clips,
+    saved,
+    scripted,
+)
+from tests.test_ecom_talk_script import talk  # noqa: F401
+from tests.test_ecom_video_scenarios import FFMPEG, _create, ecom  # noqa: F401
+from tests.test_gen_project_billing import (
+    BUSY,
+    TEXT_REPLY,
+    account,
+    busy_submits,
+    holds,
+    project_of,
+    set_balance,
+)
+from tests.test_gen_routes import account as job_account
+from tests.test_gen_routes import drive, gen, video_body  # noqa: F401
+
+pytestmark = pytest.mark.skipif(not FFMPEG, reason="needs ffmpeg")
+
+DONE = provider.VideoState("done")
+PENDING = provider.VideoState("pending")
+
+
+def one_shot(ecom):  # noqa: F811
+    client, root, app, *_ = ecom
+    set_balance(app, root, 1000)
+    project = _create(client, root, mode="single", info="杯子在晨光里转一圈").json()
+    engine = EcomVideoEngine(app.state.session_factory, app.state.settings)
+    return client, root, app, engine, project["id"], project["shots"][0]["id"]
+
+
+def row_of(app, shot_id):
+    with app.state.session_factory() as session:
+        row = session.get(EcomVideoShotRecord, shot_id)
+        session.expunge(row)
+        return row
+
+
+def wait_of(app, shot_id):
+    """Seconds until the shot is due again (0 when it is due now)."""
+    lease = row_of(app, shot_id).video_lease_until
+    if lease is None:
+        return 0.0
+    return (lease.replace(tzinfo=UTC) - datetime.now(UTC)).total_seconds()
+
+
+def answers(monkeypatch, *states):
+    """Status queries answer ``states`` in turn (the last one repeats)."""
+    queue = list(states)
+    monkeypatch.setattr(
+        provider,
+        "video_result",
+        lambda *a, **k: queue.pop(0) if len(queue) > 1 else queue[0],
+    )
+
+
+def retries_on_hold(app, owner_id):
+    with app.state.session_factory() as session:
+        hold = session.scalars(
+            select(CreditReservationRecord)
+            .where(CreditReservationRecord.owner_id == owner_id)
+            .order_by(CreditReservationRecord.created_at.desc())
+        ).first()
+        return {
+            key: value
+            for key, value in (hold.pricing_snapshot or {}).items()
+            if key.startswith("auto_retries")
+        }
+
+
+# ------------------------------------------------------------------ 规则本身
+
+
+def test_every_kind_of_retry_is_bounded():
+    # 各类上限加起来也到不了无限：总上限之内，每一类自己还有更小的上限
+    assert gen_retry.TOTAL == 4
+    assert gen_retry.LIMITS == {"gateway": 2, "connect": 1, "refusal": 2, "timeout": 1}
+    assert set(gen_retry.CLASS_OF.values()) == set(gen_retry.LIMITS)
+    for group, waits in gen_retry.WAITS.items():
+        assert len(waits) == gen_retry.LIMITS[group]
+        assert list(waits) == sorted(waits)  # 间隔递增
+
+
+def test_wait_limit_follows_the_model_and_the_configured_ceiling(ecom):  # noqa: F811
+    settings = ecom[2].state.settings
+    # Muse 登记的「慢的时候」是 17 分钟：等 25.5 分钟，比 12-03 最慢的 16 分钟宽
+    assert gen_retry.wait_limit(settings, 1020) == 1530
+    assert gen_retry.wait_limit(settings, 300) == 1200  # 不低于 20 分钟
+    assert gen_retry.wait_limit(settings, None) == settings.ecom_video_wait_seconds
+    short = settings.model_copy(update={"ecom_video_wait_seconds": 600})
+    assert gen_retry.wait_limit(short, 1020) == 600  # 配置的上限说了算
+
+
+# ------------------------------------------------------------------ 项目镜头
+
+
+def test_text_reply_is_resubmitted_twice_with_growing_waits(ecom, monkeypatch):  # noqa: F811
+    client, root, app, engine, pid, shot_id = one_shot(ecom)
+    calls = busy_submits(monkeypatch)
+    answers(monkeypatch, TEXT_REPLY, TEXT_REPLY, DONE)
+    engine.step(shot_id)  # 提交
+    engine.step(shot_id)  # 文字回复 → 第 1 次重提，等 15 秒
+    assert row_of(app, shot_id).video_task_id is None
+    assert 5 < wait_of(app, shot_id) <= 15
+    assert engine.tick() == 0  # 间隔内不会被取走
+    engine.step(shot_id)  # 重提
+    engine.step(shot_id)  # 又是文字回复 → 第 2 次重提，等 45 秒
+    assert 35 < wait_of(app, shot_id) <= 45
+    engine.step(shot_id)
+    engine.step(shot_id)  # 出片
+    assert project_of(client, root, pid)["shots"][0]["video_status"] == "ready"
+    assert len(calls) == 3
+    assert holds(app) == [("gen_video", "settled", 10)]  # 只扣一次
+    assert account(app, root) == (990, 0)
+
+
+def test_text_reply_three_times_fails_with_a_reason_and_refunds(ecom, monkeypatch):  # noqa: F811
+    client, root, app, engine, pid, shot_id = one_shot(ecom)
+    calls = busy_submits(monkeypatch)
+    answers(monkeypatch, TEXT_REPLY)
+    for _ in range(12):
+        engine.step(shot_id)
+    shot = project_of(client, root, pid)["shots"][0]
+    assert shot["video_status"] == "failed"
+    assert "连续几次没有生成成功" in shot["video_error"]
+    assert len(calls) == 3  # 第一次 + 自动重提 2 次，之后不再提
+    assert holds(app) == [("gen_video", "released", 0)]
+    assert account(app, root) == (1000, 0)
+
+
+def test_gateway_jitter_and_text_replies_no_longer_use_each_other_up(
+    ecom,  # noqa: F811
+    monkeypatch,
+):
+    # 12-03 口播带货第 1 镜：一次 504、两次文字回复，原来合计 2 次就判失败了
+    client, root, app, engine, pid, shot_id = one_shot(ecom)
+    calls = busy_submits(monkeypatch, BUSY)
+    answers(monkeypatch, TEXT_REPLY, TEXT_REPLY, DONE)
+    for _ in range(7):
+        engine.step(shot_id)
+    assert project_of(client, root, pid)["shots"][0]["video_status"] == "ready"
+    assert len(calls) == 4
+    # 重提了几次、各是什么原因，留在这笔预扣上（结算后也查得到）
+    assert retries_on_hold(app, shot_id) == {
+        "auto_retries": 3,
+        "auto_retries_gateway": 1,
+        "auto_retries_refusal": 2,
+    }
+    assert holds(app) == [("gen_video", "settled", 10)]
+    assert account(app, root) == (990, 0)
+
+
+def test_all_kinds_together_stop_at_the_total(ecom, monkeypatch):  # noqa: F811
+    client, root, app, engine, pid, shot_id = one_shot(ecom)
+    calls = busy_submits(monkeypatch, BUSY, BUSY)
+    answers(monkeypatch, TEXT_REPLY)
+    for _ in range(20):
+        engine.step(shot_id)
+    shot = project_of(client, root, pid)["shots"][0]
+    assert shot["video_status"] == "failed"
+    assert len(calls) == 5  # 第一次 + 网关 2 次 + 文字回复 2 次
+    assert account(app, root) == (1000, 0)
+    with app.state.session_factory() as session:
+        hold = session.scalars(select(CreditReservationRecord)).one()
+        assert hold.pricing_snapshot["auto_retries"] == 4
+        assert hold.pricing_snapshot["auto_retries_gateway"] == 2
+        assert hold.pricing_snapshot["auto_retries_refusal"] == 2
+
+
+def test_gateway_busy_waits_twenty_then_sixty_seconds(ecom, monkeypatch):  # noqa: F811
+    client, root, app, engine, pid, shot_id = one_shot(ecom)
+    calls = busy_submits(monkeypatch, BUSY, BUSY)
+    engine.step(shot_id)
+    assert 10 < wait_of(app, shot_id) <= 20
+    engine.step(shot_id)
+    assert 50 < wait_of(app, shot_id) <= 60
+    engine.step(shot_id)  # 提交成功
+    engine.step(shot_id)
+    assert project_of(client, root, pid)["shots"][0]["video_status"] == "ready"
+    assert len(calls) == 3 and account(app, root) == (990, 0)
+
+
+def test_no_result_for_too_long_is_resubmitted_once_then_fails(ecom, monkeypatch):  # noqa: F811
+    client, root, app, engine, pid, shot_id = one_shot(ecom)
+    calls = busy_submits(monkeypatch)
+    answers(monkeypatch, PENDING)
+    engine.step(shot_id)  # 提交
+    first_task = row_of(app, shot_id).video_task_id
+
+    def age(minutes):
+        with app.state.session_factory() as session:
+            row = session.get(EcomVideoShotRecord, shot_id)
+            row.video_started_at = datetime.now(UTC) - timedelta(minutes=minutes)
+            session.commit()
+
+    age(20)  # Muse 最慢等过 16 分钟：20 分钟还不算超时
+    engine.step(shot_id)
+    assert row_of(app, shot_id).video_task_id == first_task
+    age(26)  # 过了 25.5 分钟：放弃旧任务，原样重提 1 次
+    engine.step(shot_id)
+    row = row_of(app, shot_id)
+    assert row.video_status == "running" and row.video_task_id is None
+    assert wait_of(app, shot_id) == 0  # 立刻重提
+    engine.step(shot_id)
+    second_task = row_of(app, shot_id).video_task_id
+    assert second_task and second_task != first_task and len(calls) == 2
+    engine.step(shot_id)  # 新任务刚提交：等待从它算起
+    assert row_of(app, shot_id).video_status == "running"
+    age(26)  # 重提的也超时：这次才失败
+    engine.step(shot_id)
+    shot = project_of(client, root, pid)["shots"][0]
+    assert shot["video_status"] == "failed"
+    assert shot["video_error"] == (
+        "视频排队太久，自动重新提交后还是没有出结果，可以过一会儿再重试这个镜头。"
+    )
+    assert len(calls) == 2
+    assert holds(app) == [("gen_video", "released", 0)]
+    assert account(app, root) == (1000, 0)
+
+
+def test_a_shot_still_queued_here_is_never_timed_out(ecom, monkeypatch):  # noqa: F811
+    # 还没交给通道（在库里排队）的镜头，等多久都不算超时
+    client, root, app, engine, pid, shot_id = one_shot(ecom)
+    monkeypatch.setattr(app.state.settings, "ecom_video_max_concurrent", 0)
+    with app.state.session_factory() as session:
+        row = session.get(EcomVideoShotRecord, shot_id)
+        row.video_started_at = datetime.now(UTC) - timedelta(hours=3)
+        session.commit()
+    assert engine.tick() == 0
+    row = row_of(app, shot_id)
+    assert row.video_status == "running" and row.video_task_id is None
+    monkeypatch.setattr(app.state.settings, "ecom_video_max_concurrent", 12)
+    answers(monkeypatch, DONE)
+    engine.step(shot_id)
+    engine.step(shot_id)
+    assert project_of(client, root, pid)["shots"][0]["video_status"] == "ready"
+
+
+def test_a_finished_task_without_a_video_is_resubmitted(ecom, monkeypatch):  # noqa: F811
+    client, root, app, engine, pid, shot_id = one_shot(ecom)
+    calls = busy_submits(monkeypatch)
+    answers(monkeypatch, DONE)
+    real = provider.download_video
+    downloads = []
+
+    def download(*args, **kwargs):
+        downloads.append(1)
+        if len(downloads) == 1:
+            raise provider.EcomVideoError("ECOM_VIDEO_DOWNLOAD_FAILED", "取不到")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(provider, "download_video", download)
+    engine.step(shot_id)
+    engine.step(shot_id)  # 完成了但取不到视频 → 重提
+    row = row_of(app, shot_id)
+    assert row.video_status == "running" and row.video_task_id is None
+    engine.step(shot_id)
+    engine.step(shot_id)
+    assert project_of(client, root, pid)["shots"][0]["video_status"] == "ready"
+    assert len(calls) == 2 and account(app, root) == (990, 0)
+
+
+def test_retries_survive_a_restart_and_are_not_counted_again(ecom, monkeypatch):  # noqa: F811
+    # 重提的次数记在预扣上、等待记在镜头上：进程重启（换一个引擎实例）后接着做，
+    # 不会从头再数一遍
+    client, root, app, engine, pid, shot_id = one_shot(ecom)
+    calls = busy_submits(monkeypatch)
+    answers(monkeypatch, TEXT_REPLY)
+    engine.step(shot_id)
+    engine.step(shot_id)  # 文字回复 → 第 1 次重提，在等 15 秒
+    assert 5 < wait_of(app, shot_id) <= 15
+    reborn = EcomVideoEngine(app.state.session_factory, app.state.settings)
+    assert reborn.tick() == 0  # 重启后也等完这段间隔
+    for _ in range(6):
+        reborn.step(shot_id)
+    shot = project_of(client, root, pid)["shots"][0]
+    assert shot["video_status"] == "failed" and len(calls) == 3
+    assert account(app, root) == (1000, 0)
+
+
+def test_tasks_of_both_engines_share_the_channel_limit(ecom, monkeypatch):  # noqa: F811
+    client, root, app, engine, pid, shot_id = one_shot(ecom)
+    monkeypatch.setattr(app.state.settings, "ecom_video_max_concurrent", 1)
+    with app.state.session_factory() as session:
+        shot = session.get(EcomVideoShotRecord, shot_id)
+        session.add(
+            GenJobRecord(
+                id="job_at_channel",
+                workspace_id=session.get(
+                    EcomVideoProjectRecord, shot.project_id
+                ).workspace_id,
+                owner_user_id=session.get(
+                    EcomVideoProjectRecord, shot.project_id
+                ).owner_user_id,
+                kind="video",
+                model="muse-video",
+                status="running",
+                provider_task_id="task-elsewhere",
+                params={},
+                inputs=[],
+            )
+        )
+        session.commit()
+    assert engine.tick() == 0  # 自由创作的任务占着名额：镜头排队，不失败
+    assert row_of(app, shot_id).video_status == "running"
+    with app.state.session_factory() as session:
+        session.get(GenJobRecord, "job_at_channel").status = "ready"
+        session.commit()
+    assert engine.tick() == 1  # 名额空出来就提交
+
+
+# ------------------------------------------------------------------ 自由创作 / 画布
+
+
+def test_job_text_reply_waits_and_is_charged_once(gen, monkeypatch):  # noqa: F811
+    client, engine, root, workspace = gen
+    queue = [
+        gen_provider.VideoState("failed", gen_provider.TEXT_REPLY, "所在地区不支持"),
+        gen_provider.VideoState("failed", gen_provider.TEXT_REPLY, "所在地区不支持"),
+        gen_provider.VideoState("done"),
+    ]
+    monkeypatch.setattr(
+        gen_provider,
+        "video_result",
+        lambda *a, **k: queue.pop(0) if len(queue) > 1 else queue[0],
+    )
+    job = client.post(root + "/jobs", json=video_body()).json()
+    engine.tick(dispatch=False)
+    engine.step(job["id"])  # 提交
+    engine.step(job["id"])  # 文字回复 → 等 15 秒再提
+    with client.app.state.session_factory() as session:
+        row = session.get(GenJobRecord, job["id"])
+        assert row.status == "running" and row.provider_task_id is None
+        left = (row.lease_until.replace(tzinfo=UTC) - datetime.now(UTC)).total_seconds()
+        assert 5 < left <= 15
+    drive(client, engine, rounds=8)
+    done = client.get(root + f"/jobs/{job['id']}").json()
+    assert done["status"] == "ready" and done["auto_retries"] == 2
+    assert job_account(client, workspace) == (990, 0)
+
+
+def test_job_without_a_result_is_resubmitted_once_then_refunded(gen, monkeypatch):  # noqa: F811
+    client, engine, root, workspace = gen
+    monkeypatch.setattr(
+        gen_provider, "video_result", lambda *a, **k: gen_provider.VideoState("pending")
+    )
+    job = client.post(root + "/jobs", json=video_body()).json()
+    drive(client, engine, rounds=2)
+
+    def age():
+        with client.app.state.session_factory() as session:
+            row = session.get(GenJobRecord, job["id"])
+            task = row.provider_task_id
+            row.started_at = datetime.now(UTC) - timedelta(hours=2)
+            session.commit()
+            return task
+
+    first = age()
+    drive(client, engine, rounds=1)  # 超时 → 放弃旧任务
+    drive(client, engine, rounds=1)  # 重提
+    current = client.get(root + f"/jobs/{job['id']}").json()
+    assert current["status"] == "running" and current["auto_retries"] == 1
+    second = age()
+    assert second and second != first
+    drive(client, engine, rounds=1)
+    failed = client.get(root + f"/jobs/{job['id']}").json()
+    assert failed["status"] == "failed"
+    assert failed["error_code"] == "GEN_GENERATION_TIMEOUT"
+    assert "积分已退回" in failed["error"]
+    assert job_account(client, workspace) == (1000, 0)
+
+
+def test_job_whose_video_cannot_be_fetched_is_resubmitted(gen, monkeypatch):  # noqa: F811
+    client, engine, root, workspace = gen
+    real = gen_provider.download_video
+    attempts = []
+
+    def flaky(*args, **kwargs):
+        attempts.append(1)
+        if len(attempts) <= 4:
+            raise provider.EcomVideoError("GEN_DOWNLOAD_FAILED", "504")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(gen_provider, "download_video", flaky)
+    job = client.post(root + "/jobs", json=video_body()).json()
+    drive(client, engine, rounds=10)
+    done = client.get(root + f"/jobs/{job['id']}").json()
+    assert done["status"] == "ready" and done["auto_retries"] == 1
+    assert len(attempts) == 5
+    assert job_account(client, workspace) == (990, 0)
+
+
+def test_shots_at_the_channel_count_against_the_job_limit(gen):  # noqa: F811
+    client, engine, root, workspace = gen
+    with client.app.state.session_factory() as session:
+        for index in range(3):  # 夹具里上限是 3
+            session.add(
+                EcomVideoShotRecord(
+                    id=f"shot-at-channel-{index}",
+                    project_id="p",
+                    position=index,
+                    seconds=5,
+                    video_status="running",
+                    video_task_id=f"task-{index}",
+                )
+            )
+        session.commit()
+    job = client.post(root + "/jobs", json=video_body()).json()
+    assert engine.tick(dispatch=False) == []  # 排队，不失败
+    assert client.get(root + f"/jobs/{job['id']}").json()["status"] == "queued"
+    with client.app.state.session_factory() as session:
+        session.get(EcomVideoShotRecord, "shot-at-channel-0").video_status = "ready"
+        session.commit()
+    assert engine.tick(dispatch=False) == [(job["id"], "video")]
+
+
+# ------------------------------------------------------------------ 流程：配音、合成
+
+
+def flaky_voice(monkeypatch, failures, code="ECOM_TALK_VOICE_FAILED"):
+    real = gen_voice.speak_lines
+    calls = []
+
+    def speak(*args, **kwargs):
+        calls.append(1)
+        if len(calls) <= failures:
+            raise provider.EcomVideoError(code, "配音没有生成成功，请稍后重试。")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(gen_voice, "speak_lines", speak)
+    return calls
+
+
+def test_voice_that_fails_once_is_done_again_and_charged_once(talk, monkeypatch):  # noqa: F811
+    client, root, app, _ = talk
+    pid = scripted(client, root)["id"]
+    quote = client.get(root + f"/projects/{pid}/quote").json()
+    calls = flaky_voice(monkeypatch, 1)
+    body = produce(client, root, pid).json()
+    assert len(calls) == 2
+    assert body["produce"]["stage"] in {"frames", "videos"}
+    run_clips(app, monkeypatch, pid)
+    done = get(client, root, pid)
+    assert done["produce"]["stage"] == "ready"
+    assert done["produce"]["usage"]["voice_retries"] == 1
+    voice_holds = [h for h in _all(app) if h[1] == "gen_audio"]
+    assert [h[2] for h in voice_holds] == ["settled"]  # 配音只有一笔，只结一次
+    assert account(app, root) == (START - quote["credits"] + saved(app, pid, quote), 0)
+
+
+def test_voice_that_fails_twice_stops_and_refunds_everything(talk, monkeypatch):  # noqa: F811
+    client, root, app, _ = talk
+    pid = scripted(client, root)["id"]
+    calls = flaky_voice(monkeypatch, 5)
+    body = produce(client, root, pid).json()
+    assert len(calls) == 2  # 只再配 1 次
+    assert body["produce"]["stage"] == "failed"
+    assert body["produce"]["failed_stage"] == "voice"
+    assert "配音没有生成成功" in body["produce"]["error"]
+    assert "退回" in body["produce"]["error"]
+    assert account(app, root)[1] == 0 and live(app) == []
+
+
+def test_voice_that_does_not_fit_is_not_done_again(talk, monkeypatch):  # noqa: F811
+    client, root, app, _ = talk
+    pid = scripted(client, root)["id"]
+    calls = flaky_voice(monkeypatch, 5, code="ECOM_TALK_VOICE_FIT")
+    assert produce(client, root, pid).json()["produce"]["stage"] == "failed"
+    assert len(calls) == 1
+    assert account(app, root) == (START, 0)
+
+
+def _all(app):
+    with app.state.session_factory() as session:
+        rows = session.scalars(
+            select(CreditReservationRecord).order_by(CreditReservationRecord.created_at)
+        )
+        return [(r.owner_type, r.charge_action, r.status) for r in rows]
+
+
+def flaky_compose(monkeypatch, failures):
+    real = gen_compose.compose_talk
+    calls = []
+
+    def compose(*args, **kwargs):
+        calls.append(1)
+        if len(calls) <= failures:
+            raise RuntimeError("ffmpeg 被杀")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(gen_compose, "compose_talk", compose)
+    return calls
+
+
+def test_compose_that_fails_once_is_done_again(talk, monkeypatch):  # noqa: F811
+    client, root, app, _ = talk
+    pid = scripted(client, root)["id"]
+    quote = client.get(root + f"/projects/{pid}/quote").json()
+    calls = flaky_compose(monkeypatch, 1)
+    produce(client, root, pid)
+    run_clips(app, monkeypatch, pid)
+    done = get(client, root, pid)
+    assert len(calls) == 2
+    assert done["produce"]["stage"] == "ready" and done["final_status"] == "ready"
+    assert done["produce"]["usage"]["compose_retries"] == 1
+    assert account(app, root) == (START - quote["credits"] + saved(app, pid, quote), 0)
+
+
+def test_compose_that_fails_twice_says_so_and_can_be_recomposed(talk, monkeypatch):  # noqa: F811
+    client, root, app, _ = talk
+    pid = scripted(client, root)["id"]
+    quote = client.get(root + f"/projects/{pid}/quote").json()
+    calls = flaky_compose(monkeypatch, 2)
+    produce(client, root, pid)
+    run_clips(app, monkeypatch, pid)
+    failed = get(client, root, pid)
+    assert len(calls) == 2
+    assert failed["produce"]["stage"] == "failed"
+    assert failed["produce"]["failed_stage"] == "compose"
+    assert failed["produce"]["error"] == "成片合成失败，请重试。"
+    # 镜头都出好了、照常结算；成片重新合成不另收积分
+    assert account(app, root) == (START - quote["credits"] + saved(app, pid, quote), 0)
+    again = client.post(root + f"/projects/{pid}/produce")
+    assert again.status_code == 200, again.text
+    done = get(client, root, pid)
+    assert done["produce"]["stage"] == "ready" and len(calls) == 3
+    assert account(app, root) == (START - quote["credits"] + saved(app, pid, quote), 0)
+
+
+def test_video_resubmits_are_counted_in_the_project_usage(talk, monkeypatch):  # noqa: F811
+    client, root, app, _ = talk
+    pid = scripted(client, root)["id"]
+    quote = client.get(root + f"/projects/{pid}/quote").json()
+    produce(client, root, pid)
+    engine = EcomVideoEngine(app.state.session_factory, app.state.settings)
+    with app.state.session_factory() as session:
+        shots = [shot.id for shot in flow._ordered(session, pid)]
+    answers(monkeypatch, TEXT_REPLY, DONE)  # 第 1 镜先被文字回复拒一次
+    for shot_id in shots:
+        for _ in range(4):
+            engine.step(shot_id)
+    done = get(client, root, pid)
+    assert done["produce"]["stage"] == "ready"
+    assert done["produce"]["usage"]["video_resubmits"] == 1
+    assert account(app, root) == (START - quote["credits"] + saved(app, pid, quote), 0)
+
+
+# ------------------------------------------------------------------ 流程：排队
+
+
+class Parked:
+    """Stands in for the thread pool: takes the jobs and runs none of them."""
+
+    def __init__(self):
+        self.jobs = []
+
+    def submit(self, guard, job, *args):
+        self.jobs.append((job, args))
+
+
+def test_a_step_waiting_in_the_pool_is_not_started_twice(talk, monkeypatch):  # noqa: F811
+    # 几条片子同时做时首帧会在线程池里排队；排过了租约也不能再发起一遍
+    client, root, app, _ = talk
+    factory, settings = app.state.session_factory, app.state.settings
+    pid = scripted(client, root)["id"]
+    parked = Parked()
+    monkeypatch.setattr(flow, "_POOL", parked)
+    monkeypatch.setattr(flow, "submit", flow._pool_submit)
+    produce(client, root, pid)
+    assert [job.__name__ for job, _ in parked.jobs] == ["run_voice", "run_frame"]
+    monkeypatch.setattr(flow, "VOICE_LEASE", timedelta(0))
+    monkeypatch.setattr(flow, "FRAME_LEASE", timedelta(0))
+    flow.sweep(factory, settings)
+    flow.advance(factory, settings, pid)
+    assert len(parked.jobs) == 2  # 都还在池里排着：不重复发起
+    for job, args in list(parked.jobs):
+        job(*args)
+    assert not flow._RUNNING & {f"voice:{pid}"}
+    body = get(client, root, pid)
+    assert body["shots"][0]["image_status"] == "ready"
+    for job, args in parked.jobs[2:]:
+        job(*args)
+
+
+def test_projects_over_the_user_limit_wait_instead_of_failing(talk, monkeypatch):  # noqa: F811
+    client, root, app, _ = talk
+    monkeypatch.setattr(app.state.settings, "ecom_talk_max_active_per_user", 1)
+    first = scripted(client, root)["id"]
+    second = scripted(client, root, name="MORI 焖烧杯")["id"]
+    assert produce(client, root, first).status_code == 200
+    queued = produce(client, root, second)
+    assert queued.status_code == 200, queued.text  # 排队，不是失败
+    body = get(client, root, second)
+    assert body["produce"]["stage"] == "voice"  # 还没开始：配音、首帧都没动
+    assert all(line["start"] is None for line in body["script"]["lines"])
+    assert not any(shot["image_file"] for shot in body["shots"])
+    assert get(client, root, first)["produce"]["stage"] in {"frames", "videos"}
+    # 兜底扫描也不会让它插队
+    flow.sweep(app.state.session_factory, app.state.settings)
+    assert get(client, root, second)["produce"]["stage"] == "voice"
+    # 第一条做完，第二条自己接着开始
+    run_clips(app, monkeypatch, first)
+    assert get(client, root, first)["produce"]["stage"] == "ready"
+    after = get(client, root, second)
+    assert after["produce"]["stage"] in {"frames", "videos"}
+    run_clips(app, monkeypatch, second)
+    assert get(client, root, second)["produce"]["stage"] == "ready"
+    assert live(app) == [] and account(app, root)[1] == 0

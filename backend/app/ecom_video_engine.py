@@ -1,0 +1,457 @@
+"""电商视频生成的调度：镜头视频排队与并发上限，分镜/出图/合成的有界线程池。
+
+Clips are driven entirely from the database, so nothing is lost on restart and
+several API processes can share the work:
+
+* a shot with ``video_status = running`` and no ``video_task_id`` is *queued*;
+* each tick submits queued shots while fewer than ``ecom_video_max_concurrent``
+  are at the provider, and polls the submitted ones about every 10 seconds;
+* a step first takes a short lease on the row (conditional UPDATE), so two
+  processes never submit or download the same shot.
+
+No database session is held across a provider call.
+"""
+
+from __future__ import annotations
+
+import importlib
+import logging
+import threading
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+from sqlalchemy import func, or_, select, update
+from sqlalchemy.orm import Session, sessionmaker
+
+from . import ecom_talk_usage as talk_usage
+from . import ecom_video_pipeline as pipeline
+from . import ecom_video_provider as provider
+from . import gen_catalog, gen_retry
+from . import gen_project_billing as project_billing
+from .config import Settings
+from .ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
+from .ecom_video_provider import EcomVideoError
+from .gen_models import GenJobRecord
+
+logger = logging.getLogger(__name__)
+
+TICK_SECONDS = 3.0
+POLL_EVERY = timedelta(seconds=10)
+STEP_LEASE = timedelta(seconds=150)  # 一次提交或查询最多占用这么久
+DOWNLOAD_LEASE = timedelta(minutes=12)
+BATCH = 400
+SWEEP_EVERY = 20  # 约 1 分钟
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+class EcomVideoEngine:
+    def __init__(self, factory: sessionmaker[Session], settings: Settings):
+        self.factory = factory
+        self.settings = settings
+        # 分镜规划 / 分镜图 / 合成：有界，超出的在池里排队
+        self.jobs = ThreadPoolExecutor(
+            max_workers=settings.ecom_video_job_workers,
+            thread_name_prefix="ecom-video-job",
+        )
+        # 视频提交 / 查询 / 下载
+        self.net = ThreadPoolExecutor(
+            max_workers=16, thread_name_prefix="ecom-video-net"
+        )
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    # ------------------------------------------------------------ lifecycle
+
+    def start(self) -> None:
+        if self._thread is None:
+            self._thread = threading.Thread(
+                target=self._loop, name="ecom-video-engine", daemon=True
+            )
+            self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self.jobs.shutdown(wait=False, cancel_futures=True)
+        self.net.shutdown(wait=False, cancel_futures=True)
+
+    def submit_job(self, job: Callable[..., None], *args: Any) -> None:
+        self.jobs.submit(self._guard, job, *args)
+
+    @staticmethod
+    def _guard(job: Callable[..., None], *args: Any) -> None:
+        try:
+            job(*args)
+        except Exception:
+            logger.exception("ecom video job crashed")
+
+    def _loop(self) -> None:
+        ticks = 0
+        while not self._stop.wait(TICK_SECONDS):
+            try:
+                self.tick()
+            except Exception:
+                logger.exception("ecom video engine tick failed")
+            ticks += 1
+            if ticks % SWEEP_EVERY == 0:
+                # 积分兜底：镜头删了、钩子漏了的预扣，按镜头当前状态结算或退回
+                project_billing.sweep(self.factory, self.settings)
+                # 手持讲解：进程重启后没人接手的项目，由编排接着往下做
+                self._talk_flow("sweep")
+
+    def _talk_flow(self, name: str, *args: Any) -> None:
+        """Call ``ecom_talk_flow.advance`` / ``sweep`` (E3's orchestration).
+
+        Imported late and fully guarded: that module may not be deployed yet,
+        and whatever goes wrong in it must never reach the clips of other
+        projects.
+        """
+        module = f"{__package__}.ecom_talk_flow"
+        try:
+            flow = importlib.import_module(module)
+        except ModuleNotFoundError as exc:
+            if exc.name != module:  # 模块在，是它自己引用的东西缺了
+                logger.exception("ecom talk flow could not be imported")
+            return  # 编排还没合入：引擎照常工作
+        except Exception:
+            logger.exception("ecom talk flow could not be imported")
+            return
+        try:
+            getattr(flow, name)(self.factory, self.settings, *args)
+        except Exception:
+            logger.exception("ecom talk flow %s%s failed", name, args)
+
+    # ------------------------------------------------------------ scheduling
+
+    def tick(self) -> int:
+        """Lease due shots and hand them to the network pool; returns how many."""
+        now = _now()
+        shot = EcomVideoShotRecord
+        with self.factory() as session:
+            at_provider = session.scalar(
+                select(func.count())
+                .select_from(shot)
+                .where(shot.video_status == "running", shot.video_task_id.is_not(None))
+            )
+            due = session.execute(
+                select(shot.id, shot.video_task_id)
+                .where(
+                    shot.video_status == "running",
+                    or_(shot.video_lease_until.is_(None), shot.video_lease_until < now),
+                )
+                .order_by(shot.video_started_at, shot.id)
+                .limit(BATCH)
+            ).all()
+            # 通道同时在途的上限是整个站共用的：自由创作、画布的视频任务也算在内
+            elsewhere = session.scalar(
+                select(func.count())
+                .select_from(GenJobRecord)
+                .where(
+                    GenJobRecord.kind == "video",
+                    GenJobRecord.status == "running",
+                    GenJobRecord.provider_task_id.is_not(None),
+                )
+            )
+            free = (
+                self.settings.ecom_video_max_concurrent
+                - int(at_provider or 0)
+                - int(elsewhere or 0)
+            )
+            leased: list[str] = []
+            for shot_id, task_id in due:
+                if task_id is None:
+                    if free <= 0:
+                        continue  # 留在队列里，下一轮再看
+                    free -= 1
+                claimed = session.execute(
+                    update(shot)
+                    .where(
+                        shot.id == shot_id,
+                        shot.video_status == "running",
+                        or_(
+                            shot.video_lease_until.is_(None),
+                            shot.video_lease_until < now,
+                        ),
+                    )
+                    .values(video_lease_until=now + STEP_LEASE)
+                    .execution_options(synchronize_session=False)
+                )
+                if claimed.rowcount == 1:  # type: ignore[attr-defined]
+                    leased.append(shot_id)
+            session.commit()
+        for shot_id in leased:
+            self.net.submit(self._guard, self.step, shot_id)
+        return len(leased)
+
+    # ------------------------------------------------------------ one step
+
+    def step(self, shot_id: str) -> None:
+        """Submit a queued shot, or poll (and download) a submitted one."""
+        with self.factory() as session:
+            shot = session.get(EcomVideoShotRecord, shot_id)
+            if shot is None or shot.video_status != "running":
+                return
+            project = session.get(EcomVideoProjectRecord, shot.project_id)
+            if project is None:
+                return
+            directory = pipeline.project_dir(self.settings, project.id)
+            project_id = project.id
+            talk = project.mode == "talk"
+            usage_dir = directory if talk else None
+            options = dict(project.settings or {})
+            task_id = shot.video_task_id
+            shot_seconds = int(shot.seconds)
+            started = _aware(shot.video_started_at or _now())
+            image = directory / shot.image_file if shot.image_file else None
+            snapshot = {
+                "model": shot.video_model,
+                "prompt": pipeline.clip_prompt(project, shot),
+                "seconds": shot.seconds,
+                "aspect": options.get("aspect", "9:16"),
+                "resolution": options.get("resolution", "720p"),
+                # 按角色传参；项目流程目前只有首帧一个参考位
+                "first_frame": (image, shot.image_url) if image else None,
+            }
+        try:
+            if task_id is None:
+                # 型号没有这个时长时取最近一档（计价本来就按这一档）；实际提交的
+                # 秒数写回镜头，后面的合成、配音都按它算
+                length = provider.submit_seconds(str(snapshot["model"]), shot_seconds)
+                if length != shot_seconds:
+                    logger.warning(
+                        "ecom video shot=%s asked %ss, submitting %ss",
+                        shot_id,
+                        shot_seconds,
+                        length,
+                    )
+                snapshot["seconds"] = length
+                try:
+                    new_task = provider.submit_video(self.settings, **snapshot)
+                except provider.SubmitBusy as exc:
+                    if self._auto_retry(shot_id, None, kind=exc.kind, talk=usage_dir):
+                        return
+                    raise
+                self._write(
+                    shot_id,
+                    None,
+                    video_task_id=new_task,
+                    seconds=length,
+                    video_started_at=_now(),  # 等待上限从真正提交时算起
+                    video_lease_until=_now() + POLL_EVERY,
+                )
+                return
+            result = provider.video_result(
+                self.settings, task_id, str(snapshot["model"]), ref=shot_id
+            )
+            state = result.state
+            if state == "failed":
+                if result.code in provider.RETRY_CODES:
+                    if self._auto_retry(
+                        shot_id, task_id, kind="text_reply", talk=usage_dir
+                    ):
+                        return
+                    raise EcomVideoError(
+                        "ECOM_VIDEO_GENERATION_FAILED",
+                        "这个镜头连续几次没有生成成功，可以改一下画面描述（比如少一点人物动作）再试。",
+                    )
+                raise EcomVideoError(
+                    "ECOM_VIDEO_GENERATION_FAILED",
+                    "这个镜头没有生成成功，可以直接重试，或改一下画面描述再试。",
+                )
+            if state != "done":
+                waited = (_now() - started).total_seconds()
+                entry = gen_catalog.for_upstream("video", str(snapshot["model"]))
+                limit = gen_retry.wait_limit(
+                    self.settings, entry.slow_seconds if entry else None
+                )
+                if waited > limit:
+                    # 太久没有结果：旧任务不再理会，原样重提 1 次（等待从新任务算起）
+                    if self._auto_retry(
+                        shot_id, task_id, kind="timeout", talk=usage_dir
+                    ):
+                        return
+                    raise EcomVideoError(
+                        "ECOM_VIDEO_GENERATION_TIMEOUT",
+                        "视频排队太久，自动重新提交后还是没有出结果，"
+                        "可以过一会儿再重试这个镜头。",
+                    )
+                self._write(shot_id, task_id, video_lease_until=_now() + POLL_EVERY)
+                return
+            self._write(shot_id, task_id, video_lease_until=_now() + DOWNLOAD_LEASE)
+            name = f"clip-{shot_id[:8]}-{uuid4().hex[:6]}.mp4"
+            try:
+                provider.download_video(
+                    self.settings,
+                    task_id,
+                    directory / name,
+                    mock_source=image,
+                    seconds=shot_seconds,
+                    model=str(snapshot["model"]),
+                )
+            except EcomVideoError:
+                # 任务说完成了却取不到视频：和文字回复式拒绝一样原样重提
+                if self._auto_retry(shot_id, task_id, kind="no_video", talk=usage_dir):
+                    return
+                raise
+            if options.get("audio") is False:
+                pipeline.strip_audio(self.settings, directory / name)
+            if not self._write(
+                shot_id,
+                task_id,
+                video_file=name,
+                video_status="ready",
+                video_error=None,
+                video_lease_until=None,
+                reset_final=True,
+            ):
+                (directory / name).unlink(missing_ok=True)  # 用户已重新发起
+                return
+        except EcomVideoError as exc:
+            if not self._write(
+                shot_id,
+                task_id,
+                video_status="failed",
+                video_error=exc.message,
+                video_lease_until=None,
+            ):
+                return
+        except Exception:
+            logger.exception("ecom video clip failed shot=%s", shot_id)
+            if not self._write(
+                shot_id,
+                task_id,
+                video_status="failed",
+                video_error="镜头生成失败，请重试。",
+                video_lease_until=None,
+            ):
+                return
+        # 这一镜有了结果：等着「接上一镜」的下一镜可以取尾帧开始，或随之失败
+        pipeline.release_chain(self.factory, self.settings, project_id)
+        if talk:
+            # 手持讲解：这一镜出了结果，由编排决定下一步（合成，或记下失败）
+            self._talk_flow("advance", project_id)
+
+    def _auto_retry(
+        self,
+        shot_id: str,
+        task_id: str | None,
+        *,
+        kind: str,
+        talk: Path | None = None,
+    ) -> bool:
+        """Resubmit the clip later, on the same hold (no new charge).
+
+        ``kind`` and the limits and waits per kind: see ``gen_retry``. The shot
+        stays ``running`` with no task, so ``release_chain`` is not triggered
+        and a chained shot keeps its tail frame. False once the retries on the
+        hold are used up. ``talk``: the project directory, for its usage log.
+        """
+        shot = EcomVideoShotRecord
+        with self.factory() as session:
+            bumped = project_billing.bump_retry(session, shot_id, kind)
+            if bumped is None:
+                return False
+            attempt, wait = bumped
+            lease = _now() + wait if wait else None
+            same_task = (
+                shot.video_task_id.is_(None)
+                if task_id is None
+                else shot.video_task_id == task_id
+            )
+            reset = session.execute(
+                update(shot)
+                .where(shot.id == shot_id, shot.video_status == "running", same_task)
+                .values(
+                    video_task_id=None,
+                    video_lease_until=lease,
+                    video_started_at=_now(),
+                )
+                .execution_options(synchronize_session=False)
+            )
+            if reset.rowcount != 1:  # type: ignore[attr-defined]
+                session.rollback()  # 用户已取消或重新发起：什么都不做
+                return True
+            session.commit()
+        # 应用的 INFO 日志不输出，重提要能在日志里数得出来
+        logger.warning(
+            "ecom video auto resubmit shot=%s task=%s reason=%s attempt=%s wait=%ss",
+            shot_id,
+            task_id,
+            kind,
+            attempt,
+            int(wait.total_seconds()),
+        )
+        if talk is not None:
+            talk_usage.note(talk, "video_resubmit", shot=shot_id, reason=kind)
+        return True
+
+    def _write(
+        self,
+        shot_id: str,
+        task_id: str | None,
+        *,
+        reset_final: bool = False,
+        **values: Any,
+    ) -> bool:
+        """Apply ``values`` only while the shot is still the run we worked on."""
+        shot = EcomVideoShotRecord
+        with self.factory() as session:
+            condition = [shot.id == shot_id, shot.video_status == "running"]
+            condition.append(
+                shot.video_task_id.is_(None)
+                if task_id is None
+                else shot.video_task_id == task_id
+            )
+            result = session.execute(
+                update(shot)
+                .where(*condition)
+                .values(**values)
+                .execution_options(synchronize_session=False)
+            )
+            changed = result.rowcount == 1  # type: ignore[attr-defined]
+            if changed and values.get("video_status") in {"ready", "failed"}:
+                # 积分：出片成功结算、失败退回；成片登记为资产（同一事务）
+                done = session.get(shot, shot_id, populate_existing=True)
+                if done is not None:
+                    project_billing.after_change(
+                        session, self.settings, done.project_id, [shot_id]
+                    )
+            if changed and reset_final:
+                row = session.get(shot, shot_id)
+                project = (
+                    session.get(EcomVideoProjectRecord, row.project_id) if row else None
+                )
+                if project is not None and project.final_status != "running":
+                    project.final_status, project.final_file = "idle", None
+            session.commit()
+            return changed
+
+
+_LOCK = threading.Lock()
+
+
+def get_engine(application: Any) -> EcomVideoEngine:
+    """The process-wide engine; created (and started) on first use."""
+    engine: EcomVideoEngine | None = getattr(
+        application.state, "ecom_video_engine", None
+    )
+    if engine is None:
+        with _LOCK:
+            engine = getattr(application.state, "ecom_video_engine", None)
+            if engine is None:
+                engine = EcomVideoEngine(
+                    application.state.session_factory, application.state.settings
+                )
+                application.state.ecom_video_engine = engine
+                engine.start()
+    return engine

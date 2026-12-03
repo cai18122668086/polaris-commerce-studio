@@ -1,0 +1,1058 @@
+"""对标做同款的两条出片路线，产物都落到现有的电商视频项目/镜头表。
+
+* 爆款复刻（replicate）：拆解 → 按所选模型的单段时长把对标镜头归段 → 看图模型
+  逐段写「保留什么 / 换成我的商品怎么拍 / 改写后的台词」→ 写成我的分镜。之后出
+  分镜图、出片走现有流程；合成时按改写后的台词和镜头时间烧字幕。
+* 参考同款重拍（remake）：拆解 → 每个镜头取首帧 → 生图模型改首帧（把商品/人物/
+  场景换成用户的图，其余保持）→ 视频模型以改好的首帧 + 该镜头的动作重拍 → 按原片
+  镜头顺序和时长拼接。
+
+项目 ``settings["ref"]`` 记录来源（kind = replicate | remake、analysis_id 等）；
+``analysis["ref_map"]`` 是逐镜对照（与镜头 id 对应）。
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+import re
+import shutil
+import subprocess
+import time
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+from PIL import Image, ImageDraw, ImageFont
+from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
+
+from . import ecom_ref_analyze as analyze
+from . import ecom_video_pipeline as pipeline
+from . import ecom_video_provider as provider
+from .config import Settings
+from .ecom_ref_models import EcomRefAnalysisRecord
+from .ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
+from .ecom_video_provider import EcomVideoError
+
+logger = logging.getLogger(__name__)
+
+ANALYSIS_WAIT = 25 * 60  # 计划任务最多等拆解这么久
+REMAKE_KINDS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "product": ("换产品", ("product",)),
+    "person": ("换人物", ("person",)),
+    "person_product": ("换人物＋产品", ("person", "product")),
+    "person_product_scene": ("换人物＋产品＋场景", ("person", "product", "scene")),
+}
+SLOT_LABELS = {"person": "人物", "product": "商品", "scene": "场景"}
+AUDIO_CHOICES = ("clips", "original_music", "mute")
+
+
+def shot_rows(session: Session, project_id: str) -> list[EcomVideoShotRecord]:
+    return list(
+        session.scalars(
+            select(EcomVideoShotRecord)
+            .where(EcomVideoShotRecord.project_id == project_id)
+            .order_by(EcomVideoShotRecord.position, EcomVideoShotRecord.id)
+        ).all()
+    )
+
+
+def model_seconds(model: str) -> tuple[int, ...]:
+    spec = provider.VIDEO_MODEL_IDS.get(model)
+    return tuple(sorted(spec.seconds)) if spec else (5,)
+
+
+def generation_seconds(length: float, allowed: tuple[int, ...]) -> int:
+    """The shortest allowed length that covers ``length`` (the clip is trimmed)."""
+    for value in allowed:
+        if value >= length - 0.05:
+            return value
+    return allowed[-1]
+
+
+# ------------------------------------------------------------------ 归段
+
+
+def group_shots(
+    shots: list[dict[str, Any]],
+    allowed: tuple[int, ...],
+    *,
+    merge_below: float = 1.5,
+) -> list[dict[str, Any]]:
+    """Reference shots → generation segments that fit the model's lengths.
+
+    Short-clip models (≤ 10 s) keep one segment per reference shot (a shot
+    shorter than the model's minimum is generated at the minimum and trimmed)
+    and only fold shots under ``merge_below`` seconds into the next; long
+    one-shot models (Muse 15/30/60 秒) pack consecutive shots up to their length.
+    A shot longer than the maximum is split into equal parts. Each segment keeps
+    its source shot indexes and the exact reference span it replaces.
+    """
+    low, high = allowed[0], allowed[-1]
+    pack = low > 10  # 只有长段模型
+    floor = low if pack else min(low, merge_below)
+    segments: list[dict[str, Any]] = []
+    current: list[dict[str, Any]] = []
+
+    def flush() -> None:
+        if current:
+            segments.append(
+                {
+                    "sources": [s["index"] for s in current],
+                    "start": current[0]["start"],
+                    "end": current[-1]["end"],
+                }
+            )
+            current.clear()
+
+    for shot in shots:
+        length = shot["end"] - shot["start"]
+        if length > high + 0.05:
+            flush()
+            parts = math.ceil(length / high)
+            for part in range(parts):
+                segments.append(
+                    {
+                        "sources": [shot["index"]],
+                        "start": round(shot["start"] + length * part / parts, 2),
+                        "end": round(shot["start"] + length * (part + 1) / parts, 2),
+                        "part": part + 1,
+                        "parts": parts,
+                    }
+                )
+            continue
+        span = (current[-1]["end"] - current[0]["start"]) if current else 0.0
+        if current and span + length > high + 0.05:
+            flush()
+        current.append(shot)
+        span = current[-1]["end"] - current[0]["start"]
+        if not pack and span >= floor - 0.05:
+            flush()
+    flush()
+    # 末尾太短的一段：能并进前一段就并
+    if len(segments) >= 2 and "part" not in segments[-1] and "part" not in segments[-2]:
+        last, prev = segments[-1], segments[-2]
+        if last["end"] - last["start"] < floor and last["end"] - prev["start"] <= high:
+            prev["sources"] += last["sources"]
+            prev["end"] = last["end"]
+            segments.pop()
+    for segment in segments:
+        segment["length"] = round(segment["end"] - segment["start"], 2)
+        segment["seconds"] = generation_seconds(segment["length"], allowed)
+    return segments
+
+
+def scale_segments(segments: list[dict[str, Any]], factor: float) -> None:
+    """Fit the film to the length the user asked for: each segment's play time."""
+    for segment in segments:
+        segment["target"] = round(max(1.0, segment["length"] * factor), 2)
+
+
+# ------------------------------------------------------------------ 等拆解
+
+
+def wait_for_analysis(
+    factory: sessionmaker[Session], settings: Settings, analysis_id: str
+) -> dict[str, Any]:
+    """The ready breakdown; runs it here if nobody has started it yet."""
+    deadline = time.monotonic() + ANALYSIS_WAIT
+    while True:
+        with factory() as session:
+            row = session.get(EcomRefAnalysisRecord, analysis_id)
+            if row is None:
+                raise EcomVideoError("ECOM_REF_NOT_FOUND", "对标视频已被删除。")
+            status, result, error = row.status, dict(row.result or {}), row.error
+        if status == "ready":
+            return result
+        if status == "failed":
+            raise EcomVideoError(
+                "ECOM_REF_ANALYSIS_FAILED", error or "对标视频拆解失败。"
+            )
+        if status == "queued":
+            analyze.run_analysis(factory, settings, analysis_id)
+            continue
+        if time.monotonic() > deadline:
+            raise EcomVideoError(
+                "ECOM_REF_ANALYSIS_TIMEOUT", "对标视频拆解太久，请重试。"
+            )
+        time.sleep(3)
+
+
+def _fail_plan(factory: sessionmaker[Session], project_id: str, message: str) -> None:
+    with factory() as session:
+        project = session.get(EcomVideoProjectRecord, project_id)
+        if project is not None:
+            project.plan_status, project.plan_error = "failed", message
+            session.commit()
+
+
+def _shot_note(shot: dict[str, Any]) -> str:
+    bits = [
+        f"{shot['start']:.1f}–{shot['end']:.1f} 秒",
+        "·".join(x for x in (shot.get("scale"), shot.get("camera")) if x),
+        f"{shot.get('subject') or ''}：{shot.get('action') or ''}".strip("："),
+    ]
+    return "｜".join(b for b in bits if b)[:300]
+
+
+def _copy_ref_frames(
+    settings: Settings,
+    analysis_id: str,
+    project_dir: Path,
+    shots: list[dict[str, Any]],
+    segments: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Copy each segment's reference key frame next to the project's files."""
+    source = analyze.ref_dir(settings, analysis_id)
+    listing = []
+    for position, segment in enumerate(segments):
+        first = shots[segment["sources"][0]]
+        name = f"ref-{position + 1:02d}.jpg"
+        try:
+            shutil.copyfile(source / first["frame"], project_dir / name)
+        except OSError:
+            name = ""
+        listing.append(
+            {"start": segment["start"], "end": segment["end"], "frame": name}
+        )
+    return listing
+
+
+# ------------------------------------------------------------------ 爆款复刻
+
+MAP_SYSTEM = (
+    "你是电商短视频导演，把一条对标带货视频「换成用户的商品」重新拍。用户给你：商品"
+    "图、对标视频按段归好的逐镜拆解（每段的关键帧按顺序附在商品图后面）、创作需求。"
+    "逐段写映射，只输出一个 JSON 对象，不要解释。\n"
+    "硬性要求：\n"
+    "1. 商品必须是用户图片里的那一件：外形、颜色、材质、图案、文字标识都不改，不编造"
+    "商品没有的功能、认证、数据、价格和促销。\n"
+    "2. 保留对标的拍法：景别、运镜、节奏、镜头作用、动作触发点；把对标里的商品换成用户"
+    "的商品，对标里的人物换成虚构的同类人物（只写身份，不写长相），不出现对标的品牌、"
+    "Logo 和画面文字。对标里有而用户商品不适用的动作，换成同样作用的合理动作。\n"
+    "3. keep：这一段保留对标的什么（20–40 字）；"
+    "change：换成用户商品后怎么拍（20–60 字）。\n"
+    "4. image_prompt：这一段的静态首帧，主体、场景、构图、景别、光线，60–140 字，写明"
+    "「商品与参考图完全一致，包装原有图文保持原样」，不额外添加文字、字幕、水印。\n"
+    "5. video_prompt：这一段怎么动，从首帧出发「起点 → 一个动作 → 相机运动与光线 → 结束"
+    "停稳」，40–110 字；段落时长 10 秒及以上时按时间线写节拍"
+    "（「0–4 秒：…；4–9 秒：…」）。\n"
+    "6. line：这一段的台词，按对标这一段台词的作用和长度改写成用户商品的文案，不照抄"
+    "原句，只用用户给的事实；对标这一段没有台词就留空。中文每秒不超过 4.5 个字。\n"
+    "7. caption：可选花字，12 字以内，可以为空。\n"
+    "8. 市场是中国大陆时用自然的简体中文口语。\n"
+    'JSON：{"style":"整片统一的视觉风格（一句话）","notes":["需要用户补充或确认的事"],'
+    '"shots":[{"role":"","keep":"","change":"","image_prompt":"","video_prompt":"",'
+    '"line":"","caption":""}]}'
+)
+
+
+def _segment_listing(
+    shots: list[dict[str, Any]], segments: list[dict[str, Any]]
+) -> str:
+    lines = []
+    for position, segment in enumerate(segments):
+        parts = []
+        for index in segment["sources"]:
+            shot = shots[index]
+            parts.append(
+                f"[{shot.get('role') or '镜头'}] {shot.get('scale', '')}·"
+                f"{shot.get('camera', '')}｜{shot.get('subject', '')}："
+                f"{shot.get('action', '')}｜{shot.get('scene', '')}"
+                f"｜台词：{shot.get('speech') or '无'}"
+                f"｜花字：{shot.get('onscreen_text') or '无'}"
+            )
+        split = (
+            f"（原镜头第 {segment['part']}/{segment['parts']} 部分）"
+            if "part" in segment
+            else ""
+        )
+        lines.append(
+            f"第{position + 1}段（播放 {segment['target']:.1f} 秒，生成 "
+            f"{segment['seconds']} 秒）{split}：" + " ／ ".join(parts)
+        )
+    return "\n".join(lines)
+
+
+def build_replicate(
+    settings: Settings,
+    project: EcomVideoProjectRecord,
+    directory: Path,
+    result: dict[str, Any],
+) -> dict[str, Any]:
+    options = project.settings or {}
+    ref = options.get("ref") or {}
+    shots = result.get("shots") or []
+    if not shots:
+        raise EcomVideoError("ECOM_REF_EMPTY", "对标视频没有拆出镜头。")
+    allowed = model_seconds(str(options.get("video_model") or ""))
+    segments = group_shots(shots, allowed)
+    duration = float(result.get("duration") or segments[-1]["end"])
+    wanted = float(ref.get("seconds") or 0) or duration
+    scale_segments(segments, max(0.3, min(1.5, wanted / max(1.0, duration))))
+    product = project.product or {}
+    market = "中国大陆" if ref.get("market") == "cn" else "不限"
+    text = (
+        f"创作需求：{product.get('info') or '（未填）'}\n"
+        f"目标市场：{market}；画幅：{options.get('aspect', '9:16')}；"
+        f"成片约 {sum(s['target'] for s in segments):.0f} 秒，共 {len(segments)} 段。\n"
+        f"对标整片结构：{result.get('summary') or '（无）'}；开头手法："
+        f"{'；'.join(result.get('hooks') or []) or '（无）'}\n\n"
+        f"{_segment_listing(shots, segments)}\n\n"
+        f"shots 数组必须正好 {len(segments)} 项，与上面的段一一对应。"
+    )
+    product_images = [
+        directory / name for name in (project.files or {}).get("product_images", [])
+    ][:3]
+    source = analyze.ref_dir(settings, str(ref.get("analysis_id")))
+    frames = [source / shots[s["sources"][0]]["frame"] for s in segments][:12]
+    answer = provider.chat(settings, MAP_SYSTEM, text, product_images + frames)
+    plan = provider.parse_json(answer)
+    raw = [s for s in plan.get("shots") or [] if isinstance(s, dict)]
+    if not raw:
+        raise EcomVideoError("ECOM_VIDEO_LLM_INVALID", "AI 没有给出映射，请重试。")
+    rows = []
+    for position, segment in enumerate(segments):
+        item = raw[position] if position < len(raw) else raw[-1]
+        first = shots[segment["sources"][0]]
+        rows.append(
+            {
+                "segment": segment,
+                "role": str(item.get("role") or first.get("role") or "")[:40],
+                "keep": str(item.get("keep") or "").strip()[:200],
+                "change": str(item.get("change") or "").strip()[:300],
+                "image_prompt": str(item.get("image_prompt") or "").strip()[:1500],
+                "video_prompt": str(item.get("video_prompt") or "").strip()[:1500],
+                "line": str(item.get("line") or "").strip()[:300],
+                "caption": str(item.get("caption") or "").strip()[:60],
+                "note": " ／ ".join(_shot_note(shots[i]) for i in segment["sources"]),
+            }
+        )
+    notes = [
+        str(n).strip()[:120]
+        for n in (plan.get("notes") or [])[:3]
+        if isinstance(n, (str, int, float)) and str(n).strip()
+    ]
+    return {"rows": rows, "style": str(plan.get("style") or "")[:300], "notes": notes}
+
+
+def _write_plan(
+    factory: sessionmaker[Session],
+    settings: Settings,
+    project_id: str,
+    rows: list[dict[str, Any]],
+    analysis_extra: dict[str, Any],
+    shots: list[dict[str, Any]],
+) -> None:
+    with factory() as session:
+        project = session.get(EcomVideoProjectRecord, project_id)
+        if project is None:
+            return
+        directory = pipeline.project_dir(settings, project_id)
+        options = project.settings or {}
+        ref = options.get("ref") or {}
+        model = str(options.get("video_model") or provider.default_video_model())
+        for old in shot_rows(session, project_id):
+            session.delete(old)
+        mapping = []
+        for position, row in enumerate(rows):
+            shot_id = str(uuid4())
+            segment = row["segment"]
+            session.add(
+                EcomVideoShotRecord(
+                    id=shot_id,
+                    project_id=project_id,
+                    position=position,
+                    role=row.get("role", "")[:40],
+                    seconds=int(segment["seconds"]),
+                    reference_note=row.get("note") or "对标镜头",
+                    image_prompt=row.get("image_prompt", ""),
+                    video_prompt=row.get("video_prompt", ""),
+                    caption=row.get("caption", "")[:60],
+                    video_model=model,
+                )
+            )
+            mapping.append(
+                {
+                    "shot_id": shot_id,
+                    "sources": segment["sources"],
+                    "start": segment["start"],
+                    "end": segment["end"],
+                    "target": segment.get("target", segment["length"]),
+                    "part": segment.get("part"),
+                    "parts": segment.get("parts"),
+                    "keep": row.get("keep", ""),
+                    "change": row.get("change", ""),
+                    "line": row.get("line", ""),
+                    "first_frame": row.get("first_frame"),
+                }
+            )
+        project.analysis = {
+            **analysis_extra,
+            "segments": _copy_ref_frames(
+                settings,
+                str(ref.get("analysis_id")),
+                directory,
+                shots,
+                [r["segment"] for r in rows],
+            ),
+            "ref_map": mapping,
+        }
+        project.plan_status, project.plan_error = "planned", None
+        project.final_status, project.final_file = "idle", None
+        session.commit()
+
+
+def run_replicate_plan(
+    factory: sessionmaker[Session], settings: Settings, project_id: str
+) -> None:
+    with factory() as session:
+        project = session.get(EcomVideoProjectRecord, project_id)
+        if project is None:
+            return
+        analysis_id = str(
+            ((project.settings or {}).get("ref") or {}).get("analysis_id")
+        )
+    try:
+        result = wait_for_analysis(factory, settings, analysis_id)
+        with factory() as session:
+            project = session.get(EcomVideoProjectRecord, project_id)
+            if project is None:
+                return
+            project.plan_started_at = analyze.now()  # 拆解等待不算进规划超时
+            session.commit()
+            session.expunge(project)
+        plan = build_replicate(
+            settings, project, pipeline.project_dir(settings, project_id), result
+        )
+    except EcomVideoError as exc:
+        _fail_plan(factory, project_id, exc.message)
+        return
+    except Exception:
+        logger.exception("ecom ref replicate plan failed project=%s", project_id)
+        _fail_plan(factory, project_id, "映射失败，请重试。")
+        return
+    _write_plan(
+        factory,
+        settings,
+        project_id,
+        plan["rows"],
+        {"style": plan["style"], "notes": plan["notes"]},
+        result.get("shots") or [],
+    )
+
+
+# ------------------------------------------------------------------ 参考同款重拍
+
+REMAKE_SYSTEM = (
+    "你在做「参考同款重拍」：把一条参考视频的每个镜头，换成用户提供的{targets}重新拍，"
+    "场景、构图、动作和节奏照旧。用户给你：每段的拆解（首帧按顺序附在最后）、要换的"
+    "内容、补充说明。逐段写两样东西，只输出一个 JSON 对象。\n"
+    "edit：给生图模型的改图说明（中文 40–120 字）：图1 是这一段的原画面，具体说要把"
+    "图1 里的哪个东西换成用户的哪张图（用「人物图」「商品图」「场景图」指代），换完"
+    "后它的位置、大小、姿势、手的动作怎样与原画面一致；画面里原有的字幕、花字、贴纸、"
+    "水印、Logo 全部去掉。这一段画面里没有要换的东西（比如空镜）就写怎么只去掉文字。\n"
+    "motion：给视频模型的动作描述（中文 40–110 字），从首帧出发写这一段里主体做了什么、"
+    "相机怎么动、结尾停在哪；不写台词，人物闭口或自然表情，不对口型。\n"
+    "不要写人物长相、原品牌和原商品名。\n"
+    'JSON：{{"shots":[{{"edit":"","motion":""}}]}}'
+)
+
+
+def build_remake(
+    settings: Settings,
+    project: EcomVideoProjectRecord,
+    directory: Path,
+    result: dict[str, Any],
+) -> dict[str, Any]:
+    options = project.settings or {}
+    ref = options.get("ref") or {}
+    kind = str(ref.get("kind_id") or "product")
+    slots = REMAKE_KINDS.get(kind, REMAKE_KINDS["product"])[1]
+    shots = result.get("shots") or []
+    if not shots:
+        raise EcomVideoError("ECOM_REF_EMPTY", "参考视频没有拆出镜头。")
+    allowed = model_seconds(str(options.get("video_model") or ""))
+    # 重拍按原片镜头一镜一段（短于模型最短时长的生成后裁掉），过长的拆段
+    segments = group_shots(shots, allowed, merge_below=0.9)
+    for segment in segments:
+        segment["seconds"] = generation_seconds(segment["length"], allowed)
+        segment["target"] = segment["length"]
+    source = analyze.ref_dir(settings, str(ref.get("analysis_id")))
+    video = source / str(ref.get("video_file"))
+    firsts: list[Path] = []
+    for position, segment in enumerate(segments):
+        name = f"orig-{position + 1:02d}.jpg"
+        first = shots[segment["sources"][0]]
+        if segment.get("part", 1) == 1 and (source / first["first_frame"]).is_file():
+            shutil.copyfile(source / first["first_frame"], directory / name)
+        elif not analyze._frame(
+            settings, video, segment["start"] + 0.05, directory / name, 1280
+        ):
+            raise EcomVideoError(
+                "ECOM_REF_VIDEO_UNREADABLE", "参考视频的画面取不出来。"
+            )
+        segment["first_frame"] = name
+        firsts.append(directory / name)
+    listing = "\n".join(
+        f"第{i + 1}段（{s['length']:.1f} 秒）："
+        + " ／ ".join(
+            f"{shots[k].get('scale', '')}·{shots[k].get('camera', '')}｜"
+            f"{shots[k].get('subject', '')}：{shots[k].get('action', '')}｜"
+            f"{shots[k].get('scene', '')}｜"
+            f"花字：{shots[k].get('onscreen_text') or '无'}"
+            for k in s["sources"]
+        )
+        for i, s in enumerate(segments)
+    )
+    targets = "、".join(SLOT_LABELS[s] for s in slots)
+    text = (
+        f"要换的内容：{targets}。\n"
+        f"补充说明：{(project.product or {}).get('extra') or '无'}\n\n"
+        f"{listing}\n\nshots 数组必须正好 {len(segments)} 项。"
+    )
+    plan = provider.parse_json(
+        provider.chat(
+            settings, REMAKE_SYSTEM.format(targets=targets), text, firsts[:12]
+        )
+    )
+    raw = [s for s in plan.get("shots") or [] if isinstance(s, dict)]
+    if not raw:
+        raise EcomVideoError("ECOM_VIDEO_LLM_INVALID", "AI 没有给出重拍说明，请重试。")
+    rows = []
+    for position, segment in enumerate(segments):
+        item = raw[position] if position < len(raw) else raw[-1]
+        first = shots[segment["sources"][0]]
+        motion = str(item.get("motion") or "").strip() or (
+            f"{first.get('action') or '主体保持动作'}，"
+            f"{first.get('camera') or '固定机位'}。"
+        )
+        rows.append(
+            {
+                "segment": segment,
+                "role": str(first.get("role") or "")[:40],
+                "image_prompt": str(item.get("edit") or "").strip()[:1500],
+                "video_prompt": motion[:1500],
+                "note": _shot_note(first),
+                "first_frame": segment["first_frame"],
+            }
+        )
+    return {"rows": rows}
+
+
+def run_remake_plan(
+    factory: sessionmaker[Session], settings: Settings, project_id: str
+) -> None:
+    with factory() as session:
+        project = session.get(EcomVideoProjectRecord, project_id)
+        if project is None:
+            return
+        analysis_id = str(
+            ((project.settings or {}).get("ref") or {}).get("analysis_id")
+        )
+    try:
+        result = wait_for_analysis(factory, settings, analysis_id)
+        with factory() as session:
+            project = session.get(EcomVideoProjectRecord, project_id)
+            if project is None:
+                return
+            project.plan_started_at = analyze.now()
+            session.commit()
+            session.expunge(project)
+        plan = build_remake(
+            settings, project, pipeline.project_dir(settings, project_id), result
+        )
+    except EcomVideoError as exc:
+        _fail_plan(factory, project_id, exc.message)
+        return
+    except Exception:
+        logger.exception("ecom ref remake plan failed project=%s", project_id)
+        _fail_plan(factory, project_id, "重拍规划失败，请重试。")
+        return
+    _write_plan(
+        factory, settings, project_id, plan["rows"], {}, result.get("shots") or []
+    )
+    with factory() as session:
+        project = session.get(EcomVideoProjectRecord, project_id)
+        auto = bool(project and ((project.settings or {}).get("ref") or {}).get("auto"))
+    if auto:
+        run_remake_frames(factory, settings, project_id, start_videos=True)
+
+
+def _remake_prompt(edit: str, slots: tuple[str, ...], with_anchor: bool) -> str:
+    order = ["图1 是原视频画面"]
+    for number, slot in enumerate(slots, start=2):
+        order.append(f"图{number} 是用户的{SLOT_LABELS[slot]}图")
+    if with_anchor:
+        order.append(
+            f"图{len(slots) + 2} 是同一条视频里已经改好的第一个镜头，"
+            "人物和商品以它为准保持一致"
+        )
+    return (
+        "；".join(order)
+        + f"。\n{edit}\n"
+        + "要求：除了被替换的内容，构图、景别、机位、姿势、手部动作、光线、"
+        "背景都与图1 保持一致；替换进来的商品外形、颜色、材质、图案和包装文字与用户的"
+        "商品图完全一致；人物与用户的人物图是同一个人；去掉原画面上的字幕、花字、贴纸、"
+        "水印和 Logo，不额外添加任何文字；写实摄影质感。"
+    )
+
+
+def _replicate_prompt(
+    shot: EcomVideoShotRecord, style: str, aspect: str, products: int, with_anchor: bool
+) -> str:
+    order = [
+        f"前 {products} 张是用户的商品图" if products > 1 else "图1 是用户的商品图"
+    ]
+    if with_anchor:
+        order.append(
+            f"图{products + 1} 是同一条视频第一个镜头的分镜图，只用来保持出镜人物一致"
+            "（同一个人：脸型、五官、发型、肤色、体型、服装都相同），"
+            "构图、景别、场景按本镜描述来，不要照搬它的画面"
+        )
+    return (
+        "；".join(order)
+        + f"。\n{shot.image_prompt}\n"
+        + (f"整片统一风格：{style}\n" if style else "")
+        + "要求：商品与商品图是同一件，外形、颜色、材质、图案和标识完全一致，"
+        "包装上原有的文字逐字保持、清晰可读，看不清的字不要编造；"
+        f"{'竖屏 9:16' if aspect == '9:16' else '横屏 16:9'} 构图，写实摄影质感；"
+        "除包装原有图文外，不额外添加任何文字、字幕、水印。"
+    )
+
+
+def remake_frame(
+    factory: sessionmaker[Session],
+    settings: Settings,
+    shot_id: str,
+    *,
+    start_video: bool = False,
+) -> bool:
+    """One shot's first frame, anchored on the project's first shot.
+
+    Remake: edit the original frame with the user's images. Replicate: draw the
+    storyboard image from the product images. In both, later shots also see the
+    first shot's finished frame so the same person carries across shots.
+    """
+    with factory() as session:
+        shot = session.get(EcomVideoShotRecord, shot_id)
+        if shot is None or shot.image_status != "running":
+            return False
+        project = session.get(EcomVideoProjectRecord, shot.project_id)
+        assert project is not None
+        directory = pipeline.project_dir(settings, project.id)
+        options = project.settings or {}
+        ref = options.get("ref") or {}
+        replicate = ref.get("kind") == "replicate"
+        slots = REMAKE_KINDS.get(str(ref.get("kind_id")), REMAKE_KINDS["product"])[1]
+        files = project.files or {}
+        aspect = options.get("aspect", "9:16")
+        model = options.get("image_model") or provider.IMAGE_MODELS[0][0]
+        anchor = None
+        if (replicate or "person" in slots) and shot.position > 0:
+            rows = shot_rows(session, project.id)
+            first = rows[0] if rows else None
+            if first is not None and first.image_status == "ready" and first.image_file:
+                anchor = directory / first.image_file
+        if replicate:
+            original = None
+            products = [directory / name for name in files.get("product_images", [])]
+            references = products + ([anchor] if anchor is not None else [])
+            style = (project.analysis or {}).get("style") or ""
+            prompt = _replicate_prompt(
+                shot, style, aspect, len(products), anchor is not None
+            )
+            prefix = "shot"
+        else:
+            mapping = {
+                m["shot_id"]: m for m in (project.analysis or {}).get("ref_map") or []
+            }
+            original = directory / str(
+                (mapping.get(shot_id) or {}).get("first_frame") or ""
+            )
+            references = [original] + [
+                directory / files[f"{slot}_image"] for slot in slots
+            ]
+            if anchor is not None:
+                references.append(anchor)
+            prompt = _remake_prompt(shot.image_prompt, slots, anchor is not None)
+            prefix = "swap"
+    name: str | None = None
+    hosted: str | None = None
+    error: str | None = None
+    try:
+        if original is not None and not original.is_file():
+            raise EcomVideoError(
+                "ECOM_REF_FRAME_MISSING", "原镜头画面丢失，请重新拆解。"
+            )
+        raw, hosted = provider.storyboard_image(
+            settings, prompt, references, aspect, model
+        )
+        name = f"{prefix}-{shot_id[:8]}-{uuid4().hex[:6]}.jpg"
+        pipeline.fit_frame(raw, aspect).save(directory / name, "JPEG", quality=92)
+    except EcomVideoError as exc:
+        error = exc.message
+    except Exception:
+        logger.exception("ecom ref frame failed shot=%s", shot_id)
+        error = "出图失败，请重试。" if prefix == "shot" else "改帧失败，请重试。"
+    with factory() as session:
+        shot = session.get(EcomVideoShotRecord, shot_id)
+        if shot is None:
+            return False
+        if error is not None or name is None:
+            shot.image_status, shot.image_error = "failed", error
+            session.commit()
+            return False
+        shot.image_file, shot.image_status, shot.image_error = name, "ready", None
+        shot.image_url = hosted
+        if shot.video_status != "running":
+            shot.video_status, shot.video_file = "idle", None
+            if start_video and shot.video_prompt.strip():
+                shot.video_status, shot.video_error = "running", None
+                shot.video_task_id, shot.video_lease_until = None, None
+                shot.video_started_at = analyze.now()
+        session.commit()
+        return True
+
+
+def run_remake_frames(
+    factory: sessionmaker[Session],
+    settings: Settings,
+    project_id: str,
+    *,
+    start_videos: bool = False,
+    shot_ids: list[str] | None = None,
+) -> None:
+    """Edit first frames: the first shot alone, then the rest in parallel.
+
+    The first finished frame becomes an extra reference for the others (when a
+    person is swapped, and always for replicate), so the same person carries
+    across shots.
+    """
+    with factory() as session:
+        rows = shot_rows(session, project_id)
+        wanted = [
+            r
+            for r in rows
+            if (shot_ids is None or r.id in shot_ids) and r.image_status != "ready"
+        ]
+        for row in wanted:
+            row.image_status, row.image_error = "running", None
+            row.image_started_at = analyze.now()
+        session.commit()
+        ids = [r.id for r in wanted]
+        first_id = rows[0].id if rows else None
+    if not ids:
+        return
+    if first_id in ids:
+        remake_frame(factory, settings, first_id, start_video=start_videos)
+        ids.remove(first_id)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(
+            pool.map(
+                lambda shot_id: remake_frame(
+                    factory, settings, shot_id, start_video=start_videos
+                ),
+                ids,
+            )
+        )
+
+
+# ------------------------------------------------------------------ 字幕与合成
+
+FONT_CANDIDATES = (
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+    "/usr/share/fonts/noto-cjk/NotoSansCJK-Bold.ttc",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+    "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+    "/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc",
+)
+
+
+@lru_cache(maxsize=1)
+def caption_font() -> str | None:
+    for path in FONT_CANDIDATES:
+        if Path(path).is_file():
+            return path
+    try:
+        found = (
+            subprocess.run(
+                ["fc-list", ":lang=zh", "file"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            .stdout.split(":")[0]
+            .strip()
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return found or None
+
+
+_BREAK = re.compile(r"(?<=[，,。！？!?；;、：:])")
+_STRIP = "，,。！？!?；;、：: "
+
+
+def caption_pages(line: str, limit: int = 14) -> list[str]:
+    """Split one line into on-screen pages: at punctuation first, then by length."""
+    pages: list[str] = []
+    for clause in _BREAK.split(line.strip()):
+        clause = clause.strip()
+        while len(clause) > limit:
+            pages.append(clause[:limit])
+            clause = clause[limit:]
+        if clause:
+            if (
+                pages
+                and len(pages[-1]) + len(clause) <= limit
+                and pages[-1][-1:] in "、"
+            ):
+                pages[-1] += clause
+            else:
+                pages.append(clause)
+    return [p.strip(_STRIP) or p for p in pages if p.strip(_STRIP)]
+
+
+def caption_timeline(
+    lines: list[tuple[float, float, str]], limit: int = 14
+) -> list[tuple[float, float, str]]:
+    """``(start, end, line)`` per shot → ``(start, end, page)``, timed by characters.
+
+    The rewritten line of each shot is shown inside that shot; pages share its
+    time by their length, with a short lead-in and lead-out so a page never
+    crosses a cut.
+    """
+    timeline: list[tuple[float, float, str]] = []
+    for start, end, line in lines:
+        pages = caption_pages(line, limit)
+        if not pages or end - start < 0.4:
+            continue
+        a, b = (
+            start + min(0.15, (end - start) * 0.1),
+            end - min(0.1, (end - start) * 0.05),
+        )
+        total = sum(len(p) for p in pages)
+        cursor = a
+        for page in pages:
+            share = (b - a) * len(page) / total
+            timeline.append((round(cursor, 3), round(cursor + share, 3), page))
+            cursor += share
+    return timeline
+
+
+def render_caption(text: str, width: int, target: Path) -> tuple[int, int]:
+    """One caption page as a transparent PNG; returns its size."""
+    font_path = caption_font()
+    size = max(24, round(width * 0.06))
+    font = (
+        ImageFont.truetype(font_path, size)
+        if font_path
+        else ImageFont.load_default(size=size)
+    )
+    stroke = max(2, size // 9)
+    probe = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
+    left, top, right, bottom = (
+        int(v) for v in probe.textbbox((0, 0), text, font=font, stroke_width=stroke)
+    )
+    w, h = right - left + 8, bottom - top + 8
+    image = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ImageDraw.Draw(image).text(
+        (4 - left, 4 - top),
+        text,
+        font=font,
+        fill=(255, 255, 255, 255),
+        stroke_width=stroke,
+        stroke_fill=(20, 20, 20, 230),
+    )
+    image.save(target, "PNG")
+    return w, h
+
+
+def compose_args(
+    settings: Settings,
+    clips: list[tuple[Path, float, bool]],
+    size: tuple[int, int],
+    captions: list[tuple[float, float, Path, int, int]],
+    target: Path,
+    *,
+    audio: str = "clips",
+    music: Path | None = None,
+) -> list[str]:
+    """Trim each clip to its play time, concatenate, burn captions, set the sound.
+
+    ``clips`` = ``(file, seconds, has_audio)``. ``audio``: ``clips`` keeps each
+    clip's own sound, ``original_music`` lays the reference's audio under the
+    film (only offered when the reference has no speech), ``mute`` is silent.
+    """
+    width, height = size
+    args = [settings.video_editing_ffmpeg, "-hide_banner", "-y"]
+    filters: list[str] = []
+    for index, (clip, seconds, has_audio) in enumerate(clips):
+        args += ["-i", str(clip)]
+        filters.append(
+            f"[{index}:v]trim=0:{seconds:.3f},setpts=PTS-STARTPTS,"
+            f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+            f"crop={width}:{height},setsar=1,fps=30,format=yuv420p[v{index}]"
+        )
+        if audio != "clips":
+            continue
+        if has_audio:
+            filters.append(
+                f"[{index}:a]atrim=0:{seconds:.3f},asetpts=PTS-STARTPTS,"
+                "aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,"
+                f"apad=whole_dur={seconds:.3f}[a{index}]"
+            )
+        else:
+            filters.append(
+                "anullsrc=r=44100:cl=stereo,"
+                f"atrim=duration={seconds:.3f},aformat=sample_fmts=fltp[a{index}]"
+            )
+    count = len(clips)
+    total = sum(seconds for _clip, seconds, _a in clips)
+    if audio == "clips":
+        filters.append(
+            "".join(f"[v{i}][a{i}]" for i in range(count))
+            + f"concat=n={count}:v=1:a=1[base][abase]"
+        )
+    else:  # 声音另配：画面单独拼
+        filters.append(
+            "".join(f"[v{i}]" for i in range(count)) + f"concat=n={count}:v=1:a=0[base]"
+        )
+    last = "base"
+    for number, (start, end, image, w, h) in enumerate(captions):
+        args += ["-i", str(image)]
+        x = f"({width}-{w})/2"
+        y = f"{round(height * 0.80)}-{h}/2"
+        filters.append(
+            f"[{last}][{count + number}:v]overlay={x}:{y}:"
+            f"enable='between(t,{start:.3f},{end:.3f})'[c{number}]"
+        )
+        last = f"c{number}"
+    audio_label = "abase"
+    if audio == "original_music" and music is not None:
+        args += ["-i", str(music)]
+        index = count + len(captions)
+        filters.append(
+            f"[{index}:a]atrim=0:{total:.3f},asetpts=PTS-STARTPTS,aresample=44100,"
+            "aformat=sample_fmts=fltp:channel_layouts=stereo,"
+            f"apad=whole_dur={total:.3f}[amusic]"
+        )
+        audio_label = "amusic"
+    elif audio != "clips":
+        filters.append(
+            f"anullsrc=r=44100:cl=stereo,atrim=duration={total:.3f},"
+            "aformat=sample_fmts=fltp[asilent]"
+        )
+        audio_label = "asilent"
+    return [
+        *args,
+        "-filter_complex",
+        ";".join(filters),
+        "-map",
+        f"[{last}]",
+        "-map",
+        f"[{audio_label}]",
+        "-t",
+        f"{total:.3f}",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "20",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "128k",
+        "-movflags",
+        "+faststart",
+        str(target),
+    ]
+
+
+def run_ref_compose(
+    factory: sessionmaker[Session], settings: Settings, project_id: str
+) -> None:
+    with factory() as session:
+        project = session.get(EcomVideoProjectRecord, project_id)
+        if project is None:
+            return
+        directory = pipeline.project_dir(settings, project_id)
+        options = project.settings or {}
+        ref = dict(options.get("ref") or {})
+        mapping = {
+            m["shot_id"]: m for m in (project.analysis or {}).get("ref_map") or []
+        }
+        ready = [
+            (shot.id, shot.video_file, shot.seconds)
+            for shot in shot_rows(session, project_id)
+            if shot.video_status == "ready" and shot.video_file
+        ]
+        size = provider.ASPECTS.get(options.get("aspect", "9:16"), (720, 1280))
+        analysis_id = str(ref.get("analysis_id") or "")
+        video_file = str(ref.get("video_file") or "")
+    name = f"final-{uuid4().hex[:8]}.mp4"
+    error: str | None = None
+    work = directory / f"captions-{uuid4().hex[:6]}"
+    try:
+        if not ready:
+            raise EcomVideoError("ECOM_VIDEO_NO_CLIPS", "还没有生成好的镜头。")
+        clips: list[tuple[Path, float, bool]] = []
+        lines: list[tuple[float, float, str]] = []
+        cursor = 0.0
+        for shot_id, file, seconds in ready:
+            path = directory / str(file)
+            actual = analyze.probe(settings, path)
+            item = mapping.get(shot_id) or {}
+            play = min(float(item.get("target") or seconds), actual["duration"])
+            clips.append((path, play, bool(actual["has_audio"])))
+            if item.get("line"):
+                lines.append((cursor, cursor + play, str(item["line"])))
+            cursor += play
+        captions: list[tuple[float, float, Path, int, int]] = []
+        if ref.get("subtitles", True) and lines:
+            work.mkdir(exist_ok=True)
+            for number, (a, b, page) in enumerate(caption_timeline(lines)):
+                image = work / f"cap-{number:03d}.png"
+                w, h = render_caption(page, size[0], image)
+                captions.append((a, b, image, w, h))
+        music = (
+            analyze.ref_dir(settings, analysis_id) / video_file if video_file else None
+        )
+        audio = str(ref.get("audio") or "clips")
+        if audio == "original_music" and (music is None or not music.is_file()):
+            audio = "mute"
+        args = compose_args(
+            settings, clips, size, captions, directory / name, audio=audio, music=music
+        )
+        result = subprocess.run(
+            args, capture_output=True, text=True, timeout=1200, check=False
+        )
+        if result.returncode != 0 or not (directory / name).is_file():
+            logger.error("ecom ref compose: %s", result.stderr[-1200:])
+            raise EcomVideoError("ECOM_VIDEO_COMPOSE_FAILED", "成片合成失败，请重试。")
+    except EcomVideoError as exc:
+        error = exc.message
+    except Exception:
+        logger.exception("ecom ref compose failed project=%s", project_id)
+        error = "成片合成失败，请重试。"
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    with factory() as session:
+        project = session.get(EcomVideoProjectRecord, project_id)
+        if project is None:
+            return
+        if error is not None:
+            project.final_status, project.final_error = "failed", error
+        else:
+            old = project.final_file
+            project.final_file, project.final_status = name, "ready"
+            project.final_error = None
+            if old and old != name:
+                (directory / old).unlink(missing_ok=True)
+        session.commit()

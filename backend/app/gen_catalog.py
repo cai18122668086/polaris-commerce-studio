@@ -1,0 +1,964 @@
+"""模型登记表（合同 3）：每个模型的能力、可选项、单价和内部通道。
+
+* 登记表是唯一来源：所有功能（底座任务、项目/镜头、对标）只按这里的 caps、时长档、
+  画幅判断能不能用，不按模型名分支。新增一个模型 = 在 ``MODELS`` 加一条 + 通道适配
+  （``gen_provider`` / ``ecom_video_provider``），不改业务代码。
+* 启用哪些视频模型由配置决定（``POLARIS_GEN_ENABLED_VIDEO_MODELS``，逗号分隔的 id；
+  不配置时见 ``DEFAULT_ENABLED_VIDEO``：Muse + 主通道实测可用的型号），启动时
+  ``configure()``。
+  图片/文本/音频仍按条目上的 ``enabled``。
+* ``/catalog`` 只吐公开字段；通道、上游模型名、参考素材传法（``channel`` /
+  ``upstream`` / ``reference`` / ``wire``）和待实测项（``checks``）留在后端。
+* 积分单价全部集中在 ``credits`` 里，目前是占位值，上线前由用户定价。
+* ``quote()`` 是唯一的算价函数：``/quote`` 和创建任务时的预扣都用它。
+* caps 只写**实测过或通道自己标注过**的能力；拿不准的按保守值登记，写进 ``checks``，
+  实测后再放开（实测清单见交接文档）。
+"""
+
+from __future__ import annotations
+
+import logging
+from collections import Counter
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+Kind = Literal["text", "image", "video", "audio"]
+KINDS: tuple[Kind, ...] = ("text", "image", "video", "audio")
+ROLES = (
+    "first_frame",
+    "last_frame",
+    "reference_image",
+    "reference_video",
+    "reference_audio",
+    "text",
+)
+# 每种参考位要的资产类型
+ROLE_ASSET_KIND = {
+    "first_frame": "image",
+    "last_frame": "image",
+    "reference_image": "image",
+    "reference_video": "video",
+    "reference_audio": "audio",
+}
+ROLE_LABELS = {
+    "first_frame": "首帧图",
+    "last_frame": "尾帧图",
+    "reference_image": "参考图",
+    "reference_video": "参考视频",
+    "reference_audio": "参考音频",
+    "text": "上游文本",
+}
+MAX_TEXT_INPUTS = 10
+
+ASPECTS: dict[str, dict[str, Any]] = {
+    "9:16": {"label": "竖屏 9:16", "width": 720, "height": 1280},
+    "16:9": {"label": "横屏 16:9", "width": 1280, "height": 720},
+    "1:1": {"label": "方图 1:1", "width": 960, "height": 960},
+    "3:4": {"label": "竖图 3:4", "width": 960, "height": 1280},
+    "4:3": {"label": "横图 4:3", "width": 1280, "height": 960},
+}
+RESOLUTIONS: dict[str, dict[str, Any]] = {
+    "480p": {"label": "480P"},
+    "608p": {"label": "608P"},
+    "720p": {"label": "720P"},
+    "768p": {"label": "768P"},
+    "1080p": {"label": "1080P"},
+    "2K": {"label": "2K"},
+}
+# 每种任务接受的 params 字段（其余字段带了就 400）
+KIND_PARAMS: dict[str, frozenset[str]] = {
+    "text": frozenset({"prompt", "system"}),
+    "image": frozenset({"prompt", "aspect", "count"}),
+    "video": frozenset({"prompt", "aspect", "seconds", "resolution", "count", "audio"}),
+    "audio": frozenset({"prompt", "seconds", "voice"}),
+}
+
+
+@dataclass(frozen=True)
+class Caps:
+    text_only: bool = True  # 不给任何图也能生成
+    first_frame: bool = False
+    last_frame: bool = False
+    max_ref_images: int = 0
+    max_ref_videos: int = 0
+    max_ref_audios: int = 0
+    audio_out: bool = False
+
+
+@dataclass(frozen=True)
+class Credits:
+    base: int = 0
+    per_second: int = 0
+    per_item: int = 0
+
+
+@dataclass(frozen=True)
+class ModelSpec:
+    id: str
+    label: str
+    kind: Kind
+    note: str
+    enabled: bool
+    caps: Caps
+    credits: Credits
+    seconds: tuple[int, ...] = ()
+    default_seconds: int | None = None
+    aspects: tuple[str, ...] = ()
+    resolutions: tuple[str, ...] = ()
+    max_count: int = 1
+    # 通常多久出片（秒，取实测的上沿；没实测过为 None）。前端拿它判断「线路繁忙」，
+    # 为空时自己兜底
+    typical_seconds: int | None = None
+    # 实测最慢的一次（秒；没有就是 None）。过了 typical 是「比平时慢，还在生成」，
+    # 过了它才算「线路繁忙」：出片时间波动大的型号只靠一个阈值会早早报繁忙
+    slow_seconds: int | None = None
+    # ---- 以下只在后端用 ----
+    # main = ecom_video_base_url（new-api /v1/videos：seconds / aspect_ratio /
+    # input_reference）；wuye = 无夜（duration / ratio / referenceImages）；
+    # llm = 文本模型；mock = 只有模拟通道
+    channel: str = "main"
+    upstream: str = ""
+    # 图片类参考素材（首帧、尾帧、参考图）怎么传：
+    # data = data URI（也收公网地址）；url = 只收公网地址（没有就要先托管/重新构图）；
+    # url_or_file = 有公网地址用地址，没有就以表单文件提交
+    reference: str = "data"
+    # 首帧以外的参考位在通道里的字段名（没写的参考位即使 caps 允许也发不出去）
+    wire: dict[str, str] = field(default_factory=dict)
+    # 还没实测、按保守值登记的项（只给人看，不影响逻辑）
+    checks: tuple[str, ...] = ()
+    mock_only: bool = False
+    # 主通道上画幅怎么传（实测，各型号校验不同）：aspect_ratio = 顶层字段；
+    # metadata.ratio = 放进 metadata（顶层的 aspect_ratio / size / ratio 会被拒）；
+    # prompt = 通道不收任何画幅字段，只能在提示词开头写明竖屏 / 横屏
+    aspect_wire: str = "aspect_ratio"
+    # 主通道上首帧放哪个字段（images = 数组，其余是单个字符串）
+    frame_wire: str = "input_reference"
+    # 主通道上是否总带 resolution（否则只有多档清晰度的型号才带）
+    send_resolution: bool = False
+    # 禁用：用户明确不让用。配置里写了也不启用，任何可选清单里都不出现
+    banned: bool = False
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def needs_hosted_frames(self) -> bool:
+        """Image inputs must be public URLs (no data URI, no file upload)."""
+        return self.reference == "url"
+
+
+VIDEO_ASPECTS = ("9:16", "16:9", "1:1")
+MUSE_CAPS = Caps(text_only=True, first_frame=True, audio_out=True)
+FIRST_FRAME_ONLY = Caps(text_only=True, first_frame=True)
+IMAGE_ASPECTS = ("9:16", "16:9", "1:1", "3:4", "4:3")
+# 不配置 POLARIS_GEN_ENABLED_VIDEO_MODELS 时启用的视频模型：Muse（第一个是默认模型，
+# 电商视频三个功能的规则都是在它上面验证的）+ 主通道上 12-03 实测能稳定出片的全部型号。
+# 无夜通道的型号（Muse-15秒 / 30秒 / 60秒 等）都不默认启用：这次上线没有验收它们，
+# 正式环境也不配无夜的密钥。要用时在 POLARIS_GEN_ENABLED_VIDEO_MODELS 里显式写上。
+DEFAULT_ENABLED_VIDEO = (
+    "muse-video",
+    "minimax-h3",
+    "seedance-2.0-mini",
+    "seedance-2.0-fast",
+    "seedance-2.0",
+    "seedance-2.5-flash",
+    "seedance-2.5",
+)
+
+MODELS: tuple[ModelSpec, ...] = (
+    # ------------------------------------------------------------ 视频
+    # enabled 一律 False：视频是否启用只看配置（configure）
+    ModelSpec(
+        "muse-video",
+        "Muse",
+        "video",
+        "按秒计价最便宜，自带声音",
+        False,
+        MUSE_CAPS,
+        Credits(per_second=2),
+        seconds=(3, 4, 5, 6, 8, 10),
+        default_seconds=5,
+        # 12-02 小样 12 条：单镜 1.5–17 分钟。原来登记的 210 偏乐观
+        typical_seconds=600,
+        slow_seconds=1020,
+        aspects=VIDEO_ASPECTS,
+        resolutions=("720p",),
+        channel="main",
+        upstream="muse-video",
+        reference="data",
+        checks=(
+            "1:1 画幅出片尺寸",
+            "首帧传公网地址（目前只实测过 data URI）",
+            "参考视频：12-02 单条样本可提交（data URI），但与首帧共用唯一参考位，"
+            "登记为 0",
+        ),
+    ),
+    *(
+        ModelSpec(
+            f"Muse-{length}秒",
+            f"Muse {length} 秒",
+            "video",
+            "一次直出整段，自带声音",
+            False,
+            MUSE_CAPS,
+            Credits(per_second=1),
+            seconds=(length,),
+            default_seconds=length,
+            # 15 秒约 3 分钟；30 秒 12-02 实测 5–11 分钟；60 秒没实测
+            typical_seconds={15: 180, 30: 660}.get(length),
+            aspects=("9:16", "16:9"),
+            resolutions=("720p",),
+            channel="wuye",
+            upstream=f"Muse-{length}秒",
+            reference="url_or_file",
+            checks=("首帧以表单文件提交（没有公网地址时）",),
+        )
+        for length in (15, 30, 60)
+    ),
+    ModelSpec(
+        "seedance-2.0-fast-alt",
+        "Seedance 2.0 极速版",
+        "video",
+        "出片快，商品还原好，带环境音",
+        False,
+        Caps(text_only=True, first_frame=True, audio_out=True),
+        Credits(per_second=3),
+        seconds=(4, 5, 6, 8, 10, 12, 15),
+        default_seconds=5,
+        typical_seconds=240,
+        aspects=VIDEO_ASPECTS,
+        resolutions=("720p",),
+        channel="wuye",
+        upstream="seedance-2.0fast极速版",
+        reference="url_or_file",
+        checks=(
+            "参考视频：无夜更新记录 v6.36 写可带 1 段，但 12-02 文档模型表写「不支持」"
+            "（传了会被拒），登记为 0",
+            "尾帧、多参考图（referenceImages 第 2 张起）：登记为不支持",
+            "1:1 画幅",
+            "首帧以表单文件提交",
+        ),
+    ),
+    ModelSpec(
+        "seedance-2.0-alt",
+        "Seedance 2.0 标准版",
+        "video",
+        "画面更细，适合特写和质感镜头，带环境音",
+        False,
+        Caps(text_only=True, first_frame=True, audio_out=True),
+        Credits(per_second=4),
+        seconds=(5, 6, 8, 10, 12, 15),
+        default_seconds=5,
+        aspects=VIDEO_ASPECTS,
+        resolutions=("720p",),
+        channel="wuye",
+        upstream="seedance-2.0-720p",
+        reference="url_or_file",
+        checks=(
+            "参考视频、尾帧、多参考图：登记为不支持",
+            "1:1 画幅",
+            "首帧以表单文件提交",
+        ),
+    ),
+    # ---- 主通道 Seedance 五个型号（12-03 实测，记录见交接「模型-主通道全开.md」）：
+    # 通道校验五个型号相同：只收 model / prompt / seconds / resolution /
+    # input_reference / image / images / metadata，画幅放 metadata.ratio（顶层的
+    # aspect_ratio、size、ratio 都被拒），seconds 是 4–30 的整数。
+    # 首帧：只有 images（数组）带公网图片地址生效（mini 实测首帧保住了）；
+    # input_reference（data URI）和 image（公网地址）能提交但出片和图无关；images 传
+    # data URI 直接被拒。所以登记为 reference="url"、frame_wire="images"：只收线上图片
+    # （生图线路托管的图），上传的本机图用不了，由调用方先按描述出一张首帧。
+    # 计费按视频 Token：mini 4 秒 720p 实扣 ¥0.198（≈ ¥0.0495/秒），其余按价格接口的
+    # 倍率折算；积分按 muse-video 的「2 积分 ↔ ¥0.02」比例向上取整，是占位。
+    *(
+        ModelSpec(
+            model_id,
+            label,
+            "video",
+            note,
+            False,
+            Caps(text_only=True, first_frame=True, audio_out=True),
+            Credits(per_second=per_second),
+            seconds=(4, 5, 6, 8, 10),
+            default_seconds=5,
+            typical_seconds=typical,
+            aspects=("9:16", "16:9"),
+            resolutions=("720p",),
+            channel="main",
+            upstream=model_id,
+            reference="url",
+            aspect_wire="metadata.ratio",
+            frame_wire="images",
+            send_resolution=True,
+            checks=(
+                "首帧只收公网图片地址（images 数组）；data URI 被拒",
+                "尾帧、多参考图（images 第 2 张起）没测，登记为不支持",
+                "时长：通道校验 4–30 秒，实测过的档见交接文档；1:1 画幅、1080p 没测",
+                "成本是折算值（只有 mini 有实扣记录），上线后要对账",
+            ),
+        )
+        for model_id, label, note, per_second, typical in (
+            (
+                "seedance-2.0-mini",
+                "Seedance 2.0 Mini",
+                "带环境音，Seedance 里单价最低；首帧只收线上图片",
+                5,  # ≈ ¥0.0495/秒（实扣）
+                360,
+            ),
+            (
+                "seedance-2.0-fast",
+                "Seedance 2.0 Fast",
+                "带环境音，快速档；首帧只收线上图片",
+                8,  # ≈ ¥0.080/秒（按倍率 1.825 折算）
+                None,
+            ),
+            (
+                "seedance-2.0",
+                "Seedance 2.0",
+                "带环境音，标准档；首帧只收线上图片",
+                10,  # ≈ ¥0.099/秒（按倍率 2.268 折算）
+                None,
+            ),
+            (
+                "seedance-2.5-flash",
+                "Seedance 2.5 Flash",
+                "带环境音，新一代快速档；首帧只收线上图片",
+                10,  # ≈ ¥0.099/秒（按倍率 2.268 折算）
+                None,
+            ),
+            (
+                "seedance-2.5",
+                "Seedance 2.5",
+                "带环境音，新一代标准档，单价最高；首帧只收线上图片",
+                16,  # ≈ ¥0.151/秒（按倍率 3.452 折算）
+                None,
+            ),
+        )
+    ),
+    # ---- 主通道 MiniMax-H3（12-03 实测）：只收 model / prompt / seconds /
+    # resolution，不收任何图片和画幅字段。实测只出竖屏 768×1344：提示词写「竖屏 9:16」
+    # 和写「横屏 16:9」各一条，出来都是竖屏，所以只登记 9:16（提示词开头仍写明竖屏）。
+    # 价格接口每秒 ¥0.0356，实扣一致。
+    ModelSpec(
+        "minimax-h3",
+        "MiniMax H3",
+        "video",
+        "只按文字出片，带声音，出片快",
+        False,
+        Caps(text_only=True, first_frame=False, audio_out=True),
+        Credits(per_second=4),  # ¥0.0356/秒（价格接口 + 实扣）
+        seconds=(4, 5, 6, 8, 10),
+        default_seconds=5,
+        typical_seconds=120,
+        aspects=("9:16",),
+        resolutions=("768p",),
+        channel="main",
+        upstream="MiniMax-H3",
+        reference="url",
+        aspect_wire="prompt",
+        checks=(
+            "通道没有画幅字段，实测 2 条都是竖屏 768×1344；横屏出不了",
+            "时长：通道校验 4–30 秒，实测过的档见交接文档",
+            "resolution 字段通道接受但没测过效果，不传",
+        ),
+    ),
+    ModelSpec(
+        "veo-3.1-lite",
+        "Veo 3.1 Lite",
+        "video",
+        "画质稳、带环境音，适合产品特写与场景镜头",
+        False,
+        Caps(text_only=True, first_frame=True, audio_out=True),
+        Credits(per_second=4),
+        seconds=(4, 6, 8),
+        default_seconds=6,
+        aspects=("9:16", "16:9"),
+        resolutions=("720p", "1080p"),
+        channel="main",
+        upstream="firefly-veo31-lite",
+        reference="url",  # 实测 data URI 报 invalid_request，只收公网图片地址
+        checks=(
+            "尾帧、参考图：登记为不支持",
+            "12-03 实测：带公网首帧提交成功后 50 多分钟一直 in_progress、进度 0，"
+            "没出片；不稳定，不进默认启用清单。价格接口按次 ¥0.3，这里的积分没按它改",
+        ),
+    ),
+    ModelSpec(
+        "omni-flash",
+        "Omni Flash",
+        "video",
+        "出片快，时长可选范围大",
+        False,
+        FIRST_FRAME_ONLY,
+        Credits(per_second=3),
+        seconds=(3, 4, 5, 6, 8, 10),
+        default_seconds=5,
+        aspects=("9:16", "16:9"),
+        resolutions=("720p",),
+        channel="main",
+        upstream="firefly-omniflash",
+        reference="url",
+        checks=(
+            "是否带声音（登记为不带）",
+            "首帧传 data URI 是否可行（登记为只收地址）",
+            "12-03 实测：通道返回「无可用渠道」（503），用不了，不进启用清单",
+        ),
+    ),
+    # ---- MiniMax H3（无夜）。来源：无夜公开文档 https://www.wuyeai.cn/docs/ 模型表
+    # 与更新记录（12-02 读取）。无夜按次计费、与时长无关；参考图上限含首帧和尾帧
+    # （无夜把它们都放进 referenceImages），所以 max_ref_images = 上限 − 2。
+    # 积分是占位（约按 ¥ × 10 向上取整），定价由总控定。
+    ModelSpec(
+        "minimax-h3-720p",
+        "MiniMax H3 基础版",
+        "video",
+        "最便宜的一档，可带参考视频和参考音频",
+        False,
+        # 12-03 实测 6 次都不保留首帧：首帧登记为不可用（图只能当参考图）
+        Caps(
+            text_only=False,
+            first_frame=False,
+            last_frame=True,
+            max_ref_images=5,
+            max_ref_videos=3,
+            max_ref_audios=3,
+        ),
+        Credits(per_item=5),  # 无夜 ¥0.3/次
+        seconds=(4, 6, 8, 15, 20, 30),
+        default_seconds=6,
+        aspects=("9:16", "16:9"),
+        resolutions=("768p",),
+        channel="wuye",
+        upstream="Minimax-H3-720p",
+        reference="url",
+        wire={
+            "reference_video": "referenceVideos",
+            "reference_audio": "referenceAudios",
+        },
+        checks=(
+            "时长：文档模型表写 15/20/30，错误说明写 4/6/8/15/20/30；登记后者",
+            "参考图上限随时长：4/6/8 秒 ≤8 张，15 秒 ≤7 张，20/30 秒 ≤9 张；"
+            "按最紧的 7 登记",
+            "15/20/30 秒为模板档，画幅锁定 1344×768 / 768×1344，20/30 秒 1184×672",
+            "分辨率字段传 768p 还是 720p（模型表写 768p）",
+            "纯文字出片、尾帧是否生效、是否带声音、表单文件直传",
+        ),
+    ),
+    ModelSpec(
+        "minimax-h3-608p",
+        "MiniMax H3 极速版",
+        "video",
+        "出片快、单价低，只收图片参考",
+        False,
+        Caps(text_only=False, first_frame=True, last_frame=True, max_ref_images=7),
+        Credits(per_item=8),  # 无夜 ¥0.6/次
+        seconds=(3, 5, 10, 15),
+        default_seconds=5,
+        aspects=("9:16", "16:9"),
+        resolutions=("608p",),
+        channel="wuye",
+        upstream="Minimax-H3-608p-极速版",
+        reference="url",
+        checks=(
+            "分辨率字段值（608p / 608P）",
+            "纯文字出片、尾帧是否生效、是否带声音、表单文件直传",
+        ),
+    ),
+    ModelSpec(
+        "minimax-h3-933",
+        "MiniMax H3 多素材版",
+        "video",
+        "时长逐秒可选，可带参考视频和参考音频",
+        False,
+        Caps(
+            text_only=False,
+            first_frame=True,
+            last_frame=True,
+            max_ref_images=7,
+            max_ref_videos=3,
+            max_ref_audios=3,
+        ),
+        Credits(per_item=10),  # 无夜 ¥0.9/次
+        seconds=tuple(range(5, 16)),
+        default_seconds=5,
+        aspects=("9:16", "16:9"),
+        resolutions=("768p",),
+        channel="wuye",
+        upstream="Minimax-H3-768p-933",
+        reference="url",
+        wire={
+            "reference_video": "referenceVideos",
+            "reference_audio": "referenceAudios",
+        },
+        banned=True,  # 用户 12-03 明确禁止使用
+        checks=(
+            "已禁用（用户 12-03 明确禁止使用）",
+            "画幅（文档未写，按 H3 系列的 16:9 / 9:16 登记）",
+            "纯文字出片、尾帧是否生效、是否带声音、表单文件直传",
+        ),
+    ),
+    ModelSpec(
+        "minimax-h3-803",
+        "MiniMax H3 图生版",
+        "video",
+        "图生视频，时长逐秒可选，可带参考音频",
+        False,
+        Caps(
+            text_only=False,
+            first_frame=True,
+            last_frame=True,
+            max_ref_images=7,
+            max_ref_audios=3,
+        ),
+        Credits(per_item=12),  # 无夜 ¥1.2/次
+        seconds=tuple(range(1, 16)),
+        default_seconds=5,
+        aspects=("9:16", "16:9"),
+        resolutions=("768p",),
+        channel="wuye",
+        upstream="Minimax-H3-768p-803",
+        reference="url",
+        wire={"reference_audio": "referenceAudios"},
+        checks=("尾帧是否生效、是否带声音、表单文件直传",),
+    ),
+    ModelSpec(
+        "minimax-h3-913",
+        "MiniMax H3 长镜头",
+        "video",
+        "固定长度一整段，可带 1 段参考视频",
+        False,
+        Caps(
+            text_only=False,
+            first_frame=True,
+            last_frame=True,
+            max_ref_images=7,
+            max_ref_videos=1,
+            max_ref_audios=3,
+        ),
+        Credits(per_item=12),  # 无夜 ¥1.2/次
+        seconds=(15,),
+        default_seconds=15,
+        aspects=("9:16", "16:9"),
+        resolutions=("768p",),
+        channel="wuye",
+        upstream="Minimax-H3-768p-913",
+        reference="url",
+        wire={
+            "reference_video": "referenceVideos",
+            "reference_audio": "referenceAudios",
+        },
+        checks=(
+            "旧数字人流程实际用的是 803（Minimax-H3-768p-803），不是这个型号",
+            "纯文字出片、尾帧是否生效、是否带声音、表单文件直传",
+        ),
+    ),
+    ModelSpec(
+        "minimax-h3-2k",
+        "MiniMax H3 2K",
+        "video",
+        "2K 高清，必须带参考图，可带参考视频和参考音频",
+        False,
+        Caps(
+            text_only=False,
+            first_frame=True,
+            last_frame=True,
+            max_ref_images=7,
+            max_ref_videos=3,
+            max_ref_audios=3,
+        ),
+        Credits(per_item=25),  # 无夜 ¥2.4/次
+        seconds=tuple(range(5, 29)),
+        default_seconds=5,
+        aspects=("9:16", "16:9"),
+        resolutions=("2K",),
+        channel="wuye",
+        upstream="minimax-h3-2K-28秒",
+        reference="url",
+        wire={
+            "reference_video": "referenceVideos",
+            "reference_audio": "referenceAudios",
+        },
+        checks=(
+            "分辨率字段值（2K / 2k）",
+            "尾帧是否生效、是否带声音、表单文件直传",
+        ),
+    ),
+    # ------------------------------------------------------------ 图片
+    ModelSpec(
+        "gpt-image-2",
+        "GPT Image 2",
+        "image",
+        "商品还原最稳，最多 4 张参考图",
+        True,
+        Caps(max_ref_images=4),
+        Credits(per_item=5),
+        aspects=IMAGE_ASPECTS,
+        max_count=4,
+        channel="main",
+        upstream="gpt-image-2-r2",
+    ),
+    ModelSpec(
+        "gpt-image-2.5",
+        "GPT Image 2.5",
+        "image",
+        "细节更好，最多 4 张参考图",
+        True,
+        Caps(max_ref_images=4),
+        Credits(per_item=8),
+        aspects=IMAGE_ASPECTS,
+        max_count=4,
+        channel="main",
+        upstream="gpt-image-2.5-r2",
+    ),
+    # 旧分镜流程里还能选的两个生图模型：登记定价，不在新功能里开放
+    ModelSpec(
+        "nano-banana-2.1",
+        "Nano Banana 2.1",
+        "image",
+        "分镜流程可选",
+        False,
+        Caps(max_ref_images=4),
+        Credits(per_item=5),
+        aspects=IMAGE_ASPECTS,
+        max_count=4,
+        channel="main",
+        upstream="nano-banana-2.1-adx3",
+    ),
+    ModelSpec(
+        "seedream-5.5",
+        "Seedream 5.5",
+        "image",
+        "分镜流程可选",
+        False,
+        Caps(max_ref_images=4),
+        Credits(per_item=5),
+        aspects=IMAGE_ASPECTS,
+        max_count=4,
+        channel="main",
+        upstream="bytedance-seedream-v5.5-adx3",
+    ),
+    # ------------------------------------------------------------ 文本
+    ModelSpec(
+        "text-default",
+        "文本助手",
+        "text",
+        "写提示词、改文案、看图说话",
+        True,
+        Caps(max_ref_images=4),
+        Credits(base=1),
+        channel="llm",
+    ),
+    # ------------------------------------------------------------ 音频（先只留接口）
+    ModelSpec(
+        "voice-basic",
+        "配音",
+        "audio",
+        "即将上线（目前只有模拟通道）",
+        False,
+        Caps(),
+        Credits(base=2),
+        seconds=tuple(range(1, 61)),
+        default_seconds=5,
+        channel="mock",
+        mock_only=True,
+    ),
+)
+MODEL_IDS: dict[str, ModelSpec] = {spec.id: spec for spec in MODELS}
+
+logger = logging.getLogger(__name__)
+_enabled_video: tuple[str, ...] = DEFAULT_ENABLED_VIDEO
+
+
+def configure(raw: str | None) -> tuple[str, ...]:
+    """Set the enabled video models from ``POLARIS_GEN_ENABLED_VIDEO_MODELS``.
+
+    Comma separated ids (the older provider ids such as
+    ``seedance-2.0fast极速版`` also work). Blank = ``DEFAULT_ENABLED_VIDEO``.
+    An id the table does not know is logged and skipped; it never stops the
+    app. The order is kept: the first one is the default model.
+    """
+    global _enabled_video
+    wanted = [item.strip() for item in (raw or "").split(",") if item.strip()]
+    if not wanted:
+        _enabled_video = DEFAULT_ENABLED_VIDEO
+        return _enabled_video
+    found: list[str] = []
+    for item in wanted:
+        spec = for_upstream("video", item)
+        if spec is None:
+            logger.warning(
+                "POLARIS_GEN_ENABLED_VIDEO_MODELS: %s 不在模型登记表里，已忽略", item
+            )
+            continue
+        if spec.banned:
+            logger.warning(
+                "POLARIS_GEN_ENABLED_VIDEO_MODELS: %s 已禁用，不会启用", item
+            )
+            continue
+        if spec.id not in found:
+            found.append(spec.id)
+    if not found:
+        logger.warning(
+            "POLARIS_GEN_ENABLED_VIDEO_MODELS 里没有可用的模型，一个视频模型都不会启用"
+        )
+    _enabled_video = tuple(found)
+    logger.info("enabled video models: %s", ", ".join(_enabled_video) or "(none)")
+    return _enabled_video
+
+
+def enabled_video_ids() -> tuple[str, ...]:
+    return _enabled_video
+
+
+def default_video() -> ModelSpec | None:
+    """The first enabled video model (configuration order)."""
+    return MODEL_IDS[_enabled_video[0]] if _enabled_video else None
+
+
+class CatalogError(Exception):
+    """A request the chosen model cannot serve; becomes a 400 at the route."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+def is_enabled(spec: ModelSpec, mock: bool = False) -> bool:
+    if spec.banned:
+        return False
+    if spec.kind == "video":
+        return spec.id in _enabled_video
+    # 只有模拟通道的模型：开模拟时可用，方便其他线联调
+    return spec.enabled or (spec.mock_only and mock)
+
+
+def public(spec: ModelSpec, mock: bool = False) -> dict[str, Any]:
+    caps = spec.caps
+    return {
+        "id": spec.id,
+        "label": spec.label,
+        "kind": spec.kind,
+        "note": spec.note,
+        "enabled": is_enabled(spec, mock),
+        "caps": {
+            "text_only": caps.text_only,
+            "first_frame": caps.first_frame,
+            "last_frame": caps.last_frame,
+            "max_ref_images": caps.max_ref_images,
+            "max_ref_videos": caps.max_ref_videos,
+            "max_ref_audios": caps.max_ref_audios,
+            "audio_out": caps.audio_out,
+        },
+        "seconds": list(spec.seconds),
+        "aspects": list(spec.aspects),
+        "resolutions": list(spec.resolutions),
+        "max_count": spec.max_count,
+        "typical_seconds": spec.typical_seconds,
+        "slow_seconds": spec.slow_seconds,
+        "credits": {
+            "base": spec.credits.base,
+            "per_second": spec.credits.per_second,
+            "per_item": spec.credits.per_item,
+        },
+    }
+
+
+def catalog(mock: bool = False) -> dict[str, Any]:
+    return {
+        # 禁用的型号连清单里都不出现
+        "models": [public(spec, mock) for spec in MODELS if not spec.banned],
+        "aspects": [{"id": key, **value} for key, value in ASPECTS.items()],
+        "resolutions": [{"id": key, **value} for key, value in RESOLUTIONS.items()],
+    }
+
+
+def resolve(kind: str, model: str, mock: bool) -> ModelSpec:
+    spec = MODEL_IDS.get(model)
+    if spec is None or spec.kind != kind:
+        raise CatalogError("GEN_MODEL_UNKNOWN", "没有这个模型，请换一个。")
+    if not is_enabled(spec, mock):
+        raise CatalogError(
+            "GEN_MODEL_DISABLED", f"{spec.label} 暂未开放，请换一个模型。"
+        )
+    return spec
+
+
+def normalize(
+    spec: ModelSpec, params: dict[str, Any], given: set[str]
+) -> dict[str, Any]:
+    """Check ``params`` against the model and fill its defaults.
+
+    ``given`` are the fields the caller actually sent: a field this kind of
+    task does not take is refused instead of silently ignored.
+    """
+    extra = sorted(given - KIND_PARAMS[spec.kind])
+    if extra:
+        raise CatalogError(
+            "GEN_PARAM_UNSUPPORTED",
+            f"{_KIND_LABEL[spec.kind]}任务不接受这些参数：{'、'.join(extra)}。",
+        )
+    out: dict[str, Any] = {"prompt": str(params.get("prompt") or "").strip()}
+    if spec.kind == "text":
+        if params.get("system"):
+            out["system"] = str(params["system"]).strip()
+        return out
+    if spec.aspects:
+        aspect = params.get("aspect") or spec.aspects[0]
+        if aspect not in spec.aspects:
+            raise CatalogError(
+                "GEN_PARAM_UNSUPPORTED",
+                f"{spec.label} 不支持 {aspect} 画幅，可选：{'、'.join(spec.aspects)}。",
+            )
+        out["aspect"] = aspect
+    if spec.seconds:
+        seconds = params.get("seconds") or spec.default_seconds or spec.seconds[0]
+        if seconds not in spec.seconds:
+            choices = (
+                f"{spec.seconds[0]}–{spec.seconds[-1]} 秒"
+                if len(spec.seconds) > 3
+                else "、".join(f"{s} 秒" for s in spec.seconds)
+            )
+            raise CatalogError(
+                "GEN_PARAM_UNSUPPORTED",
+                f"{spec.label} 不支持 {seconds} 秒，可选：{choices}。",
+            )
+        out["seconds"] = int(seconds)
+    if spec.resolutions:
+        resolution = params.get("resolution") or spec.resolutions[0]
+        if resolution not in spec.resolutions:
+            raise CatalogError(
+                "GEN_PARAM_UNSUPPORTED",
+                f"{spec.label} 不支持 {resolution}，可选："
+                f"{'、'.join(spec.resolutions)}。",
+            )
+        out["resolution"] = resolution
+    if spec.kind in {"image", "video"}:
+        count = int(params.get("count") or 1)
+        if not 1 <= count <= spec.max_count:
+            raise CatalogError(
+                "GEN_PARAM_UNSUPPORTED",
+                f"{spec.label} 一次最多生成 {spec.max_count} 个。",
+            )
+        out["count"] = count
+    if spec.kind == "video":
+        audio = params.get("audio")
+        if audio is True and not spec.caps.audio_out:
+            raise CatalogError("GEN_PARAM_UNSUPPORTED", f"{spec.label} 不能生成声音。")
+        out["audio"] = spec.caps.audio_out if audio is None else bool(audio)
+    if spec.kind == "audio" and params.get("voice"):
+        out["voice"] = str(params["voice"])
+    return out
+
+
+_KIND_LABEL = {"text": "文本", "image": "图片", "video": "视频", "audio": "音频"}
+
+
+def check_inputs(spec: ModelSpec, inputs: list[dict[str, Any]]) -> None:
+    """Refuse an input the model cannot take, naming it in Chinese."""
+    counts = Counter(str(item.get("role")) for item in inputs)
+    caps = spec.caps
+    if spec.kind == "video":
+        limits = {
+            "first_frame": 1 if caps.first_frame else 0,
+            "last_frame": 1 if caps.last_frame else 0,
+            "reference_image": caps.max_ref_images,
+            "reference_video": caps.max_ref_videos,
+            "reference_audio": caps.max_ref_audios,
+        }
+    elif spec.kind in {"image", "text"}:
+        limits = {
+            "first_frame": 0,
+            "last_frame": 0,
+            "reference_image": caps.max_ref_images,
+            "reference_video": 0,
+            "reference_audio": 0,
+        }
+    else:  # audio
+        limits = dict.fromkeys(ROLE_ASSET_KIND, 0)
+        limits["reference_audio"] = caps.max_ref_audios
+    for role, limit in limits.items():
+        if counts[role] > limit:
+            label = ROLE_LABELS[role]
+            raise CatalogError(
+                "GEN_INPUT_UNSUPPORTED",
+                f"{spec.label} 不支持{label}，请去掉后再试。"
+                if limit == 0
+                else f"{spec.label} 最多 {limit} 个{label}，现在有 {counts[role]} 个。",
+            )
+    if counts["text"] > MAX_TEXT_INPUTS:
+        raise CatalogError(
+            "GEN_INPUT_UNSUPPORTED", f"上游文本最多 {MAX_TEXT_INPUTS} 段。"
+        )
+    if spec.kind == "video" and not caps.text_only:
+        # 不能纯文字出片：收首帧的要首帧，不收首帧的至少要一张参考图
+        if caps.first_frame and not counts["first_frame"]:
+            raise CatalogError("GEN_INPUT_REQUIRED", f"{spec.label} 需要一张首帧图。")
+        if not caps.first_frame and not counts["reference_image"]:
+            raise CatalogError(
+                "GEN_INPUT_REQUIRED", f"{spec.label} 需要至少一张参考图。"
+            )
+
+
+def quote(spec: ModelSpec, params: dict[str, Any]) -> int:
+    """The one price function: base + per_second × seconds + per_item × count."""
+    price = spec.credits
+    seconds = int(params.get("seconds") or 0)
+    count = int(params.get("count") or 1)
+    return price.base + price.per_second * seconds * count + price.per_item * count
+
+
+def nearest_seconds(spec: ModelSpec, wanted: float) -> int:
+    """The length the model makes that is closest to ``wanted`` (may be shorter).
+
+    On a tie the shorter one, as the project flow always did.
+    """
+    if not spec.seconds:
+        return int(wanted)
+    return min(spec.seconds, key=lambda value: (abs(value - wanted), value))
+
+
+def seconds_at_least(spec: ModelSpec, needed: float) -> int | None:
+    """The shortest length the model makes that is not shorter than ``needed``.
+
+    For shots cut to a voice-over: a clip shorter than its line cannot be
+    fixed afterwards. None when even the longest is too short (split the shot).
+    """
+    fits = [value for value in spec.seconds if value >= needed]
+    return min(fits) if fits else None
+
+
+def pick_for(
+    *, first_frame: bool = True, seconds: tuple[int, ...] = (6, 8, 10)
+) -> ModelSpec | None:
+    """The cheapest enabled video model that can make these shots.
+
+    For flows where the user does not choose a model (手持讲解): judged only by
+    caps and lengths, never by name. It must take a first frame (when asked)
+    and make every length in ``seconds``; among those the lowest credits per
+    second wins, ties go to the configuration order. None when nothing fits.
+    """
+    fits = [
+        MODEL_IDS[model_id]
+        for model_id in _enabled_video
+        if (MODEL_IDS[model_id].caps.first_frame or not first_frame)
+        and all(length in MODEL_IDS[model_id].seconds for length in seconds)
+    ]
+    if not fits:
+        return None
+    lengths = seconds or (1,)
+
+    def per_second(spec: ModelSpec) -> float:
+        return sum(quote(spec, {"seconds": n}) for n in lengths) / sum(lengths)
+
+    return min(fits, key=per_second)  # min 保留先出现的：平价时按配置顺序
+
+
+def for_upstream(kind: str, model: str) -> ModelSpec | None:
+    """The entry behind a model id used by the older project flow.
+
+    That flow stores provider ids (``seedance-2.0fast极速版``) or the plain image
+    ids (``gpt-image-2``); both resolve here so its prices come from this table.
+    """
+    for spec in MODELS:
+        if spec.kind == kind and model in {spec.id, spec.upstream}:
+            return spec
+    return None

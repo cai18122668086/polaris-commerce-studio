@@ -164,6 +164,46 @@ class Settings(BaseSettings):
     video_editing_plan_read_timeout_seconds: float = Field(default=300, ge=30, le=900)
     # 硬违规时把具体违规反馈给模型重答一次（同一次编排，第二次模型调用）。
     video_editing_plan_feedback_retry: bool = True
+    # 电商视频生成（独立板块）：视频/生图走 ecom_video_base_url（new-api /v1/videos、
+    # /v1/images/edits），分镜规划与看图走 ecom_video_llm_*。默认关闭。
+    ecom_video_enabled: bool = False
+    # 板块里还没上线的两块：爆款复刻（对标做同款）和无限画布。默认关：左栏显示
+    # 「即将上线」，页面和接口都不开放；dev 上显式打开供继续开发。
+    # 总开关关着时这两个无效。
+    ecom_reference_enabled: bool = False
+    ecom_canvas_enabled: bool = False
+    ecom_video_base_url: str = ""
+    ecom_video_api_key: SecretStr = SecretStr("")
+    ecom_video_api_key_file: Path | None = None
+    # 第二条视频线路（无夜，Seedance 等）：
+    # /v1/videos 用 duration/ratio/referenceImages。
+    ecom_video_wuye_base_url: str = "https://www.wuyeai.cn"
+    ecom_video_wuye_api_key: SecretStr = SecretStr("")
+    ecom_video_wuye_api_key_file: Path | None = None
+    # 启用的视频模型：逗号分隔的登记表 id（POLARIS_GEN_ENABLED_VIDEO_MODELS）；
+    # 不配置 = gen_catalog.DEFAULT_ENABLED_VIDEO（主通道验收过的型号）。
+    # 登记表没有的 id 启动时告警并忽略（gen_catalog.configure）
+    gen_enabled_video_models: str = ""
+    ecom_video_llm_base_url: str = ""
+    ecom_video_llm_api_key: SecretStr = SecretStr("")
+    ecom_video_llm_api_key_file: Path | None = None
+    ecom_video_llm_model: str = "gpt-6.1-sol"
+    # 单个镜头从提交到出片最多等多久（通道排队慢）。
+    ecom_video_wait_seconds: float = Field(default=2400, ge=120, le=7200)
+    # 同时交给视频模型的任务数上限（项目镜头和自由创作、画布的视频合在一起算）；
+    # 超出的在库里排队，名额空出后自动提交。12-03 实测 16 个同时在途时单镜最慢
+    # 等到 16 分钟，所以默认取保守的 12（约 3 条片子的镜头）。
+    ecom_video_max_concurrent: int = Field(default=12, ge=1, le=500)
+    # 同一个用户同时在做的电商视频项目数上限；超出的排队，前面的做完自动开始。
+    ecom_talk_max_active_per_user: int = Field(default=3, ge=1, le=100)
+    # 分镜规划 / 分镜图 / 合成共用的线程数。
+    ecom_video_job_workers: int = Field(default=24, ge=1, le=128)
+    # 模拟通道（只用于联调和压测）：不调用视频模型，用首帧图合成一段推近镜头。
+    ecom_video_mock: bool = False
+    ecom_video_mock_seconds: float = Field(default=20, ge=0, le=600)
+    # 手持讲解的数据目录（对标库、场景池、话术库的运行时精简版，只放数据卷，不进仓库）。
+    # 空 = 用仓库里不含样本原话的内置小表。环境变量 POLARIS_ECOM_LIBRARY_DIR。
+    ecom_library_dir: Path | None = None
     video_writing_workflow_enabled: bool = False
     # 第三轮爆款文案（简报 v2）灰度：开关为真且用户在名单里（逗号分隔 user id）
     # 才走新流程；开关关时名单无效，行为与 b2199c02 一致。

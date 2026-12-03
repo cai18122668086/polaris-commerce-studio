@@ -53,6 +53,8 @@ backend/.data
 **/*smoke*.db
 **/*smoke*.db-*
 **/storage
+# 无限画布源码里有同名目录（services/storage），是构建输入，不是运行时数据
+!vendor/infinite-canvas/**/storage
 
 # Verification and local outputs are never application build inputs
 docs/verification

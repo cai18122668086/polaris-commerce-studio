@@ -29,6 +29,10 @@ from .creation_summary import router as creation_summary_router
 from .credit_payment_routes import router as credit_payment_router
 from .credit_routes import router as credit_router
 from .database import Base, build_database
+from .ecom_canvas_routes import router as ecom_canvas_router
+from .ecom_ref_routes import router as ecom_ref_router
+from .ecom_talk_routes import router as ecom_talk_router
+from .ecom_video_routes import router as ecom_video_router
 from .ecommerce_account_routes import router as ecommerce_account_router
 from .ecommerce_crawl_tasks import (
     recover_interrupted_crawl_tasks,
@@ -46,6 +50,8 @@ from .ecommerce_routes import router as ecommerce_router
 from .ecommerce_session import EcommerceSessionManager
 from .ecommerce_worker_routes import router as ecommerce_worker_router
 from .errors import ApiError
+from .gen_catalog import configure as configure_video_models
+from .gen_routes import router as gen_router
 from .growth_center_routes import router as growth_center_router
 from .growth_routes import router as growth_router
 from .inspiration_routes import router as inspiration_router
@@ -227,6 +233,7 @@ def create_app(
     set_credit_enforcement_enabled(app_settings.workspace_credit_enforcement_enabled)
     set_user_active_image_job_limit(app_settings.user_active_image_job_limit)
     set_credit_pilot_workspaces(app_settings.workspace_credit_pilot_ids)
+    configure_video_models(app_settings.gen_enabled_video_models)
     auth_backend = external_auth_backend
     if app_settings.auth_mode == "external":
         auth_backend = auth_backend or SuperTokensAuthAdapter(app_settings)
@@ -249,6 +256,15 @@ def create_app(
             # detail API disables this entire crawler startup path.
             if app_settings.task_dispatcher == "inline":
                 resume_queued_crawl_tasks(application, session_factory)
+        if app_settings.ecom_video_enabled:
+            # 电商视频：进程一起来就接着处理库里排队 / 生成中的镜头。
+            from .ecom_video_engine import get_engine as get_ecom_video_engine
+
+            get_ecom_video_engine(application)
+            # 通用生成底座：接着处理库里排队 / 生成中的任务。
+            from .gen_engine import get_engine as get_gen_engine
+
+            get_gen_engine(application)
         from .credit_memberships import maintenance_loop
 
         membership_task = asyncio.create_task(maintenance_loop(session_factory))
@@ -324,6 +340,14 @@ def create_app(
                 editing_sweeper.stop()
             if writing_sweeper:
                 writing_sweeper.stop()
+            gen_engine = getattr(application.state, "gen_engine", None)
+            if gen_engine is not None:
+                gen_engine.stop()
+            # 电商视频的调度线程也要停：不停的话进程里会留下一个每 3 秒醒一次的线程
+            # （测试里每个应用留一个，一分钟后调到别的测试打的桩）
+            ecom_engine = getattr(application.state, "ecom_video_engine", None)
+            if ecom_engine is not None:
+                ecom_engine.stop()
             membership_task.cancel()
             with suppress(asyncio.CancelledError):
                 await membership_task
@@ -639,6 +663,11 @@ def create_app(
     application.include_router(video_personas_router)
     application.include_router(video_avatar_polish_router)
     application.include_router(video_cover_router)
+    application.include_router(ecom_video_router)
+    application.include_router(ecom_talk_router)
+    application.include_router(gen_router)
+    application.include_router(ecom_canvas_router)
+    application.include_router(ecom_ref_router)
     application.include_router(video_editing_router)
     application.include_router(video_editing_native_plan_router)
     application.include_router(video_editing_planning_router)

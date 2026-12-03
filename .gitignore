@@ -13,6 +13,9 @@
 # testing
 /coverage
 
+# 无限画布构建产物（vendor/infinite-canvas/apps/polaris/build-to-public.sh 生成）
+/public/canvas-studio/
+
 # next.js
 /.next/
 /.vinext/

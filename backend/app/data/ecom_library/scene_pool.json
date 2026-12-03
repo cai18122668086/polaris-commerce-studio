@@ -1,0 +1,993 @@
+{
+ "generated_at": "builtin-0",
+ "note": "内置小表：数据目录缺失时兜底用。场景是手写的通用描述，不来自任何样本。",
+ "pools": {
+  "内置": {
+   "group": "内置",
+   "low_sample": true,
+   "scenes": [
+    {
+     "key": "desk_plain",
+     "name": "普通书桌或办公桌",
+     "prompt": "书桌桌面，商品手持在桌面上方或放在桌垫上，桌上是平时用着的东西",
+     "surface": "木纹或白色桌面，可垫一块桌垫",
+     "light": "室内灯光或窗光",
+     "props": [
+      "显示器或笔记本电脑",
+      "键盘",
+      "笔筒",
+      "水杯",
+      "本子",
+      "充电线"
+     ],
+     "variants": [
+      "白色书桌，靠墙，后方是显示器",
+      "木纹书桌，靠窗，旁边一盏台灯"
+     ],
+     "thin": false
+    },
+    {
+     "key": "bed",
+     "name": "卧室床面",
+     "prompt": "卧室床面，商品手持在床面上方或平放在带褶皱的床品上",
+     "surface": "浅色床单或被面，有自然褶皱",
+     "light": "白天窗边的自然光",
+     "props": [
+      "枕头",
+      "叠了一半的毯子",
+      "床头柜",
+      "充电器",
+      "一本书"
+     ],
+     "variants": [
+      "米白色床单，床头露出一角枕头",
+      "灰色被面，旁边是木质床头柜"
+     ],
+     "thin": false
+    },
+    {
+     "key": "fabric",
+     "name": "织物铺底俯拍",
+     "prompt": "桌面或床面上铺一块织物，商品手持在上方，俯拍",
+     "surface": "针织毯、棉麻布或毛巾，有纹理和褶皱",
+     "light": "白天的自然光，柔和",
+     "props": [
+      "散放的小物",
+      "杂志",
+      "一小盆绿植",
+      "发圈"
+     ],
+     "variants": [
+      "米色针织毯",
+      "浅灰色棉麻布"
+     ],
+     "thin": false
+    },
+    {
+     "key": "living",
+     "name": "客厅等居家空间",
+     "prompt": "客厅里，商品手持在茶几或沙发前，看得到家里的陈设",
+     "surface": "茶几台面或沙发坐垫",
+     "light": "室内灯光，偏暖",
+     "props": [
+      "沙发靠垫",
+      "遥控器",
+      "纸巾盒",
+      "水杯",
+      "地毯",
+      "收纳筐"
+     ],
+     "variants": [
+      "木质茶几，后面是布艺沙发",
+      "沙发坐垫上方手持，背后是靠垫和毯子"
+     ],
+     "thin": false
+    },
+    {
+     "key": "kitchen",
+     "name": "厨房台面",
+     "prompt": "厨房台面上方手持商品，看得到台面上平时用的东西",
+     "surface": "石英石或木质台面",
+     "light": "厨房顶灯或窗光",
+     "props": [
+      "调料瓶",
+      "砧板",
+      "水壶",
+      "碗碟",
+      "抹布",
+      "沥水架"
+     ],
+     "variants": [
+      "白色台面，靠墙一排调料瓶",
+      "木质台面，旁边是水槽和沥水架"
+     ],
+     "thin": false
+    },
+    {
+     "key": "bathroom",
+     "name": "浴室或洗手台",
+     "prompt": "洗手台前手持商品，看得到台面和镜子一角",
+     "surface": "白色洗手台台面",
+     "light": "浴室顶灯，偏白",
+     "props": [
+      "牙刷杯",
+      "毛巾",
+      "洗手液",
+      "置物架",
+      "镜子一角"
+     ],
+     "variants": [
+      "白色洗手台，墙上挂着毛巾",
+      "台面一侧是置物架和几只瓶子"
+     ],
+     "thin": false
+    },
+    {
+     "key": "table_cloth",
+     "name": "铺桌布的餐桌或小桌",
+     "prompt": "铺着桌布的餐桌或小桌，商品手持在桌面上方",
+     "surface": "格纹或素色桌布",
+     "light": "室内灯光或窗光",
+     "props": [
+      "杯子",
+      "盘子",
+      "纸巾",
+      "水果",
+      "一小瓶花"
+     ],
+     "variants": [
+      "浅色格纹桌布的小餐桌",
+      "素色桌布，靠窗的小圆桌"
+     ],
+     "thin": false
+    }
+   ]
+  }
+ },
+ "categories": {
+  "面部护肤": {
+   "group": "靠讲",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "bathroom",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "bed",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "fabric",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "身体护理": {
+   "group": "靠讲",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "bathroom",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "bed",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "fabric",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "香水香氛": {
+   "group": "靠讲",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "bathroom",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "bed",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "fabric",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "洗护发": {
+   "group": "靠讲",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "bathroom",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "bed",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "fabric",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "保健品": {
+   "group": "靠讲",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "bathroom",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "bed",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "fabric",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "家纺": {
+   "group": "靠讲",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "bathroom",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "bed",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "fabric",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "饮料冲调": {
+   "group": "靠讲",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "bathroom",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "bed",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "fabric",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "3C数码": {
+   "group": "靠用一遍",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "living",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "kitchen",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "table_cloth",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "清洁电器": {
+   "group": "靠用一遍",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "living",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "kitchen",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "table_cloth",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "汽车用品": {
+   "group": "靠用一遍",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "living",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "kitchen",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "table_cloth",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "手机配件": {
+   "group": "靠用一遍",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "living",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "kitchen",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "table_cloth",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "厨房小家电": {
+   "group": "靠用一遍",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "living",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "kitchen",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "table_cloth",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "玩具": {
+   "group": "靠用一遍",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "living",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "kitchen",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "table_cloth",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "生鲜速食": {
+   "group": "靠用一遍",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "living",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "kitchen",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "table_cloth",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "文具办公": {
+   "group": "靠用一遍",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "living",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "kitchen",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "table_cloth",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "箱包配饰": {
+   "group": "靠用一遍",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "living",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "kitchen",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "table_cloth",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "个护电器": {
+   "group": "靠用一遍",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "living",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "kitchen",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "table_cloth",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "厨具餐具": {
+   "group": "靠用一遍",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "living",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "kitchen",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "table_cloth",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "母婴用品": {
+   "group": "靠用一遍",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "living",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "kitchen",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "table_cloth",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "宠物": {
+   "group": "靠用一遍",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "living",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "kitchen",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "table_cloth",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "清洁用品": {
+   "group": "靠用一遍",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "living",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "kitchen",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "table_cloth",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "运动户外": {
+   "group": "靠用一遍",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "living",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "kitchen",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "table_cloth",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "珠宝饰品": {
+   "group": "靠用一遍",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "living",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "kitchen",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "table_cloth",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "女装": {
+   "group": "靠穿上身",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "bed",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "living",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "fabric",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "男装": {
+   "group": "靠穿上身",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "bed",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "living",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "fabric",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "鞋靴": {
+   "group": "靠穿上身",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "bed",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "living",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "fabric",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "内衣家居服": {
+   "group": "靠穿上身",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "bed",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "living",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "fabric",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "家居日用收纳": {
+   "group": "常做合集开箱",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "bed",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "living",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "table_cloth",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "零食": {
+   "group": "常做合集开箱",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "bed",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "living",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "table_cloth",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "彩妆": {
+   "group": "常做合集开箱",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "bed",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "living",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "table_cloth",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "图书": {
+   "group": "常做合集开箱",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "bed",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "living",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "table_cloth",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  },
+  "其他": {
+   "group": "其他",
+   "pool": "内置",
+   "low_sample": true,
+   "recommended": [
+    {
+     "key": "desk_plain",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "bed",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "living",
+     "from": "builtin",
+     "count": 0
+    },
+    {
+     "key": "table_cloth",
+     "from": "builtin",
+     "count": 0
+    }
+   ]
+  }
+ }
+}

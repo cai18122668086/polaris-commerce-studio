@@ -1,0 +1,162 @@
+{
+  "id": "tpl-scene-video",
+  "order": 1,
+  "title": "商品图 → 多场景图 → 商拍视频",
+  "category": "商品展示",
+  "summary": "上传一张商品图，一次生成三种场景的商拍图，挑一张做首帧出商拍短视频。",
+  "steps": [
+    "上传商品图",
+    "生成三张场景图",
+    "挑一张做首帧",
+    "生成商拍视频"
+  ],
+  "cover": null,
+  "document": {
+    "schemaVersion": 1,
+    "id": "tpl-scene-video",
+    "title": "商品图 → 多场景图 → 商拍视频",
+    "createdAt": "2026-12-02T00:00:00.000Z",
+    "updatedAt": "2026-12-02T00:00:00.000Z",
+    "nodes": [
+      {
+        "id": "note",
+        "type": "text",
+        "title": "怎么用",
+        "position": {
+          "x": 0,
+          "y": -300
+        },
+        "width": 340,
+        "height": 240,
+        "metadata": {
+          "content": "1. 在「商品图」节点上传你的商品白底图或实拍图。\n2. 三个场景节点会参考商品图出图，提示词可以改。\n3. 选中最满意的场景图，运行右边的视频节点（首帧模式）。\n每个节点单独运行、单独扣积分。",
+          "status": "success",
+          "fontSize": 14
+        }
+      },
+      {
+        "id": "product",
+        "type": "image",
+        "title": "商品图（上传）",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "width": 280,
+        "height": 280,
+        "metadata": {
+          "content": "",
+          "status": "idle"
+        }
+      },
+      {
+        "id": "scene-bath",
+        "type": "image",
+        "title": "场景 · 居家台面",
+        "position": {
+          "x": 420,
+          "y": -380
+        },
+        "width": 240,
+        "height": 320,
+        "metadata": {
+          "content": "",
+          "composerContent": "把参考图里的商品原样放在明亮的居家台面上，柔和自然光从侧面照进来，浅景深，商业摄影质感，商品外形、颜色、文字保持不变",
+          "prompt": "把参考图里的商品原样放在明亮的居家台面上，柔和自然光从侧面照进来，浅景深，商业摄影质感，商品外形、颜色、文字保持不变",
+          "status": "idle",
+          "generationType": "edit",
+          "size": "3:4",
+          "quality": "auto",
+          "count": 1
+        }
+      },
+      {
+        "id": "scene-outdoor",
+        "type": "image",
+        "title": "场景 · 户外自然光",
+        "position": {
+          "x": 420,
+          "y": -20
+        },
+        "width": 240,
+        "height": 320,
+        "metadata": {
+          "content": "",
+          "composerContent": "把参考图里的商品原样放在户外午后的自然光环境里，背景是虚化的绿植，商业摄影质感，商品外形、颜色、文字保持不变",
+          "prompt": "把参考图里的商品原样放在户外午后的自然光环境里，背景是虚化的绿植，商业摄影质感，商品外形、颜色、文字保持不变",
+          "status": "idle",
+          "generationType": "edit",
+          "size": "3:4",
+          "quality": "auto",
+          "count": 1
+        }
+      },
+      {
+        "id": "scene-studio",
+        "type": "image",
+        "title": "场景 · 纯色棚拍",
+        "position": {
+          "x": 420,
+          "y": 340
+        },
+        "width": 240,
+        "height": 320,
+        "metadata": {
+          "content": "",
+          "composerContent": "把参考图里的商品原样放在浅灰色无缝背景纸上，棚拍柔光，地面有柔和倒影，商业摄影质感，商品外形、颜色、文字保持不变",
+          "prompt": "把参考图里的商品原样放在浅灰色无缝背景纸上，棚拍柔光，地面有柔和倒影，商业摄影质感，商品外形、颜色、文字保持不变",
+          "status": "idle",
+          "generationType": "edit",
+          "size": "3:4",
+          "quality": "auto",
+          "count": 1
+        }
+      },
+      {
+        "id": "clip",
+        "type": "video",
+        "title": "商拍视频（首帧）",
+        "position": {
+          "x": 780,
+          "y": -430
+        },
+        "width": 236,
+        "height": 420,
+        "metadata": {
+          "content": "",
+          "composerContent": "镜头从商品正面缓慢推近，光线柔和流动，商品轻微转动展示细节，画面稳定，不出现文字",
+          "prompt": "镜头从商品正面缓慢推近，光线柔和流动，商品轻微转动展示细节，画面稳定，不出现文字",
+          "status": "idle",
+          "size": "720x1280",
+          "seconds": "5",
+          "vquality": "720",
+          "generateAudio": "true",
+          "watermark": "false",
+          "videoMode": "frames"
+        }
+      }
+    ],
+    "connections": [
+      {
+        "id": "product--scene-bath",
+        "fromNodeId": "product",
+        "toNodeId": "scene-bath"
+      },
+      {
+        "id": "product--scene-outdoor",
+        "fromNodeId": "product",
+        "toNodeId": "scene-outdoor"
+      },
+      {
+        "id": "product--scene-studio",
+        "fromNodeId": "product",
+        "toNodeId": "scene-studio"
+      },
+      {
+        "id": "scene-bath--clip",
+        "fromNodeId": "scene-bath",
+        "toNodeId": "clip"
+      }
+    ]
+  }
+}

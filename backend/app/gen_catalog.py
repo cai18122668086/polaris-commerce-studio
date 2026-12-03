@@ -216,8 +216,8 @@ MODELS: tuple[ModelSpec, ...] = (
         for length in (15, 30, 60)
     ),
     ModelSpec(
-        "wuye-seedance-2.0-fast",
-        "Seedance 2.0 极速版（无夜）",
+        "seedance-2.0-fast-alt",
+        "Seedance 2.0 极速版",
         "video",
         "出片快，商品还原好，带环境音",
         False,
@@ -240,8 +240,8 @@ MODELS: tuple[ModelSpec, ...] = (
         ),
     ),
     ModelSpec(
-        "wuye-seedance-2.0",
-        "Seedance 2.0（无夜）",
+        "seedance-2.0-alt",
+        "Seedance 2.0 标准版",
         "video",
         "画面更细，适合特写和质感镜头，带环境音",
         False,
@@ -377,7 +377,11 @@ MODELS: tuple[ModelSpec, ...] = (
         channel="main",
         upstream="firefly-veo31-lite",
         reference="url",  # 实测 data URI 报 invalid_request，只收公网图片地址
-        checks=("尾帧、参考图：登记为不支持",),
+        checks=(
+            "尾帧、参考图：登记为不支持",
+            "12-03 实测：带公网首帧提交成功后 50 多分钟一直 in_progress、进度 0，"
+            "没出片；不稳定，不进默认启用清单。价格接口按次 ¥0.3，这里的积分没按它改",
+        ),
     ),
     ModelSpec(
         "omni-flash",
@@ -397,6 +401,7 @@ MODELS: tuple[ModelSpec, ...] = (
         checks=(
             "是否带声音（登记为不带）",
             "首帧传 data URI 是否可行（登记为只收地址）",
+            "12-03 实测：通道返回「无可用渠道」（503），用不了，不进启用清单",
         ),
     ),
     # ---- MiniMax H3（无夜）。来源：无夜公开文档 https://www.wuyeai.cn/docs/ 模型表

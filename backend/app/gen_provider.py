@@ -174,6 +174,9 @@ def submit_video(
             response.status_code,
             response.text[:300],
         )
+        if legacy.says_quota(response.status_code, response.text):
+            # 额度用完：不自动重提，立即失败、退积分
+            raise quota_error(spec, "video", response.status_code)
         if response.status_code in legacy.GATEWAY_BUSY or legacy.says_resubmit(
             response.text
         ):
@@ -285,10 +288,6 @@ def _submit_error(spec: ModelSpec, text: str) -> EcomVideoError:
         return EcomVideoError(
             "GEN_REFERENCE_UNREACHABLE", "首帧图的在线地址取不到了，请重新上传后再试。"
         )
-    if any(token in text for token in ("insufficient", "quota", "余额不足")):
-        return EcomVideoError(
-            "GEN_CHANNEL_QUOTA", "视频线路额度不足，请联系管理员充值。"
-        )
     if "model_not_found" in text or "无可用渠道" in text:
         return EcomVideoError(
             "GEN_MODEL_UNAVAILABLE", f"{spec.label} 这条线路暂时不可用，请稍后再试。"
@@ -304,6 +303,22 @@ def _submit_error(spec: ModelSpec, text: str) -> EcomVideoError:
         )
     return EcomVideoError(
         "GEN_SUBMIT_REJECTED", "视频服务没有接受这次请求，请稍后重试。"
+    )
+
+
+QUOTA_CODE = "GEN_CHANNEL_QUOTA"
+QUOTA_MESSAGE = "生成服务暂时不可用，积分已退回，请稍后再试。"
+
+
+def quota_error(spec: ModelSpec, what: str, status: int) -> legacy.ChannelQuota:
+    """通道额度用完：记告警，对用户只说服务暂时不可用（任务失败时积分全部退回）。"""
+    return legacy.quota_error(
+        spec.channel,
+        what,
+        spec.id,
+        status,
+        code=QUOTA_CODE,
+        message=QUOTA_MESSAGE,
     )
 
 
@@ -508,6 +523,8 @@ def _one_image(
             busy += 1
             time.sleep(3 * busy)
             continue
+        if legacy.says_quota(response.status_code, response.text):
+            raise quota_error(spec, "image", response.status_code)  # 重发也一样
         if response.status_code >= 500 or response.status_code == 429:
             busy += 1
             time.sleep(3 * busy)
@@ -585,6 +602,9 @@ def generate_images(
                     aspect,
                 )
             results.append((cropped, url if cropped is data else None))
+        except legacy.ChannelQuota as exc:
+            error = exc
+            break  # 额度用完：剩下的几张也一样，不再发
         except EcomVideoError as exc:
             error = exc
         except Exception:

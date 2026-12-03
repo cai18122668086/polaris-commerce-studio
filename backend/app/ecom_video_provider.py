@@ -59,6 +59,52 @@ class ImageRejected(EcomVideoError):
         self.final = final
 
 
+class ChannelQuota(EcomVideoError):
+    """通道账号额度用完（主通道 403 ``insufficient_user_quota``「用户额度不足」）。
+
+    重发、重提都一样被拒，所以立即失败、不重试。对用户只说生成服务暂时不可用，
+    不提通道和余额；服务端记一条 ERROR 告警（``quota_error``）。
+    """
+
+
+QUOTA_CODE = "ECOM_VIDEO_CHANNEL_QUOTA"
+QUOTA_MESSAGE = "生成服务暂时不可用，请稍后再试。"
+_QUOTA_TOKENS = ("insufficient", "quota", "余额不足", "额度不足")
+
+
+def says_quota(status: int, text: str) -> bool:
+    """A 4xx (429 included) whose body says the channel account is out of credit."""
+    if not 400 <= status < 500:
+        return False
+    lowered = text.lower()
+    return any(token in lowered for token in _QUOTA_TOKENS)
+
+
+def quota_error(
+    channel: str,
+    what: str,
+    model: str,
+    status: int,
+    *,
+    code: str = QUOTA_CODE,
+    message: str = QUOTA_MESSAGE,
+) -> ChannelQuota:
+    """The error to raise for an exhausted channel, after logging the alert.
+
+    Logged at ERROR so it stands out: every generation on this channel fails
+    until it is topped up. Channel name only, never the key or base URL.
+    """
+    logger.error(
+        "generation channel out of quota, top up needed: channel=%s what=%s "
+        "model=%s status=%s",
+        channel,
+        what,
+        model,
+        status,
+    )
+    return ChannelQuota(code, message)
+
+
 # 网关 502/503/504：通道没接下这次提交
 GATEWAY_BUSY = {502, 503, 504}
 BUSY_MESSAGE = "视频线路繁忙，这个镜头没有提交成功，请稍后重试。"
@@ -356,6 +402,9 @@ def storyboard_image(
             busy += 1
             time.sleep(3)
             continue
+        if says_quota(response.status_code, response.text):
+            # 额度用完：重发也一样，立即失败（12-03 每镜白白重发 2–3 次）
+            raise quota_error("main", "image", upstream, response.status_code)
         if response.status_code >= 500 or response.status_code == 429:
             busy += 1
             time.sleep(3 * busy)
@@ -688,6 +737,9 @@ def submit_clip(
             response.status_code,
             response.text[:300],
         )
+        if says_quota(response.status_code, response.text):
+            # 额度用完：不自动重提，立即失败
+            raise quota_error(spec.channel, "video", model, response.status_code)
         if response.status_code in GATEWAY_BUSY or says_resubmit(response.text):
             raise SubmitBusy("ECOM_VIDEO_SUBMIT_BUSY", BUSY_MESSAGE, kind="gateway")
         if says_text_reply(response.text):
@@ -700,14 +752,6 @@ def submit_clip(
             raise EcomVideoError(
                 "ECOM_VIDEO_REFERENCE_EXPIRED",
                 "分镜图的在线地址已失效，请重出这一镜的分镜图再生成。",
-            )
-        if (
-            "insufficient" in response.text
-            or "quota" in response.text
-            or "余额不足" in response.text
-        ):
-            raise EcomVideoError(
-                "ECOM_VIDEO_CHANNEL_QUOTA", "视频线路额度不足，请联系管理员充值。"
             )
         if "model_not_found" in response.text or "无可用渠道" in response.text:
             raise EcomVideoError(

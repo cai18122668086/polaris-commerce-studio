@@ -249,6 +249,13 @@ def stage_of(
         return "failed", str(produce["error"])
     for shot in shots:
         number = shot.position + 1
+        if (shot.image_status == "failed" and _quota(shot.image_error)) or (
+            shot.video_status == "failed" and _quota(shot.video_error)
+        ):
+            return "failed", (
+                f"生成服务暂时不可用，第 {number} 个镜头没有生成成功，"
+                "这一镜的积分已退回，请稍后再试。"
+            )
         if shot.image_status == "failed":
             return "failed", (
                 f"第 {number} 个镜头的首帧图没有生成成功，这一镜的积分已退回，"
@@ -263,6 +270,11 @@ def stage_of(
         # 首帧已经有了、片段还没开始，又排在别的项目后面：是在排队，不是中断
         return "videos", None
     return "failed", "生成中断了，可以重新生成。"
+
+
+def _quota(error: str | None) -> bool:
+    """这一步是因为通道额度用完失败的（见 ``provider.ChannelQuota``）。"""
+    return error == provider.QUOTA_MESSAGE
 
 
 def queued_of(project: EcomVideoProjectRecord, stage: str) -> bool:
@@ -1009,8 +1021,12 @@ def _advance(
                 shot.image_status = "idle"
             produce.update(
                 active=False,
-                error="第 1 个镜头的首帧图没有生成成功，其余镜头没有开始。"
-                "首帧图和视频的积分已退回；配音已经配好的照常扣，"
+                error=(
+                    "生成服务暂时不可用，请稍后再试。"
+                    if _quota(first.image_error)
+                    else "第 1 个镜头的首帧图没有生成成功，其余镜头没有开始。"
+                )
+                + "首帧图和视频的积分已退回；配音已经配好的照常扣，"
                 "重新生成时不再扣配音。",
             )
             touched = [shot.id for shot in shots]
@@ -1437,6 +1453,7 @@ def draw_frame(
                 settings, prompt, references, aspect, model
             )
         except EcomVideoError as exc:
+            # 通道额度用完（ChannelQuota）不在这两类里：重发也一样，立即失败
             again = attempt == 0 and (
                 exc.code in FRAME_RETRY_CODES
                 or (isinstance(exc, provider.ImageRejected) and exc.final)

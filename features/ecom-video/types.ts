@@ -40,6 +40,8 @@ export type EcomVideoModel = Omit<Generated["EcomVideoModelOption"], "caps" | "c
   /** 登记表查不到的模型没有 caps，按只收首帧处理 */
   caps?: EcomVideoCaps | null;
   credits?: EcomVideoCredits | null;
+  /** 这个型号能出的画幅；没有或为空 = 不限 */
+  aspects?: string[];
 };
 
 export type EcomCatalog = Omit<Generated["EcomVideoCatalog"], "video_models"> & {

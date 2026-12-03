@@ -7150,7 +7150,7 @@ export interface components {
              */
             image_model: string;
             /** Images */
-            images: string[];
+            images?: string[] | null;
             /**
              * Info
              * @default
@@ -8974,6 +8974,11 @@ export interface components {
         };
         /** EcomVideoModelOption */
         EcomVideoModelOption: {
+            /**
+             * Aspects
+             * @default []
+             */
+            aspects: string[];
             caps?: components["schemas"]["EcomVideoModelCaps"] | null;
             credits?: components["schemas"]["EcomVideoModelCredits"] | null;
             /** Id */

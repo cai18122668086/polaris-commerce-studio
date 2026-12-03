@@ -5,7 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import { ArrowUpRight, ChevronDown, Film, ImagePlus, LoaderCircle, Wand2, X } from "lucide-react";
 import { type EcomCatalog, type EcomProject, type EcomScenario, type EcomVideoApi } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
-import { acceptImages, audioBlock, missingInput, modelBlock, modelLine, nearest, secondsBlock, secondsFor, secondsHint, shotCountFor, uploadFrameBlock } from "@/features/ecom-video/rules";
+import { acceptImages, aspectBlock, aspectFor, audioBlock, frameless, missingInput, modelBlock, modelLine, nearest, secondsBlock, secondsFor, secondsHint, shotCountFor, uploadFrameBlock } from "@/features/ecom-video/rules";
 import { DIGITAL_HUMAN_ROUTE } from "./sections";
 import styles from "./ecom-video.module.css";
 
@@ -97,6 +97,9 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
   const secondsReason = (item: number) => secondsBlock(model, item, models);
   const audioReason = audioBlock(model);
   const frameReason = uploadFrameBlock(model);
+  // 自由创作选了只按文字出片的型号：不收图，图片槽位换成一句说明
+  const noFrame = free && frameless(model);
+  const aspectUsed = aspectFor(model, aspect);
   const withAudio = audio && !audioReason;
   const firstFrameUsed = frameReason ? "generate" : firstFrame;
   const totals = TOTALS.filter(item => item >= seconds);
@@ -105,6 +108,7 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
 
   const addImages = (list: FileList | File[] | null) => {
     if (!list) return;
+    if (noFrame) { setFileNote(`${model?.label ?? "当前模型"} 只按文字出片，不收图片；要用图作首帧请换一个模型。`); return; }
     const { taken, note } = acceptImages(images.length, Array.from(list), maxImages);
     setFileNote(note);
     if (taken.length) setImages(current => [...current, ...taken].slice(0, maxImages));
@@ -117,16 +121,16 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
     const rest = all.filter(file => !(file === video && !free));
     if (rest.length) addImages(rest); else setFileNote("");
   };
-  const missing = missingInput({ free, images: images.length, text, reference: Boolean(reference), consent });
+  const missing = missingInput({ free, images: images.length, text, reference: Boolean(reference), consent, noImage: noFrame });
   const submit = async () => {
     if (busy || missing) return;
     setBusy(true); setError("");
     try {
       onCreated(await api.create({
         mode: free ? "single" : reference ? "benchmark" : "auto",
-        images, reference: free ? undefined : reference, name: "", info: text.trim(), extra: "",
-        aspect, shotCount: free ? 1 : shotCount, shotSeconds: seconds, videoModel: model?.id ?? "",
-        scenario: scenario?.id, firstFrame: free ? firstFrameUsed : undefined, audio: withAudio,
+        images: noFrame ? [] : images, reference: free ? undefined : reference, name: "", info: text.trim(), extra: "",
+        aspect: aspectUsed, shotCount: free ? 1 : shotCount, shotSeconds: seconds, videoModel: model?.id ?? "",
+        scenario: scenario?.id, firstFrame: free && !noFrame ? firstFrameUsed : undefined, audio: withAudio,
       }));
     } catch (reason) { setError(failureText(reason)); } finally { setBusy(false); }
   };
@@ -151,7 +155,8 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
     <div className={styles.box} data-dragging={dragging || undefined}
       onDragOver={event => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)}
       onDrop={event => { event.preventDefault(); setDragging(false); onDrop(event.dataTransfer.files); }}>
-      <div className={styles.slots}>
+      {noFrame && <p className={styles.slotNote}>{model?.label} 只按文字出片，不用放图{images.length ? "；已放的图这次不会用到" : ""}。想用图作首帧，换一个支持首帧的模型。</p>}
+      <div className={styles.slots} hidden={noFrame}>
         {previews.map((url, index) => <figure key={url} className={styles.slot}>
           <img src={url} alt={`图片 ${index + 1}`} />
           {index === 0 && <figcaption>{free ? "首帧" : "主图"}</figcaption>}
@@ -176,11 +181,11 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
       </div>
       <footer className={styles.boxFoot}>
         <div className={styles.pills}>
-          <Pill label="画幅" value={aspect}>{close => <Options items={catalog.aspects} value={aspect} render={aspectLabel} onPick={item => { setAspect(item); close(); }} />}</Pill>
+          <Pill label="画幅" value={aspectUsed} wide={catalog.aspects.some(item => aspectBlock(model, item))}>{close => <Options items={catalog.aspects} value={aspectUsed} render={aspectLabel} blocked={item => aspectBlock(model, item)} onPick={item => { setAspect(item); close(); }} />}</Pill>
           {/* 只有一个模型时不给下拉，只显示它是谁；catalog 多于一个时自动变成可选 */}
           {models.length > 1
             ? <Pill label="模型" value={model?.label ?? ""} wide>{close => <Options items={models.map(item => item.id)} value={model?.id ?? ""}
-              blocked={id => { const item = models.find(entry => entry.id === id); return item ? modelBlock(item, { firstFrame: true }) : ""; }}
+              blocked={id => { const item = models.find(entry => entry.id === id); return item && !free ? modelBlock(item, { firstFrame: true }) : ""; }}
               render={id => { const item = models.find(entry => entry.id === id); return item ? <><b className={styles.optionName}>{item.label}</b><small className={styles.optionNote}>{modelLine(item)}</small></> : id; }}
               onPick={id => { pickModel(id); close(); }} />}</Pill>
             : model && <span className={styles.pill} data-static title={modelLine(model)}><span>模型</span><b>{model.label}</b></span>}
@@ -196,7 +201,7 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
                 {secondsHint(model, segmentChoices, models) && <p className={styles.hint}>{secondsHint(model, segmentChoices, models)}</p>}
               </>}</Pill>
             </>}
-          {free && <Pill label="首帧" value={firstFrameUsed === "upload" ? "用这张图" : "AI 重新构图"} wide>{close => <>
+          {free && !noFrame && <Pill label="首帧" value={firstFrameUsed === "upload" ? "用这张图" : "AI 重新构图"} wide>{close => <>
             <Options items={["upload", "generate"] as ("upload" | "generate")[]} value={firstFrameUsed} render={item => item === "upload" ? "直接用第一张图" : "按描述重新构图"}
               blocked={item => item === "upload" ? frameReason : ""} onPick={item => { setFirstFrame(item); close(); }} />
             <p className={styles.hint}>直接用图最快；重新构图会先按描述出一张首帧（约 30 秒），商品放进描述里的场景。</p>
@@ -218,7 +223,7 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
     {fileNote && <p className={styles.createNote} role="status">{fileNote}</p>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     <p className={styles.boxNote}>{free
-      ? `一个镜头。${frameReason ? `${frameReason}。` : firstFrameUsed === "upload" ? "第一张图就是视频首帧，比例不同会补边。" : "先按描述出一张首帧，再出视频。"}`
+      ? `一个镜头。${noFrame ? "画面完全按描述生成，没有首帧图。" : frameReason ? `${frameReason}。` : firstFrameUsed === "upload" ? "第一张图就是视频首帧，比例不同会补边。" : "先按描述出一张首帧，再出视频。"}`
       : `将规划 ${shotCount} 段 × ${seconds} 秒，共约 ${shotCount * seconds} 秒。这一步只出分镜脚本，确认后再出分镜图和视频。`}
       {missing && <span> · {missing}</span>}</p>
   </section>;

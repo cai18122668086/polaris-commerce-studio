@@ -172,9 +172,26 @@ export function priceText(credits: EcomVideoModel["credits"]) {
   ].filter(Boolean).join(" + ");
 }
 
-/** 模型下拉里每一项的第二行：备注 · 可选时长 · 单价。 */
+/** 画幅写成一句：竖屏 / 横屏；catalog 没给画幅时不写。 */
+export function aspectsText(aspects: string[] | undefined) {
+  const names: Record<string, string> = { "9:16": "竖屏", "16:9": "横屏", "1:1": "方形" };
+  return (aspects ?? []).map(item => names[item] ?? item).join("、");
+}
+
+/** 模型下拉里每一项的第二行：备注 · 可选时长 · 画幅 · 单价。 */
 export const modelLine = (model: EcomVideoModel) =>
-  [model.note, `可选 ${secondsText(model.seconds)}`, priceText(model.credits)].filter(Boolean).join(" · ");
+  [model.note, `可选 ${secondsText(model.seconds)}`, aspectsText(model.aspects), priceText(model.credits)].filter(Boolean).join(" · ");
+
+/** 只按文字出片的型号（登记表标了不收首帧图）：自由创作里不用放图。 */
+export const frameless = (model: EcomVideoModel | undefined) => Boolean(model?.caps && !model.caps.first_frame);
+
+/** 这个画幅所选模型出不出；不出时说明。 */
+export const aspectBlock = (model: EcomVideoModel | undefined, aspect: string) =>
+  model?.aspects?.length && !model.aspects.includes(aspect) ? `${model.label} 不出这个画幅` : "";
+
+/** 换模型后画幅要不要跟着变：所选画幅新模型不出时取它的第一个。 */
+export const aspectFor = (model: EcomVideoModel | undefined, current: string) =>
+  aspectBlock(model, current) ? model!.aspects![0] : current;
 
 /** 这个时长所选模型有没有；没有时说明，并指出哪些模型有。 */
 export function secondsBlock(model: EcomVideoModel | undefined, seconds: number, models: EcomVideoModel[]) {
@@ -241,8 +258,8 @@ export function nearest(items: number[], wanted: number) {
 export const shotCountFor = (target: number, segment: number, maxShots: number) => Math.max(1, Math.min(maxShots, Math.round(target / segment)));
 
 /** 生成按钮为什么还不能点；空串表示可以提交。 */
-export function missingInput({ free, images, text, reference, consent }: { free: boolean; images: number; text: string; reference: boolean; consent: boolean }) {
-  if (!images) return free ? "先放一张图" : "先上传商品图";
+export function missingInput({ free, images, text, reference, consent, noImage }: { free: boolean; images: number; text: string; reference: boolean; consent: boolean; /** 所选模型只按文字出片，不用图 */ noImage?: boolean }) {
+  if (!images && !(free && noImage)) return free ? "先放一张图" : "先上传商品图";
   if (!text.trim()) return "写一句想要的画面";
   if (reference && !consent) return "先勾选参考视频的授权确认";
   return "";

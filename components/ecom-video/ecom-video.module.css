@@ -376,9 +376,12 @@ a.fnItem:hover { background: var(--soft); }
 .talkFields label:focus-within { outline: 0; }
 .talkFields label > span { padding-top: 2px; color: var(--muted); font-size: 13px; }
 .page .talkFields input, .page .talkFields textarea { padding: 0; border: 0; border-radius: 0; background: transparent; font-size: 15px; line-height: 1.7; }
-.voices { min-width: 190px; }
-.voiceRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px; }
-.voiceRow button + button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; }
+/* 选音色的按钮（成片页左栏）：外形和同一栏的下拉框一致，点开是口播那边的选择声音弹窗 */
+.page .voicePick { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-width: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); text-align: left; transition: border-color .15s; }
+.page .voicePick:hover:not(:disabled) { border-color: rgb(30 28 24 / 30%); }
+.page .voicePick:disabled { cursor: default; color: var(--muted); }
+.voicePick b { min-width: 0; overflow: hidden; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.voicePick svg { flex: none; color: var(--faint); }
 
 .talkScene { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; }
 .talkScene .linkButton { padding: 0; font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; }

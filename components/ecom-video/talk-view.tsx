@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CircleAlert, Download, LoaderCircle, RefreshCw } from "lucide-react";
+import { ChevronDown, CircleAlert, Download, LoaderCircle, RefreshCw } from "lucide-react";
 import type { EcomCatalog, EcomProject, EcomVideoApi, TalkQuote } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
-import { fitNotice, optionsWithCurrent, quoteDetail, quoteLabel, shotFailed, shotWorking, talkBusy, talkClipMuted, talkFailure, talkGroups, talkShotNote, talkShotQueue, talkShotStatus, talkSilent, talkSteps, talkView, talkWait, voiceName, type TalkGroup, type TalkStepKey, type TalkView as TalkViewState } from "@/features/ecom-video/rules";
+import { fitNotice, quoteDetail, quoteLabel, shotFailed, shotWorking, talkBusy, talkClipMuted, talkFailure, talkGroups, talkShotNote, talkShotQueue, talkShotStatus, talkSilent, talkSteps, talkView, talkWait, voiceName, type TalkGroup, type TalkStepKey, type TalkView as TalkViewState } from "@/features/ecom-video/rules";
 import { useWaitClock } from "@/features/ecom-video/wait-clock";
 import { ConfirmDock, SceneGroup, ScriptPanel } from "./talk-script";
+import { useVoiceChoice } from "./voice-choice";
 import styles from "./ecom-video.module.css";
 
 const pad = (value: number) => String(value).padStart(2, "0");
@@ -77,9 +78,11 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
   const shots = project.shots;
   const failure = talkFailure(project);
   const steps = talkSteps(project);
-  const voices = catalog.voices ?? [];
+  // 音色和数字人口播同一套（系统音色库 + 我的克隆音色）
+  const voiceChoice = useVoiceChoice({ workspaceId: api.workspaceId, fallback: catalog.voices, value: script?.voice ?? "", onPick: id => pickVoice(id) });
+  const voices = voiceChoice.voices;
 
-  // 所需积分：确认稿时、以及整次生成要重来时读；改了句子或配音后重读
+  // 所需积分：确认稿时、以及整次生成要重来时读；改了句子或音色后重读
   // 镜头失败在那个镜头上重试；没有哪个镜头是失败的（比如生成中断）就整次接着做
   const shotToRetry = shots.some(item => !shotWorking(item) && shotFailed(item));
   const restart = view === "failed" && (failure?.step === "voice" || failure?.step === "produce" || (failure?.step !== "compose" && !shotToRetry));
@@ -128,20 +131,19 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
           <ScriptPanel project={project} script={script} editable={view === "confirm"} onSaveLine={(index, text) => api.talkLine(project.id, index, text).then(setProject)}
             onSaveAction={(index, action) => api.talkAction(project.id, index, action).then(setProject)} />
           {!silent && <section className={styles.group}>
-            <h3>配音和字幕</h3>
-            <div className={styles.row}><span>配音</span>
-              <select value={script.voice} aria-label="配音" disabled={!settable} onChange={event => pickVoice(event.target.value)}>
-                {optionsWithCurrent(voices.map(item => ({ id: item.id, label: item.name })), script.voice).map(item => <option key={item.id} value={item.id} disabled={item.retired}>{item.label}</option>)}
-              </select></div>
+            <h3>音色和字幕</h3>
+            <div className={styles.row}><span>音色</span>
+              <button type="button" className={styles.voicePick} aria-haspopup="dialog" aria-label="音色" disabled={!settable} onClick={voiceChoice.open}><b>{voiceChoice.name}</b><ChevronDown size={14} /></button></div>
             <div className={styles.switchRow}>
               <div><strong>字幕</strong><p className={styles.hint} id={`talk-subtitles-${project.id}`}>按口播逐句显示在画面下方。</p></div>
               <button type="button" role="switch" aria-checked={script.subtitles} aria-label="字幕" aria-describedby={`talk-subtitles-${project.id}`} className={styles.switch}
                 disabled={!settable} onClick={() => run("subtitles", () => api.talkSettings(project.id, { subtitles: !script.subtitles }))}><span /></button>
             </div>
-            {view === "ready" && <p className={styles.hint}>换配音会重新配音并重新合成，按配音计一次积分，镜头视频不重出。开关字幕只重新合成，不扣积分。</p>}
+            {view === "ready" && <p className={styles.hint}>换音色会重新配音并重新合成，按配音计一次积分，镜头视频不重出。开关字幕只重新合成，不扣积分。</p>}
           </section>}
         </>}
       </div>
+      {voiceChoice.dialog}
     </aside>
 
     <section className={styles.canvas} style={{ ["--tile" as string]: "206px" }}>

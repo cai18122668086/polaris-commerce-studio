@@ -426,8 +426,10 @@ export function lineBlock(text: string) {
 }
 
 /** 还能不能重写：后端给了剩余次数且为 0 时不能（后端不给时，超限由接口返回中文提示）。 */
-export const rewriteBlock = (script: Pick<TalkScript, "rewrites_left"> | null | undefined) =>
-  script?.rewrites_left === 0 ? `这个项目已经重写 ${TALK_REWRITE_LIMIT} 次，不能再重写了。可以直接改句子。` : "";
+export const rewriteBlock = (script: Pick<TalkScript, "rewrites_left" | "silent"> | null | undefined) =>
+  script?.rewrites_left !== 0 ? "" : script.silent
+    ? `这个项目已经重新设计 ${TALK_REWRITE_LIMIT} 次，不能再重新设计了。可以直接改画面说明。`
+    : `这个项目已经重写 ${TALK_REWRITE_LIMIT} 次，不能再重写了。可以直接改句子。`;
 
 export type TalkGroup = { index: number; shot?: EcomShot; kind: string; scale: string; lines: TalkLine[] };
 
@@ -492,7 +494,10 @@ export function talkFailure(project: TalkProject): TalkFailure | null {
         : project.shots.some(item => item.image_status === "failed") ? "frames"
           : !voiced ? "voice" : "produce");
   const reason = produce.error?.trim() || (step === "compose" ? project.final_error?.trim() : "") || "这一步没有拿到结果，可以重试。";
-  return { step, title: TALK_FAIL_TITLE[step], reason };
+  // 首帧和视频各有镜头失败时，标题不单说其中一种
+  const mixed = (step === "frames" || step === "videos")
+    && project.shots.some(item => item.image_status === "failed") && project.shots.some(item => item.video_status === "failed");
+  return { step, title: mixed ? "有镜头没有做出来" : TALK_FAIL_TITLE[step], reason };
 }
 
 /**

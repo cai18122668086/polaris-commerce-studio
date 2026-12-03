@@ -161,7 +161,7 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
         {view === "confirm" && script?.dense_text && <p className={styles.talkTip}><CircleAlert size={14} />这类包装上的小字可能走样，效果会差一档。</p>}
         {view === "producing" && <p className={styles.talkTip} role="status"><LoaderCircle size={14} className={styles.spin} />{talkWait(produce, elapsed)}</p>}
         {view === "failed" && failure && <div className={`${styles.notice} ${styles.talkNotice}`} role="alert">
-          <div><strong data-warn>{failure.title}</strong><p>{failure.reason} {REFUND_NOTE}{shotToRetry && failure.step !== "compose" ? "在下面失败的镜头上重试，做完会自动接着合成。" : ""}</p></div>
+          <div><strong data-warn>{failure.title}</strong><p>{failure.reason}{failure.reason.includes("退回") ? "" : ` ${REFUND_NOTE}`}{shotToRetry && failure.step !== "compose" ? " 在下面失败的镜头上重试，做完会自动接着合成。" : ""}</p></div>
           {restart && (quoteFailed && !quote
             ? <button type="button" className={styles.secondary} disabled={Boolean(pending)} onClick={() => setQuoteTry(value => value + 1)}>重新读取积分</button>
             : <button type="button" className={styles.secondary} disabled={Boolean(pending) || !quote} title={quoteDetail(quote) || undefined} onClick={() => run("produce", () => api.talkProduce(project.id))}>{quoteLabel(quote, "重新生成")}</button>)}

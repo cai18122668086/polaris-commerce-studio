@@ -96,11 +96,13 @@ export function ScriptPanel({ project, script, editable, onSaveLine, onSaveActio
 
 /** 左栏 · 品类和场景：品类只读；场景可以换一个（口播稿跟着重写）。 */
 export function SceneGroup({ script, editable, busy, onChangeScene }: { script: TalkScript; editable: boolean; busy: boolean; onChangeScene: () => void }) {
+  // 换场景也算一次重写：次数用完时和「重写一版」一样不能点
+  const block = rewriteBlock(script);
   return <section className={styles.group}>
     <h3>品类和场景</h3>
     <div className={styles.row}><span>品类</span><span className={styles.fixed}>{script.category || "没有认出来"}</span></div>
     <div className={styles.row}><span>场景</span><span className={styles.talkScene}><span className={styles.fixed}>{script.scene.name}</span>
-      {editable && script.scene.can_change && <button type="button" className={styles.linkButton} disabled={busy} title={script.silent ? "换一个场景，镜头会按新场景重新设计" : "换一个场景，口播稿会按新场景重写"} onClick={onChangeScene}>换场景</button>}</span></div>
+      {editable && script.scene.can_change && <button type="button" className={styles.linkButton} disabled={busy || Boolean(block)} title={block || (script.silent ? "换一个场景，镜头会按新场景重新设计" : "换一个场景，口播稿会按新场景重写")} onClick={onChangeScene}>换场景</button>}</span></div>
     {script.scene.text && <p className={styles.hint}>{script.scene.text}</p>}
   </section>;
 }
@@ -113,7 +115,7 @@ export function ConfirmDock({ script, quote, quoteFailed, pending, error, onRewr
   const block = rewriteBlock(script);
   const silent = Boolean(script.silent);
   // 按钮上的积分是上限：旁边说明按实际用量结算
-  const note = error ? "" : block ? `已重写 ${TALK_REWRITE_LIMIT} 次，可以直接改${silent ? "画面说明" : "句子"}` : quoteFailed ? "所需积分没有读出来" : QUOTE_NOTE;
+  const note = error ? "" : block ? (silent ? `已重新设计 ${TALK_REWRITE_LIMIT} 次，可以直接改画面说明` : `已重写 ${TALK_REWRITE_LIMIT} 次，可以直接改句子`) : quoteFailed ? "所需积分没有读出来" : QUOTE_NOTE;
   return <div className={styles.dock}>
     {error && <p role="alert" className={styles.error} title={error}>{error}</p>}
     {note && <span className={styles.dockNote}>{note}</span>}

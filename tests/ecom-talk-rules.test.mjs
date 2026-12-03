@@ -89,6 +89,9 @@ test("重写：后端给了剩余 0 次才拦，不给时不拦", () => {
   assert.equal(rewriteBlock(script()), "");
   assert.equal(rewriteBlock(script({ rewrites_left: 3 })), "");
   assert.match(rewriteBlock(script({ rewrites_left: 0 })), /已经重写 10 次/);
+  // 不加配音的片子按钮叫「重新设计」，改的是画面说明
+  assert.match(rewriteBlock(script({ rewrites_left: 0, silent: true })), /已经重新设计 10 次.*画面说明/);
+  assert.doesNotMatch(rewriteBlock(script({ rewrites_left: 0, silent: true })), /句子/);
   assert.equal(rewriteBlock(null), "");
 });
 
@@ -141,6 +144,10 @@ test("失败在哪一步：后端给了就用，否则按镜头、成片、配�
   assert.equal(talkFailure(project({ produce: produce("failed"), script: voiced() })).step, "produce");
   assert.equal(talkFailure(project({ produce: produce("failed", { failed_stage: "compose" }) })).step, "compose");
   assert.match(talkFailure(project({ produce: produce("failed") })).reason, /可以重试/);
+  // 首帧和视频各有镜头失败：标题不单说其中一种；只有一种失败时照旧
+  const both = [shot({ image_status: "failed" }), shot({ image_status: "ready", video_status: "failed" })];
+  assert.equal(talkFailure(project({ produce: produce("failed", { failed_stage: "frames" }), script: voiced(), shots: both })).title, "有镜头没有做出来");
+  assert.equal(talkFailure(project({ produce: produce("failed", { failed_stage: "frames" }), script: voiced(), shots: [shot({ image_status: "failed" })] })).title, "有首帧图没出来");
 });
 
 test("镜头卡片状态", () => {

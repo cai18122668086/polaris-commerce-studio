@@ -489,7 +489,7 @@ def test_prompts_carry_the_five_planning_rules():
     assert "不转动、不倾斜、不翻面" in first and "每一个字保持原样" in first
     assert "画面不要静止" in first
     last = scripts.beat_prompt({**script, "dense_text": False}, 3, 8)
-    assert "第 0 秒手就已经在动" not in last and "结束时手停稳" in last
+    assert "第 0 秒手就已经在动" not in last and "结束时手停在原来的位置" in last
     assert "不转动、不倾斜、不翻面" in last and "每一个字保持原样" not in last
     # 修复轮：不转动的硬规则每一镜都带，放在动作之前（靠前），结尾再说一次
     assert "换个角度" in system and "侧过来" in system and "转一圈" in system
@@ -571,7 +571,8 @@ def test_use_scene_shot_may_touch_point_and_steady(action):
 
 def test_prompts_keep_the_product_the_same_when_the_scene_changes():
     system = scripts.system_prompt(30)
-    assert "整个镜头都不离开原位" in system and "不换手、不松开重新抓" in system
+    assert "整个镜头都不离开原位" in system and "换手、松开重新抓" in system
+    assert "同一只手、同一种握法" in system
     script = scripts._assemble(
         make_script(1),
         160,
@@ -940,3 +941,93 @@ def test_old_project_endpoints_refuse_talk_projects(talk):
     ).json()
     assert client.post(root + f"/projects/{other['id']}/produce").status_code == 422
     assert client.get(root + f"/projects/{other['id']}/quote").status_code == 422
+
+
+# ---------------------------------------------- 打磨二轮：手持镜头片尾走样
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        "右手把杯子举起来给镜头看",
+        "把杯子放下再拿起",
+        "换手握住杯身",
+        "松开重新抓住杯身",
+        "把杯子摆正",
+        "双手扶稳，商品正面朝镜头停在画面中央",
+        "右手抬高杯子",
+    ],
+)
+def test_a_held_shot_may_not_lift_put_down_or_regrip(action):
+    """耳机第 4 镜、保温杯第 2 镜都是从这类收尾动作开始被重画的。"""
+    script = make_script()
+    script["shots"][0]["lines"][1]["action"] = action
+    problems = scripts.script_problems(script, 30)[1]
+    assert any("镜头 1 是手拿着商品的镜头" in p for p in problems), problems
+    # 最后一镜同样查
+    script = make_script()
+    script["shots"][3]["lines"][1]["action"] = action
+    assert any(
+        "镜头 4 是手拿着商品的镜头" in p for p in scripts.script_problems(script, 30)[1]
+    )
+
+
+def test_changing_to_both_hands_in_the_middle_of_a_held_shot_is_sent_back():
+    script = make_script()
+    script["shots"][0]["lines"][0]["action"] = "右手握住杯身，左手指向杯盖"
+    script["shots"][0]["lines"][1]["action"] = "双手扶稳杯子"
+    assert any(
+        "中途从单手换成了双手" in p for p in scripts.script_problems(script, 30)[1]
+    )
+    # 从头到尾都是双手是可以的
+    script["shots"][0]["lines"][0]["action"] = "双手托住杯身"
+    assert scripts.script_problems(script, 30)[1] == []
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        "左手握住杯身不动，右手轻指提手",
+        "右手指尖轻点杯盖",
+        "右手指腹沿杯身慢慢滑过",
+        "右手轻捏杯盖边缘",
+        "握位不变，右手轻按杯身",
+    ],
+)
+def test_small_in_place_actions_pass_in_a_held_shot(action):
+    script = make_script()
+    for position in (0, 1, 3):
+        script["shots"][position]["lines"][1]["action"] = action
+    assert scripts.script_problems(script, 30)[1] == []
+
+
+def test_held_shots_keep_one_grip_to_the_last_frame_in_the_video_prompt():
+    system = scripts.system_prompt(30)
+    # 原来的规则让最后一句「停在画面中央」，模型会在片尾重新摆一次商品
+    assert "商品正面朝镜头停在画面中央。" not in system
+    assert "不要写把商品摆正、举起、挪到画面中央" in system
+    assert "指（指尖指向某个部位）、轻点、沿表面慢慢滑过、轻捏或轻按" in system
+    script = scripts._assemble(
+        make_script(1),
+        160,
+        target=30,
+        category="厨具餐具",
+        dense=False,
+        pick=scripts.pick_scene(builtin(), "厨具餐具", []),
+    )
+    for line, (start, end) in zip(
+        script["lines"], [(0, 3.7), (3.82, 7.52)] * 4, strict=True
+    ):
+        line.update(start=start, end=end)
+    assert "同一个握持姿势" in scripts.HOLD and "最后一两秒也一样" in scripts.HOLD
+    kinds = [spec["kind"] for spec in script["shots"]]
+    for index, kind in enumerate(kinds):
+        prompt = scripts.beat_prompt(script, index, 8)
+        if kind == "使用场景":
+            assert scripts.STAY in prompt and scripts.HOLD not in prompt
+            assert scripts.KEEP_ON not in prompt
+            continue
+        assert scripts.HOLD in prompt
+        last = index == len(kinds) - 1
+        assert (scripts.REST in prompt) == last
+        assert (scripts.KEEP_ON in prompt) == (not last)

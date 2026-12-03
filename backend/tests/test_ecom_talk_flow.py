@@ -304,6 +304,9 @@ def test_failed_first_frame_stops_the_stage_and_refunds_the_rest(
     body = produce(client, root, pid).json()
     assert body["produce"]["stage"] == "failed"
     assert "第 1 个镜头的首帧图没有生成成功" in body["produce"]["error"]
+    # 提示和实际一致：退的是首帧图和视频，配音照常扣；不说「积分已退回」
+    assert "首帧图和视频的积分已退回" in body["produce"]["error"]
+    assert "不再扣配音" in body["produce"]["error"]
     assert [s["image_status"] for s in body["shots"]] == ["failed"] + ["idle"] * 3
     assert {s["video_status"] for s in body["shots"]} == {"idle"}
     # 只花了配音；其余全部退回

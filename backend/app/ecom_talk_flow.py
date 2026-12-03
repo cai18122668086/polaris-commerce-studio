@@ -993,13 +993,15 @@ def _advance(
             if shot.image_status == "running" and shot.image_started_at is None
         ]
         if first.image_status == "failed" and waiting:
-            # 第 1 镜失败：其余镜头不开始，整个阶段停住，预扣全部退回
+            # 第 1 镜失败：其余镜头不开始，整个阶段停住。首帧和视频的预扣退回；
+            # 配音已经做了（或正在做），照常结算，重新生成时不再配、不再扣
             for shot in waiting:
                 shot.image_status = "idle"
             produce.update(
                 active=False,
                 error="第 1 个镜头的首帧图没有生成成功，其余镜头没有开始。"
-                "积分已退回，可以重新生成。",
+                "首帧图和视频的积分已退回；配音已经配好的照常扣，"
+                "重新生成时不再扣配音。",
             )
             touched = [shot.id for shot in shots]
         # ---- 视频：配音和首帧都好了、片段是空的，就交给引擎

@@ -19988,6 +19988,17 @@
             "title": "Category",
             "type": "string"
           },
+          "cover_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Url"
+          },
           "description": {
             "title": "Description",
             "type": "string"

@@ -215,6 +215,7 @@ def test_concurrent_templates_select_one_complete_shared_plan(tmp_path):
 
 
 def test_all_installed_website_styles_have_a_distinct_readable_recording_surface():
+    from app.bihuo_suite.kaipai.fonts import style_number
     from app.bihuo_suite.registry import definitions
     from app.video_editing_apple_pipeline import TEMPLATE_ID
     from app.video_editing_template_styles import PUBLIC_TEMPLATE_IDS
@@ -223,7 +224,13 @@ def test_all_installed_website_styles_have_a_distinct_readable_recording_surface
     ids = [
         TEMPLATE_ID,
         *PUBLIC_TEMPLATE_IDS,
-        *(tid for tid, meta in definitions().items() if meta.get("enabled", True)),
+        *(
+            tid
+            for tid, meta in definitions().items()
+            if meta.get("enabled", True)
+            and style_number(tid) is None
+            and tid != "jinju-01"
+        ),
     ]
     names = set()
     for template_id in ids:

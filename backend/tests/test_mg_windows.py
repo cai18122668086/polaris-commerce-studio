@@ -52,7 +52,9 @@ def _plan(**sections):
     return {"resolved_plan": base}
 
 
-def test_every_suite_template_and_apple_is_declared():
+def test_suite_mg_policies_cover_supported_templates():
+    from app.bihuo_suite.kaipai.fonts import contract
+
     assert len(windows.BIHUO_TEMPLATES) == 25
     catalog = json.loads(
         (Path(windows.__file__).parents[1] / "bihuo_suite/catalog.json").read_text(
@@ -60,7 +62,13 @@ def test_every_suite_template_and_apple_is_declared():
         )
     )
     enabled = {row["id"] for row in catalog["templates"] if row.get("enabled", True)}
-    assert enabled <= set(windows.TEMPLATE_POLICIES)
+    # 开拍人像和金句口播自带整片画面，不接图文动效。
+    portraits = set(contract()["styles"]) | {"jinju-01"}
+    assert set(windows.BIHUO_TEMPLATES) | portraits == enabled
+    assert set(windows.TEMPLATE_POLICIES) == (enabled - portraits) | {
+        windows.APPLE_TEMPLATE
+    }
+    assert all(not template_supported(template_id) for template_id in portraits)
     assert windows.APPLE_TEMPLATE in MG_TEMPLATES
     assert template_supported("bihuo-04-v1") and template_supported("apple-minimal-v1")
     assert not template_supported("rotation-cards-v1")

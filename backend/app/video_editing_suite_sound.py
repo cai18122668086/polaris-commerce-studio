@@ -38,6 +38,13 @@ def enhance_suite_sound(
     tutorial_clock: dict | None = None,
 ) -> tuple[Path, dict]:
     template_id = payload.get("template_id")
+    from .bihuo_suite.kaipai.fonts import style_number
+
+    if isinstance(template_id, str) and style_number(template_id) is not None:
+        return base, {"family": "kaipai", "events": []}
+    if template_id == "jinju-01":
+        # 金句口播 mixes its own sounds and music bed while rendering.
+        return base, {"family": "jinju", "events": []}
     cfg = payload.get("config", payload)
     if template_id in SUITE_FAMILIES:
         family = SUITE_FAMILIES[template_id]

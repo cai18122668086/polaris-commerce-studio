@@ -1,6 +1,7 @@
 /** User-facing labels only. IDs and immutable native fields stay in API payloads. */
 // One user-facing identity per template: a single name, exactly one collection, one short detail.
 export const TEMPLATE_COLLECTIONS = [
+  { name: "开拍系列", hint: "按开拍样片校准的字幕、标题和人物画面" },
   { name: "卡片讲解", hint: "白底卡片排版，适合清单、步骤和知识点讲解" },
   { name: "新闻资讯", hint: "深色光框与信息卡，适合资讯、热点和观点解读" },
   { name: "人物出镜", hint: "人物占主画面配大字，适合口播和观点表达" },
@@ -23,6 +24,7 @@ const entries: Record<string, [TemplateCollection, string, string]> = {
   "bihuo-28-v1": ["新闻资讯", "紫夜斜卡", "倾斜资料 · 人物角窗"],
   "bihuo-33-v1": ["新闻资讯", "霓虹光框", "深色网格 · 人物越框"],
 
+  "jinju-01": ["人物出镜", "金句口播", "金色重点 · 序号要点"],
   "presenter-openings-v1": ["人物出镜", "人物亮相", "全屏开场 · 大字标题"],
   "bihuo-34-v1": ["人物出镜", "黑底黄字", "大字重点 · 适合短句"],
   "bihuo-36-v1": ["人物出镜", "居中字幕", "人物全屏 · 字幕接力"],
@@ -39,6 +41,7 @@ const entries: Record<string, [TemplateCollection, string, string]> = {
   "rotation-cards-v1": ["商品图文", "三图轮换", "纵深叠放 · 逐张呈现"],
   "azl-panels-v1": ["商品图文", "杂志多格", "图文分区 · 素材换位"],
   "combo-goods-v1": ["商品图文", "好物种草", "素材放大 · 重点字幕"],
+  "combo-ganhuo-v1": ["商品图文", "干货拆解", "讲框架 · 摆证据"],
 
   "bihuo-09-v1": ["彩色主题", "古卷纸纹", "米黄底色 · 重点便签"],
   "bihuo-13-v1": ["彩色主题", "薄荷双窗", "薄荷底色 · 上下分区"],
@@ -62,6 +65,7 @@ const hidden = new Set<string>([
 ]);
 
 const fallbackCollection: Record<string, TemplateCollection> = {
+  开拍系列: "开拍系列",
   知识口播: "卡片讲解", 应用窗口: "卡片讲解", 文字动效: "卡片讲解", 实景教程: "卡片讲解",
   资讯解读: "新闻资讯", 新闻解读: "新闻资讯",
   口播模板: "人物出镜", 人物场景: "人物出镜", 观点叙事: "人物出镜",

@@ -247,6 +247,11 @@ def repair_unified_beats(
                     (a.asset_id for a in beat.native_media if a.asset_id in live_ids),
                     None,
                 )
+                if presenter is None and len(live_ids) == 1:
+                    # A text-only scene (the number chapter card) binds no media
+                    # at all. The plain presenter beat still plays the one
+                    # narration video of this episode.
+                    presenter = next(iter(live_ids))
             if presenter is None:
                 return raw, []
             changed["beats"][i] = _plain_beat(changed["beats"][i], presenter)

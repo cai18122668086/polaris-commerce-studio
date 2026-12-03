@@ -619,6 +619,198 @@
       ],
       "requires_foreground": false,
       "enabled": true
+    },
+    {
+      "id": "kaipai-01",
+      "bundle": "kaipai-01",
+      "index": 101,
+      "name": "酒红双语错位",
+      "category": "开拍系列",
+      "description": "适合需要双语说明的口播。酒红题头、细字英译和左右错开的两行中文，按词接力。",
+      "visual_features": [
+        "酒红引题",
+        "左右错位接力"
+      ],
+      "capabilities": [
+        "images",
+        "title",
+        "cover",
+        "reference_script",
+        "subtitle"
+      ],
+      "requires_foreground": false,
+      "enabled": true
+    },
+    {
+      "id": "kaipai-02",
+      "bundle": "kaipai-02",
+      "index": 102,
+      "name": "银白浮雕双语",
+      "category": "开拍系列",
+      "description": "适合术语讲解和产品介绍。银白大字提炼术语，浅黄关键词和英译留在下方。",
+      "visual_features": [
+        "银白引题",
+        "大字与正文分层"
+      ],
+      "capabilities": [
+        "images",
+        "title",
+        "cover",
+        "reference_script",
+        "subtitle"
+      ],
+      "requires_foreground": false,
+      "enabled": true
+    },
+    {
+      "id": "kaipai-03",
+      "bundle": "kaipai-03",
+      "index": 103,
+      "name": "浅绿章节缩窗",
+      "category": "开拍系列",
+      "description": "适合教程和步骤拆解。右上章标维持阅读方向，关键步骤切入浅绿人物内窗。",
+      "visual_features": [
+        "双色引题",
+        "切到章节内窗"
+      ],
+      "capabilities": [
+        "images",
+        "title",
+        "cover",
+        "reference_script",
+        "subtitle",
+        "name_card"
+      ],
+      "requires_foreground": false,
+      "enabled": true
+    },
+    {
+      "id": "kaipai-04",
+      "bundle": "kaipai-04",
+      "index": 104,
+      "name": "黄黑综艺弹字",
+      "category": "开拍系列",
+      "description": "适合节奏轻快的口播。平时用白字，步骤和结论用带深描边的黄字弹出。",
+      "visual_features": [
+        "白色口播正文",
+        "黄色花字弹出",
+        "总结花字"
+      ],
+      "capabilities": [
+        "images",
+        "title",
+        "cover",
+        "reference_script",
+        "subtitle"
+      ],
+      "requires_foreground": false,
+      "enabled": true
+    },
+    {
+      "id": "kaipai-05",
+      "bundle": "kaipai-05",
+      "index": 105,
+      "name": "斜宋白字轻聚光",
+      "category": "开拍系列",
+      "description": "适合经验分享和总结。常驻白色题头，重点用斜字接力，结论段收紧到软聚光。",
+      "visual_features": [
+        "白色题头常驻",
+        "结论进入软聚光"
+      ],
+      "capabilities": [
+        "images",
+        "title",
+        "cover",
+        "reference_script",
+        "subtitle",
+        "name_card"
+      ],
+      "requires_foreground": false,
+      "enabled": true
+    },
+    {
+      "id": "kaipai-06",
+      "bundle": "kaipai-06",
+      "index": 106,
+      "name": "红青工业网格",
+      "category": "开拍系列",
+      "description": "适合术语密集的实操讲解。红字拉出小节，青白字幕接力，步骤切进工业网格内窗。",
+      "visual_features": [
+        "红字与青白字幕",
+        "切入网格内窗"
+      ],
+      "capabilities": [
+        "images",
+        "title",
+        "cover",
+        "reference_script",
+        "subtitle",
+        "name_card"
+      ],
+      "requires_foreground": false,
+      "enabled": true
+    },
+    {
+      "id": "kaipai-07",
+      "bundle": "kaipai-07",
+      "index": 107,
+      "name": "黑底圆窗聚光",
+      "category": "开拍系列",
+      "description": "适合需要分隔段落的口播。硬切圆窗短停，再切回全幅或接入柔光聚焦。",
+      "visual_features": [
+        "硬切黑底圆窗",
+        "切回并接软聚光"
+      ],
+      "capabilities": [
+        "images",
+        "title",
+        "cover",
+        "reference_script",
+        "subtitle"
+      ],
+      "requires_foreground": false,
+      "enabled": true
+    },
+    {
+      "id": "kaipai-08",
+      "bundle": "kaipai-08",
+      "index": 108,
+      "name": "黄签切半裂字",
+      "category": "开拍系列",
+      "description": "适合强调一句结论。大白字先完整读出，再上下分开，让中间的黄字接管。",
+      "visual_features": [
+        "白字完整读出",
+        "切半后黄字接管"
+      ],
+      "capabilities": [
+        "images",
+        "title",
+        "cover",
+        "reference_script"
+      ],
+      "requires_foreground": false,
+      "enabled": true
+    },
+    {
+      "id": "jinju-01",
+      "bundle": "jinju-01",
+      "index": 201,
+      "name": "金句口播",
+      "category": "口播模板",
+      "description": "适合观点、干货类口播。人物全屏，衬线白字字幕配金色重点词，开场大标题、序号要点、镜头推近，说到素材时全屏切图。",
+      "visual_features": [
+        "金色重点词",
+        "序号要点与镜头推近"
+      ],
+      "capabilities": [
+        "images",
+        "title",
+        "subtitle",
+        "cover",
+        "reference_script"
+      ],
+      "requires_foreground": false,
+      "enabled": true
     }
   ]
 }

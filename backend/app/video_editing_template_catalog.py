@@ -38,6 +38,7 @@ class TemplateCatalogCard(StrictVideoModel):
     capabilities: list[str] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
+    cover_url: str | None = Field(default=None, exclude_if=lambda value: value is None)
     id: str
     version: str
     name: str
@@ -111,12 +112,15 @@ def example_file(
     """Only explicitly installed, hash-bound examples may cross project boundaries."""
     try:
         directory = settings.video_editing_template_examples_dir
-        if directory is None or kind not in {"video", "poster"}:
+        suffixes = {"video": ".mp4", "poster": ".jpg", "cover": ".webp"}
+        if directory is None or kind not in suffixes:
             raise ValueError("No installed example")
         root = directory.resolve()
         manifest_path = root / "manifest.json"
         manifest = _example_manifest(manifest_path, _file_revision(manifest_path))
-        if collection not in {"examples", "style_previews"}:
+        if collection not in {"examples", "style_previews", "covers"} or (
+            (kind == "cover") != (collection == "covers")
+        ):
             raise ValueError("Invalid media collection")
         entry = manifest[collection][template_id]
         relative = Path(entry[kind]["file"])
@@ -127,7 +131,7 @@ def example_file(
             or not path.is_file()
         ):
             raise ValueError("Invalid example path")
-        if path.suffix.lower() != (".mp4" if kind == "video" else ".jpg"):
+        if path.suffix.lower() != suffixes[kind]:
             raise ValueError("Invalid example media")
         # The installed store is read-only. Reuse verification only while the
         # exact file revision is unchanged; ownership/path checks run every time.
@@ -316,4 +320,14 @@ def template_catalog(settings: Settings, workspace_id: str) -> list[dict]:
         except (ApiError, KeyError, ValueError):
             pass
         cards.append(TemplateCatalogCard.model_validate(card).model_dump())
-    return cards
+    for card in cards:
+        try:
+            entry, _ = example_file(settings, card["id"], "cover", collection="covers")
+        except ApiError:
+            continue
+        card["cover_url"] = (
+            f"/api/v1/video-studio/workspaces/{workspace_id}"
+            f"/editing-template-catalog/{card['id']}/example/cover"
+            f"?v={entry['cover']['sha256'][:16]}"
+        )
+    return sorted(cards, key=lambda card: card["category"] != "开拍系列")

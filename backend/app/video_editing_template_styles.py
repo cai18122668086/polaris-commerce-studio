@@ -117,6 +117,14 @@ STYLES = {
         "建议 2–3 张商品或使用场景图（可选）；无图时只用文字与人物动效",
         "images",
     ),
+    "combo-ganhuo-v1": _style(
+        "干货拆解",
+        "组合动效",
+        " ".join(COMBO_DEFINITIONS["combo-ganhuo-v1"][1]),
+        "文字接管讲框架 / 资料放大摆证据 / 暗角收束 / 单行无标点字幕",
+        "建议 2–4 张聊天记录、主页或数据截图（可选）；无图时只用文字与人物动效",
+        "images",
+    ),
 }
 
 # Product choices are deliberately smaller than the engine combination catalog.

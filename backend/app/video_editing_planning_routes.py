@@ -91,20 +91,30 @@ def list_template_catalog(request: Request, workspace: VideoWorkspace) -> list[d
 def get_template_example(
     template_id: str, kind: str, request: Request, workspace: VideoWorkspace
 ) -> FileResponse:
+    from .bihuo_suite.kaipai.fonts import ready as kaipai_ready
     from .bihuo_suite.registry import available as bihuo_available
 
     if (
         template_id != APPLE_TEMPLATE_ID
-        and not bihuo_available(template_id)
+        and not (bihuo_available(template_id) and kaipai_ready(template_id))
         and template_id not in {item["id"] for item in overlay_templates()}
     ):
         raise ApiError(
             404, "EDITING_TEMPLATE_EXAMPLE_UNAVAILABLE", "此模板的示例暂不可用。"
         )
-    _, path = example_file(enabled(request), template_id, kind)
+    _, path = example_file(
+        enabled(request),
+        template_id,
+        kind,
+        collection="covers" if kind == "cover" else "examples",
+    )
     return FileResponse(
         path,
-        media_type="video/mp4" if kind == "video" else "image/jpeg",
+        media_type={
+            "video": "video/mp4",
+            "poster": "image/jpeg",
+            "cover": "image/webp",
+        }[kind],
         headers={"Cache-Control": "private, no-cache"},
     )
 

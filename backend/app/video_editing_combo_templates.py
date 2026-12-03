@@ -17,7 +17,11 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .video_editing_first_groups import COMBO_GOODS_TEMPLATE_ID, COMBO_TEMPLATE_IDS
+from .video_editing_first_groups import (
+    COMBO_GANHUO_TEMPLATE_ID,
+    COMBO_GOODS_TEMPLATE_ID,
+    COMBO_TEMPLATE_IDS,
+)
 
 COMBO_POLICY_VERSION = "tengli.combo-template/1"
 # Main caption: one line without clause punctuation. At the standard caption
@@ -82,6 +86,35 @@ COMBO_DEFINITIONS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
             "SG-S09",
         ),
     ),
+    # 干货拆解：讲方法 + 摆证据（对标片 N1/N2）。
+    COMBO_GANHUO_TEMPLATE_ID: (
+        "干货拆解",
+        # 招牌组 = 文字接管与资料放大：每条片子至少用一处。
+        ("Z-M01", "Z-M03", "Z-M16", "Z-M10", "Z-M13", "Z-M02"),
+        (
+            # 摆证据
+            "Z-M06",
+            "W-R10",
+            "W-R08",
+            "W-R03",
+            "Z-M13",
+            # 讲框架
+            "Z-M01",
+            "Z-M10",
+            "Z-M03",
+            "Z-M16",
+            # 判断、收束
+            "Z-M02",
+            "Z-M04",
+            "Z-M09",
+            # 字幕动效
+            "AHG-S02",
+            "JJ-S03",
+            "BG-S06",
+            "SG-S06",
+            "AH-S09",
+        ),
+    ),
 }
 if set(COMBO_DEFINITIONS) != COMBO_TEMPLATE_IDS:
     raise RuntimeError("Combination template ids and definitions differ")
@@ -134,6 +167,72 @@ COMBO_EDITORIAL_PROMPT = (
     "Z-M17 的 ghost 绑定第一短语前的实录词，phrase0、phrase1 各取一至八字，"
     "原生短字幕取后续原话，英文槽不填写，人物取同一时刻的同期原片。"
 )
+
+
+# 干货拆解：方法部分与好物种草逐字相同；好物种草的提示词原文不动，旧编排的来源指纹不变。
+COMBO_GANHUO_PROMPT = (
+    "\n组合模板剪辑方法/1：先通读完整口播，写清观众每一段需要理解、判断或感受什么，再决定是否加画面。"
+    "按完整句群组织，不按单句或关键词机械触发；一个句群可以跨多句。"
+    "每个句群先判断关系：并列分类、对照比较、步骤、因果解释、纠错、条件否定转折、定义、归纳结论、情绪态度。"
+    "再在四条路线里选：人物主导（态度、自我介绍、情绪、承接句留给同期人物，用 Z-M00）、"
+    "画面主导（要看商品、证据、场景时用放素材的组，且必须有语义相符的本期素材）、"
+    "文字主导（定义、重点判断、数字规格用字幕动效或文字组）、图文协作。"
+    "并列只在原话真有两到三项同级事项时用；对照与纠偏只在原话真有前后反差时用；"
+    "结论接力放在一段论述的收束处。保留否定、条件、数字和单位。"
+    "同一动效组全片最多用两次，不为凑多样性硬用；动效之间留同期人物喘息，"
+    "相邻两段不用同一种轮廓的机制。开场三秒内用第一句实际信息做钩子，结尾回收已讲信息，不新增事实。"
+    "本模板讲的是方法、框架和案例：项目素材是聊天记录、账号主页、评论区、数据截图这类证据，"
+    "职责是让观众亲眼看到原话说的那件事；截图里读得到的内容要和该句相符，对不上就不用。"
+    "先分清每一段是在讲框架还是在举例子：讲框架用文字接管，举例子用证据画面，"
+    "承接、态度和号召留给同期人物（Z-M00）。"
+    "讲框架：原话点出两个重点用 Z-M01 分层推出；说了第几点、第几步用 Z-M10 数字章节卡；"
+    "连着说三个并列要点用 Z-M03 矩形人物窗；先抛问题再给三项回答用 Z-M16；"
+    "原话真有前后反差或误区时用 Z-M09；一段判断说完用 Z-M02 暗角收束，"
+    "全片结论用 Z-M04，各最多一次。"
+    "每条片子至少要用一处文字接管或资料放大"
+    "（Z-M01、Z-M03、Z-M16、Z-M10、Z-M13、Z-M02 之一），否则不合格。"
+    "文字接管的每个文字槽都有字数上限，超了整段作废，取词时宁短勿长、放不下就换一段原话或换组："
+    "Z-M01、Z-M04 的两个短语各一到九字；"
+    "Z-M10 的 number 只取原话里那一个数字字（如“二”），"
+    "action 一到六字，body 一到十三字；"
+    "Z-M03 的 title 一到十二字，三个 labels 各一到五字，summary 一到七字；"
+    "Z-M09 的前项和后项各一到十二字。每个文字槽只取同一书面行里的连续原话，不跨行。"
+    "摆证据：Z-M13 在同期原景上方放大本期资料的四行原话；"
+    "放素材的组按原组段数使用，relation 写 sequence（并列事项可写 parallel），"
+    "relation_items 逐段依次绑定该段实录短句、素材 ID 和对应原媒体槽，"
+    "每段字幕 1 到 22 字："
+    "Z-M06 三段依次为同期原片、一张本期图片、同期原片；"
+    "W-R10 三段为同期原片和两张不同的本期图片；W-R08 三段为三张不同的本期图片；"
+    "W-R03 从同期原片闪亮交接到一张本期图片。图片不够时不用这些组。"
+    "字幕动效（AHG-S02、JJ-S03、BG-S06、SG-S06、AH-S09）只需要原话里的完整短语，"
+    "用来点出方法名、关键判断和行动提示，相邻两段不要用同一种。"
+    "按片长安排密度：片长每满八秒至少安排一处动效，60 秒不少于七处、80 秒不少于十处，"
+    "少于这个数不合格；并且要铺满全片，任何连续十二秒里都至少有一处，"
+    "不要前半段密、后半段只剩人物。没有本期素材时，用文字接管和字幕动效补足："
+    "每个说到具体做法、判断、数字、对象名称或行动提示的句群都值得一处字幕动效。"
+    "文字接管和证据画面可以停留得久一些，让观众读完；其余时间留同期人物和主字幕。"
+    "画面上同一时间只出一行字：各组自带的短字幕（captions 文字槽）每段不超过 11 个字。"
+    "本模板的图片只能通过动效库的放素材组上屏，没有别的出图方式："
+    "material_sentence_alignment 里 status 为 candidate 的每一张图片，"
+    "都要在它对应的那句话里用放素材的组展示出来（Z-M06、W-R10、W-R08、W-R03），"
+    "把图片 ID 写进该组的图片槽（native_media）；没放进图片槽的图不会出现在成片里，"
+    "一张都不放则整份编排不合格。"
+    "只有一张图对得上这句话时用 Z-M06 或 W-R03（各放一张）；"
+    "相邻两句各有一张图时用 W-R10；连着三句各有一张图时用 W-R08。"
+    "放素材的组不受“同一动效组最多用两次”的限制，每组最多用三次；同一张图全片只放一次。"
+    "AI 配图和图库图只作情境示意，不能当作聊天记录、数据或成交的证据。"
+)
+
+COMBO_EDITORIAL_PROMPTS = {
+    COMBO_GOODS_TEMPLATE_ID: COMBO_EDITORIAL_PROMPT,
+    COMBO_GANHUO_TEMPLATE_ID: COMBO_GANHUO_PROMPT,
+}
+if set(COMBO_EDITORIAL_PROMPTS) != COMBO_TEMPLATE_IDS:
+    raise RuntimeError("Combination template ids and prompts differ")
+
+
+def combo_editorial_prompt(template_id: str | None) -> str:
+    return COMBO_EDITORIAL_PROMPTS.get(template_id or "", "")
 
 
 _CUT_RELATIONS = frozenset({"sequence", "parallel", "contrast"})
@@ -369,6 +468,18 @@ def combo_material_requirements(
     from .video_editing_material_alignment import alignment_input
 
     alignment = alignment_input(transcript, cards)
+    # The same picture imported twice (two sentences matched one stock photo)
+    # is one material: only its first sentence asks for it.
+    digest = {str(card.get("id")): card.get("sha256") for card in cards}
+    seen: set[str] = set()
+    rows = []
+    for row in alignment["materials"]:
+        sha = digest.get(str(row.get("material_id")))
+        if sha and sha in seen:
+            continue
+        if sha:
+            seen.add(sha)
+        rows.append(row)
     return [
         {
             "material_id": row["material_id"],
@@ -382,7 +493,7 @@ def combo_material_requirements(
                 or []
             ),
         }
-        for row in alignment["materials"]
+        for row in rows
         if row["kind"] == "image" and row["status"] == "candidate" and row["candidates"]
     ]
 
@@ -453,6 +564,10 @@ def picture_inserts(
 
 
 COMBO_PICTURE_INSERTS = "combo-picture-inserts.json"
+# Templates whose pictures must come on screen through the library's own
+# picture motion groups (no plain composited insert).
+LIBRARY_ONLY_PICTURES = frozenset({COMBO_GANHUO_TEMPLATE_ID})
+PICTURE_GROUPS = ("Z-M06", "W-R10", "W-R08", "W-R03")
 
 
 def write_picture_inserts(
@@ -461,12 +576,17 @@ def write_picture_inserts(
     plan: Any,
     transcript: Any,
     asset_files: dict[str, dict[str, Any]],
+    template_id: str | None = None,
 ) -> list[dict[str, Any]]:
     """Record the pictures the website composites where the thing is said."""
     import json
     from pathlib import Path
 
     cards = [{**row, "id": asset_id} for asset_id, row in asset_files.items()]
+    if template_id in LIBRARY_ONLY_PICTURES:
+        # B-roll of this template is shown by the library's picture groups
+        # only; a picture the plan left out stays off screen.
+        cards = []
     scenes = [
         (shot["start_seconds"], shot["end_seconds"])
         for shot in episode.get("shots", [])
@@ -578,7 +698,348 @@ def validate_combo_plan(
                 )
     # 「说到就出图」不在规划阶段硬性拒绝：没放上屏的图由出片阶段 picture_inserts
     # 自动插入，避免原生放图组的结构限制让整条规划失败。
-    del cards
+    if template_id not in LIBRARY_ONLY_PICTURES or not cards:
+        return
+    needs = combo_material_requirements(transcript, cards)
+    if not needs:
+        return
+    wanted = {need["material_id"] for need in needs}
+    shown = {
+        anchor.asset_id
+        for beat in plan.beats
+        if beat.group_id in PICTURE_GROUPS
+        for anchor in beat.native_media
+        if anchor.asset_id in wanted
+    }
+    if not shown:
+        raise ValueError(
+            "本模板的素材必须用动效库的放素材组上屏，这份编排一张图都没有放："
+            + "；".join(
+                f"「{n['text'][:14]}」配图 {n['material_id']}" for n in needs[:4]
+            )
+            + "。单张图用 Z-M06（同期原片、这张图、同期原片）"
+            "或 W-R03（同期原片闪亮交接到这张图），"
+            "两张图用 W-R10，三张图用 W-R08；"
+            "把图片 ID 写进该组的图片槽（native_media）。"
+        )
+
+
+PLACED_PICTURE_GROUP = "Z-M06"
+PLACED_PICTURE_MIN_MS = 1000
+_CLAUSE_END = "，,。！!？?；;：:、…\n"
+
+
+def _clause_spans(tokens: list[Any], first: int, last: int) -> list[tuple[int, int]]:
+    spans, start = [], first
+    for i in range(first, last + 1):
+        text = tokens[i].text
+        if i == last or (text and text[-1] in _CLAUSE_END):
+            spans.append((start, i))
+            start = i + 1
+    return spans
+
+
+def _caption_last(tokens: list[Any], spans: list[tuple[int, int]]) -> int | None:
+    """Last token of the longest run of whole clauses that fits one line."""
+    last = None
+    for _, end in spans:
+        text = "".join(t.text for t in tokens[spans[0][0] : end + 1])
+        if len(_CLAUSE_MARKS.sub("", text)) > COMBO_NATIVE_LINE_CHARS:
+            break
+        last = end
+    return last
+
+
+def _presenter_row(
+    row: dict[str, Any], row_id: str, first: str, last: str, presenter: str
+) -> dict[str, Any]:
+    plain = {
+        **row,
+        "id": row_id,
+        "group_id": "Z-M00",
+        "first_token_id": first,
+        "last_token_id": last,
+        "emphasis_token_ids": [],
+        "asset_ids": [presenter],
+        "native_text": [
+            {
+                "path": "/content/captions/0/text",
+                "first_token_id": first,
+                "last_token_id": last,
+                "punctuation": "preserve",
+            }
+        ],
+        "native_events": [
+            {"path": "/content/captions/0/start", "token_id": first, "edge": "start"},
+            {"path": "/content/captions/0/end", "token_id": last, "edge": "end"},
+        ],
+        "native_media": [{"path": _PRESENTER, "asset_id": presenter}],
+        "relation_items": [],
+    }
+    for key in ("question_gloss", "translation_gloss"):
+        plain.pop(key, None)
+    return plain
+
+
+def place_library_pictures(
+    raw: dict[str, Any],
+    transcript: Any,
+    template: dict | None,
+    cards: list[dict[str, Any]],
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Every picture tied to a sentence goes on screen through the library.
+
+    The response decides the motions; whether a matched picture is shown is not
+    left to it. For each picture the plan did not put into a picture group, the
+    sentence that names it becomes the library's live-material relay (Z-M06):
+    presenter, this picture, presenter. The three shots are whole spoken
+    clauses: the clause before the sentence, the sentence, the clause after it
+    (taken from the same beat, from a neighbouring plain presenter beat, or,
+    failing that, the sentence's own first / last clause). Only plain presenter
+    beats and subtitle effects give way; a scene keeps its words. A picture
+    whose sentence leaves no room stays off screen and is recorded.
+    """
+    if not template or template.get("id") not in LIBRARY_ONLY_PICTURES:
+        return raw, []
+    beats = raw.get("beats") if isinstance(raw, dict) else None
+    if not isinstance(beats, list) or not all(isinstance(b, dict) for b in beats):
+        return raw, []
+    tokens = transcript.tokens
+    positions = {token.id: i for i, token in enumerate(tokens)}
+    live = [
+        card["id"]
+        for card in cards
+        if card.get("kind") == "original_video"
+        and card.get("sha256") == transcript.source_sha256
+    ]
+    if len(live) != 1:
+        return raw, []
+    source = live[0]
+    try:
+        needs = combo_material_requirements(transcript, cards)
+    except Exception:  # noqa: BLE001 - no alignment, nothing to place
+        return raw, []
+    rows = list(beats)
+    repairs: list[dict[str, Any]] = []
+
+    def span(row: dict[str, Any]) -> tuple[int, int] | None:
+        first = positions.get(row.get("first_token_id"))
+        last = positions.get(row.get("last_token_id"))
+        return None if first is None or last is None else (first, last)
+
+    def bounds(row: dict[str, Any]) -> tuple[int, int]:
+        found = span(row)
+        if found is None:
+            raise ValueError("beat tokens are not in the transcript")
+        return found
+
+    def covers(row: dict[str, Any], first: int, last: int) -> bool:
+        found = span(row)
+        return found is not None and found[0] <= first and last <= found[1]
+
+    def plain(row: dict[str, Any]) -> bool:
+        return row.get("group_id") == "Z-M00" and span(row) is not None
+
+    def skipped(need: dict[str, Any], reason: str) -> None:
+        repairs.append(
+            {
+                "kind": "library_picture_not_placed",
+                "material_id": need["material_id"],
+                "reason": reason,
+            }
+        )
+
+    for need in sorted(needs, key=lambda n: positions[n["first_token_id"]]):
+        material = need["material_id"]
+        if any(
+            row.get("group_id") in PICTURE_GROUPS
+            and any(
+                isinstance(m, dict) and m.get("asset_id") == material
+                for m in row.get("native_media") or []
+            )
+            for row in rows
+        ):
+            continue
+        first, last = (
+            positions[need["first_token_id"]],
+            positions[need["last_token_id"]],
+        )
+        index = next(
+            (i for i, row in enumerate(rows) if covers(row, first, last)),
+            None,
+        )
+        if index is None:
+            skipped(need, "sentence_spans_beats")
+            continue
+        beat = rows[index]
+        group = str(beat.get("group_id", ""))
+        if not (group == "Z-M00" or _SUBTITLE_LAYER.match(group)):
+            skipped(need, f"scene_keeps_its_words:{group}")
+            continue
+        begin, end = bounds(beat)
+        lead = _clause_spans(tokens, begin, first - 1) if first > begin else []
+        middle = _clause_spans(tokens, first, last)
+        tail = _clause_spans(tokens, last + 1, end) if last < end else []
+        before = rows[index - 1] if index > 0 and plain(rows[index - 1]) else None
+        after = (
+            rows[index + 1]
+            if index + 1 < len(rows) and plain(rows[index + 1])
+            else None
+        )
+        before_rest = after_rest = None
+        if lead:
+            opening, lead = lead[-1], lead[:-1]
+            before = None
+        elif before is not None:
+            parts = _clause_spans(tokens, *bounds(before))
+            opening, before_rest = parts[-1], parts[:-1]
+        elif len(middle) >= 2:
+            opening, middle = middle[0], middle[1:]
+        else:
+            skipped(need, "no_clause_before")
+            continue
+        if tail:
+            closing, tail = tail[0], tail[1:]
+            after = None
+        elif after is not None:
+            parts = _clause_spans(tokens, *bounds(after))
+            closing, after_rest = parts[0], parts[1:]
+        elif len(middle) >= 2:
+            closing, middle = middle[-1], middle[:-1]
+        else:
+            skipped(need, "no_clause_after")
+            continue
+        shots = [[opening], middle, [closing]]
+        ends = [_caption_last(tokens, part) for part in shots]
+        if any(e is None for e in ends):
+            skipped(need, "clause_longer_than_one_line")
+            continue
+        if (
+            tokens[closing[0]].start_ms - tokens[middle[0][0]].start_ms
+            < PLACED_PICTURE_MIN_MS
+        ):
+            skipped(need, "picture_time_too_short")
+            continue
+        beat_id = str(beat.get("id", "beat"))
+        ident = lambda i: tokens[i].id  # noqa: E731
+        text, events, media, items = [], [], [], []
+        for n, (part, caption_end) in enumerate(zip(shots, ends, strict=True)):
+            start_id, end_id = ident(part[0][0]), ident(caption_end)
+            asset = material if n == 1 else source
+            text.append(
+                {
+                    "path": f"/content/captions/{n}/text",
+                    "first_token_id": start_id,
+                    "last_token_id": end_id,
+                    "punctuation": "omit_sentence_punctuation",
+                }
+            )
+            events.extend(
+                [
+                    {
+                        "path": f"/content/captions/{n}/start",
+                        "token_id": start_id,
+                        "edge": "start",
+                    },
+                    {
+                        "path": f"/content/captions/{n}/end",
+                        "token_id": end_id,
+                        "edge": "end",
+                    },
+                ]
+            )
+            media.append({"path": f"/media/shots/{n}/path", "asset_id": asset})
+            items.append(
+                {
+                    "id": ("before", "picture", "after")[n],
+                    "first_token_id": start_id,
+                    "last_token_id": ident(part[-1][1]),
+                    "asset_ids": [asset],
+                    "native_text_paths": [f"/content/captions/{n}/text"],
+                    "native_media_paths": [f"/media/shots/{n}/path"],
+                }
+            )
+        events.extend(
+            {
+                "path": f"/timing/events/cuts/{n}",
+                "token_id": ident(part[0][0]),
+                "edge": "start",
+            }
+            for n, part in enumerate(shots)
+        )
+        picture = {
+            **beat,
+            "id": f"{beat_id}-picture",
+            "group_id": PLACED_PICTURE_GROUP,
+            "first_token_id": ident(opening[0]),
+            "last_token_id": ident(closing[1]),
+            "emphasis_token_ids": [],
+            "relation": "sequence",
+            "asset_ids": [source, material],
+            "reason": f"说到「{need['text'][:24]}」时，用实拍接力把对应素材放上屏。",
+            "native_text": text,
+            "native_events": events,
+            "native_media": media,
+            "relation_items": items,
+        }
+        for key in ("question_gloss", "translation_gloss"):
+            picture.pop(key, None)
+        output = rows[: index - 1] if before is not None else rows[:index]
+        if before is not None and before_rest:
+            output.append(
+                _presenter_row(
+                    before,
+                    str(before.get("id", "beat")),
+                    ident(before_rest[0][0]),
+                    ident(before_rest[-1][1]),
+                    source,
+                )
+            )
+        if lead:
+            output.append(
+                _presenter_row(
+                    beat,
+                    f"{beat_id}-lead",
+                    ident(lead[0][0]),
+                    ident(lead[-1][1]),
+                    source,
+                )
+            )
+        output.append(picture)
+        if tail:
+            output.append(
+                _presenter_row(
+                    beat,
+                    f"{beat_id}-tail",
+                    ident(tail[0][0]),
+                    ident(tail[-1][1]),
+                    source,
+                )
+            )
+        if after is not None and after_rest:
+            output.append(
+                _presenter_row(
+                    after,
+                    str(after.get("id", "beat")),
+                    ident(after_rest[0][0]),
+                    ident(after_rest[-1][1]),
+                    source,
+                )
+            )
+        output.extend(rows[index + 2 :] if after is not None else rows[index + 1 :])
+        rows = output
+        repairs.append(
+            {
+                "kind": "library_picture_placed",
+                "beat_id": picture["id"],
+                "group_id": PLACED_PICTURE_GROUP,
+                "material_id": material,
+                "from_group": group,
+            }
+        )
+    if not any(r["kind"] == "library_picture_placed" for r in repairs):
+        return raw, repairs
+    return {**raw, "beats": rows}, repairs
 
 
 def trusted_material(asset: dict[str, Any]) -> bool:

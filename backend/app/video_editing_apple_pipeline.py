@@ -232,6 +232,8 @@ def plan_suite(
     guard: Callable[..., None],
     prepared_request: dict | None = None,
 ) -> tuple[str, dict]:
+    from .bihuo_suite.kaipai import planning as kaipai_planning
+    from .bihuo_suite.kaipai.fonts import style_number
     from .video_editing_apple_contracts import build_request, verify_plan
 
     assert_bundle(snapshot, settings)
@@ -276,8 +278,13 @@ def plan_suite(
         snapshot.get("tutorial_shared_plan"),
         adaptive=snapshot.get("adaptive_tutorial_playback", False),
     )
-    if snapshot.get("material_layout_version") and not any(
-        card["kind"] == "image" for card in snapshot["asset_cards"]
+    portrait_id = snapshot.get("template_id")
+    portrait = isinstance(portrait_id, str) and style_number(portrait_id) is not None
+    bilingual = portrait and kaipai_planning.bilingual(portrait_id)
+    if (
+        not portrait
+        and snapshot.get("material_layout_version")
+        and not any(card["kind"] == "image" for card in snapshot["asset_cards"])
     ):
         body["messages"][0]["content"] += (
             "\n本期没有静态配图。正文用真实口播词点组织points，materials留空。"
@@ -285,8 +292,11 @@ def plan_suite(
         )
     from .video_editing_plan_recovery import keywords_only_request
 
-    # E1: full-script captions are cut by code; the model only picks keywords.
-    body = keywords_only_request(body, transcript)
+    if bilingual:
+        body = kaipai_planning.augment_request(body)
+    else:
+        # E1: full-script captions are cut by code; the model only picks keywords.
+        body = keywords_only_request(body, transcript)
     if prepared_request is None or "thinking" in prepared_request:
         body = {**body, **json_planning_options(model)}
     if prepared_request is not None:
@@ -395,6 +405,10 @@ def plan_suite(
     def preprocess(raw: Any) -> Any:
         # Shared tutorial steps are accepted once, from the first usable answer.
         nonlocal tutorial
+        if bilingual and isinstance(raw, dict):
+            raw = {
+                key: value for key, value in raw.items() if key != "kaipai_translations"
+            }
         if snapshot.get("tutorial_context") is None or not isinstance(raw, dict):
             return raw
         if tutorial_state.get("done"):
@@ -443,10 +457,12 @@ def plan_suite(
     plan, recovery = recover_suite(
         response.get("content"),
         ctx,
-        retry_call=retry_call,
+        retry_call=None if bilingual else retry_call,
         first_usage=response.get("usage"),
         preprocess=preprocess,
     )
+    if bilingual:
+        kaipai_planning.from_saved_response(response, plan)
     adaptations = recovery.pop("_adaptations", None) or []
     atomic_json(folder / "plan-recovery.json", recovery)
     path = folder / "suite-plan.json"
@@ -614,6 +630,7 @@ def render_suite(
     source_reframe: dict | None = None
     render_module = "app.apple_minimal.render"
     if frozen.get("engine") == "bihuo-full-suite":
+        from .bihuo_suite.kaipai import planning as kaipai_planning
         from .bihuo_suite.planning import compile_render_input as bihuo_compile
         from .bihuo_suite.registry import compile_request, definition, fonts
         from .bihuo_suite.source import prepare as prepare_suite_source
@@ -628,6 +645,18 @@ def render_suite(
         selected_fonts = fonts(template_id)
         render_module = "app.video_editing_bihuo_cached_render"
         creative_options = dict(frozen.get("creative_options") or {})
+        translations = None
+        if kaipai_planning.bilingual(template_id):
+            response = (
+                settings.video_editing_tasks_dir
+                / "_planning"
+                / row.id
+                / "provider"
+                / "semantic-response.json"
+            )
+            translations = kaipai_planning.from_saved_response(
+                read_json(response), plan
+            )
         stage("preparing_source", engine=frozen["engine"])
         source_path = str(
             prepare_suite_source(
@@ -666,6 +695,11 @@ def render_suite(
 
             kwargs.pop("fonts", None)
             kwargs.pop("music", None)
+            if translations is not None:
+                kwargs["creative_options"] = {
+                    **kwargs["creative_options"],
+                    "kaipai_translations": translations,
+                }
             return compile_media(
                 template_id,
                 resolved,

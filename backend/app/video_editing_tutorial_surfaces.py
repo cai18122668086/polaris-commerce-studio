@@ -134,6 +134,15 @@ _SURFACES = {
         "#E2C08D",
         "line",
     ),
+    "combo-ganhuo-v1": _native(
+        "combo-ganhuo",
+        (54, 1158, 972, 520),
+        (270, 104),
+        540,
+        "#16181D",
+        "#F0C96A",
+        "line",
+    ),
     "bihuo-08-v1": _native(
         "meadow-rays",
         (44, 228, 992, 532),

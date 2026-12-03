@@ -66,6 +66,11 @@ AMBIENT_LOUDNESS = -26.0
 AMBIENT_GAIN_RANGE = (-30.0, 6.0)  # 最多减、加多少 dB（不把底噪放大太多）
 FPS = 30
 _ONE_AT_A_TIME = threading.Lock()
+# 合成那条 ffmpeg 的线程数。不限的话它按机器的核数开：预览站容器看得到 8 个核，
+# 一条 30 秒的片子开 250 多个线程、常驻内存 585MB（12-03 稳定性验收量的），
+# 加上接口进程自己的 700 多 MB 就顶到容器 1.5G 的上限。容器只给 1.5 个核，
+# 多开线程也不会更快；限成 2 个以后同一条命令是 300MB 左右，画面和时长不变。
+FFMPEG_THREADS = 2
 
 
 @dataclass(frozen=True)
@@ -544,10 +549,18 @@ def _args(
     gain: float = 0.0,
 ) -> list[str]:
     width, height = size
-    args = [settings.video_editing_ffmpeg, "-hide_banner", "-nostdin", "-y"]
+    threads = str(FFMPEG_THREADS)
+    args = [
+        settings.video_editing_ffmpeg,
+        "-hide_banner",
+        "-nostdin",
+        "-y",
+        "-filter_complex_threads",
+        threads,
+    ]
     filters: list[str] = []
     for index, (clip, plan) in enumerate(zip(clips, plans, strict=True)):
-        args += ["-i", str(clip.file)]
+        args += ["-threads", threads, "-i", str(clip.file)]
         head, used, stretch = plan["trim_head"], plan["used"], plan["stretch"]
         need = clip.need
         slow = f"(PTS-STARTPTS)*{stretch:.5f}" if stretch > 1 else "PTS-STARTPTS"
@@ -611,6 +624,8 @@ def _args(
         "veryfast",
         "-crf",
         "20",
+        "-threads",
+        threads,
         "-c:a",
         "aac",
         "-b:a",

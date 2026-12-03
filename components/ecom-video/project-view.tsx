@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUpRight, CircleAlert, Clapperboard, Copy, Download, LoaderCircle, Plus, RefreshCw, Trash2, Wand2, Waypoints, X } from "lucide-react";
 import { projectBusy, type EcomCatalog, type EcomProject, type EcomShot, type EcomVideoApi, type PolishKind } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
-import { busyNote, chainReady, chainedShot, modelBlock, modelLine, optionsWithCurrent, projectProgress, shotError, shotFailed, shotWorking, singleStatus, stageLabel, waitKind } from "@/features/ecom-video/rules";
+import { busyNote, chainReady, chainedShot, frameless, modelBlock, modelLine, optionsWithCurrent, projectProgress, shotError, shotFailed, shotWorking, singleStatus, stageLabel, waitKind } from "@/features/ecom-video/rules";
 import { useWaitClock } from "@/features/ecom-video/wait-clock";
 import { DIGITAL_HUMAN_ROUTE, OPEN_IN_CANVAS_READY } from "./sections";
 import styles from "./ecom-video.module.css";
@@ -29,12 +29,12 @@ function ProjectRail({ project, catalog, api, busy, pending, top }: {
   };
   return <aside className={styles.rail}>
     <div className={styles.railScroll}>
-      <section className={styles.group}>
+      {project.product_images.length > 0 && <section className={styles.group}>
         <h3>{single ? "图片" : "商品图"}</h3>
         <div className={styles.thumbs}>{project.product_images.map((name, index) => <figure key={name}>
           <img src={api.file(project.id, name)} alt={`商品图 ${index + 1}`} />
         </figure>)}</div>
-      </section>
+      </section>}
       {project.reference_video && <section className={styles.group}>
         <h3>参考视频</h3>
         <video className={styles.refVideo} src={api.file(project.id, project.reference_video)} controls playsInline preload="metadata" />
@@ -108,7 +108,7 @@ function Tile({ shot, index, project, api, selected, elapsed, onSelect }: { shot
         ? <video src={api.file(project.id, shot.video_file)} poster={api.file(project.id, shot.image_file)} controls playsInline preload="metadata" />
         : shot.image_file
           ? <img src={api.file(project.id, shot.image_file)} alt={`分镜图 ${index + 1}`} />
-          : <div className={styles.blank}><b>{pad(index + 1)}</b><span>{chained ? "首帧取自上一镜" : shot.image_status === "running" ? "正在出分镜图" : shot.image_status === "failed" ? "分镜图没出来" : "待出分镜图"}</span></div>}
+          : <div className={styles.blank}><b>{pad(index + 1)}</b><span>{chained ? "首帧取自上一镜" : single && !shot.image_prompt.trim() ? "按文字出片，没有首帧图" : shot.image_status === "running" ? "正在出分镜图" : shot.image_status === "failed" ? "分镜图没出来" : "待出分镜图"}</span></div>}
       {working && <div className={styles.veil}><LoaderCircle size={18} className={styles.spin} /><span>{stageLabel(shot, elapsed)}</span></div>}
       {failed && <p className={styles.failStrip} role="status"><CircleAlert size={13} /><span>{shotError(shot)}</span></p>}
     </div>
@@ -163,7 +163,9 @@ function Inspector({ shot, index, previous, project, catalog, api, run, elapsed,
     void run(() => api.template(project.id, shot.id, templateId)).then(() => setTemplateId("")).catch(reason => setError(failureText(reason))).finally(() => setApplying(false));
   };
   const seconds = model?.seconds.includes(shot.seconds) ? shot.seconds : model?.seconds.reduce((best, item) => Math.abs(item - shot.seconds) < Math.abs(best - shot.seconds) ? item : best, model.seconds[0]);
-  const canVideo = Boolean(shot.video_prompt.trim()) && !locked && (chained ? chainReady(previous) : shot.image_status === "ready");
+  // 自由创作里只按文字出片的型号：没有首帧也能出片
+  const textClip = single && !shot.image_file && frameless(model);
+  const canVideo = Boolean(shot.video_prompt.trim()) && !locked && (chained ? chainReady(previous) : shot.image_status === "ready" || textClip);
   return <aside className={styles.inspector} aria-label={`镜头 ${index + 1}`}>
     <header>
       <b>{pad(index + 1)}</b>
@@ -208,7 +210,7 @@ function Inspector({ shot, index, previous, project, catalog, api, run, elapsed,
     </div>
     <footer>
       {!chained && !single && <button type="button" className={styles.secondary} disabled={shot.image_status === "running" || !shot.image_prompt.trim()} onClick={() => guarded(() => api.image(project.id, shot.id))}>{shot.image_file ? "重出分镜图" : "出分镜图"}</button>}
-      {single && !shot.image_file && shot.image_status !== "running" && <button type="button" className={styles.secondary} disabled={locked || !shot.image_prompt.trim()} onClick={() => guarded(() => api.image(project.id, shot.id))}>重新出首帧</button>}
+      {single && !textClip && !shot.image_file && shot.image_status !== "running" && <button type="button" className={styles.secondary} disabled={locked || !shot.image_prompt.trim()} onClick={() => guarded(() => api.image(project.id, shot.id))}>重新出首帧</button>}
       <button type="button" className={styles.primary} disabled={!canVideo} title={chained && !chainReady(previous) ? "先生成上一镜的视频" : undefined} onClick={() => guarded(() => api.video(project.id, shot.id))}>{shot.video_file ? "重新生成视频" : "生成视频"}</button>
       {!single && <button type="button" className={styles.iconButton} aria-label={`删除镜头 ${index + 1}`} disabled={locked} onClick={() => { onClose(); guarded(() => api.deleteShot(project.id, shot.id)); }}><Trash2 size={15} /></button>}
     </footer>

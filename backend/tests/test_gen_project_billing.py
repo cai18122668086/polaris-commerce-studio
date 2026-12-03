@@ -13,6 +13,7 @@ from sqlalchemy import delete, select
 
 from app import ecom_video_pipeline as pipeline
 from app import ecom_video_provider as provider
+from app import gen_catalog
 from app import gen_project_billing as project_billing
 from app.config import Settings
 from app.ecom_video_engine import EcomVideoEngine
@@ -232,7 +233,12 @@ def test_final_cut_is_one_asset_per_project_even_when_recomposed(ecom, monkeypat
 def test_project_catalog_offers_only_enabled_muse_models(ecom):  # noqa: F811
     client, root, *_ = ecom
     models = {m["id"] for m in client.get(root + "/catalog").json()["video_models"]}
-    assert models == MUSE
+    main = {
+        gen_catalog.MODEL_IDS[i].upstream
+        for i in gen_catalog.DEFAULT_ENABLED_VIDEO
+        if gen_catalog.MODEL_IDS[i].channel == "main"
+    }
+    assert models == MUSE | main
 
 
 def test_disabled_video_models_are_refused_everywhere(ecom):  # noqa: F811

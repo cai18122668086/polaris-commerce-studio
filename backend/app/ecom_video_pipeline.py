@@ -999,7 +999,12 @@ def clip_prompt(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -> s
     return (
         shot.video_prompt
         + (f"。整体风格：{style}" if style else "")
-        + "。商品外观和包装图文保持与首帧一致，不变形，不新增文字。"
+        # 没有首帧的镜头（只按文字出片的型号）不提「与首帧一致」
+        + (
+            "。商品外观和包装图文保持与首帧一致，不变形，不新增文字。"
+            if shot.image_file or project.mode != "single"
+            else "。画面里不要出现文字。"
+        )
         + (CHAIN_GUARD if shot.id in chained(project) else "")
         + scenarios.video_suffix(scenario)
     )

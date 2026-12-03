@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { effectiveVideoMode, nearestAspect, nearestResolution, nearestSeconds, referenceProblems, referenceSummary, videoImageRoles, videoModes, type ModelCaps } from "../src/lib/canvas/model-caps";
+import { videoModeName, effectiveVideoMode, nearestAspect, nearestResolution, nearestSeconds, referenceProblems, referenceSummary, videoImageRoles, videoModes, type ModelCaps } from "../src/lib/canvas/model-caps";
 
 const base: ModelCaps = { label: "", note: "", kind: "video", textOnly: true, firstFrame: false, lastFrame: false, maxRefImages: 0, maxRefVideos: 0, maxRefAudios: 0, audioOut: true, seconds: [], aspects: [], resolutions: [] };
 // 只有首帧（如现在的 Muse）
@@ -16,6 +16,8 @@ test("模式来自能力：首帧决定首尾帧模式，参考素材决定全�
     assert.deepEqual(videoModes(full), ["frames", "reference"]);
     assert.deepEqual(videoModes(refOnly), ["reference"]);
     assert.deepEqual(videoModes(base), []);
+    assert.equal(videoModeName(base, "frames"), "纯文字");
+    assert.equal(videoModeName(firstOnly, "frames"), "首帧模式");
     assert.equal(effectiveVideoMode(firstOnly, "reference"), "frames");
     assert.equal(effectiveVideoMode(refOnly, "frames"), "reference");
     assert.equal(effectiveVideoMode(full, "reference"), "reference");
@@ -37,6 +39,9 @@ test("超出能力的素材给出中文说明", () => {
     assert.deepEqual(referenceProblems(full, "frames", { images: 11, videos: 2, audios: 2 }), ["全能模型 最多 1 段参考音频，现在连了 2 段"]);
     assert.deepEqual(referenceProblems(full, "reference", { images: 10, videos: 0, audios: 0 }), ["全能模型 最多 9 张参考图，现在连了 10 张"]);
     assert.deepEqual(referenceProblems({ ...full, textOnly: false }, "reference", { images: 1, videos: 0, audios: 0 }), ["全能模型 需要连一张图作首帧"]);
+    // 只按文字出片的型号：连了图要说清楚不能连，而不是「只用 0 张图作首帧」
+    assert.deepEqual(referenceProblems({ ...base, label: "文字模型" }, "frames", { images: 1, videos: 0, audios: 0 }), ["文字模型 只按文字出片，不能连图片，现在连了 1 张；去掉图片连线，或换一个支持首帧的模型"]);
+    assert.deepEqual(referenceProblems({ ...base, label: "文字模型" }, "frames", { images: 0, videos: 0, audios: 0 }), []);
     assert.deepEqual(referenceProblems({ ...base, kind: "image", label: "图片模型", maxRefImages: 4 }, "frames", { images: 5, videos: 0, audios: 0 }), ["图片模型 最多 4 张参考图，现在连了 5 张"]);
 });
 

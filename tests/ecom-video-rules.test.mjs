@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   acceptImages, busyNote, cardStatus, chainReady, chainedShot, missingInput, nearest, optionsWithCurrent,
-  audioBlock, modelBlock, modelLine, priceText, secondsBlock, secondsFor, secondsHint, secondsText, uploadFrameBlock,
+  aspectBlock, aspectFor, aspectsText, audioBlock, frameless, modelBlock, modelLine, priceText, secondsBlock, secondsFor, secondsHint, secondsText, uploadFrameBlock,
   tickClock, waitKind, elapsedSince, MINUTE,
   projectProgress, shotCountFor, shotError, singleStatus, stageLabel,
 } from "../features/ecom-video/rules.ts";
@@ -132,6 +132,26 @@ test("创作框：生成按钮的缺项提示", () => {
   assert.equal(missingInput({ free: false, images: 1, text: "  ", reference: false, consent: false }), "写一句想要的画面");
   assert.equal(missingInput({ free: false, images: 1, text: "x", reference: true, consent: false }), "先勾选参考视频的授权确认");
   assert.equal(missingInput({ free: false, images: 1, text: "x", reference: true, consent: true }), "");
+  assert.equal(missingInput({ free: true, images: 0, text: "x", reference: false, consent: false, noImage: true }), "", "只按文字出片的型号不用图");
+  assert.equal(missingInput({ free: true, images: 0, text: " ", reference: false, consent: false, noImage: true }), "写一句想要的画面");
+  assert.equal(missingInput({ free: false, images: 0, text: "x", reference: false, consent: false, noImage: true }), "先上传商品图", "分镜流程总要商品图");
+});
+
+test("模型选择：画幅、只按文字出片", () => {
+  const wideOnly = { ...local, id: "m-wide", label: "己", aspects: ["16:9"] };
+  const both = { ...local, aspects: ["9:16", "16:9"] };
+  assert.equal(aspectsText(["9:16", "16:9"]), "竖屏、横屏");
+  assert.equal(aspectsText(undefined), "");
+  assert.equal(modelLine(both), "约 2 分钟/条 · 可选 3、4、5、6、8、10 秒 · 竖屏、横屏 · 2 积分/秒");
+  assert.equal(aspectBlock(wideOnly, "9:16"), "己 不出这个画幅");
+  assert.equal(aspectBlock(wideOnly, "16:9"), "");
+  assert.equal(aspectBlock(local, "9:16"), "", "catalog 没给画幅时不限");
+  assert.equal(aspectFor(wideOnly, "9:16"), "16:9");
+  assert.equal(aspectFor(both, "9:16"), "9:16");
+  assert.equal(frameless(textOnly), true);
+  assert.equal(frameless(local), false);
+  assert.equal(frameless(legacy), false, "登记表查不到的模型按收首帧处理");
+  assert.equal(frameless(undefined), false);
 });
 
 test("创作框：加图只收 JPG/PNG/WebP，超出上限会说明", () => {

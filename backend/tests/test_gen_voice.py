@@ -650,6 +650,7 @@ def test_pick_for_takes_the_cheapest_enabled_model_that_fits():
             spec
             for spec in gen_catalog.MODELS
             if spec.kind == "video"
+            and not spec.banned
             and spec.caps.first_frame
             and {6, 8, 10} <= set(spec.seconds)
         ]

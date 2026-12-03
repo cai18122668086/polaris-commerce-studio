@@ -522,6 +522,8 @@ class EcomVideoModelOption(StrictVideoModel):
     note: str = ""
     seconds: list[int] = []
     resolutions: list[str] = []
+    # 这个型号能出的画幅（登记表里的，且在本流程的画幅范围内）；为空 = 不限
+    aspects: list[str] = []
     # 本机图片可直接作首帧（宫格裁出的分镜图、上一镜尾帧、上传的图）；
     # false 的模型只收通道托管的公网图片地址，只能用逐张出的分镜图
     local_frames: bool = False
@@ -648,6 +650,7 @@ def _video_model_option(model: provider.VideoModel) -> dict[str, Any]:
         entry = gen_catalog.public(spec)
         option.update(
             note=entry["note"] or model.note,
+            aspects=[item for item in entry["aspects"] if item in provider.ASPECTS],
             caps=entry["caps"],
             credits=entry["credits"],
             typical_seconds=entry["typical_seconds"],
@@ -670,6 +673,22 @@ def _local_frames(model_id: str) -> bool:
     return spec is not None and spec.reference == "data"
 
 
+def _takes_frame(model_id: str) -> bool:
+    """False for a model the registry marks as text-only (no first frame)."""
+    spec = gen_catalog.for_upstream("video", model_id)
+    return spec is None or spec.caps.first_frame
+
+
+def _check_aspect(model_id: str, aspect: str) -> None:
+    spec = gen_catalog.for_upstream("video", model_id)
+    if spec is not None and spec.aspects and aspect not in spec.aspects:
+        raise ApiError(
+            422,
+            "ECOM_VIDEO_ASPECT_UNSUPPORTED",
+            f"{spec.label} 不支持 {aspect} 画幅，可选：{'、'.join(spec.aspects)}。",
+        )
+
+
 def _nearest_seconds(model_id: str, wanted: int) -> int:
     spec = provider.VIDEO_MODEL_IDS.get(model_id)
     allowed = spec.seconds if spec else (5,)
@@ -684,7 +703,10 @@ def _single_shot(
     description: str,
     first_frame: str,
 ) -> EcomVideoShotRecord:
-    """自由创作的唯一镜头：首帧用上传的图（补边）或按描述出一张，随后直接出视频。"""
+    """自由创作的唯一镜头：首帧用上传的图（补边）或按描述出一张，随后直接出视频。
+
+    不收首帧的型号（只按文字出片）：没有图、不出首帧，直接出视频。
+    """
     options = project.settings or {}
     model = str(options["video_model"])
     shot = EcomVideoShotRecord(
@@ -700,6 +722,10 @@ def _single_shot(
         video_prompt=description[:1500],
         video_model=model,
     )
+    if not _takes_frame(model):
+        shot.image_prompt = ""
+        pipeline.start_clip(shot)
+        return shot
     source = directory / (project.files or {})["product_images"][0]
     if first_frame == "upload" and _local_frames(model):
         name = f"first-{uuid4().hex[:8]}.jpg"
@@ -728,7 +754,7 @@ async def create_project(
     workspace: VideoWorkspace,
     session: SessionDependency,
     mode: Annotated[Mode, Form()],
-    images: Annotated[list[UploadFile], File()],
+    images: Annotated[list[UploadFile] | None, File()] = None,
     name: Annotated[str, Form(max_length=80)] = "",
     info: Annotated[str, Form(max_length=1500)] = "",
     extra: Annotated[str, Form(max_length=500)] = "",
@@ -750,20 +776,32 @@ async def create_project(
 ) -> EcomVideoProject:
     require_workspace_write(workspace)
     settings = _settings(request)
-    if not 1 <= len(images) <= MAX_PRODUCT_IMAGES:
+    images = images or []
+    if video_model:
+        project_billing.check_video_model(video_model)
+    model_id = video_model or project_billing.default_video_model()
+    # 自由创作选了只按文字出片的型号：不用图，带了图要说明白，不悄悄丢掉
+    frameless = mode == "single" and not _takes_frame(model_id)
+    if frameless and images:
+        raise ApiError(
+            422,
+            "ECOM_VIDEO_FRAME_UNSUPPORTED",
+            "这个模型只按文字出片，不收图片；请去掉图片，或换一个模型。",
+        )
+    if not frameless and not 1 <= len(images) <= MAX_PRODUCT_IMAGES:
         raise ApiError(
             422,
             "ECOM_VIDEO_IMAGES_REQUIRED",
             f"请上传 1–{MAX_PRODUCT_IMAGES} 张商品图。",
         )
+    if mode == "single":
+        _check_aspect(model_id, aspect)
     if mode == "benchmark" and reference is None:
         raise ApiError(422, "ECOM_VIDEO_REFERENCE_REQUIRED", "请上传对标视频。")
     if mode == "single" and not info.strip():
         raise ApiError(422, "ECOM_VIDEO_DESCRIPTION_REQUIRED", "写一句想要的画面。")
     if scenario and scenarios.get(scenario) is None:
         raise ApiError(422, "ECOM_VIDEO_SCENARIO_UNKNOWN", "没有这个场景。")
-    if video_model:
-        project_billing.check_video_model(video_model)
     if image_model and image_model not in dict(provider.IMAGE_MODELS):
         raise ApiError(422, "ECOM_VIDEO_MODEL_UNKNOWN", "这个生图模型暂不可用。")
     chosen = (
@@ -773,7 +811,6 @@ async def create_project(
         or scenarios.from_legacy(film_type)
         or (scenarios.resolve(None) if mode == "auto" else None)
     )
-    model_id = video_model or project_billing.default_video_model()
     project_id = str(uuid4())
     directory = pipeline.project_dir(settings, project_id)
     directory.mkdir(parents=True)
@@ -1292,6 +1329,8 @@ def generate_images(
 def _check_video(shot: EcomVideoShotRecord) -> None:
     if not shot.video_prompt.strip():
         raise ApiError(422, "ECOM_VIDEO_PROMPT_REQUIRED", "请先写这一镜的镜头运动。")
+    if not shot.image_file and not _takes_frame(shot.video_model):
+        return  # 只按文字出片的型号：没有首帧也能出
     if shot.image_status != "ready" or not shot.image_file:
         raise ApiError(422, "ECOM_VIDEO_IMAGE_REQUIRED", "请先生成这一镜的分镜图。")
 

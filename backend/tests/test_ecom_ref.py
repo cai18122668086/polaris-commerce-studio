@@ -18,6 +18,7 @@ from app import ecom_ref_analyze as analyze
 from app import ecom_ref_asr as asr
 from app import ecom_ref_make as make
 from app import ecom_video_provider as provider
+from app import gen_catalog
 from app.ecom_ref_models import EcomRefAnalysisRecord
 from app.ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
 from app.main import create_app
@@ -767,7 +768,13 @@ def test_generation_switch_off_keeps_breakdown_and_prompts(ref, monkeypatch):
     # 模型取登记表，默认排第一，不再只限 Muse
     ids = [m["id"] for m in catalog["video_models"]]
     # 启用清单里能用首帧的模型，按清单顺序（第一个即默认）；不再写死模型名
-    assert ids == [m.id for m in provider.enabled_video_models()]
+    # （12-03 主通道全开后，启用清单里有只按文字出片的型号，这里不会列出它们）
+    assert ids == [
+        m.id
+        for m in provider.enabled_video_models()
+        if gen_catalog.for_upstream("video", m.id).caps.first_frame
+    ]
+    assert ids[0] == provider.default_video_model()
     analysis = _upload(ref).json()
     assert (
         ref["client"]

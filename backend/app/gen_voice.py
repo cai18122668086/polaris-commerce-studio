@@ -31,6 +31,7 @@ from . import video_tts
 from .config import Settings
 from .ecom_video_provider import EcomVideoError
 from .errors import ApiError
+from .video_cosyvoice import CosyVoice
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +48,9 @@ MOCK_SAMPLE_RATE = 16000
 # 一轮里同时配几句：逐句串行时 10 句要 25–32 秒（12-03 实测每句 2.1–2.8 秒，
 # 不是轮询在等），同时配能压到 10 秒左右
 PARALLEL = 4
+# ``voice`` 以它开头的是用户的克隆音色（后面是声音通道里的音色 id），走克隆时用的
+# 通道合成；其余是 MiniMax 系统音色的 voice_id
+CLONE_CHANNEL = "cosyvoice:"
 
 _PUNCTUATION = re.compile(r"[\s，。、！？；：,.!?;:“”\"'（）()…—-]")
 
@@ -349,7 +353,20 @@ def _speak(
         write_silence(target, length)
         return
     try:
-        video_tts.synthesize(settings, selection(settings, voice, speed), text, target)
+        if voice.startswith(CLONE_CHANNEL):
+            CosyVoice(settings).synthesize(
+                {
+                    "voice_id": voice[len(CLONE_CHANNEL) :],
+                    "speed": speed,
+                    "language_boost": "Chinese",
+                },
+                text,
+                target,
+            )
+        else:
+            video_tts.synthesize(
+                settings, selection(settings, voice, speed), text, target
+            )
     except ApiError as exc:
         logger.warning("talk voice synth failed code=%s", exc.code)
         raise EcomVideoError(

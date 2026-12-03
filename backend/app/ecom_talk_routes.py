@@ -19,6 +19,7 @@ from pydantic import Field
 from . import ecom_talk_features as features_table
 from . import ecom_talk_flow as flow
 from . import ecom_talk_script as scripts
+from . import ecom_talk_voices as talk_voices
 from . import ecom_video_pipeline as pipeline
 from . import ecom_video_provider as provider
 from .auth import SessionDependency, require_workspace_write
@@ -120,8 +121,14 @@ async def create_talk(
             "ECOM_TALK_SECONDS",
             "目前只支持 " + "、".join(str(item) for item in lengths) + " 秒。",
         )
-    if voice and voice not in flow.VOICE_IDS:
-        raise ApiError(422, "ECOM_TALK_VOICE_UNKNOWN", "没有这个音色。")
+    if voice:  # 系统音色库里的，或者自己的克隆音色
+        talk_voices.check(
+            settings,
+            session,
+            workspace.workspace_id,
+            workspace.principal.user_id,
+            voice,
+        )
     try:
         extra = features_table.get(feature).options(gender=gender, narration=narration)
     except ValueError as exc:
@@ -311,11 +318,12 @@ def update_talk(
     """配音和字幕开关。成片已出时：换音色 = 重配音 + 重合成（预扣一笔配音）；
     开关字幕 = 重合成（不扣）。都不重出视频。"""
     require_workspace_write(workspace)
-    _settings(request)
+    settings = _settings(request)
     project = _talk_project(session, workspace, project_id)
     try:
         flow.apply_settings(
             session,
+            settings,
             project,
             _shots(session, project.id),
             voice=body.voice,

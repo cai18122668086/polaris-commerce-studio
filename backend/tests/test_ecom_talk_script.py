@@ -678,12 +678,10 @@ def test_catalog_lists_the_features_and_voices(talk):
         "max_images": 5,
         "enabled": True,
     }
-    assert [item["enabled"] for item in body["features"]] == [
-        True,
-        False,
-        False,
-        False,
-        True,
+    assert [item["id"] for item in body["features"] if item["enabled"]] == [
+        "handheld",
+        "koubo",
+        "wear",
     ]
     assert [item["id"] for item in body["features"]] == [
         "handheld",
@@ -731,6 +729,7 @@ def test_create_writes_a_script_without_charging(talk):
         "subtitles",
         "silent",
         "warnings",
+        "shot_notes",
         "rewrites_left",
         "lines",
     }  # 组合、范例、相似度不返回

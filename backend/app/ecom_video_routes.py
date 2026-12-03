@@ -124,6 +124,8 @@ class EcomTalkScript(StrictVideoModel):
     # 不加配音的片子：没有口播、配音和字幕，lines 里只有画面说明（action）
     silent: bool = False
     warnings: list[str] = []
+    # 成片后个别镜头上的一句提示（按镜头顺序；没有就是空串）
+    shot_notes: list[str] = []
     # 「重写一版」「换场景」合计还能用几次
     rewrites_left: int = 0
     lines: list[EcomTalkLine]

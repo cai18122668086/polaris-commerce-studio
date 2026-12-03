@@ -68,6 +68,8 @@ MAX_IMAGES = 5
 STEPS_NEEDED = (6, 8, 10)
 # 镜头至少比这一镜的配音长出这么多（秒）：片段正好是整秒，合成要一点富余才不用放慢
 CLIP_MARGIN = 0.1
+FRAME_REDOS = 2  # 首帧没过功能自己的核对时最多重出几次
+FRAME_FIX = "上一张图的问题，这一张必须改正："
 
 # 给手持讲解用的音色（音色目录的 key；第一个是默认）
 VOICE_IDS = (
@@ -88,10 +90,10 @@ def _open(rules: features_table.FeatureRules) -> dict[str, Any]:
     }
 
 
-# 左栏「电商视频」的五个功能，顺序固定；没有规则的三个还没上线
+# 左栏「电商视频」的五个功能，顺序固定；没有规则的两个还没上线
 FEATURES: tuple[dict[str, Any], ...] = (
     _open(features_table.HANDHELD),
-    {"id": "koubo", "title": "口播带货", "summary": "", "enabled": False},
+    _open(features_table.KOUBO),
     {"id": "demo", "title": "功能演示", "summary": "", "enabled": False},
     {"id": "unbox", "title": "开箱", "summary": "", "enabled": False},
     _open(features_table.WEAR),
@@ -369,10 +371,12 @@ def planned_seconds(script: dict[str, Any], model: str) -> list[int | None]:
     ``fit_seconds`` 按真实时长改成够用的最小档位，多扣的退回。
     """
     lines = script.get("lines") or []
+    rules = features_table.get(script.get("feature"))
     result: list[int | None] = []
-    for spec in script.get("shots") or []:
+    for index, spec in enumerate(script.get("shots") or []):
         chars = sum(len(scripts.plain(lines[i].get("text", ""))) for i in spec["lines"])
         estimate = scripts.estimate_seconds(chars, len(spec["lines"]))
+        estimate = rules.clip_need(script, index, estimate)
         result.append(provider.seconds_at_least(model, estimate))
     return result
 
@@ -1003,7 +1007,13 @@ def _run_voice(
         previous_total = float((script.get("voice_track") or {}).get("total") or 0)
         if produce.get("revoice") and previous_total > 0:
             target = previous_total
-        limits = [max(1.0, int(shot.seconds) - margin) for shot in shots]
+        rules = features_table.of(options)
+        if not produce.get("revoice"):
+            target = rules.voice_target(script, target)
+        limits = [
+            max(1.0, rules.voice_limit(script, index, int(shot.seconds) - margin))
+            for index, shot in enumerate(shots)
+        ]
         lines = [
             line_type(text=str(line["text"]), shot=int(line["shot"]))
             for line in script["lines"]
@@ -1088,10 +1098,16 @@ def _run_voice(
             },
         )
         if not revoice:
-            fit_seconds(
-                session, project, shots, [float(spec["need"]) for spec in specs]
-            )
             rules = features_table.of(project.settings)
+            fit_seconds(
+                session,
+                project,
+                shots,
+                [
+                    rules.clip_need(script, index, float(spec["need"]))
+                    for index, spec in enumerate(specs)
+                ],
+            )
             for position, shot in enumerate(shots):
                 shot.video_prompt = rules.beat_prompt(
                     script, position, int(shot.seconds)
@@ -1124,6 +1140,57 @@ def _mock_frame(source: Path | None, aspect: str, prompt: str) -> bytes:
     out = io.BytesIO()
     frame.save(out, "JPEG", quality=88)
     return out.getvalue()
+
+
+def checked_frame(
+    settings: Settings,
+    check: Callable[[Settings, dict[str, Any], int, list[Path], Path], str],
+    *,
+    script: dict[str, Any],
+    position: int,
+    products: list[Path],
+    directory: Path,
+    name: str,
+    hosted: str | None,
+    redraw: Callable[[str], tuple[bytes, str | None]],
+    stem: str,
+) -> tuple[str, str | None]:
+    """首帧出图后按功能的规则看一次；有问题就把问题写进提示词重出，最多重出
+    ``FRAME_REDOS`` 次。返回最后用的那张（文件名、托管地址）。
+
+    重出失败（通道拒绝）或重出到头仍有问题，都用手上最新的一张继续，不让整条
+    片子停在这里；重出到头仍有问题的留一个记号（``unsure_mark``）。每一次的结果
+    记日志。多出的图不向用户另收积分。
+    """
+    for attempt in range(FRAME_REDOS + 1):
+        problem = check(settings, script, position, products, directory / name)
+        logger.info(
+            "ecom talk frame check shot=%s attempt=%s problem=%s",
+            stem,
+            attempt + 1,
+            problem or "-",
+        )
+        if not problem:
+            break
+        if attempt == FRAME_REDOS:
+            # 重出到头还是有问题：不卡住流程，用这一张，并留一个记号（成片页在
+            # 这一镜上给一句提示）。记号跟着图片文件名走，重出画面后自然失效
+            unsure_mark(directory / name).write_text(problem, encoding="utf-8")
+            break
+        try:
+            data, again = redraw(f"{FRAME_FIX}{problem}。")
+        except EcomVideoError:
+            break
+        fresh = f"{stem}-{uuid4().hex[:6]}{provider.image_suffix(data)}"
+        (directory / fresh).write_bytes(data)
+        (directory / name).unlink(missing_ok=True)
+        name, hosted = fresh, again
+    return name, hosted
+
+
+def unsure_mark(frame: Path) -> Path:
+    """首帧没过功能自己的核对、但仍然用了它时留的记号文件。"""
+    return frame.with_name(frame.name + ".unsure")
 
 
 def run_frame(factory: sessionmaker[Session], settings: Settings, shot_id: str) -> None:
@@ -1182,6 +1249,10 @@ def _run_frame(
             references = [*products[:2], directory / str(anchor.image_file)]
         else:
             prompt, references = base, products[:3]
+        script = script_of(project)
+        position = next(
+            (index for index, other in enumerate(ordered) if other.id == shot.id), 0
+        )
     name: str | None = None
     hosted: str | None = None
     error: str | None = None
@@ -1194,6 +1265,21 @@ def _run_frame(
             )
         name = f"shot-{shot_id[:8]}-{uuid4().hex[:6]}{provider.image_suffix(data)}"
         (directory / name).write_bytes(data)
+        if rules.frame_check is not None and not settings.ecom_video_mock:
+            name, hosted = checked_frame(
+                settings,
+                rules.frame_check,
+                script=script,
+                position=position,
+                products=products,
+                directory=directory,
+                name=name,
+                hosted=hosted,
+                redraw=lambda fix: provider.storyboard_image(
+                    settings, prompt + fix, references, aspect, model
+                ),
+                stem=f"shot-{shot_id[:8]}",
+            )
     except EcomVideoError as exc:
         error = exc.message
     except Exception:
@@ -1266,9 +1352,14 @@ def _run_compose(
         lines = list(script.get("lines") or [])
         silent = is_silent(script)
         name = f"final-{uuid4().hex[:8]}.mp4"
+        rules = features_table.of(options)
+        voice_id = channel_voice(
+            str((script.get("voice_track") or {}).get("voice") or default_voice())
+        )
     error: str | None = None
     composed: Any = None
     ruler: dict[str, Any] = {}
+    retimed: Any = None
     try:
         if not ready:
             raise EcomVideoError("ECOM_VIDEO_NO_CLIPS", "镜头还没有全部生成好。")
@@ -1290,6 +1381,23 @@ def _run_compose(
         )
         extra: dict[str, Any] = {"ambient_only": True} if silent else {}
         with _HEAVY:
+            if rules.dub is not None and not silent:
+                # 人物对镜头说话的功能：照片段里实际的人声重排配音和每镜的长度
+                retimed = rules.dub(
+                    settings, directory, script, [clip.file for clip in clips], voice_id
+                )
+                script = retimed_script(script, retimed)
+                lines = list(script["lines"])
+                clips = [
+                    clip_type(file=file, need=need) for file, need in retimed.clips
+                ]
+                voice = list(retimed.voice)
+                if captions is not None:
+                    captions = [
+                        (float(line["start"]), float(line["end"]), str(line["text"]))
+                        for line in lines
+                    ]
+                extra = {"trim_static_head": 0.0}  # 片头已经按开口的位置裁好
             composed = compose(
                 settings,
                 clips=clips,
@@ -1308,6 +1416,10 @@ def _run_compose(
     except Exception:
         logger.exception("ecom talk compose failed project=%s", project_id)
         error = "成片合成失败，请重试。"
+    finally:
+        if retimed is not None:
+            for file in retimed.made:
+                Path(file).unlink(missing_ok=True)
     with factory() as session:
         project = session.get(EcomVideoProjectRecord, project_id)
         if project is None:
@@ -1327,6 +1439,8 @@ def _run_compose(
             session.commit()
             return
         script = script_of(project)
+        if retimed is not None:
+            script = retimed_script(script, retimed)
         specs = [dict(spec) for spec in script.get("shots") or []]
         for spec, detail in zip(specs, composed.clips, strict=False):
             spec.update(
@@ -1334,6 +1448,15 @@ def _run_compose(
                 trim=detail.get("trim_head"),
                 stretch=detail.get("stretch"),
             )
+        rules = features_table.of(project.settings)
+        if rules.shot_note is not None:
+            # 这个功能要在个别镜头上给用户一句提示（口型可能没对上、商品可能有出入）
+            for spec, shot in zip(specs, _ordered(session, project_id), strict=False):
+                unsure = (
+                    bool(shot.image_file)
+                    and unsure_mark(directory / str(shot.image_file)).is_file()
+                )
+                spec["note"] = rules.shot_note(spec, unsure)
         script["shots"] = specs
         script["final_clips"] = used_files
         project.analysis = {
@@ -1356,6 +1479,20 @@ def _run_compose(
             ruler.get("total"),
             [name for name, ok in (ruler.get("checks") or {}).items() if not ok],
         )
+
+
+def retimed_script(script: dict[str, Any], retimed: Any) -> dict[str, Any]:
+    """换声音以后的稿子：每句的起止、每镜的长度换成成片里实际的；每镜多一份
+    ``sync``（这一镜的配音是怎么对到片段人声上的，只做记录）。"""
+    lines = [dict(line) for line in script.get("lines") or []]
+    for line, (start, end) in zip(lines, retimed.lines, strict=True):
+        line.update(start=start, end=end)
+    specs = [dict(spec) for spec in script.get("shots") or []]
+    for spec, (_file, need), report in zip(
+        specs, retimed.clips, retimed.report, strict=True
+    ):
+        spec.update(need=round(float(need), 2), sync=report)
+    return {**script, "lines": lines, "shots": specs}
 
 
 def freezes(settings: Settings, video: Path) -> list[list[float | None]]:
@@ -1428,11 +1565,12 @@ def measure(
         if float(item[0] or 0) < cut and float(item[1] or 1e9) > cut - 1.0
     ]
     details = [dict(item) for item in getattr(composed, "clips", [])]
+    slow, fast = features_table.get(script.get("feature")).ruler_rate
     checks = {
         "时长与目标相差不超过 3 秒": abs(duration - target) <= 3,
         "0.5 秒内开口": bool(lines) and float(lines[0]["start"]) <= 0.5,
         "3 秒内说出商品": word_at is not None and word_at <= 3,
-        "语速 5–6.5 字每秒": 5 <= rate <= 6.5,
+        f"语速 {slow:g}–{fast:g} 字每秒": slow <= rate <= fast,
     }
     if is_silent(script):
         checks = {"时长与目标相差不超过 3 秒": abs(duration - target) <= 3}

@@ -121,17 +121,17 @@ def test_each_feature_id_has_its_own_rules_and_unknown_ids_are_handheld():
     assert features.get("handheld") is features.HANDHELD
     assert features.get("wear") is features.WEAR
     assert features.get(None) is features.HANDHELD
-    assert features.get("koubo") is features.HANDHELD  # 没登记规则的不会被建出来
+    assert features.get("demo") is features.HANDHELD  # 没登记规则的不会被建出来
     assert features.of({"feature": "wear"}) is features.WEAR
     assert features.of(None) is features.HANDHELD
 
 
-def test_wear_is_open_and_the_other_three_are_still_coming():
+def test_wear_is_open_and_the_last_two_are_still_coming():
     by_id = {item["id"]: item for item in flow.features()}
     assert by_id["wear"]["enabled"] and by_id["wear"]["title"] == "穿搭上身"
     assert by_id["wear"]["summary"]
     assert by_id["wear"]["seconds"] == by_id["handheld"]["seconds"] == [30]
-    assert not any(by_id[key]["enabled"] for key in ("koubo", "demo", "unbox"))
+    assert not any(by_id[key]["enabled"] for key in ("demo", "unbox"))
 
 
 def test_handheld_rules_are_the_functions_it_always_used(monkeypatch):

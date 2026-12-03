@@ -8803,6 +8803,11 @@ export interface components {
             rewrites_left: number;
             scene: components["schemas"]["EcomTalkScene"];
             /**
+             * Shot Notes
+             * @default []
+             */
+            shot_notes: string[];
+            /**
              * Silent
              * @default false
              */

@@ -1,6 +1,6 @@
 """电商视频各功能的规则表：同一条流程，按功能 id 换一套规则。
 
-手持讲解（``handheld``）和穿搭上身（``wear``）走的是同一条流程、同一套接口、编排和
+手持讲解（``handheld``）、穿搭上身（``wear``）和口播带货（``koubo``）走的是同一条流程、同一套接口、编排和
 扣费（``ecom_talk_script.write_script`` / ``ecom_talk_flow``）；不同的只有这里登记的
 这些：怎么认品类、取什么场景、写稿的提示词和规格检查、首帧和出视频的提示词。
 新功能 = 在这里再登记一份规则，不复制流程。
@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from . import ecom_library as library_data
+from . import ecom_talk_koubo as koubo
 from . import ecom_talk_script as scripts
 from . import ecom_talk_wear as wear
 from .config import Settings
@@ -58,6 +59,32 @@ class FeatureRules:
     first_follows_peer: bool
     # 用户改的一条画面说明能不能用（不配音的片子在确认页改）；空串表示可以
     action_problem: Callable[[str], str] = lambda _action: ""
+    # ---- 以下几项只有「人对镜头说话」的功能（口播带货）用，别的功能保持默认 ----
+    # 这一镜的片段至少要多长（给的是这一镜配音的时长）；默认就是配音的时长
+    clip_need: Callable[[dict[str, Any], int, float], float] = (
+        lambda _script, _index, need: need
+    )
+    # 片段里留给配音的秒数 → 这一镜配音最长多长（``clip_need`` 反过来）
+    voice_limit: Callable[[dict[str, Any], int, float], float] = (
+        lambda _script, _index, room: room
+    )
+    # 配音校语速时的目标总长；默认是用户选的成片时长
+    voice_target: Callable[[dict[str, Any], float], float] = lambda _script, target: (
+        target
+    )
+    # 首帧出图后看一次（稿子、第几镜、商品图、刚出的图）：有问题返回一句话，
+    # 带进提示词重出；没问题返回空串。None = 不看
+    frame_check: (
+        Callable[[Settings, dict[str, Any], int, list[Path], Path], str] | None
+    ) = None
+    # 合成前换声音：照片段里实际的人声重排配音和每镜的长度（稿子、各镜片段、
+    # 配音通道的音色）→ ``ecom_talk_dub.Retimed``。None = 配音照配好的时间放
+    dub: Callable[[Settings, Path, dict[str, Any], list[Path], str], Any] | None = None
+    # 成片后在某一镜上给用户的一句提示（这一镜的记录、首帧是不是没过核对）；
+    # 没有要说的返回空串。None = 这个功能没有这种提示
+    shot_note: Callable[[dict[str, Any], bool], str] | None = None
+    # 尺子里「语速」一项的合理范围（字每秒）
+    ruler_rate: tuple[float, float] = (5.0, 6.5)
 
 
 def _no_options(**_ignored: Any) -> dict[str, Any]:
@@ -132,7 +159,47 @@ WEAR = FeatureRules(
     action_problem=wear.action_problem,
 )
 
-RULES: dict[str, FeatureRules] = {HANDHELD.id: HANDHELD, WEAR.id: WEAR}
+KOUBO = FeatureRules(
+    id=koubo.FEATURE,
+    title=koubo.FEATURE_TITLE,
+    summary=koubo.SUMMARY,
+    options=koubo.options,
+    context=koubo.context,
+    identify=lambda settings, library, product, images: scripts.identify(
+        settings, library, product, images
+    ),
+    known=_handheld_known,
+    pick_scene=koubo.pick_scene,
+    general_combo=lambda _library: False,
+    guides=lambda: scripts.GUIDES,
+    examples=lambda _library, _category, _combo, _used: [],
+    system_prompt=koubo.system_prompt,
+    user_text=koubo.user_text,
+    problems=koubo.script_problems,
+    extras=koubo.extras,
+    product_extras=lambda _script: {},
+    frame_prompt=koubo.frame_prompt,
+    beat_prompt=koubo.beat_prompt,
+    follow=lambda: koubo.FOLLOW,
+    first_follows_peer=True,
+    clip_need=koubo.clip_need,
+    voice_limit=koubo.voice_limit,
+    voice_target=koubo.voice_target,
+    frame_check=lambda settings, script, index, products, frame: koubo.frame_check(
+        settings, script, index, products, frame
+    ),
+    dub=lambda settings, directory, script, clips, voice: koubo.dub(
+        settings, directory, script, clips, voice
+    ),
+    shot_note=koubo.shot_note,
+    ruler_rate=koubo.RULER_RATE,
+)
+
+RULES: dict[str, FeatureRules] = {
+    HANDHELD.id: HANDHELD,
+    WEAR.id: WEAR,
+    KOUBO.id: KOUBO,
+}
 
 
 def get(feature: str | None) -> FeatureRules:

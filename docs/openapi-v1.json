@@ -6741,6 +6741,14 @@
           "scene": {
             "$ref": "#/components/schemas/EcomTalkScene"
           },
+          "shot_notes": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Shot Notes",
+            "type": "array"
+          },
           "silent": {
             "default": false,
             "title": "Silent",

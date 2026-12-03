@@ -1117,7 +1117,12 @@ def write_script(
 
     rules = features.get(feature)
     found = dict(known or rules.identify(settings, library, product, images))
-    found = {**found, **rules.context(dict(options or {})), "product": product}
+    found = {
+        **found,
+        **rules.context(dict(options or {})),
+        "product": product,
+        "target": target,
+    }
     category, dense = str(found["category"]), bool(found["dense_text"])
     guides = rules.guides()
     general = rules.general_combo(library)
@@ -1311,6 +1316,10 @@ def public(script: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
         "subtitles": options.get("subtitles") is not False and not script.get("silent"),
         "silent": bool(script.get("silent")),
         "warnings": warnings(script),
+        # 成片后个别镜头上的一句提示（按镜头顺序；没有就是空串）
+        "shot_notes": [
+            str(spec.get("note") or "") for spec in script.get("shots") or []
+        ],
         "lines": [
             {
                 "index": int(line["index"]),

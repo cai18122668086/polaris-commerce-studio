@@ -258,6 +258,11 @@ def stage_of(
     return "failed", "生成中断了，可以重新生成。"
 
 
+def queued_of(project: EcomVideoProjectRecord, stage: str) -> bool:
+    """这个项目是不是排在同一用户别的项目后面、还没轮到（``advance`` 每轮更新）。"""
+    return stage in IN_PROGRESS and bool(produce_of(project).get("queued"))
+
+
 def model_times(model: str) -> tuple[int | None, int | None]:
     spec = gen_catalog.for_upstream("video", model) if model else None
     return (spec.typical_seconds, spec.slow_seconds) if spec else (None, None)
@@ -285,6 +290,7 @@ def produce_view(
         "error": error,
         "failed_stage": failed_stage,
         "started_at": produce.get("started_at"),
+        "queued": queued_of(project, stage),
         "typical_seconds": typical,
         "slow_seconds": slow,
         "usage": usage_of(project),
@@ -943,6 +949,11 @@ def _advance(
             return jobs
         voicing = produce.get("voice") == "running"
         held = held_back(session, settings, project)
+        if bool(produce.get("queued")) != held:
+            # 记下来给页面看：排在后面还没开始的项目显示「排队中」，不是卡住
+            produce["queued"] = held
+            _set_produce(project, produce)
+            session.commit()
         if voicing:
             started = _parse(produce.get("voice_at"))
             stale = started is None or now - started > VOICE_LEASE

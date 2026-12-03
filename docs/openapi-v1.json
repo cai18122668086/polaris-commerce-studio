@@ -6575,6 +6575,11 @@
             ],
             "title": "Failed Stage"
           },
+          "queued": {
+            "default": false,
+            "title": "Queued",
+            "type": "boolean"
+          },
           "slow_seconds": {
             "anyOf": [
               {
@@ -7453,6 +7458,11 @@
           "plan_status": {
             "title": "Plan Status",
             "type": "string"
+          },
+          "queued": {
+            "default": false,
+            "title": "Queued",
+            "type": "boolean"
           },
           "scenario_title": {
             "default": "",

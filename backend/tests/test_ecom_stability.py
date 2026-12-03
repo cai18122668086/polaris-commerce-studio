@@ -619,6 +619,12 @@ def test_projects_over_the_user_limit_wait_instead_of_failing(talk, monkeypatch)
     assert queued.status_code == 200, queued.text  # 排队，不是失败
     body = get(client, root, second)
     assert body["produce"]["stage"] == "voice"  # 还没开始：配音、首帧都没动
+    # 页面靠这个字段写「排队中，前面还有任务在做」；在做的那条不带
+    assert body["produce"]["queued"] is True
+    assert get(client, root, first)["produce"]["queued"] is False
+    cards = {item["id"]: item for item in client.get(root + "/projects").json()}
+    assert cards[second]["status"] == "generating" and cards[second]["queued"] is True
+    assert cards[first]["queued"] is False
     assert all(line["start"] is None for line in body["script"]["lines"])
     assert not any(shot["image_file"] for shot in body["shots"])
     assert get(client, root, first)["produce"]["stage"] in {"frames", "videos"}
@@ -630,6 +636,9 @@ def test_projects_over_the_user_limit_wait_instead_of_failing(talk, monkeypatch)
     assert get(client, root, first)["produce"]["stage"] == "ready"
     after = get(client, root, second)
     assert after["produce"]["stage"] in {"frames", "videos"}
+    assert after["produce"]["queued"] is False  # 轮到了
     run_clips(app, monkeypatch, second)
     assert get(client, root, second)["produce"]["stage"] == "ready"
+    cards = {item["id"]: item for item in client.get(root + "/projects").json()}
+    assert not cards[first]["queued"] and not cards[second]["queued"]
     assert live(app) == [] and account(app, root)[1] == 0

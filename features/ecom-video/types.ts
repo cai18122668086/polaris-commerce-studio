@@ -181,6 +181,8 @@ export type TalkProduce = {
   error?: string | null;
   /** 这一次（生成、重做、换配音、改字幕）的开始时间 */
   started_at?: string | null;
+  /** 同时在做的项目到上限了，这一条排在后面还没开始（轮到后自动开始） */
+  queued?: boolean;
   /** 取自登记表，页面按它们换等待文案；登记表查不到时为空 */
   typical_seconds?: number | null;
   slow_seconds?: number | null;

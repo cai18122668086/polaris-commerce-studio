@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   actionBlock, fitNotice, genderName, lineBlock, narrationName, QUOTE_NOTE, TALK_NARRATIONS, TALK_SILENT_NOTE, TALK_SILENT_SECONDS, talkSilent, pickFeature, quoteDetail, quoteLabel, rewriteBlock, scriptNotes, talkBusy, talkCopy, talkFailure, talkGroups, talkLength, talkMissing, TALK_GENDERS,
-  redoConfirm, talkClipMuted, talkSecondsLabel, talkShotNote, talkShotQueue, talkShotStatus, talkSteps, talkView, talkWait, voiceName, MINUTE, ecomVoices, voiceCloneEntry, VOICE_LIBRARY_PATH,
+  redoConfirm, cardStatus, QUEUED_LABEL, QUEUED_NOTE, talkClipMuted, talkSecondsLabel, talkShotNote, talkShotQueue, talkShotStatus, talkSteps, talkView, talkWait, voiceName, MINUTE, ecomVoices, voiceCloneEntry, VOICE_LIBRARY_PATH,
 } from "../features/ecom-video/rules.ts";
 
 const shot = (over = {}) => ({
@@ -373,4 +373,21 @@ test("没有克隆音色时的入口：开通了去声音库克隆，没开通�
   const closed = voiceCloneEntry(false);
   assert.match(closed.label, /暂未开通/);
   assert.match(closed.hint, /先用系统声音/);
+});
+
+test("排在后面还没轮到的项目：项目页、镜头、步骤条、历史卡片都说排队中", () => {
+  const held = project({ produce: { stage: "voice", queued: true, started_at: new Date().toISOString() }, shots: [0, 1, 2, 3].map(i => shot({ id: String(i), image_status: "running" })) });
+  assert.equal(QUEUED_LABEL, "排队中，前面还有任务在做");
+  assert.equal(talkWait(held.produce, 5 * MINUTE), QUEUED_NOTE);
+  assert.equal(talkShotQueue(held, 0), "held");
+  assert.equal(talkShotStatus(held.shots[0], "producing", talkShotQueue(held, 0)), "排队中");
+  assert.equal(talkSteps(held).find(step => step.key === "voice").value, "排队中");
+  assert.deepEqual(cardStatus({ status: "generating", queued: true, final_status: "idle", plan_status: "planned", clips_ready: 0, shot_count: 4, mode: "talk" }, 20 * MINUTE),
+    { status: "generating", label: QUEUED_LABEL, spinning: false });
+  // 轮到之后回到平常的说法
+  const going = { ...held, produce: { ...held.produce, queued: false } };
+  assert.equal(talkShotQueue(going, 0), null);
+  assert.notEqual(talkWait(going.produce, 0), QUEUED_NOTE);
+  assert.equal(talkSteps(going).find(step => step.key === "voice").value, "配音中");
+  assert.equal(cardStatus({ status: "generating", queued: false, final_status: "idle", plan_status: "planned", clips_ready: 0, shot_count: 4, mode: "talk" }).label, "生成中");
 });

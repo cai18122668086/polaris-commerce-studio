@@ -8741,6 +8741,11 @@ export interface components {
             error?: string | null;
             /** Failed Stage */
             failed_stage?: string | null;
+            /**
+             * Queued
+             * @default false
+             */
+            queued: boolean;
             /** Slow Seconds */
             slow_seconds?: number | null;
             /** Stage */
@@ -9127,6 +9132,11 @@ export interface components {
             mode: "benchmark" | "auto" | "single" | "talk";
             /** Plan Status */
             plan_status: string;
+            /**
+             * Queued
+             * @default false
+             */
+            queued: boolean;
             /**
              * Scenario Title
              * @default

@@ -136,10 +136,15 @@ export function singleStatus(project: Pick<EcomProject, "shots">, elapsed = 0) {
 const CARD_STATUS: Record<string, string> = { planning: "规划中", planned: "待生成", generating: "生成中", ready: "已出片", failed: "有失败" };
 
 /** 生成历史卡片的状态；elapsed = 这张卡片「生成中」已经多久。 */
-export function cardStatus(item: Pick<EcomSummary, "status" | "final_status" | "plan_status" | "clips_ready" | "shot_count" | "mode">, elapsed = 0) {
+/** 同一用户同时在做的项目有上限，超出的排在后面：历史卡片和项目页都用这句，免得用户以为卡住了。 */
+export const QUEUED_LABEL = "排队中，前面还有任务在做";
+export const QUEUED_NOTE = `${QUEUED_LABEL}。轮到后自动开始，可以先离开。`;
+
+export function cardStatus(item: Pick<EcomSummary, "status" | "final_status" | "plan_status" | "clips_ready" | "shot_count" | "mode" | "queued">, elapsed = 0) {
   const status = item.status ?? (item.final_status === "ready" ? "ready" : item.plan_status);
   const clips = item.clips_ready ?? 0;
   let label = status === "planned" && clips > 0 && item.mode !== "single" ? `已出 ${clips}/${item.shot_count} 段` : CARD_STATUS[status] ?? "";
+  if (status === "generating" && item.queued) return { status, label: QUEUED_LABEL, spinning: false };
   if (status === "generating" && elapsed >= BUSY_AFTER) label = `线路繁忙，自动重试中 · ${waited(elapsed)}`;
   else if (status === "generating" && elapsed >= MINUTE) label = `生成中 · ${waited(elapsed)}`;
   return { status, label, spinning: status === "generating" || status === "planning" };
@@ -489,7 +494,7 @@ export function talkSteps(project: TalkProject): TalkStep[] {
   const compose: TalkStep["state"] = project.final_status === "failed" || failed === "compose" ? "failed"
     : project.final_status === "running" || stage === "compose" ? "doing" : project.final_status === "ready" && (stage === "ready" || rank < 0) ? "done" : "todo";
   const steps: TalkStep[] = [
-    { key: "voice", label: "配音", state: voice, value: voice === "done" ? "已配好" : voice === "doing" ? "配音中" : voice === "failed" ? "失败" : "—" },
+    { key: "voice", label: "配音", state: voice, value: voice === "done" ? "已配好" : voice === "doing" ? (project.produce?.queued ? "排队中" : "配音中") : voice === "failed" ? "失败" : "—" },
     { key: "frames", label: "首帧图", state: frames, value: count(images) },
     { key: "videos", label: "视频", state: videos, value: count(clips) },
     { key: "compose", label: "合成", state: compose, value: compose === "done" ? "已合成" : compose === "doing" ? "合成中" : compose === "failed" ? "失败" : "—" },
@@ -527,12 +532,12 @@ export function talkFailure(project: TalkProject): TalkFailure | null {
  * 点生成后 4 个镜头的首帧都会被后端标成「进行中」，实际是配音和第 1 镜同时开始、第 1 镜好了才出其余镜头，
  * 所以要看 queue：first = 在等第 1 镜的首帧图（voice = 在等配音，现在的流程不会出现，留着兼容）。
  */
-export function talkShotStatus(shot: Pick<EcomShot, "image_status" | "video_status" | "video_stage" | "seconds">, view: TalkView, queue?: "voice" | "first" | null) {
+export function talkShotStatus(shot: Pick<EcomShot, "image_status" | "video_status" | "video_stage" | "seconds">, view: TalkView, queue?: "voice" | "first" | "held" | null) {
   const producing = view === "producing";
   if (shot.video_status === "failed") return "视频没出来";
   if (shot.image_status === "failed") return "首帧图没出来";
   if (shot.video_status === "running" || shot.video_status === "waiting") return shot.video_stage === "queued" ? "视频排队中" : "视频生成中";
-  if (shot.image_status === "running") return queue === "voice" ? "正在配音" : queue === "first" ? "等第 1 镜的首帧图" : "正在出首帧图";
+  if (shot.image_status === "running") return queue === "held" ? "排队中" : queue === "voice" ? "正在配音" : queue === "first" ? "等第 1 镜的首帧图" : "正在出首帧图";
   if (shot.video_status === "ready") return `视频已出 · ${shot.seconds} 秒`;
   if (shot.image_status === "ready") return producing ? "首帧图已出，等出视频" : "首帧图已出";
   return producing ? "排队中" : view === "confirm" ? "确认后生成" : "待生成";
@@ -542,7 +547,8 @@ export function talkShotStatus(shot: Pick<EcomShot, "image_status" | "video_stat
  * 生成中的等待文案：不报预计时间，只按登记表的两个时长换说法，并始终告诉用户可以先离开。
  * elapsed = 从点「生成」到现在（毫秒）。
  */
-export function talkWait(produce: Pick<TalkProduce, "typical_seconds" | "slow_seconds"> | null | undefined, elapsed: number) {
+export function talkWait(produce: Pick<TalkProduce, "typical_seconds" | "slow_seconds" | "queued"> | null | undefined, elapsed: number) {
+  if (produce?.queued) return QUEUED_NOTE;
   const typical = (produce?.typical_seconds || 600) * 1000;
   const slow = Math.max(typical, (produce?.slow_seconds || 1020) * 1000);
   const body = elapsed >= slow ? "线路比较忙，还在自动处理，不用守着。做好了在生成历史里。"
@@ -558,7 +564,8 @@ export function talkShotNote(script: Pick<TalkScript, "shot_notes"> | null | und
 }
 
 /** 这个镜头的首帧在排什么队（给 talkShotStatus 用）：第 1 镜的首帧和配音同时开始，不用等配音；第 1 镜首帧没好时，其余镜头在等它。 */
-export function talkShotQueue(project: Pick<TalkProject, "produce" | "shots">, index: number): "voice" | "first" | null {
+export function talkShotQueue(project: Pick<TalkProject, "produce" | "shots">, index: number): "voice" | "first" | "held" | null {
+  if (project.produce?.queued) return "held";
   const first = project.shots[0];
   return index > 0 && first && first.image_status === "running" ? "first" : null;
 }

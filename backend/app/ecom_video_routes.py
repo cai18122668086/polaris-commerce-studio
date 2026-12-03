@@ -143,6 +143,8 @@ class EcomTalkProduce(StrictVideoModel):
     failed_stage: str | None = None
     # 这一次（生成、重做、换配音、改字幕）的开始时间
     started_at: datetime | None = None
+    # 同一用户同时在做的项目到上限了，这一条排在后面还没开始（轮到后自动开始）
+    queued: bool = False
     typical_seconds: int | None = None
     slow_seconds: int | None = None
     # 这条片子实际用掉的（最近一次合成时的合计，核成本用，页面不显示）：
@@ -191,6 +193,8 @@ class EcomVideoProjectSummary(StrictVideoModel):
     # 历史卡片上的一个状态：planning | planned | generating | ready | failed
     status: str = "planned"
     clips_ready: int = 0
+    # status = generating 时：排在同一用户别的项目后面，还没轮到
+    queued: bool = False
 
 
 class EcomVideoShotUpdate(StrictVideoModel):
@@ -885,6 +889,8 @@ def list_projects(
                 scenario_title=_scenario_title(row),
                 status=_card_status(row, shots),
                 clips_ready=sum(1 for s in shots if s.video_status == "ready"),
+                queued=row.mode == "talk"
+                and talk_flow.queued_of(row, talk_flow.stage_of(row, shots)[0]),
             )
         )
     return result

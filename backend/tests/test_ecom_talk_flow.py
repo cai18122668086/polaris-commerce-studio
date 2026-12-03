@@ -522,9 +522,14 @@ def test_redoing_a_frame_after_the_film_remakes_that_clip_and_the_film(
     done = finished(client, root, app, monkeypatch)
     balance, _ = account(app, root)
     shot = done["shots"][3]
+    # 页面确认框里写的积分 = 这次重出实际预扣的积分
+    assert shot["image_credits"] > 0 and shot["video_credits"] > 0
     redo = client.post(root + f"/projects/{done['id']}/shots/{shot['id']}/image")
     assert redo.status_code == 200, redo.text
     body = redo.json()
+    # 首帧当场出完已结算（余额减少），视频还在预扣里：两项合起来就是确认框里的数
+    after, held = account(app, root)
+    assert (balance - after) + held == shot["image_credits"] + shot["video_credits"]
     assert body["shots"][3]["image_file"] != shot["image_file"]
     assert body["shots"][3]["video_status"] == "running"
     assert body["produce"]["stage"] == "videos"

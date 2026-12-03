@@ -69,6 +69,9 @@ export type EcomShot = Omit<Generated["EcomVideoShot"], "video_status" | "video_
   kind?: string;
   /** 手持讲解：这一镜对应的口播句子下标 */
   lines?: number[];
+  /** 单独重做这一镜要扣的积分：一张首帧图、这一镜的视频；算不出时为空 */
+  image_credits?: number | null;
+  video_credits?: number | null;
 };
 
 export type EcomProject = Omit<Generated["EcomVideoProject"], "mode" | "shots"> & {

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { CircleAlert, Download, LoaderCircle, RefreshCw } from "lucide-react";
 import type { EcomCatalog, EcomProject, EcomVideoApi, TalkQuote } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
-import { fitNotice, optionsWithCurrent, quoteDetail, quoteLabel, shotFailed, shotWorking, talkBusy, talkClipMuted, talkFailure, talkGroups, talkShotNote, talkShotQueue, talkShotStatus, talkSilent, talkSteps, talkView, talkWait, voiceName, type TalkGroup, type TalkStepKey, type TalkView as TalkViewState } from "@/features/ecom-video/rules";
+import { redoConfirm, fitNotice, optionsWithCurrent, quoteDetail, quoteLabel, shotFailed, shotWorking, talkBusy, talkClipMuted, talkFailure, talkGroups, talkShotNote, talkShotQueue, talkShotStatus, talkSilent, talkSteps, talkView, talkWait, voiceName, type TalkGroup, type TalkStepKey, type TalkView as TalkViewState } from "@/features/ecom-video/rules";
 import { useWaitClock } from "@/features/ecom-video/wait-clock";
 import { ConfirmDock, SceneGroup, ScriptPanel } from "./talk-script";
 import styles from "./ecom-video.module.css";
@@ -174,7 +174,8 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
         </div>}
         {script && view !== "writing" && view !== "script_failed" && <div className={styles.board}>
           {groups.map(group => <ShotCard key={group.index} group={group} project={project} api={api} view={view} locked={Boolean(pending)}
-            onImage={id => run("shot", () => api.image(project.id, id))} onVideo={id => run("shot", () => api.video(project.id, id))} />)}
+            onImage={id => { if (window.confirm(redoConfirm("image", shots, id))) run("shot", () => api.image(project.id, id)); }}
+            onVideo={id => { if (window.confirm(redoConfirm("video", shots, id))) run("shot", () => api.video(project.id, id)); }} />)}
         </div>}
       </div>
       {view === "confirm" && script && <ConfirmDock script={script} quote={quote} quoteFailed={quoteFailed} pending={pending} error={error}

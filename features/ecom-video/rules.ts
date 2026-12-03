@@ -548,6 +548,26 @@ export const talkClipMuted = (kind: string | null | undefined) => kind === "人�
 export const talkSecondsLabel = (feature: { about_seconds?: boolean }, seconds: number) =>
   feature.about_seconds ? `约 ${seconds} 秒` : `${seconds} 秒`;
 
+/** 单镜重做的确认（和「换配音」一样先问一句）：写明这一镜要扣多少积分。
+    积分取镜头上的 image_credits / video_credits（后端和预扣同一套算法）；没有时不写数字。 */
+export function redoConfirm(kind: "image" | "video", shots: Pick<EcomShot, "id" | "image_status" | "image_file" | "image_credits" | "video_credits">[], shotId: string) {
+  const index = shots.findIndex(item => item.id === shotId);
+  const shot = shots[index];
+  const number = index + 1;
+  const image = shot?.image_credits ?? null;
+  const video = shot?.video_credits ?? null;
+  const refund = "没做成的部分会退回。";
+  if (kind === "video") {
+    const cost = video === null ? "按这一镜的视频扣积分" : `扣 ${video} 积分`;
+    return `重做第 ${number} 镜的视频？首帧图不变，做完自动重新合成，${cost}；${refund}`;
+  }
+  // 别的镜头还从没出过首帧图（上次在第 1 镜就停了）：在这一镜上重试会把没做的一起接着做完
+  const others = shots.some(item => item.id !== shotId && item.image_status === "idle" && !item.image_file);
+  if (others) return `重出第 ${number} 镜的画面？没做完的镜头会一起接着做，按实际做的首帧图和视频扣积分；${refund}`;
+  const cost = image === null || video === null ? "按这一镜的首帧图和视频扣积分" : `扣 ${image + video} 积分（首帧图 ${image} + 视频 ${video}）`;
+  return `重出第 ${number} 镜的画面？会重出首帧图和这一镜的视频，做完自动重新合成，${cost}；${refund}`;
+}
+
 /** 生成按钮上的字：带总积分；报价还没拿到时不写数字。 */
 export const quoteLabel = (quote: Pick<TalkQuote, "credits"> | null | undefined, verb = "生成视频") =>
   quote ? `${verb} · ${quote.credits} 积分` : verb;

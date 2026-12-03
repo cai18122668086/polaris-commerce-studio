@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   actionBlock, fitNotice, genderName, lineBlock, narrationName, QUOTE_NOTE, TALK_NARRATIONS, TALK_SILENT_NOTE, TALK_SILENT_SECONDS, talkSilent, pickFeature, quoteDetail, quoteLabel, rewriteBlock, scriptNotes, talkBusy, talkCopy, talkFailure, talkGroups, talkLength, talkMissing, TALK_GENDERS,
-  talkClipMuted, talkSecondsLabel, talkShotNote, talkShotQueue, talkShotStatus, talkSteps, talkView, talkWait, voiceName, MINUTE,
+  redoConfirm, talkClipMuted, talkSecondsLabel, talkShotNote, talkShotQueue, talkShotStatus, talkSteps, talkView, talkWait, voiceName, MINUTE,
 } from "../features/ecom-video/rules.ts";
 
 const shot = (over = {}) => ({
@@ -333,4 +333,17 @@ test("配音阶段第 1 镜已经在出首帧：第 1 镜不写「正在配音�
   const p = { produce: produce("voice"), shots: running };
   assert.equal(talkShotStatus(running[0], "producing", talkShotQueue(p, 0)), "正在出首帧图");
   assert.equal(talkShotStatus(running[1], "producing", talkShotQueue(p, 1)), "等第 1 镜的首帧图");
+});
+
+test("重出画面、重做视频先确认：写明这一镜扣多少积分", () => {
+  const ready = [0, 1, 2, 3].map(i => shot({ id: String(i), image_status: "ready", image_file: `f${i}.jpg`, video_status: "ready", image_credits: 5, video_credits: 16 }));
+  assert.equal(redoConfirm("image", ready, "3"), "重出第 4 镜的画面？会重出首帧图和这一镜的视频，做完自动重新合成，扣 21 积分（首帧图 5 + 视频 16）；没做成的部分会退回。");
+  assert.equal(redoConfirm("video", ready, "1"), "重做第 2 镜的视频？首帧图不变，做完自动重新合成，扣 16 积分；没做成的部分会退回。");
+  // 后端没给出价格（模型已停用等）：不写数字
+  const unpriced = ready.map(item => ({ ...item, image_credits: null, video_credits: null }));
+  assert.match(redoConfirm("image", unpriced, "0"), /按这一镜的首帧图和视频扣积分/);
+  assert.match(redoConfirm("video", unpriced, "0"), /按这一镜的视频扣积分/);
+  // 第 1 镜首帧失败、其余镜头还没开始：重试会把没做的一起接着做
+  const stalled = [shot({ id: "0", image_status: "failed", image_credits: 5, video_credits: 16 }), ...[1, 2, 3].map(i => shot({ id: String(i), image_credits: 5, video_credits: 16 }))];
+  assert.match(redoConfirm("image", stalled, "0"), /没做完的镜头会一起接着做，按实际做的首帧图和视频扣积分/);
 });

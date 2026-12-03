@@ -511,3 +511,65 @@ def test_voice_gain_is_measured_once_and_safe_when_there_is_nothing_to_measure(
         target=tmp_path / "start.mp4",
     )
     assert loudest(composed.file, 0.0, 0.5) <= gen_compose.VOICE_PEAK + 0.2
+
+
+@pytest.mark.parametrize("volume", [0.05, 4.0])
+def test_film_without_a_voice_keeps_the_clips_own_sound_at_a_low_level(
+    settings, tmp_path, volume
+):
+    # 不加配音的片子：只有片段自带的环境声，原来很小或很大都压到约 -26 LUFS
+    clips = []
+    for number in range(2):
+        clip = tmp_path / f"amb-{number}.mp4"
+        ffmpeg(
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=s=360x640:r=24:d=3",
+            "-f",
+            "lavfi",
+            "-i",
+            f"anoisesrc=d=3:c=pink:a=0.5:r=44100,volume={volume}",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-shortest",
+            str(clip),
+        )
+        clips.append(Clip(clip, 2.8))
+    composed = compose_talk(
+        settings,
+        clips=clips,
+        voice=[],
+        captions=None,
+        size=SIZE,
+        target=tmp_path / "ambient.mp4",
+        ambient_only=True,
+    )
+    assert abs(composed.seconds - 5.6) < 0.15
+    integrated, peak = loudness(composed.file)
+    low, high = gen_compose.AMBIENT_GAIN_RANGE
+    if volume < 1:
+        # 本来就很小声：最多只加 6 dB，不把底噪放大
+        quiet = compose_talk(
+            settings,
+            clips=clips,
+            voice=[],
+            captions=None,
+            size=SIZE,
+            target=tmp_path / "as-is.mp4",
+            ambient=1.0,
+        )
+        assert abs(integrated - (loudness(quiet.file)[0] + high)) <= 1.5
+    else:
+        assert abs(integrated - gen_compose.AMBIENT_LOUDNESS) <= 2.0
+    assert peak <= gen_compose.VOICE_PEAK + 0.2
+
+
+def test_ambient_share_is_one_when_there_is_nothing_to_measure(settings, material):
+    plan = {"trim_head": 0.0, "used": 2.0, "stretch": 1.0, "has_audio": False}
+    clips = [Clip(material["short"], 2.0)]
+    assert gen_compose.ambient_share(settings, clips, [plan]) == 1.0

@@ -56,6 +56,8 @@ class FeatureRules:
     follow: Callable[[], str]
     # 重出第 1 镜首帧时，要不要带上别的镜头的首帧（画面里有人时要，保持同一个人）
     first_follows_peer: bool
+    # 用户改的一条画面说明能不能用（不配音的片子在确认页改）；空串表示可以
+    action_problem: Callable[[str], str] = lambda _action: ""
 
 
 def _no_options(**_ignored: Any) -> dict[str, Any]:
@@ -127,6 +129,7 @@ WEAR = FeatureRules(
     beat_prompt=wear.beat_prompt,
     follow=lambda: wear.FOLLOW,
     first_follows_peer=True,
+    action_problem=wear.action_problem,
 )
 
 RULES: dict[str, FeatureRules] = {HANDHELD.id: HANDHELD, WEAR.id: WEAR}

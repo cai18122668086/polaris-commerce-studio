@@ -121,6 +121,8 @@ class EcomTalkScript(StrictVideoModel):
     product_word: str
     voice: str
     subtitles: bool
+    # 不加配音的片子：没有口播、配音和字幕，lines 里只有画面说明（action）
+    silent: bool = False
     warnings: list[str] = []
     # 「重写一版」「换场景」合计还能用几次
     rewrites_left: int = 0

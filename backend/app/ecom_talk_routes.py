@@ -45,7 +45,9 @@ router = APIRouter(
 
 
 class EcomTalkLineUpdate(StrictVideoModel):
-    text: str = Field(min_length=1, max_length=60)
+    # 改口播：text；不配音的片子改画面说明：action。一次只改一样
+    text: str | None = Field(default=None, min_length=1, max_length=60)
+    action: str | None = Field(default=None, min_length=1, max_length=60)
 
 
 class EcomTalkScriptRequest(StrictVideoModel):
@@ -90,9 +92,11 @@ async def create_talk(
     seconds: Annotated[int, Form(ge=5, le=120)] = flow.SECONDS[0],
     voice: Annotated[str, Form(max_length=60)] = "",
     gender: Annotated[str, Form(max_length=12)] = "",
+    narration: Annotated[str, Form(max_length=8)] = "",
 ) -> EcomVideoProject:
     """建项目并开始写口播稿（不扣积分）。``feature`` 决定用哪套规则；``gender``
-    只有穿搭上身用（模特的性别，默认女），手持讲解忽略它。"""
+    （模特的性别，默认女）和 ``narration``（``on`` 加配音，默认；``off`` 不加）
+    只有穿搭上身用，手持讲解忽略它们。"""
     require_workspace_write(workspace)
     settings = _settings(request)
     available = {item["id"] for item in flow.FEATURES if item["enabled"]}
@@ -113,7 +117,7 @@ async def create_talk(
     if voice and voice not in flow.VOICE_IDS:
         raise ApiError(422, "ECOM_TALK_VOICE_UNKNOWN", "没有这个音色。")
     try:
-        extra = features_table.get(feature).options(gender=gender)
+        extra = features_table.get(feature).options(gender=gender, narration=narration)
     except ValueError as exc:
         raise ApiError(422, "ECOM_TALK_OPTION", str(exc)) from None
     project_id = str(uuid4())
@@ -146,7 +150,7 @@ async def create_talk(
                 "aspect": "9:16",
                 "target_seconds": seconds,
                 "voice": voice or flow.default_voice(),
-                "subtitles": True,
+                "subtitles": extra.get("narration") is not False,
                 "video_model": flow.pick_model(),
                 "image_model": provider.IMAGE_MODELS[0][0],
                 "resolution": "720p",
@@ -197,16 +201,42 @@ def update_line(
     workspace: VideoWorkspace,
     session: SessionDependency,
 ) -> EcomVideoProject:
-    """改一句口播：只改文字；超出字数只提醒（``script.warnings``），不拦。"""
+    """改一句口播：只改文字；超出字数只提醒（``script.warnings``），不拦。
+
+    不配音的片子没有口播，改的是这一条的画面说明（``action``）：这一镜的首帧
+    提示词跟着重写。有配音的片子不开放改画面说明。"""
     require_workspace_write(workspace)
     project = _talk_project(session, workspace, project_id)
     _editable(project, session)
     script = flow.script_of(project)
-    text = " ".join(body.text.split())
-    if not scripts.plain(text):
-        raise ApiError(422, "ECOM_TALK_LINE_EMPTY", "这一句不能是空的。")
+    silent = flow.is_silent(script)
+    if (body.text is None) == (body.action is None) or silent != (body.text is None):
+        raise ApiError(
+            422,
+            "ECOM_TALK_LINE_FIELD",
+            "这条视频没有配音，只能改画面说明。"
+            if silent
+            else "这里只能改口播的文字。",
+        )
     try:
-        updated = scripts.edit_line(script, index, text)
+        if body.action is not None:
+            action = " ".join(body.action.split())
+            rules = features_table.of(project.settings)
+            problem = rules.action_problem(action)
+            if not action or len(action) > scripts.ACTION_MAX:
+                problem = f"画面说明不能是空的，最多 {scripts.ACTION_MAX} 个字。"
+            if problem:
+                raise ApiError(422, "ECOM_TALK_ACTION", problem)
+            updated = scripts.edit_action(script, index, action)
+            position = int(updated["lines"][index]["shot"])
+            shots = _shots(session, project.id)
+            if position < len(shots):
+                shots[position].image_prompt = rules.frame_prompt(updated, position)
+        else:
+            text = " ".join(str(body.text).split())
+            if not scripts.plain(text):
+                raise ApiError(422, "ECOM_TALK_LINE_EMPTY", "这一句不能是空的。")
+            updated = scripts.edit_line(script, index, text)
     except IndexError:
         raise ApiError(404, "ECOM_TALK_LINE_NOT_FOUND", "没有这一句。") from None
     project.analysis = {**(project.analysis or {}), "script": updated}

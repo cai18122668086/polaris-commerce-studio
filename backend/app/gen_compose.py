@@ -61,6 +61,9 @@ HEAD_JOIN = 0.1  # 片头静止中间隔着一两帧噪点时，接着算同一�
 VOICE_LOUDNESS = -16.0  # 配音规整到的响度（LUFS），短视频平台常见水平
 VOICE_PEAK = -1.5  # 成片峰值上限（dB）
 VOICE_GAIN_RANGE = (-20.0, 25.0)  # 规整响度时最多减、加多少 dB
+# 不配音的片子只留片段自带的环境声：压到这个响度（比配音低 10 LU，听得见但不抢）
+AMBIENT_LOUDNESS = -26.0
+AMBIENT_GAIN_RANGE = (-30.0, 6.0)  # 最多减、加多少 dB（不把底噪放大太多）
 FPS = 30
 _ONE_AT_A_TIME = threading.Lock()
 
@@ -88,8 +91,13 @@ def compose_talk(
     target: Path,
     ambient: float = 0.10,
     trim_static_head: float = 0.5,
+    ambient_only: bool = False,
 ) -> Composed:
     """Cut the clips to the voice-over and lay voice and captions over them.
+
+    ``ambient_only``: a film without a voice-over (不加配音). The clips' own
+    sound is the only track, so instead of the fixed ``ambient`` share it is
+    measured once and brought to ``AMBIENT_LOUDNESS``.
 
     ``voice`` = ``(file, start)`` per line; ``captions`` = ``(start, end,
     text)`` per line, or None for no captions; times are seconds on the film's
@@ -121,6 +129,8 @@ def compose_talk(
                     width, height = render_caption(text.split("\n"), size[0], image)
                     pages.append((start, end, image, width, height))
             gain = voice_gain(settings, voice, total)
+            if ambient_only:
+                ambient = ambient_share(settings, clips, plans)
             args = _args(
                 settings,
                 clips,
@@ -466,6 +476,54 @@ def voice_gain(
     return round(min(high, max(low, VOICE_LOUDNESS - float(found[-1]))), 2)
 
 
+def _clip_audio(index: int, clip: Clip, plan: dict[str, Any]) -> str:
+    """One clip's own sound, cut the same way as its picture (``[a{index}]``)."""
+    head, used, stretch = plan["trim_head"], plan["used"], plan["stretch"]
+    need = clip.need
+    if not plan["has_audio"]:
+        return (
+            f"anullsrc=r=44100:cl=stereo,atrim=duration={need:.3f},"
+            f"aformat=sample_fmts=fltp[a{index}]"
+        )
+    tempo = f"atempo={1 / stretch:.5f}," if stretch > 1 else ""
+    return (
+        f"[{index}:a]atrim=start={head:.3f}:duration={used:.3f},"
+        f"asetpts=PTS-STARTPTS,{tempo}{_AUDIO},"
+        f"apad=whole_dur={need:.3f},atrim=duration={need:.3f}[a{index}]"
+    )
+
+
+def ambient_share(
+    settings: Settings, clips: list[Clip], plans: list[dict[str, Any]]
+) -> float:
+    """The volume factor that brings the clips' own sound to ``AMBIENT_LOUDNESS``.
+
+    One audio-only pass over the clips as they will be cut. 1.0 when there is
+    nothing to measure (no sound, silence) or the measurement fails.
+    """
+    args = [settings.video_editing_ffmpeg, "-hide_banner", "-nostdin"]
+    for clip in clips:
+        args += ["-i", str(clip.file)]
+    filters = [
+        _clip_audio(index, clip, plan)
+        for index, (clip, plan) in enumerate(zip(clips, plans, strict=True))
+    ]
+    filters.append(
+        "".join(f"[a{i}]" for i in range(len(clips)))
+        + f"concat=n={len(clips)}:v=0:a=1,ebur128[out]"
+    )
+    args += ["-filter_complex", ";".join(filters), "-map", "[out]", "-f", "null", "-"]
+    try:
+        found = _LOUDNESS.findall(_run(args, 300, "loudness").stderr)
+    except EcomVideoError:
+        return 1.0
+    if not found or float(found[-1]) < -60:
+        return 1.0
+    low, high = AMBIENT_GAIN_RANGE
+    gain = min(high, max(low, AMBIENT_LOUDNESS - float(found[-1])))
+    return round(10 ** (gain / 20), 4)
+
+
 def caption_top(height: int, caption_height: int) -> int:
     """Top edge of a caption page: centred at 80% of the height, never too low."""
     top = round(height * CAPTION_CENTER - caption_height / 2)
@@ -499,18 +557,7 @@ def _args(
             f"crop={width}:{height},setsar=1,fps={FPS},format=yuv420p,"
             f"trim=duration={need:.3f},setpts=PTS-STARTPTS[v{index}]"
         )
-        if plan["has_audio"]:
-            tempo = f"atempo={1 / stretch:.5f}," if stretch > 1 else ""
-            filters.append(
-                f"[{index}:a]atrim=start={head:.3f}:duration={used:.3f},"
-                f"asetpts=PTS-STARTPTS,{tempo}{_AUDIO},"
-                f"apad=whole_dur={need:.3f},atrim=duration={need:.3f}[a{index}]"
-            )
-        else:
-            filters.append(
-                f"anullsrc=r=44100:cl=stereo,atrim=duration={need:.3f},"
-                f"aformat=sample_fmts=fltp[a{index}]"
-            )
+        filters.append(_clip_audio(index, clip, plan))
     count = len(clips)
     filters.append(
         "".join(f"[v{i}][a{i}]" for i in range(count))

@@ -70,17 +70,33 @@ def _gender(data: dict[str, Any]) -> str:
     return GENDERS.get(str(data.get("gender") or ""), GENDERS[DEFAULT_GENDER])
 
 
-def options(*, gender: str = "") -> dict[str, Any]:
-    """建项目时这个功能多存的设置。只多一个：模特的性别（默认女）。"""
+NARRATION = {"": True, "on": True, "off": False}
+
+
+def options(
+    *, gender: str = "", narration: str = "", **_ignored: Any
+) -> dict[str, Any]:
+    """建项目时这个功能多存的设置：模特的性别（默认女）、加不加配音（默认加）。"""
     value = gender.strip() or DEFAULT_GENDER
     if value not in GENDERS:
         raise ValueError("模特只能选女或男。")
-    return {"gender": value}
+    spoken = NARRATION.get(narration.strip())
+    if spoken is None:
+        raise ValueError("配音只能选加或不加。")
+    return {"gender": value, "narration": spoken}
 
 
 def context(settings_json: dict[str, Any]) -> dict[str, Any]:
     gender = str(settings_json.get("gender") or DEFAULT_GENDER)
-    return {"gender": gender if gender in GENDERS else DEFAULT_GENDER}
+    return {
+        "gender": gender if gender in GENDERS else DEFAULT_GENDER,
+        "narration": settings_json.get("narration") is not False,
+    }
+
+
+def silent(found: dict[str, Any]) -> bool:
+    """这一条不加配音（建项目时选的）。"""
+    return found.get("narration") is False
 
 
 # ------------------------------------------------------------------ 认品类
@@ -321,25 +337,61 @@ def _shot_plan(found: dict[str, Any]) -> str:
     )
 
 
-def system_prompt(target: int, found: dict[str, Any]) -> str:
-    low, high = scripts.chars_range(target)
-    shoes = is_shoes(found)
-    gender = _gender(found)
+def _person_rule(found: dict[str, Any]) -> str:
     person = (
-        f"一位虚构的普通{gender}性，写清大概年龄（二十多岁到三十出头）、发型、身材。"
+        f"一位虚构的普通{_gender(found)}性，写清大概年龄（二十多岁到三十出头）、发型、身材。"
         "长相普通自然；不要写成明星、网红或任何真实人物的样子，不要写名字。"
     )
-    if shoes:
+    if is_shoes(found):
         person += (
             "全片只拍到腿和脚，再写一句腿上的样子（裤脚或裙摆到哪、有没有露脚踝）。"  # noqa: E501
         )
-    turn = (
+    return person
+
+
+def _turn_rule(found: dict[str, Any]) -> str:
+    return (
         "脚最多转到侧面就转回来。禁止：把鞋脱下来、把鞋翻过来看鞋底、展示鞋的内里。"
-        if shoes
+        if is_shoes(found)
         else "转身最多转到侧面（不超过 90 度）就转回来。禁止：背对镜头、转一整圈、"
         "展示背面、脱下来、翻内里、拉开拉链看里面、换衣服。"
         "动作里不要出现「背面、背后、后背、转一圈」这些词。"
     )
+
+
+SILENT_ACTIONS = 2  # 不配音时每镜写几条画面说明
+
+
+def silent_system_prompt(found: dict[str, Any]) -> str:
+    """不加配音的穿搭上身：只设计镜头，不写口播。镜头设计和加配音时是同一套。"""
+    total = round(scripts.SHOTS * scripts.SILENT_NEED)
+    return f"""你在给一条「穿搭上身」短视频设计分镜。这种视频的样子：一个普通人把手机架好，穿着这件商品站在镜头前展示上身效果，摸一摸面料、侧个身、走两步。这一条不配音、没有旁白、没有字幕，只靠画面，像随手拍的，不是广告片。
+【分镜】恰好 {scripts.SHOTS} 个镜头，每个镜头约 {scripts.SILENT_NEED:g} 秒，成片约 {total} 秒。四个镜头的 kind 和 scale 是固定的，按顺序照抄：
+{_shot_plan(found)}
+- view 写这个镜头一开始的画面：机位在哪、人在画面里多大、周围看得到什么，不超过 40 字。
+- 一条片子里始终是同一个人、同一身搭配、同一个地方、同一种光线；换的只是机位和景别。不换衣服，不换人，不换地方。
+【画面说明】每个镜头写恰好 {SILENT_ACTIONS} 条 actions，每条不超过 25 字：这个镜头里人依次做的两个动作，前一个自然接到后一个，在原地连着做完。
+- 没有口播，卖点要靠画面看出来：用户给的卖点里看得见的（领口、扣子、口袋、裙摆、鞋头、鞋底、颜色、版型这些），安排进细节特写和其他镜头的动作里去展示。
+- 动作要简单、慢、幅度小，AI 视频模型才做得稳。
+- 视频模型只见过商品图上的这一面。{_turn_rule(found)}
+- 人不说话：动作里不要写说话、讲解、对镜头打招呼、对镜头比手势。
+【人物和搭配】
+- person：{_person_rule(found)}
+- outfit：除了这件商品以外身上还穿什么（和商品好搭的纯色基础款，没有任何文字和标志），写具体颜色和款式，全片不变。
+- hand：手的描述（和人物一致，指甲干净无美甲）。
+【场景】
+- scene：用户消息里的「主场景」，用你自己的话写成一句完整的画面描述：人站在哪、身后看得到什么；用户消息里给的周围的东西保留两三件；不出现带可读文字的东西和别的人。
+- light：沿用主场景的光线，写具体（例如「白天窗边的自然光」）。
+只输出一个 JSON 对象，不要解释：
+{{"scene": "场景，一句话", "light": "光线", "person": "人物", "outfit": "搭配", "hand": "手", "product_word": "称呼这件商品的词（例如：开衫、小白鞋）", "shots": [{{"kind": "按上面的顺序", "scale": "按上面的顺序", "view": "镜头开始时的画面", "actions": ["第一个动作", "第二个动作"]}}]}}"""  # noqa: E501
+
+
+def system_prompt(target: int, found: dict[str, Any]) -> str:
+    if silent(found):
+        return silent_system_prompt(found)
+    low, high = scripts.chars_range(target)
+    person = _person_rule(found)
+    turn = _turn_rule(found)
     return f"""你在给一条「穿搭上身」带货短视频写口播稿和分镜。这种视频的样子：一个普通人把手机架好，穿着这件商品站在镜头前展示上身效果，摸一摸面料、侧个身、走两步；配的是画外音讲解，画面里的人不对镜头说话。像随手拍的，不是广告片。
 【口播】
 - 成片 {target} 秒。口播总字数（不算标点）{low}–{high} 字，从第一秒讲到最后一秒，不留空。
@@ -386,6 +438,10 @@ def user_text(
         f"这件商品穿戴在：{found.get('part') or DEFAULT_PART}。"
         f"模特：{_gender(found)}性。\n\n"
     )
+    if silent(found):
+        # 不配音：话术写法和范例都用不上
+        note = "这一条不加配音：只设计镜头和画面说明，不写口播。"
+        return scripts._user_text(product, category, False, pick, extra + note, [])
     return scripts._user_text(product, category, False, pick, extra + brief, rows)
 
 
@@ -440,10 +496,68 @@ def normalize(raw: dict[str, Any], found: dict[str, Any]) -> None:
             shot["where"] = "主场景"
 
 
+def action_problem(action: str) -> str:
+    """一条画面说明能不能用（用户在确认页改的时候查）；空串表示可以。"""
+    if _BACK.search(action):
+        return (
+            "画面说明里不能有背对镜头、转整圈、脱下或换衣服：商品图上没有背面，"
+            "转身只能到侧面再转回来。"
+        )
+    if _SPEAK.search(action):
+        return "这条视频没有配音，画面里的人不说话，不要写说话或对镜头打招呼。"
+    return ""
+
+
+def silent_problems(
+    raw: dict[str, Any], found: dict[str, Any]
+) -> tuple[int, list[str]]:
+    """不配音的稿子：四个镜头、每镜两条画面说明；动作同样查背面和说话。
+
+    模型写的 ``actions`` 在这里改成和口播稿一样的 ``lines``（``text`` 是空的），
+    后面组装、出首帧、排动作时间都走同一条路。
+    """
+    normalize(raw, found)
+    problems: list[str] = []
+    shots = raw.get("shots")
+    if not isinstance(shots, list):
+        return 0, ["没有 shots 数组"]
+    if len(shots) != scripts.SHOTS:
+        problems.append(f"镜头数是 {len(shots)}，必须恰好 {scripts.SHOTS} 个")
+    for number, shot in enumerate(shots, 1):
+        if not isinstance(shot, dict):
+            problems.append(f"镜头 {number} 不是对象")
+            continue
+        source = shot.get("actions")
+        if not isinstance(source, list):
+            source = [
+                line.get("action")
+                for line in shot.get("lines") or []
+                if isinstance(line, dict)
+            ]
+        actions = [scripts._trim(item) for item in source if str(item or "").strip()]
+        shot["lines"] = [{"text": "", "action": item, "tag": ""} for item in actions]
+        if len(actions) != SILENT_ACTIONS:
+            problems.append(
+                f"镜头 {number} 有 {len(actions)} 条画面说明，"
+                f"必须恰好 {SILENT_ACTIONS} 条"
+            )
+        if not str(shot.get("view") or "").strip():
+            problems.append(f"镜头 {number} 缺少 view")
+        problem = action_problem("；".join(actions))
+        if problem:
+            problems.append(f"镜头 {number}：{problem}")
+    for field in ("scene", "light", "person", "outfit"):
+        if not str(raw.get(field) or "").strip():
+            problems.append(f"缺少 {field}")
+    return 0, problems
+
+
 def script_problems(
     raw: dict[str, Any], target: int, found: dict[str, Any]
 ) -> tuple[int, list[str]]:
     """(总字数, 不合规格的地方)。字数规则和手持讲解一样；动作查背面和说话。"""
+    if silent(found):
+        return silent_problems(raw, found)
     normalize(raw, found)
     problems: list[str] = []
     shots = raw.get("shots")
@@ -485,6 +599,7 @@ def script_problems(
         if not str(raw.get(field) or "").strip():
             problems.append(f"缺少 {field}")
     problems += invented(raw, dict(found.get("product") or {}))
+    problems += scripts.opening_problems(raw)
     return total, problems
 
 
@@ -500,6 +615,15 @@ def extras(raw: dict[str, Any], found: dict[str, Any]) -> dict[str, Any]:
     }
     if part == OTHER_PART:
         data["fit_note"] = FIT_NOTE
+    if silent(found):
+        # 不配音：没有字数，成片长度是四个镜头固定时长加起来
+        data.update(
+            silent=True,
+            target_seconds=round(scripts.SHOTS * scripts.SILENT_NEED),
+            chars=0,
+            chars_min=0,
+            chars_max=0,
+        )
     return data
 
 
@@ -648,6 +772,7 @@ def beat_prompt(script: dict[str, Any], index: int, seconds: int) -> str:
         + f"镜头不推拉、不切换画面。{turn}{mouth}"
         f"{same}，不变款式，不多出任何图案和文字；"
         + ("" if shoes else "人物的脸、发型和身材从头到尾是同一个人；")
-        + "身上的搭配从头到尾不变。没有人说话，没有音乐，只有很轻的环境声和脚步声。"
-        "不要字幕。"
+        + "身上的搭配从头到尾不变。"
+        "声音：没有人说话，没有旁白，没有画外音，没有任何人声，没有音乐；"
+        "只有很轻的环境声、衣料摩擦声和脚步声。不要字幕。"
     )

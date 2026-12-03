@@ -366,13 +366,18 @@ def test_video_prompts_keep_the_mouth_shut_and_never_show_the_back():
     assert "嘴闭着" not in feet
 
 
-def test_options_only_take_the_model_gender():
-    assert wear.options() == {"gender": "female"}
-    assert wear.options(gender="male") == {"gender": "male"}
+def test_options_take_the_model_gender_and_the_narration_switch():
+    assert wear.options() == {"gender": "female", "narration": True}
+    assert wear.options(gender="male") == {"gender": "male", "narration": True}
+    assert wear.options(narration="on")["narration"] is True
+    assert wear.options(narration="off")["narration"] is False
     with pytest.raises(ValueError, match="女或男"):
         wear.options(gender="robot")
-    assert wear.context({"gender": "male"}) == {"gender": "male"}
-    assert wear.context({"gender": "?"}) == {"gender": "female"}
+    with pytest.raises(ValueError, match="加或不加"):
+        wear.options(narration="maybe")
+    assert wear.context({"gender": "male"}) == {"gender": "male", "narration": True}
+    assert wear.context({"gender": "?"}) == {"gender": "female", "narration": True}
+    assert wear.context({"narration": False})["narration"] is False
 
 
 # ------------------------------------------------------------------ 同一条流程
@@ -544,3 +549,213 @@ def test_redoing_the_first_frame_of_a_handheld_film_is_unchanged(
     again = redo.json()["shots"][0]
     assert again["image_file"] != first["image_file"]
     assert not again["image_prompt"].startswith(scripts.FOLLOW)
+
+
+# ------------------------------------------------------------------ 不加配音
+
+
+def silent_script(**changes: Any) -> dict[str, Any]:
+    """模型写回来的一份不配音的分镜：4 镜，每镜 2 条画面说明，没有口播。"""
+    script = wear_script()
+    for position, shot in enumerate(script["shots"]):
+        del shot["lines"]
+        shot["actions"] = [f"第 {position + 1} 镜先整理衣摆", "再轻轻晃一下身体"]
+    script.update(changes)
+    return script
+
+
+class SilentWriter(WearWriter):
+    def __call__(self, _settings, system, text, images=None, *, timeout=240):
+        if "这一条不配音" in system:
+            self.calls.append((system, text))
+            self.count += 1
+            return json.dumps(silent_script())
+        return super().__call__(_settings, system, text, images, timeout=timeout)
+
+
+@pytest.fixture
+def mute(talk, monkeypatch):  # noqa: F811
+    client, root, app, _ = talk
+    writer = SilentWriter()
+    monkeypatch.setattr(provider, "chat", writer)
+    return client, root, app, writer
+
+
+SILENT = {**BODY, "narration": False}
+
+
+def test_silent_prompt_designs_shots_without_any_narration():
+    system = wear.system_prompt(30, SILENT)
+    assert "这一条不配音、没有旁白、没有字幕" in system and "口播" in system
+    assert "口播总字数" not in system and "text" not in system
+    # 镜头设计和加配音时是同一套：亮相、细节、侧身走动、正面收尾
+    for kind in wear.KINDS:
+        assert kind in system
+    assert "恰好 2 条 actions" in system and "成片约 22 秒" in system
+    assert "背对镜头" in system and "虚构的普通女性" in system
+    assert "上脚亮相" in wear.system_prompt(30, {**FEET, "narration": False})
+    # 加配音的提示词没有变
+    assert "口播总字数" in wear.system_prompt(30, BODY)
+
+
+def test_silent_spec_wants_four_shots_of_two_actions_and_no_back_views():
+    raw = silent_script()
+    assert wear.script_problems(raw, 30, SILENT) == (0, [])
+    # 画面说明改成了和口播稿一样的形状，口播是空的；用途和景别按位置写回
+    assert [len(shot["lines"]) for shot in raw["shots"]] == [2, 2, 2, 2]
+    assert all(line["text"] == "" for shot in raw["shots"] for line in shot["lines"])
+    assert [shot["kind"] for shot in raw["shots"]] == list(wear.KINDS)
+    bad = silent_script()
+    bad["shots"][0]["actions"] = ["只有一条"]
+    bad["shots"][2]["actions"] = ["转过去背对镜头", "再转回来"]
+    bad["shots"][3]["actions"] = ["对镜头打招呼", "站好"]
+    text = "；".join(wear.script_problems(bad, 30, SILENT)[1])
+    assert "镜头 1 有 1 条画面说明" in text and "镜头 3" in text and "镜头 4" in text
+    assert "背对镜头" in text and "人不说话" in text
+    assert wear.action_problem("转一圈给镜头看") and wear.action_problem("讲解面料")
+    assert wear.action_problem("手插进口袋再拿出来") == ""
+
+
+def test_narration_off_writes_a_shot_design_instead_of_a_script(mute):
+    client, root, app, writer = mute
+    response = create_wear(client, root, narration="off")
+    assert response.status_code == 200, response.text
+    body = get(client, root, response.json()["id"])
+    assert body["plan_status"] == "planned" and body["feature"] == "wear"
+    script = body["script"]
+    assert script["silent"] is True and script["subtitles"] is False
+    assert script["chars"] == 0 and script["target_seconds"] == 22
+    assert script["warnings"] == []
+    assert len(script["lines"]) == 8
+    assert all(line["text"] == "" and line["action"] for line in script["lines"])
+    assert [s["kind"] for s in body["shots"]] == list(wear.KINDS)
+    # 每镜固定 6 秒档
+    assert [s["seconds"] for s in body["shots"]] == [scripts.SILENT_CLIP] * 4
+    options, _product, saved_script = stored(app, body["id"])
+    assert options["narration"] is False and options["subtitles"] is False
+    assert saved_script["silent"] is True
+    system, text = writer.written()[0]
+    assert "这一条不配音" in system and "这一条不加配音" in text
+    assert "【这一条的写法】" not in text  # 话术写法用不上
+    # 报价里没有配音
+    quote = client.get(root + f"/projects/{body['id']}/quote").json()
+    assert quote["parts"]["voice"] == 0
+    assert quote["parts"]["videos"] == sum(
+        flow._video_price(flow.pick_model(), scripts.SILENT_CLIP) for _ in range(4)
+    )
+    assert quote["credits"] == quote["parts"]["images"] + quote["parts"]["videos"]
+
+
+def test_narration_is_on_by_default_and_must_be_on_or_off(mute):
+    client, root, app, _ = mute
+    default = get(client, root, create_wear(client, root).json()["id"])
+    assert default["script"]["silent"] is False and default["script"]["chars"] > 0
+    assert stored(app, default["id"])[0]["narration"] is True
+    assert create_wear(client, root, narration="maybe").status_code == 422
+    # 手持讲解没有这个选项：传了也照常配音
+    hand = get(client, root, create(client, root, narration="off").json()["id"])
+    assert hand["script"]["silent"] is False and hand["script"]["chars"] > 0
+    assert "narration" not in stored(app, hand["id"])[0]
+
+
+def test_silent_actions_can_be_edited_and_the_first_frame_follows(mute):
+    client, root, app, _ = mute
+    body = get(client, root, create_wear(client, root, narration="off").json()["id"])
+    pid = body["id"]
+    url = root + f"/projects/{pid}/script/lines/0"
+    changed = client.patch(url, json={"action": "双手插进口袋站好"})
+    assert changed.status_code == 200, changed.text
+    after = changed.json()
+    assert after["script"]["lines"][0]["action"] == "双手插进口袋站好"
+    assert "双手插进口袋站好" in after["shots"][0]["image_prompt"]
+    assert after["shots"][1]["image_prompt"] == body["shots"][1]["image_prompt"]
+    # 不能改成背面或说话；不能改口播（没有口播）；不能是空的
+    back = client.patch(url, json={"action": "转过去背对镜头"})
+    assert back.status_code == 422 and "背对镜头" in back.text
+    assert client.patch(url, json={"text": "加一句口播"}).status_code == 422
+    assert client.patch(url, json={"action": "   "}).status_code == 422
+    assert client.patch(url, json={}).status_code == 422
+    # 有配音的片子不开放改画面说明，改口播照旧
+    voiced = get(client, root, create_wear(client, root).json()["id"])
+    line = root + f"/projects/{voiced['id']}/script/lines/0"
+    assert client.patch(line, json={"action": "站好"}).status_code == 422
+    assert client.patch(line, json={"text": "开衫我换了一句"}).status_code == 200
+
+
+@needs_ffmpeg
+def test_silent_film_has_no_voice_no_captions_and_costs_no_voice(mute, monkeypatch):
+    client, root, app, writer = mute
+    body = get(client, root, create_wear(client, root, narration="off").json()["id"])
+    pid = body["id"]
+    quote = client.get(root + f"/projects/{pid}/quote").json()
+    spoke: list[Any] = []
+    real_speak, line_type = flow.voice_api()
+    monkeypatch.setattr(
+        flow,
+        "voice_api",
+        lambda: (lambda *a, **k: spoke.append(k) or real_speak(*a, **k), line_type),
+    )
+    composed: list[dict[str, Any]] = []
+    real_compose, clip_type = flow.compose_api()
+
+    def compose(settings, **kwargs):
+        composed.append(kwargs)
+        return real_compose(settings, **kwargs)
+
+    monkeypatch.setattr(flow, "compose_api", lambda: (compose, clip_type))
+    started = produce(client, root, pid)
+    assert started.status_code == 200, started.text
+    going = started.json()
+    # 没有配音这一步：点生成就直接出首帧、排视频
+    assert going["produce"]["stage"] == "videos" and spoke == []
+    assert [s["seconds"] for s in going["shots"]] == [scripts.SILENT_CLIP] * 4
+    for shot in going["shots"]:
+        prompt = shot["video_prompt"]
+        assert "没有旁白" in prompt and "没有任何人声" in prompt
+        assert "0–3 秒：" in prompt and "3–6 秒：" in prompt
+    lines = going["script"]["lines"]
+    assert lines[0]["start"] == 0 and lines[2]["start"] == scripts.SILENT_NEED
+    held = [row for row in _holds(app) if row[1] == flow.VOICE_ACTION]
+    assert held == []
+    run_clips(app, monkeypatch, pid)
+    done = get(client, root, pid)
+    assert done["produce"]["stage"] == "ready" and done["final_file"]
+    # 合成：没有配音轨、没有字幕，只留环境声
+    assert len(composed) == 1
+    assert composed[0]["voice"] == [] and composed[0]["captions"] is None
+    assert composed[0]["ambient_only"] is True
+    assert [clip.need for clip in composed[0]["clips"]] == [scripts.SILENT_NEED] * 4
+    with app.state.session_factory() as session:
+        record = session.get(EcomVideoProjectRecord, pid)
+        ruler = record.analysis["ruler"]
+        track = record.analysis["script"]["voice_track"]
+    assert track["silent"] is True and track["total"] == 22.0
+    assert abs(ruler["program"]["duration"] - 22.0) < 0.5
+    # 尺子不查开口、说出商品、语速这三项
+    assert "0.5 秒内开口" not in ruler["checks"] and ruler["total"] == 5
+    assert ruler["checks"]["时长与目标相差不超过 3 秒"]
+    # 扣的就是报价（首帧 + 视频），没有配音那一笔
+    settled = [row for row in _holds(app) if row[2] == "settled"]
+    assert sum(row[3] for row in settled) == quote["credits"]
+    assert not any(row[1] == flow.VOICE_ACTION for row in settled)
+    # 成片后：换音色、开关字幕都不开放；单镜重做照常
+    for change in ({"voice": flow.VOICE_IDS[1]}, {"subtitles": True}):
+        refused = client.patch(root + f"/projects/{pid}/talk", json=change)
+        assert refused.status_code == 422 and "没有配音" in refused.text
+    locked = client.patch(
+        root + f"/projects/{pid}/script/lines/0", json={"action": "站好"}
+    )
+    assert locked.status_code == 409
+    redo = client.post(root + f"/projects/{pid}/shots/{done['shots'][1]['id']}/video")
+    assert redo.status_code == 200, redo.text
+    run_clips(app, monkeypatch, pid)
+    again = get(client, root, pid)
+    assert again["produce"]["stage"] == "ready"
+    assert again["final_file"] != done["final_file"]
+    assert composed[-1]["voice"] == [] and spoke == []
+
+
+def _holds(app):
+    from tests.test_ecom_talk_flow import all_holds
+
+    return all_holds(app)

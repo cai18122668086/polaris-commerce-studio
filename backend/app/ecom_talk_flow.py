@@ -306,6 +306,62 @@ def _lock(project_id: str) -> threading.Lock:
 # ------------------------------------------------------------------ 计价和启动
 
 
+def is_silent(script: dict[str, Any]) -> bool:
+    """这条片子不加配音（穿搭上身建项目时选的）：没有口播、配音和字幕。"""
+    return bool(script.get("silent"))
+
+
+def silent_seconds(model: str) -> int:
+    """不配音时每镜提交多少秒：固定档位（模型没有这一档就取不短于它的最近一档）。"""
+    try:
+        fitted = provider.seconds_at_least(model, float(scripts.SILENT_CLIP))
+    except EcomVideoError:
+        fitted = None
+    return int(fitted or scripts.SILENT_CLIP)
+
+
+def lay_silent(
+    project: EcomVideoProjectRecord, shots: list[EcomVideoShotRecord]
+) -> None:
+    """不配音的片子点「生成」时：没有配音可等，直接把每镜的时间排好。
+
+    每镜用固定时长，镜头里的几条画面说明平分这一镜；写进稿子的形状和配好音的
+    一样（每句 ``start`` / ``end``、每镜 ``need``、``voice_track``），所以出首帧、
+    出视频、重做、合成都走同一条路。``voice_track.silent`` 标明这不是真的配音。
+    """
+    script = script_of(project)
+    lines = [dict(line) for line in script.get("lines") or []]
+    specs = [dict(spec) for spec in script.get("shots") or []]
+    at = 0.0
+    for spec, shot in zip(specs, shots, strict=True):
+        need = min(float(scripts.SILENT_NEED), float(shot.seconds))
+        share = need / max(1, len(spec["lines"]))
+        for order, index in enumerate(spec["lines"]):
+            start = at + share * order
+            lines[index].update(
+                start=round(start, 2), end=round(start + share - scripts.GAP, 2)
+            )
+        spec["need"] = round(need, 2)
+        at += need
+    script.update(
+        lines=lines,
+        shots=specs,
+        voice_track={
+            "silent": True,
+            "speed": 0.0,
+            "total": round(at, 2),
+            "rate": 0.0,
+            "voice": "",
+        },
+    )
+    rules = features_table.of(project.settings)
+    for position, shot in enumerate(shots):
+        shot.video_prompt = rules.beat_prompt(script, position, int(shot.seconds))[
+            :6000
+        ]
+    _set_script(project, script)
+
+
 def planned_seconds(script: dict[str, Any], model: str) -> list[int | None]:
     """点「生成」时每镜先按多少秒预扣：按字数估配音时长，取不短于它的档位。
 
@@ -381,6 +437,8 @@ class _Plan:
     model: str
     seconds: list[int]
     need_voice: bool
+    # 不配音的片子第一次生成：不等配音，点生成时直接排好每镜的时间
+    lay_silent: bool
     images: list[EcomVideoShotRecord]
     videos: list[EcomVideoShotRecord]
     parts: dict[str, int]
@@ -398,12 +456,16 @@ def _plan(
 ) -> _Plan:
     """What 「生成视频」 still has to make and what it costs (nothing is changed)."""
     script = script_of(project)
-    need_voice = not script.get("voice_track")
-    model = pick_model() if need_voice else str(shots[0].video_model if shots else "")
+    first_run = not script.get("voice_track")
+    silent = is_silent(script)
+    need_voice = first_run and not silent
+    model = pick_model() if first_run else str(shots[0].video_model if shots else "")
     if not model:
         raise ApiError(503, "ECOM_TALK_NO_MODEL", "视频模型暂时不可用，请稍后再试。")
     seconds: list[int] = []
-    if need_voice:
+    if first_run and silent:
+        seconds = [silent_seconds(model)] * len(shots)
+    elif need_voice:
         for number, value in enumerate(planned_seconds(script, model), 1):
             if value is None and strict:
                 raise ApiError(
@@ -427,7 +489,9 @@ def _plan(
             _video_price(model, seconds[shots.index(shot)]) for shot in videos
         ),
     }
-    return _Plan(model, seconds, need_voice, images, videos, parts)
+    return _Plan(
+        model, seconds, need_voice, first_run and silent, images, videos, parts
+    )
 
 
 def quote(
@@ -500,6 +564,8 @@ def start(
         hold_voice(session, project, chars)
         produce.update(stage="voice", voice="running", voice_at=None)
     else:
+        if plan.lay_silent:
+            lay_silent(project, shots)
         produce.update(stage="frames" if plan.images else "videos", voice="done")
     # 镜头预扣要认 produce.active（E1 的 _video_pending），所以先写状态再预扣
     project.settings = {
@@ -537,6 +603,10 @@ def apply_settings(
         raise ApiError(422, "ECOM_TALK_ONLY", "只有手持讲解项目支持这个操作。")
     options = dict(project.settings or {})
     script = script_of(project)
+    if is_silent(script) or options.get("narration") is False:
+        raise ApiError(
+            422, "ECOM_TALK_SILENT", "这条视频没有配音，不能换音色或开关字幕。"
+        )
     voiced = bool(script.get("voice_track"))
     if voice is not None and voice not in VOICE_IDS:
         raise ApiError(422, "ECOM_TALK_VOICE_UNKNOWN", "没有这个音色。")
@@ -1194,6 +1264,7 @@ def _run_compose(
             if ready
         ]
         lines = list(script.get("lines") or [])
+        silent = is_silent(script)
         name = f"final-{uuid4().hex[:8]}.mp4"
     error: str | None = None
     composed: Any = None
@@ -1201,17 +1272,23 @@ def _run_compose(
     try:
         if not ready:
             raise EcomVideoError("ECOM_VIDEO_NO_CLIPS", "镜头还没有全部生成好。")
-        voice = [
-            (directory / str(line["audio"]), float(line["start"])) for line in lines
-        ]
+        # 不配音：没有配音轨和字幕，保留片段自带的环境声并压到合适的响度
+        voice = (
+            []
+            if silent
+            else [
+                (directory / str(line["audio"]), float(line["start"])) for line in lines
+            ]
+        )
         captions = (
             [
                 (float(line["start"]), float(line["end"]), str(line["text"]))
                 for line in lines
             ]
-            if options.get("subtitles") is not False
+            if options.get("subtitles") is not False and not silent
             else None
         )
+        extra: dict[str, Any] = {"ambient_only": True} if silent else {}
         with _HEAVY:
             composed = compose(
                 settings,
@@ -1220,6 +1297,7 @@ def _run_compose(
                 captions=captions,
                 size=size,
                 target=directory / name,
+                **extra,
             )
             try:
                 ruler = measure(settings, script, Path(composed.file), composed)
@@ -1355,6 +1433,11 @@ def measure(
         "0.5 秒内开口": bool(lines) and float(lines[0]["start"]) <= 0.5,
         "3 秒内说出商品": word_at is not None and word_at <= 3,
         "语速 5–6.5 字每秒": 5 <= rate <= 6.5,
+    }
+    if is_silent(script):
+        checks = {"时长与目标相差不超过 3 秒": abs(duration - target) <= 3}
+    checks = {
+        **checks,
         "镜头数 2–4": 2 <= len(specs) <= 4,
         "镜头末尾没有静止画面": not tail,
         "至少两种景别且相邻不同": len(set(scales)) >= 2
@@ -1538,6 +1621,7 @@ def fake_compose_talk(
     target: Path,
     ambient: float = 0.10,
     trim_static_head: float = 0.5,
+    ambient_only: bool = False,
 ) -> Composed:
     """替身：每镜裁到配音需要的长度后直接拼接，静音轨；不混配音、不贴字幕。"""
     width, height = size

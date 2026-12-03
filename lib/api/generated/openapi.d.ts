@@ -1751,6 +1751,9 @@ export interface paths {
         /**
          * Update Line
          * @description 改一句口播：只改文字；超出字数只提醒（``script.warnings``），不拦。
+         *
+         *     不配音的片子没有口播，改的是这一条的画面说明（``action``）：这一镜的首帧
+         *     提示词跟着重写。有配音的片子不开放改画面说明。
          */
         patch: operations["update_line_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__script_lines__index__patch"];
         trace?: never;
@@ -2135,7 +2138,8 @@ export interface paths {
         /**
          * Create Talk
          * @description 建项目并开始写口播稿（不扣积分）。``feature`` 决定用哪套规则；``gender``
-         *     只有穿搭上身用（模特的性别，默认女），手持讲解忽略它。
+         *     （模特的性别，默认女）和 ``narration``（``on`` 加配音，默认；``off`` 不加）
+         *     只有穿搭上身用，手持讲解忽略它们。
          */
         post: operations["create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post"];
         delete?: never;
@@ -7286,6 +7290,11 @@ export interface components {
             images: string[];
             /** Name */
             name: string;
+            /**
+             * Narration
+             * @default
+             */
+            narration: string;
             /** Points */
             points: string;
             /**
@@ -8721,8 +8730,10 @@ export interface components {
         };
         /** EcomTalkLineUpdate */
         EcomTalkLineUpdate: {
+            /** Action */
+            action?: string | null;
             /** Text */
-            text: string;
+            text?: string | null;
         };
         /** EcomTalkProduce */
         EcomTalkProduce: {
@@ -8791,6 +8802,11 @@ export interface components {
              */
             rewrites_left: number;
             scene: components["schemas"]["EcomTalkScene"];
+            /**
+             * Silent
+             * @default false
+             */
+            silent: boolean;
             /** Subtitles */
             subtitles: boolean;
             /** Target Seconds */

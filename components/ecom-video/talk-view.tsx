@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { CircleAlert, Download, LoaderCircle, RefreshCw } from "lucide-react";
 import type { EcomCatalog, EcomProject, EcomVideoApi, TalkQuote } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
-import { fitNotice, optionsWithCurrent, quoteDetail, quoteLabel, shotFailed, shotWorking, talkBusy, talkFailure, talkGroups, talkShotQueue, talkShotStatus, talkSilent, talkSteps, talkView, talkWait, voiceName, type TalkGroup, type TalkStepKey, type TalkView as TalkViewState } from "@/features/ecom-video/rules";
+import { fitNotice, optionsWithCurrent, quoteDetail, quoteLabel, shotFailed, shotWorking, talkBusy, talkFailure, talkGroups, talkShotNote, talkShotQueue, talkShotStatus, talkSilent, talkSteps, talkView, talkWait, voiceName, type TalkGroup, type TalkStepKey, type TalkView as TalkViewState } from "@/features/ecom-video/rules";
 import { useWaitClock } from "@/features/ecom-video/wait-clock";
 import { ConfirmDock, SceneGroup, ScriptPanel } from "./talk-script";
 import styles from "./ecom-video.module.css";
@@ -25,6 +25,7 @@ function ShotCard({ group, project, api, view, locked, onImage, onVideo }: {
   const number = group.index + 1;
   const title = [group.kind, group.scale].filter(Boolean).join(" · ") || `镜头 ${number}`;
   const status = talkShotStatus(shot ?? { image_status: "idle", video_status: "idle", seconds: 0 }, view, talkShotQueue(project, group.index));
+  const note = talkShotNote(project.script, group.index, view, working || failed);
   const reason = !shot || !failed ? "" : shot.video_status === "failed"
     ? shot.video_error?.trim() || "视频没有生成出来，可以重试。" : shot.image_error?.trim() || "首帧图没有出来，可以重试。";
   return <article className={`${styles.tile} ${styles.talkTile}`}>
@@ -41,6 +42,7 @@ function ShotCard({ group, project, api, view, locked, onImage, onVideo }: {
       <b>{pad(number)}</b>
       <strong>{title}</strong>
       <span data-warn={failed || undefined}>{status}</span>
+      {note && <span className={styles.tileNote}>{note}</span>}
       {redo && shot && <span className={styles.talkActs}>
         <button type="button" disabled={locked} title="重出这一镜的首帧图，再重出视频，做完自动重新合成；按这一镜的首帧图和视频计积分" onClick={() => onImage(shot.id)}>重出画面</button>
         {shot.image_status === "ready" && <button type="button" disabled={locked} title="首帧图不变，只重做这一镜的视频，做完自动重新合成；按这一镜的视频计积分" onClick={() => onVideo(shot.id)}>重做视频</button>}

@@ -292,8 +292,10 @@ export type TalkCopy = {
   missingImages: string;
   /** 框下面那行小字 */
   note: string;
-  /** 创建页要不要「模特」选项（女 / 男） */
+  /** 创建页要不要选出镜的人是女是男 */
   gender: boolean;
+  /** 这个选项叫什么（穿搭上身是「模特」，口播带货是「出镜人物」） */
+  genderLabel: string;
   /** 创建页要不要「配音：加 / 不加」选项 */
   narration: boolean;
 };
@@ -307,6 +309,7 @@ const HANDHELD_COPY: TalkCopy = {
   missingImages: "先上传商品图",
   note: "系统先写一份口播稿，这一步不扣费；确认后再出片。竖屏，镜头数由系统定。",
   gender: false,
+  genderLabel: "模特",
   narration: false,
 };
 
@@ -321,13 +324,26 @@ const TALK_COPY: Record<string, TalkCopy> = {
     missingImages: "先上传服装或鞋的图片",
     note: "系统先写一份口播稿，这一步不扣费；确认后再出片。竖屏，镜头数由系统定。模特是虚构的普通人形象。",
     gender: true,
+    genderLabel: "模特",
     narration: true,
+  },
+  koubo: {
+    lead: "一个人拿着商品对着镜头讲，中间插手拿商品的特写。全程配音，逐句字幕，像在家里用手机自拍的。",
+    slot: "商品图",
+    imageHint: "上传商品正面的图，品牌字清楚的最好：出镜的人会把这一面朝着镜头拿在手里。",
+    namePlaceholder: "例如：OLAY 烟酰胺身体乳 260ml",
+    pointsPlaceholder: "写几条卖点，大白话就行。\n例如：按压泵头单手能用；质地轻、吸收快、不粘衣服；香味淡。",
+    missingImages: "先上传商品图",
+    note: "系统先写一份口播稿，这一步不扣费；确认后再出片。竖屏，镜头数由系统定。出镜的人是虚构的普通人形象，声音是你选的配音。",
+    gender: true,
+    genderLabel: "出镜人物",
+    narration: false,
   },
 };
 
 export const talkCopy = (feature: string | null | undefined): TalkCopy => TALK_COPY[feature ?? ""] ?? HANDHELD_COPY;
 
-/** 穿搭上身的模特：只有女、男两个选项，默认女。 */
+/** 穿搭上身的模特、口播带货的出镜人物：只有女、男两个选项，默认女。 */
 export const TALK_GENDERS = ["female", "male"] as const;
 export type TalkGender = typeof TALK_GENDERS[number];
 export const genderName = (value: string) => value === "male" ? "男" : "女";
@@ -507,6 +523,11 @@ export function talkWait(produce: Pick<TalkProduce, "typical_seconds" | "slow_se
       : "耗时随线路忙闲变化。可以先离开，做好了在生成历史里。";
   const head = waited(elapsed);
   return head ? `${head}。${body}` : body;
+}
+
+/** 成片后这一镜上要不要给一句提示（例如「这一镜口型可能没对上，可单独重做」）；只在成片页、这一镜没在重做时显示。 */
+export function talkShotNote(script: Pick<TalkScript, "shot_notes"> | null | undefined, index: number, view: TalkView, busy = false) {
+  return view === "ready" && !busy ? (script?.shot_notes?.[index] ?? "").trim() : "";
 }
 
 /** 这个镜头的首帧在排什么队（给 talkShotStatus 用）：配音没完都在等配音；第 1 镜首帧没好时，其余镜头在等它。 */

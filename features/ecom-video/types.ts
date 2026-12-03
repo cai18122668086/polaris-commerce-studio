@@ -161,6 +161,8 @@ export type TalkScript = {
   /** 不加配音的片子（穿搭上身可选）：没有口播、配音和字幕，lines 里只有画面说明（action） */
   silent?: boolean;
   warnings: string[];
+  /** 成片后个别镜头上的一句提示（按镜头顺序；没有就是空串）。例如口播带货里口型可能没对上的那一镜 */
+  shot_notes?: string[];
   lines: TalkLine[];
   /** 「重写一版」「换场景」合计还能用几次（上限 10）；超限时接口返回 429 和中文提示 */
   rewrites_left: number;

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   actionBlock, fitNotice, genderName, lineBlock, narrationName, QUOTE_NOTE, TALK_NARRATIONS, TALK_SILENT_NOTE, TALK_SILENT_SECONDS, talkSilent, pickFeature, quoteDetail, quoteLabel, rewriteBlock, scriptNotes, talkBusy, talkCopy, talkFailure, talkGroups, talkLength, talkMissing, TALK_GENDERS,
-  talkShotQueue, talkShotStatus, talkSteps, talkView, talkWait, voiceName, MINUTE,
+  talkShotNote, talkShotQueue, talkShotStatus, talkSteps, talkView, talkWait, voiceName, MINUTE,
 } from "../features/ecom-video/rules.ts";
 
 const shot = (over = {}) => ({
@@ -204,11 +204,52 @@ test("穿搭上身：和手持讲解同一个创作框，按功能换文案和�
   assert.equal(hand.imageHint, "");
   assert.equal(hand.gender, false);
   // 没登记文案的功能用手持讲解的
-  assert.equal(talkCopy("koubo"), hand);
+  assert.equal(talkCopy("demo"), hand);
   assert.equal(talkCopy(undefined), hand);
   assert.equal(talkMissing({ images: 0, name: "开衫", points: "软", feature: "wear" }), "先上传服装或鞋的图片");
   assert.equal(talkMissing({ images: 0, name: "开衫", points: "软", feature: "handheld" }), "先上传商品图");
   assert.equal(talkMissing({ images: 1, name: "开衫", points: "软", feature: "wear" }), "");
+});
+
+test("口播带货：同一个创作框，只多一个出镜人物（女 / 男）", () => {
+  const features = [{ id: "handheld", enabled: true }, { id: "koubo", enabled: true }, { id: "wear", enabled: true }];
+  assert.equal(pickFeature("koubo", features), "koubo");
+  const koubo = talkCopy("koubo");
+  assert.notEqual(koubo, talkCopy("handheld"));
+  assert.match(koubo.lead, /对着镜头讲/);
+  assert.equal(koubo.slot, "商品图");
+  assert.match(koubo.imageHint, /正面/);
+  assert.equal(koubo.gender, true);
+  assert.equal(koubo.genderLabel, "出镜人物");
+  // 不加多余的选项：没有「配音：加 / 不加」
+  assert.equal(koubo.narration, false);
+  assert.match(koubo.note, /虚构/);
+  assert.equal(talkCopy("wear").genderLabel, "模特");
+  assert.equal(talkMissing({ images: 0, name: "保温杯", points: "轻", feature: "koubo" }), "先上传商品图");
+  assert.equal(talkMissing({ images: 1, name: "保温杯", points: "轻", feature: "koubo" }), "");
+});
+
+test("成片页：个别镜头上的一句提示，只在成片后、这一镜没在重做时显示", () => {
+  const script = { shot_notes: ["", "这一镜口型可能没对上，可单独重做", " "] };
+  assert.equal(talkShotNote(script, 1, "ready"), "这一镜口型可能没对上，可单独重做");
+  assert.equal(talkShotNote(script, 0, "ready"), "");
+  assert.equal(talkShotNote(script, 2, "ready"), "");
+  assert.equal(talkShotNote(script, 5, "ready"), "");
+  assert.equal(talkShotNote(script, 1, "producing"), "");
+  assert.equal(talkShotNote(script, 1, "ready", true), "");
+  // 别的功能没有这个字段
+  assert.equal(talkShotNote({}, 1, "ready"), "");
+  assert.equal(talkShotNote(null, 1, "ready"), "");
+});
+
+test("左栏：口播带货可用，功能演示和开箱仍是即将上线", async () => {
+  const { ECOM_SECTIONS, SOON_FEATURES } = await import("../components/ecom-video/sections.ts");
+  const items = ECOM_SECTIONS.find(section => section.id === "ecom").items;
+  const koubo = items.find(item => item.id === "koubo");
+  assert.equal(koubo.soon, undefined);
+  assert.equal(koubo.route, "/ecom-video?f=koubo");
+  assert.deepEqual(items.filter(item => item.soon).map(item => item.id), ["demo", "unbox"]);
+  assert.ok(!SOON_FEATURES.includes("koubo"));
 });
 
 test("穿搭上身：模特只有女、男，默认女", () => {

@@ -87,6 +87,10 @@ class EcomVideoShot(StrictVideoModel):
     scale: str | None = None
     kind: str | None = None
     lines: list[int] = []
+    # 单独重做这一镜要扣的积分：重出一张首帧图、重做这一镜的视频各多少
+    # （和预扣用同一套算法）。算不出来（模型已停用等）为空，页面就不写数字
+    image_credits: int | None = None
+    video_credits: int | None = None
 
 
 class EcomTalkScene(StrictVideoModel):
@@ -440,6 +444,7 @@ def _response(
                 chain_block=pipeline.chain_block(
                     shots, index, chain, local=_local_frames(shot.video_model)
                 ),
+                **_redo_credits(project, shot),
                 **talk_shots.get(shot.id, {}),
             )
             for index, shot in enumerate(shots)
@@ -579,6 +584,9 @@ class EcomVideoCatalog(StrictVideoModel):
     # 「电商视频」里的功能（手持讲解可用，其余即将上线）和手持讲解可选的音色
     features: list[EcomVideoFeature] = []
     voices: list[EcomVideoVoice] = []
+    # 爆款复刻、无限画布是否开放（没开：左栏「即将上线」，直达地址也显示即将上线）
+    reference_enabled: bool = False
+    canvas_enabled: bool = False
 
 
 @router.get("/catalog", response_model=EcomVideoCatalog)
@@ -608,6 +616,9 @@ def catalog(request: Request, workspace: VideoWorkspace) -> dict[str, Any]:
         "max_shots": pipeline.MAX_SHOTS,
         "features": talk_flow.features(),
         "voices": talk_flow.voices(settings, workspace.workspace_id),
+        "reference_enabled": settings.ecom_video_enabled
+        and settings.ecom_reference_enabled,
+        "canvas_enabled": settings.ecom_video_enabled and settings.ecom_canvas_enabled,
     }
 
 
@@ -635,6 +646,24 @@ def _video_model_option(model: provider.VideoModel) -> dict[str, Any]:
             typical_seconds=entry["typical_seconds"],
         )
     return option
+
+
+def _redo_credits(
+    project: EcomVideoProjectRecord, shot: EcomVideoShotRecord
+) -> dict[str, int | None]:
+    """What redoing this one shot holds: one first frame, and its clip.
+
+    Same functions the hold itself uses, so the confirm text on the page and the
+    charge cannot drift apart. None when it cannot be priced (model switched off).
+    """
+    try:
+        video: int | None = project_billing.video_price(shot)
+    except ApiError:
+        video = None
+    return {
+        "image_credits": project_billing.image_price(project),
+        "video_credits": video,
+    }
 
 
 def _local_frames(model_id: str) -> bool:

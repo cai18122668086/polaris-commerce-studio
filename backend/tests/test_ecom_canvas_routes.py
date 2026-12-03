@@ -26,7 +26,11 @@ USER_B = verified_identity(primary_user_id="st_user_b", email="b@example.com")
 def canvas(tmp_path):
     auth = FakeExternalAuthBackend(identity=USER_A)
     settings = external_settings(tmp_path).model_copy(
-        update={"video_media_dir": tmp_path / "video", "ecom_video_enabled": True}
+        update={
+            "video_media_dir": tmp_path / "video",
+            "ecom_video_enabled": True,
+            "ecom_canvas_enabled": True,
+        }
     )
     app = create_app(settings, auth)
     with TestClient(app) as client:
@@ -386,3 +390,38 @@ def test_templates_pass_document_check():
     for path in sorted(TEMPLATE_DIR.glob("tpl-*.json")):
         document = json.loads(path.read_text())["document"]
         check_canvas_document(document, document["id"])
+
+
+def test_canvas_is_coming_soon_unless_switched_on(tmp_path):
+    auth = FakeExternalAuthBackend(identity=USER_A)
+    settings = external_settings(tmp_path).model_copy(
+        update={"video_media_dir": tmp_path / "video", "ecom_video_enabled": True}
+    )
+    with TestClient(create_app(settings, auth)) as client:
+        workspace = client.get("/api/v1/workspaces").json()[0]["id"]
+        root = f"/api/v1/ecom-video/workspaces/{workspace}"
+        catalog = client.get(root + "/catalog").json()
+        assert catalog["enabled"] is True
+        assert catalog["canvas_enabled"] is False
+        assert catalog["reference_enabled"] is False
+        for call in (
+            client.get(root + "/canvas/storage/projects"),
+            client.get(root + "/canvas/templates"),
+            client.put(root + "/canvas/storage/projects/p1", json={"value": {}}),
+        ):
+            assert call.status_code == 503, call.text
+            assert "ECOM_CANVAS_DISABLED" in call.text
+        # 爆款复刻同样默认不开：目录说没开，新建类接口都拒绝
+        ref = client.get(root + "/reference/catalog")
+        assert ref.status_code == 200 and ref.json()["enabled"] is False
+        made = client.post(
+            root + "/reference/projects/00000000-0000-0000-0000-000000000000/compose",
+            json={},
+        )
+        assert made.status_code == 503 and "ECOM_REF_DISABLED" in made.text
+
+
+def test_catalog_says_which_modules_are_open(canvas):
+    client, _, workspace, _ = canvas
+    catalog = client.get(f"/api/v1/ecom-video/workspaces/{workspace}/catalog").json()
+    assert catalog["canvas_enabled"] is True and catalog["reference_enabled"] is False

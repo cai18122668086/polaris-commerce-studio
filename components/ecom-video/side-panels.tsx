@@ -11,7 +11,7 @@ import { ECOM_SECTIONS, localFeature, type EcomSection } from "./sections";
 import styles from "./ecom-video.module.css";
 
 /** 左栏：功能清单，按 sections.ts 分组渲染。 */
-export function FunctionRail({ active, available, onPick }: { active: string; available: (feature: string) => boolean; onPick: (feature: string, route: string) => void }) {
+export function FunctionRail({ active, available, soon, onPick }: { active: string; available: (feature: string) => boolean; soon?: (itemId: string) => boolean; onPick: (feature: string, route: string) => void }) {
   const sections: EcomSection[] = ECOM_SECTIONS.map(section => ({
     ...section,
     items: section.items.filter(item => { const feature = localFeature(item.route); return feature === null || available(feature); }),
@@ -21,8 +21,10 @@ export function FunctionRail({ active, available, onPick }: { active: string; av
       <h2>{section.title}<small>{section.tagline}</small></h2>
       <ul>{section.items.map(item => {
         const feature = localFeature(item.route);
-        const body = <><strong>{item.title}{item.soon && <em>即将上线</em>}</strong><span>{item.summary}</span></>;
-        if (item.soon) return <li key={item.id}><span className={styles.fnItem} aria-disabled="true">{body}</span></li>;
+        // 即将上线：清单里写死的，加上后端目录说还没开放的（无限画布）
+        const isSoon = Boolean(item.soon) || Boolean(soon?.(item.id));
+        const body = <><strong>{item.title}{isSoon && <em>即将上线</em>}</strong><span>{item.summary}</span></>;
+        if (isSoon) return <li key={item.id}><span className={styles.fnItem} aria-disabled="true">{body}</span></li>;
         if (feature === null) return <li key={item.id}><Link href={item.route} className={styles.fnItem}>{body}</Link></li>;
         return <li key={item.id}><a href={item.route} className={styles.fnItem} aria-current={feature === active ? "page" : undefined}
           onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); onPick(feature, item.route); }}>{body}</a></li>;

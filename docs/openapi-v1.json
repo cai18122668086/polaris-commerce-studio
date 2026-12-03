@@ -6870,6 +6870,11 @@
             "title": "Aspects",
             "type": "array"
           },
+          "canvas_enabled": {
+            "default": false,
+            "title": "Canvas Enabled",
+            "type": "boolean"
+          },
           "enabled": {
             "title": "Enabled",
             "type": "boolean"
@@ -6904,6 +6909,11 @@
           "max_shots": {
             "title": "Max Shots",
             "type": "integer"
+          },
+          "reference_enabled": {
+            "default": false,
+            "title": "Reference Enabled",
+            "type": "boolean"
           },
           "scenarios": {
             "default": [],
@@ -7641,6 +7651,17 @@
             "title": "Id",
             "type": "string"
           },
+          "image_credits": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Credits"
+          },
           "image_error": {
             "anyOf": [
               {
@@ -7727,6 +7748,17 @@
           "seconds": {
             "title": "Seconds",
             "type": "integer"
+          },
+          "video_credits": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Credits"
           },
           "video_error": {
             "anyOf": [

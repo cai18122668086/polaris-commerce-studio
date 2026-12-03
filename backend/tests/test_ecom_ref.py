@@ -460,6 +460,7 @@ def ref(tmp_path, monkeypatch):
     settings = external_settings(tmp_path).model_copy(
         update={
             "ecom_video_enabled": True,
+            "ecom_reference_enabled": True,
             "ecom_video_mock": True,
             "video_media_dir": tmp_path / "media",
             "video_editing_ffmpeg": FFMPEG,

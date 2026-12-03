@@ -8849,6 +8849,11 @@ export interface components {
         EcomVideoCatalog: {
             /** Aspects */
             aspects: string[];
+            /**
+             * Canvas Enabled
+             * @default false
+             */
+            canvas_enabled: boolean;
             /** Enabled */
             enabled: boolean;
             /**
@@ -8867,6 +8872,11 @@ export interface components {
             max_product_images: number;
             /** Max Shots */
             max_shots: number;
+            /**
+             * Reference Enabled
+             * @default false
+             */
+            reference_enabled: boolean;
             /**
              * Scenarios
              * @default []
@@ -9188,6 +9198,8 @@ export interface components {
             chain_previous: boolean;
             /** Id */
             id: string;
+            /** Image Credits */
+            image_credits?: number | null;
             /** Image Error */
             image_error: string | null;
             /** Image File */
@@ -9215,6 +9227,8 @@ export interface components {
             scale?: string | null;
             /** Seconds */
             seconds: number;
+            /** Video Credits */
+            video_credits?: number | null;
             /** Video Error */
             video_error: string | null;
             /** Video File */

@@ -8,7 +8,7 @@ import { ecomVideoApi, type EcomCatalog, type EcomProject, type EcomSummary } fr
 import { pickFeature } from "@/features/ecom-video/rules";
 import { CreateBox } from "./create-box";
 import { ProjectView } from "./project-view";
-import { FREE_FEATURE, HANDHELD_FEATURE, SOON_FEATURES } from "./sections";
+import { CANVAS_ITEM, FREE_FEATURE, HANDHELD_FEATURE, SOON_FEATURES } from "./sections";
 import { FunctionRail, HistoryPanel } from "./side-panels";
 import { TalkCreate } from "./talk-create";
 import { TalkView } from "./talk-view";
@@ -104,7 +104,7 @@ export function EcomVideoStudio({ workspaceId }: { workspaceId: string }) {
         ? <TalkView key={project.id} project={project} catalog={catalog} api={api} setProject={setProject} />
         : <ProjectView key={project.id} project={project} catalog={catalog} api={api} setProject={setProject} />}</div>
       : <div className={styles.studio}>
-        <FunctionRail active={currentId} available={available} onPick={pick} />
+        <FunctionRail active={currentId} available={available} soon={id => id === CANVAS_ITEM && !catalog.canvas_enabled} onPick={pick} />
         <div className={styles.center}>{talkFeature
           ? <TalkCreate key={currentId} feature={talkFeature} catalog={catalog} api={api} onCreated={show} />
           : <CreateBox key="free" feature={{ kind: "free" }} catalog={catalog} api={api} onCreated={show} />}</div>

@@ -3,7 +3,8 @@
    - 「/ecom-video?f=…」在本页内切换创作框（f = 功能 id：handheld 手持讲解、koubo 口播带货、wear 穿搭上身、free 自由创作；
      电商视频的功能以后端 catalog.features 为准，没开的自动隐藏）；
    - 其他地址是独立页面（爆款复刻、画布由各自的线实现）。
-   soon = 还没上线：显示「即将上线」，不能点。 */
+   soon = 还没上线：显示「即将上线」，不能点。爆款复刻这次不上线，左栏固定「即将上线」，
+   直达地址 /ecom-video/reference 由后端开关（reference_enabled）决定开不开；无限画布的左栏状态认 canvas_enabled。 */
 
 export type EcomSectionItem = {
   id: string;
@@ -31,6 +32,8 @@ export const HANDHELD_FEATURE = "handheld";
 export const KOUBO_FEATURE = "koubo";
 export const WEAR_FEATURE = "wear";
 export const FREE_FEATURE = "free";
+/** 无限画布在左栏的条目 id：开没开放认后端目录的 canvas_enabled，没开时显示「即将上线」。 */
+export const CANVAS_ITEM = "canvas";
 
 const local = (id: string, title: string, summary: string, soon = false): EcomSectionItem => ({
   id, title, summary, route: `${CREATE_ROUTE}?f=${id}`, ...(soon ? { soon: true } : {}),
@@ -70,7 +73,7 @@ export const ECOM_SECTIONS: EcomSection[] = [
     title: "无限画布",
     tagline: "自己控制每一步",
     items: [
-      { id: "canvas", title: "我的画布", summary: "连节点搭流程，自己选模型", route: "/ecom-video/canvas" },
+      { id: CANVAS_ITEM, title: "我的画布", summary: "连节点搭流程，自己选模型", route: "/ecom-video/canvas" },
     ],
   },
 ];

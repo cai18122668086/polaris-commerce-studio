@@ -167,6 +167,11 @@ class Settings(BaseSettings):
     # 电商视频生成（独立板块）：视频/生图走 ecom_video_base_url（new-api /v1/videos、
     # /v1/images/edits），分镜规划与看图走 ecom_video_llm_*。默认关闭。
     ecom_video_enabled: bool = False
+    # 板块里还没上线的两块：爆款复刻（对标做同款）和无限画布。默认关：左栏显示
+    # 「即将上线」，页面和接口都不开放；dev 上显式打开供继续开发。
+    # 总开关关着时这两个无效。
+    ecom_reference_enabled: bool = False
+    ecom_canvas_enabled: bool = False
     ecom_video_base_url: str = ""
     ecom_video_api_key: SecretStr = SecretStr("")
     ecom_video_api_key_file: Path | None = None

@@ -262,6 +262,8 @@ def _settings(request: Request) -> Settings:
     settings: Settings = request.app.state.settings
     if not settings.ecom_video_enabled:
         raise ApiError(503, "ECOM_VIDEO_DISABLED", "电商视频生成暂未开放。")
+    if not settings.ecom_reference_enabled:
+        raise ApiError(503, "ECOM_REF_DISABLED", "爆款复刻即将上线。")
     return settings
 
 
@@ -372,7 +374,7 @@ def _file(directory: Path, name: str, download_name: str | None) -> FileResponse
 def catalog(request: Request, workspace: VideoWorkspace) -> dict[str, Any]:
     settings: Settings = request.app.state.settings
     return {
-        "enabled": settings.ecom_video_enabled,
+        "enabled": settings.ecom_video_enabled and settings.ecom_reference_enabled,
         "consent_text": CONSENT_TEXT,
         "generate_enabled": generate_enabled(),
         "video_models": [

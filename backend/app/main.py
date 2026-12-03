@@ -343,6 +343,11 @@ def create_app(
             gen_engine = getattr(application.state, "gen_engine", None)
             if gen_engine is not None:
                 gen_engine.stop()
+            # 电商视频的调度线程也要停：不停的话进程里会留下一个每 3 秒醒一次的线程
+            # （测试里每个应用留一个，一分钟后调到别的测试打的桩）
+            ecom_engine = getattr(application.state, "ecom_video_engine", None)
+            if ecom_engine is not None:
+                ecom_engine.stop()
             membership_task.cancel()
             with suppress(asyncio.CancelledError):
                 await membership_task

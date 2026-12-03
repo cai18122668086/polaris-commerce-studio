@@ -702,16 +702,27 @@ def status_of(app, shot_id):
         return session.get(EcomVideoShotRecord, shot_id).video_status
 
 
-def fake_flow(monkeypatch, *, fail=False):
+def fake_flow(monkeypatch, app, *, fail=False):
+    """把编排模块换成记录调用的替身。只认这条测试自己的应用发来的调用：
+
+    替身是装在 ``sys.modules`` 里的，整个进程都看得到。别的测试留下的引擎线程
+    （没走应用关闭流程的那些）每分钟也会来调一次 ``sweep``，带的是它们自己的
+    数据库；那些调用不记、也不让它们报错。
+    """
     calls: list[tuple] = []
     module = types.ModuleType(TALK_FLOW)
+    own = app.state.session_factory
 
     def advance(factory, settings, project_id):
+        if factory is not own:
+            return
         calls.append(("advance", factory, settings, project_id))
         if fail:
             raise RuntimeError("编排坏了")
 
     def sweep(factory, settings):
+        if factory is not own:
+            return
         calls.append(("sweep", factory, settings))
         if fail:
             raise RuntimeError("编排坏了")
@@ -747,7 +758,7 @@ def test_engine_tells_the_talk_flow_when_a_talk_clip_has_a_result(
     monkeypatch,
 ):
     client, root, app, *_ = ecom
-    calls = fake_flow(monkeypatch)
+    calls = fake_flow(monkeypatch, app)
     project_id, shot_id = running_clip(client, root, app, mode="talk")
     engine = EcomVideoEngine(app.state.session_factory, app.state.settings)
     monkeypatch.setattr(
@@ -773,7 +784,7 @@ def test_engine_does_not_call_the_talk_flow_for_other_projects(
     monkeypatch,
 ):
     client, root, app, *_ = ecom
-    calls = fake_flow(monkeypatch)
+    calls = fake_flow(monkeypatch, app)
     _project, shot_id = running_clip(client, root, app, mode="single")
     finish_clip(app, shot_id, monkeypatch)
     assert status_of(app, shot_id) == "ready" and calls == []
@@ -785,7 +796,7 @@ def test_engine_swallows_whatever_the_talk_flow_raises(
     caplog,
 ):
     client, root, app, *_ = ecom
-    calls = fake_flow(monkeypatch, fail=True)
+    calls = fake_flow(monkeypatch, app, fail=True)
     _project, shot_id = running_clip(client, root, app, mode="talk")
     with caplog.at_level("ERROR"):
         engine = finish_clip(app, shot_id, monkeypatch)
@@ -804,7 +815,7 @@ def test_engine_loop_runs_the_talk_sweep_with_the_billing_sweep(
     monkeypatch,
 ):
     _client, _root, app, *_ = ecom
-    calls = fake_flow(monkeypatch)
+    calls = fake_flow(monkeypatch, app)
     monkeypatch.setattr(engine_module, "TICK_SECONDS", 0.01)
     monkeypatch.setattr(engine_module, "SWEEP_EVERY", 1)
     engine = EcomVideoEngine(app.state.session_factory, app.state.settings)
@@ -820,3 +831,48 @@ def test_engine_loop_runs_the_talk_sweep_with_the_billing_sweep(
         app.state.session_factory,
         app.state.settings,
     )
+
+
+def test_stray_engine_threads_of_other_apps_do_not_reach_the_stub(
+    ecom,  # noqa: F811
+    monkeypatch,
+    caplog,
+):
+    # 全量跑时偶发失败的原因：别的应用留下的引擎线程调到了这里打的桩
+    _client, _root, app, *_ = ecom
+    calls = fake_flow(monkeypatch, app, fail=True)
+    stray = EcomVideoEngine(object(), app.state.settings)  # type: ignore[arg-type]
+    with caplog.at_level("ERROR"):
+        stray._talk_flow("sweep")
+        stray._talk_flow("advance", "someone-elses-project")
+    assert calls == []
+    assert not [r for r in caplog.records if "talk flow" in r.getMessage()]
+
+
+def test_closing_the_app_stops_its_clip_engine(tmp_path):
+    # 应用关闭时调度线程要停，不然每个应用在进程里留一个每 3 秒醒一次的线程
+    from fastapi.testclient import TestClient
+
+    from app.ecom_video_engine import get_engine
+    from app.main import create_app
+    from tests.test_auth_external import (
+        FakeExternalAuthBackend,
+        external_settings,
+        verified_identity,
+    )
+
+    settings = external_settings(tmp_path).model_copy(
+        update={
+            "ecom_video_enabled": True,
+            "ecom_video_mock": True,
+            "video_media_dir": tmp_path / "media",
+        }
+    )
+    auth = FakeExternalAuthBackend(identity=verified_identity(email="a@example.com"))
+    app = create_app(settings, auth)
+    with TestClient(app):
+        engine = get_engine(app)
+        assert engine._thread is not None and engine._thread.is_alive()
+    assert engine._stop.is_set()
+    engine._thread.join(timeout=5)
+    assert not engine._thread.is_alive()

@@ -838,4 +838,7 @@ def test_the_finished_project_says_what_it_really_used(talk, monkeypatch):  # no
         "frame_checks": 0,
         "respoken_lines": 0,
         "tempo_lines": 0,
+        "video_resubmits": 0,
+        "voice_retries": 0,
+        "compose_retries": 0,
     }

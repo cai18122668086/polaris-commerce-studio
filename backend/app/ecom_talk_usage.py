@@ -23,6 +23,9 @@ FILE = "usage.jsonl"
 # frame_checks 看图模型核对首帧的次数
 # respoken_lines 换声音时按片段里的人声重配的句数（不另收积分）
 # tempo_lines 换音色时为贴合镜头做了小幅变速的句数
+# video_resubmits 镜头视频自动重提的次数（网关拒、文字回复式拒绝、超时等，不另收积分）
+# voice_retries 配音失败后自动重配的次数
+# compose_retries 合成失败后自动重合的次数
 KEYS = (
     "images",
     "image_refused",
@@ -30,11 +33,15 @@ KEYS = (
     "frame_checks",
     "respoken_lines",
     "tempo_lines",
+    "video_resubmits",
+    "voice_retries",
+    "compose_retries",
 )
 
 
 def note(directory: Path, kind: str, **fields: Any) -> None:
-    """记一件事。``kind``：image / image_refused / frame_check / respeak / tempo。"""
+    """记一件事。``kind``：image / image_refused / frame_check / respeak / tempo /
+    video_resubmit / voice_retry / compose_retry。"""
     row = {"at": datetime.now(UTC).isoformat(timespec="seconds"), "kind": kind}
     try:
         with (directory / FILE).open("a", encoding="utf-8") as out:
@@ -68,4 +75,10 @@ def totals(directory: Path) -> dict[str, int]:
             result["respoken_lines"] += 1
         elif kind == "tempo":
             result["tempo_lines"] += int(row.get("lines") or 0)
+        elif kind == "video_resubmit":
+            result["video_resubmits"] += 1
+        elif kind == "voice_retry":
+            result["voice_retries"] += 1
+        elif kind == "compose_retry":
+            result["compose_retries"] += 1
     return result

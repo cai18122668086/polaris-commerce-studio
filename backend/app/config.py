@@ -184,8 +184,12 @@ class Settings(BaseSettings):
     ecom_video_llm_model: str = "gpt-6.1-sol"
     # 单个镜头从提交到出片最多等多久（通道排队慢）。
     ecom_video_wait_seconds: float = Field(default=2400, ge=120, le=7200)
-    # 同时交给视频模型的镜头数上限；超出的在库里排队，名额空出后自动提交。
-    ecom_video_max_concurrent: int = Field(default=50, ge=1, le=500)
+    # 同时交给视频模型的任务数上限（项目镜头和自由创作、画布的视频合在一起算）；
+    # 超出的在库里排队，名额空出后自动提交。12-03 实测 16 个同时在途时单镜最慢
+    # 等到 16 分钟，所以默认取保守的 12（约 3 条片子的镜头）。
+    ecom_video_max_concurrent: int = Field(default=12, ge=1, le=500)
+    # 同一个用户同时在做的电商视频项目数上限；超出的排队，前面的做完自动开始。
+    ecom_talk_max_active_per_user: int = Field(default=3, ge=1, le=100)
     # 分镜规划 / 分镜图 / 合成共用的线程数。
     ecom_video_job_workers: int = Field(default=24, ge=1, le=128)
     # 模拟通道（只用于联调和压测）：不调用视频模型，用首帧图合成一段推近镜头。

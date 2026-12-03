@@ -1177,6 +1177,12 @@ def checked_frame(
             # 这一镜上给一句提示）。记号跟着图片文件名走，重出画面后自然失效
             unsure_mark(directory / name).write_text(problem, encoding="utf-8")
             break
+        logger.warning(
+            "ecom talk frame redraw shot=%s attempt=%s problem=%s",
+            stem,
+            attempt + 2,
+            problem,
+        )
         try:
             data, again = redraw(f"{FRAME_FIX}{problem}。")
         except EcomVideoError:

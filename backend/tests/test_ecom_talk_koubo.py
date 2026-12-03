@@ -325,10 +325,17 @@ def test_frame_check_compares_person_shots_and_looks_for_faces_in_close_ups(
     assert koubo.frame_check(None, script, 0, products, frame) == ""
     assert koubo.frame_check(None, script, 2, products, frame) == "瓶身偏瘦长"
     assert seen[0] == (koubo.SAME_SYSTEM, ["p1.png", "p2.png", "frame.png"])
-    answers += [{"face": True, "note": "露出下巴"}, {"face": False}]
+    close = {"face": False, "color": "一致", "shape": "轻微偏差", "text": "看不清"}
+    answers += [{**close, "face": True, "note": "露出下巴"}, close]
     assert "出现了人脸" in koubo.frame_check(None, script, 1, products, frame)
     assert koubo.frame_check(None, script, 3, products, frame) == ""
-    assert seen[-1] == (koubo.FACE_SYSTEM, ["frame.png"])
+    assert seen[-1] == (koubo.CLOSE_SYSTEM, ["p1.png", "p2.png", "frame.png"])
+    # 特写里的商品明显换了样子（小样里杯盖被画成了另一款）也要重出；轻微的放过
+    answers.append({**close, "shape": "明显不同", "note": "杯盖变成了翻盖款"})
+    assert koubo.frame_check(None, script, 3, products, frame) == "杯盖变成了翻盖款"
+    assert koubo.close_product_off({**close, "text": "明显走样"})
+    assert koubo.close_product_off({**close, "color": "明显不同"})
+    assert not koubo.close_product_off({**close, "text": "部分走样"})
     # 看图本身失败不拦出片
     answers.append(EcomVideoError("ECOM_VIDEO_CHAT_FAILED", "x"))
     assert koubo.frame_check(None, script, 0, products, frame) == ""
@@ -488,6 +495,30 @@ def test_an_unfinished_clip_hands_the_tail_to_the_next_shot():
     assert info["cut_short"]
     assert info["sentences"][1]["end_off"] is None
     assert "尾巴由下一镜接" in info["sentences"][1]["how"]
+
+
+def test_words_the_model_added_after_the_lines_are_left_out():
+    # 两句说完（26 字用了 3.8 秒）以后隔 1.3 秒又冒出 0.4 秒：多说的字
+    heard = [(0.36, 2.13), (3.92, 5.93), (7.2, 7.56)]
+    assert dubbing.trailing_extra(heard, 26)
+    voice = {0: said(2.0, (0.1, 1.9)), 1: said(2.2, (0.1, 2.1))}
+    pieces, info = dubbing.plan_speaking([0, 1], [13, 13], voice, heard, 8.0)
+    assert info["extra"] and not info["cut_short"]
+    assert info["heard"] == [[0.36, 2.13], [3.92, 5.93]]
+    assert info["sentences"][1]["heard"] == [3.92, 5.93]
+    assert max(piece.speech[1] for piece in pieces) <= 5.93 + 0.2
+    # 前面的人声装不下全部台词（26 字只用了 2.4 秒）：最后一段是台词的一部分
+    assert not dubbing.trailing_extra([(0.3, 1.5), (2.0, 3.2), (4.3, 4.9)], 26)
+    # 隔得不久、或这一段本身很长：照常对齐
+    assert not dubbing.trailing_extra([(0.3, 2.1), (2.6, 4.6), (5.1, 5.5)], 26)
+    assert not dubbing.trailing_extra([(0.3, 2.1), (2.6, 4.6), (5.8, 7.2)], 26)
+    assert not dubbing.trailing_extra([(0.3, 4.0)], 26)
+    assert (
+        koubo.shot_note(
+            {"kind": koubo.TALK, "sync": {"speaking": True, "extra": True}}, False
+        )
+        == koubo.MOUTH_NOTE
+    )
 
 
 # ------------------------------------------------------------------ 换声音：真的切一遍

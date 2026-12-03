@@ -47,6 +47,10 @@ GAP = 0.15  # 句间空隙（秒）
 LEAD = 0.3  # 人物镜头开口前最多留多少画面
 AFTER = 0.35  # 人声结束后多久切走
 TAIL = 0.5  # 全片最后一句说完后留的时间
+# 话说完以后隔了很久又冒出来的一小段：多半是模型多说的字（不在台词里）
+EXTRA_GAP = 0.9  # 和前面的人声至少隔这么久
+EXTRA_MAX = 0.9  # 这一小段最长这么长
+FASTEST = 7.5  # 前面的人声要装得下全部台词：字数 ÷ 有声秒数不超过这个数
 EARLY = 0.15  # 原声没说完而配音先说完时，配音结束后多久切走
 CUT_END = 0.12  # 人声离片尾不到这么近：模型的话多半没说完
 SLOW = 1.15  # 特写片段不够长时最多放慢这么多
@@ -180,6 +184,25 @@ def speech(spans: list[Span]) -> list[Span]:
     return kept
 
 
+def trailing_extra(spans: list[Span], chars: int) -> bool:
+    """最后一段人声是不是台词以外多说的字。
+
+    条件：和前面隔得久、本身很短，而且前面的人声按正常语速装得下全部台词。
+    这样的一段不参与对齐，镜头在它之前就切走。
+    """
+    if len(spans) < 2:
+        return False
+    gap = spans[-1][0] - spans[-2][1]
+    length = spans[-1][1] - spans[-1][0]
+    before = sum(b - a for a, b in spans[:-1])
+    return (
+        gap >= EXTRA_GAP
+        and length <= EXTRA_MAX
+        and before > 0
+        and chars / before <= FASTEST
+    )
+
+
 def split_sentences(spans: list[Span], shares: list[float]) -> list[list[Span]] | None:
     """把片段里的人声段按句子分组；``shares`` 是每句字数占比。分不出来返回 None。
 
@@ -275,8 +298,11 @@ def plan_speaking(
     body = speech(heard)
     if not body:
         return None
-    cut_short = body[-1][1] >= clip_seconds - CUT_END
     total = sum(chars)
+    extra = trailing_extra(body, total)
+    if extra:
+        body = body[:-1]
+    cut_short = body[-1][1] >= clip_seconds - CUT_END
     groups = split_sentences(body, [count / total for count in chars])
     units = [[line] for line in lines] if groups else [list(lines)]
     if groups is None:
@@ -377,6 +403,7 @@ def plan_speaking(
     return pieces, {
         "heard": [list(span) for span in body],
         "cut_short": cut_short,
+        "extra": extra,
         "sentences": sentences,
         "worst_off": max(offs) if offs else None,
         "speeds": [spoken[line].speed for line in lines],

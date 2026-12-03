@@ -465,7 +465,12 @@ SAME_SYSTEM = """你是电商商品图的核对员。你会看到：先是用户
 - text：包装上的品牌名和主要文字、图案是否和商品图一样（多字、少字、错字、位置不对都算走样）。
 - front：商品是不是正面朝向镜头（看得到商品图上的那一面）。
 - size_ok：商品在画面里够不够大，主要标识能不能看清。"""  # noqa: E501
-FACE_SYSTEM = """你会看到一帧竖屏画面，它应该只拍手和商品。只输出一个 JSON 对象，不要解释：{"face": true或false, "note": "一句话"}。face 表示画面里出现了人的脸（眼睛、鼻子、嘴、下巴任何一样入镜都算；只有手、手臂、衣服不算）。"""  # noqa: E501
+CLOSE_SYSTEM = """你是电商商品图的核对员。你会看到：先是用户上传的商品图（1–2 张），最后一张是我们生成的特写画面，它应该只拍手和这件商品。只输出一个 JSON 对象，不要解释：
+{"face": true或false, "color": "一致|轻微偏差|明显不同", "shape": "一致|轻微偏差|明显不同", "text": "一致|部分走样|明显走样|看不清|商品本身没有文字", "note": "一句话：具体哪里不对；都没问题就写「无」"}
+- face：画面里出现了人的脸（眼睛、鼻子、嘴、下巴任何一样入镜都算；只有手、手臂、腿、衣服不算）。
+- color：商品主体和主要部件的颜色。光线造成的明暗差别算一致。
+- shape：商品的外形和部件（盖子、提手、泵头、开孔）是不是商品图上的样子。部件换了款式、多了或少了部件算明显不同；只是拍的角度不同、只拍到一部分不算。
+- text：看得到的品牌名和主要文字是否和商品图一样。"""  # noqa: E501
 
 
 def same_product(answer: dict[str, Any]) -> bool:
@@ -479,6 +484,19 @@ def same_product(answer: dict[str, Any]) -> bool:
     )
 
 
+def close_product_off(answer: dict[str, Any]) -> bool:
+    """特写首帧里的商品是不是明显不是商品图上的那一件。
+
+    特写只拍到一部分、角度也不同，所以只拦明显的：部件换了款式、颜色不对、
+    品牌字明显走样；轻微的偏差放过，不为它重出。
+    """
+    return (
+        answer.get("color") == "明显不同"
+        or answer.get("shape") == "明显不同"
+        or answer.get("text") == "明显走样"
+    )
+
+
 def frame_check(
     settings: Settings,
     script: dict[str, Any],
@@ -489,7 +507,8 @@ def frame_check(
     """看一次刚出的首帧。有问题返回一句话（带进提示词重出），没问题返回空串。
 
     人物镜头：和商品原图比颜色、外形比例、文字标识、是否正面、够不够大。
-    手持特写：看有没有人脸入镜。看图调用本身失败不拦出片（返回空串）。
+    手持特写：看有没有人脸入镜，以及商品是不是明显换了样子（部件换了款式、
+    颜色不对、品牌字明显走样）。看图调用本身失败不拦出片（返回空串）。
     """
     try:
         if is_talk(script, index):
@@ -506,10 +525,18 @@ def frame_check(
             note = str(answer.get("note") or "").strip()
             return note if note and note != "无" else "商品和商品图不一致"
         answer = provider.parse_json(
-            provider.chat(settings, FACE_SYSTEM, "请看这一帧里有没有人脸。", [frame])
+            provider.chat(
+                settings,
+                CLOSE_SYSTEM,
+                "前面是商品图，最后一张是生成的特写画面。请核对。",
+                [*products[:2], frame],
+            )
         )
         if answer.get("face") is True:
             return "画面里出现了人脸。这个镜头只拍手和商品，不能出现脸、下巴和头发"
+        if close_product_off(answer):
+            note = str(answer.get("note") or "").strip()
+            return note if note and note != "无" else "商品和商品图不一致"
         return ""
     except EcomVideoError:
         return ""
@@ -525,7 +552,8 @@ MOUTH_OFF = 0.25  # 人物镜头里配音和原人声的起止差到这么多秒
 def shot_note(spec: dict[str, Any], frame_unsure: bool) -> str:
     """成片页上这一镜要不要给一句提示。
 
-    人物镜头：视频模型没把台词按原样说完（说得慢、多说了字，配音说完就切走了）、
+    人物镜头：视频模型没把台词按原样说完（说得慢，配音说完就切走了）、说完以后
+    又多说了字（那一段不对齐，镜头在它之前切走）、
     配音和原人声差得多、或片段里根本没量到人声，口型多半没对上；首帧重出到头
     仍没过核对的，商品可能和原图有出入。两样都有就都说。
     """
@@ -535,6 +563,7 @@ def shot_note(spec: dict[str, Any], frame_unsure: bool) -> str:
         off = sync.get("worst_off")
         if (
             sync.get("cut_short")
+            or sync.get("extra")
             or sync.get("problem")
             or (isinstance(off, int | float) and off > MOUTH_OFF)
         ):

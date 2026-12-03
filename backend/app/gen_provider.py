@@ -441,6 +441,9 @@ def _crop_to(data: bytes, aspect: str) -> bytes:
     return out.getvalue()
 
 
+REVIEW_RETRIES = 1  # 审核类拒绝原样重发几次（和三个功能的首帧一致）
+
+
 def _fetch(url: str) -> bytes:
     for attempt in range(4):
         try:
@@ -464,7 +467,7 @@ def _one_image(
     headers = {"Authorization": f"Bearer {key}"}
     size = image_size(spec, aspect)
     last = EcomVideoError("GEN_IMAGE_UNAVAILABLE", "生图服务暂时不可用，请稍后重试。")
-    busy = rejected = 0
+    busy = rejected = reviewed = 0
     while busy < 3:
         try:
             if references:
@@ -518,10 +521,15 @@ def _one_image(
                 rejected + 1,
                 response.text[:300],
             )
-            # 偶发拒绝原样重发（同一笔预扣，不另扣积分）；明说是内容审核的不重发
-            if rejected < legacy.IMAGE_REJECT_RETRIES and not legacy.rejection_is_final(
-                response.text
-            ):
+            # 偶发拒绝原样重发（同一笔预扣，不另扣积分）。回复里提到审核的（477
+            # 「需要审核，请更换提示词后重试」）多数也是偶发，只原样再发 1 次，
+            # 提示词一个字不改
+            if legacy.rejection_is_final(response.text):
+                if reviewed < REVIEW_RETRIES:
+                    reviewed += 1
+                    time.sleep(legacy.IMAGE_REJECT_WAIT)
+                    continue
+            elif rejected < legacy.IMAGE_REJECT_RETRIES:
                 rejected += 1
                 time.sleep(legacy.IMAGE_REJECT_WAIT)
                 continue

@@ -500,8 +500,12 @@ def test_base_image_rejection_is_sent_again(monkeypatch, tmp_path, no_sleep):
     assert result == (b"img", "https://cdn/frame.png") and len(channel.calls) == 3
     channel, result = run(REJECTED)
     assert result.code == "GEN_IMAGE_REJECTED" and len(channel.calls) == 3
+    # 提到审核的拒绝（477 之类）多数是偶发：原样再发 1 次，仍被拒才失败
     channel, result = run(Answer(400, text="内容未通过审核"))
-    assert result.code == "GEN_IMAGE_REJECTED" and len(channel.calls) == 1
+    assert result.code == "GEN_IMAGE_REJECTED" and len(channel.calls) == 2
+    channel, result = run(Answer(477, text="需要审核，请更换提示词后重试"), GOOD_IMAGE)
+    assert result == (b"img", "https://cdn/frame.png") and len(channel.calls) == 2
+    assert channel.calls[0]["json"] == channel.calls[1]["json"]  # 一个字不改
     channel, result = run(Answer(502, text="bad gateway"))
     assert result.code == "GEN_IMAGE_UNAVAILABLE" and len(channel.calls) == 3
 

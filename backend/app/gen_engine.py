@@ -38,7 +38,9 @@ from sqlalchemy.orm import Session, sessionmaker
 from . import gen_assets as files
 from . import gen_billing as billing
 from . import gen_provider as provider
+from . import gen_retry
 from .config import Settings
+from .ecom_video_models import EcomVideoShotRecord
 from .ecom_video_provider import EcomVideoError
 from .gen_catalog import MODEL_IDS, ROLE_ASSET_KIND, ModelSpec, quote
 from .gen_models import GenAssetRecord, GenJobRecord
@@ -56,10 +58,6 @@ TEXT_LEASE = timedelta(minutes=5)
 AUDIO_LEASE = timedelta(minutes=3)
 MAX_DOWNLOAD_ATTEMPTS = 4
 MAX_RERUNS = 2  # 图片/音频步骤被进程重启打断后最多再跑几次
-AUTO_RETRIES = 2  # 文字回复式拒绝、网关繁忙、连不上合计：同一任务最多自动重提几次
-CONNECT_RETRIES = 1  # 其中连不上通道（可能已建任务）最多几次
-# 提交没送达后，第 1、2 次自动重提前各等多久
-RESUBMIT_AFTER = (timedelta(seconds=20), timedelta(seconds=60))
 IMAGE_CONCURRENCY = 8
 BATCH = 400
 DEFAULT_SYSTEM = (
@@ -184,6 +182,18 @@ class GenEngine:
                 kind: limit - running.get(kind, 0)
                 for kind, limit in self.limits().items()
             }
+            # 通道同时在途的上限是整个站共用的：项目镜头（电商三功能）也算在内
+            free["video"] -= int(
+                session.scalar(
+                    select(func.count())
+                    .select_from(EcomVideoShotRecord)
+                    .where(
+                        EcomVideoShotRecord.video_status == "running",
+                        EcomVideoShotRecord.video_task_id.is_not(None),
+                    )
+                )
+                or 0
+            )
             due = session.execute(
                 select(job.id, job.kind, job.status, job.params)
                 .where(
@@ -450,10 +460,14 @@ class GenEngine:
                 )
             if state != "done":
                 waited = (_now() - job["started"]).total_seconds()
-                if waited > self.settings.ecom_video_wait_seconds:
+                if waited > gen_retry.wait_limit(self.settings, spec.slow_seconds):
+                    # 太久没有结果：旧任务不再理会，原样重提 1 次（等待从新任务算起）
+                    if self._auto_retry(job_id, task_id, kind="timeout"):
+                        return
                     raise EcomVideoError(
                         "GEN_GENERATION_TIMEOUT",
-                        "视频排队太久没有出结果，积分已退回，请稍后重试。",
+                        "视频排队太久，自动重新提交后还是没有出结果，"
+                        "积分已退回，请稍后重试。",
                     )
                 self._write(job_id, task_id, lease_until=_now() + POLL_EVERY)
                 return
@@ -464,24 +478,18 @@ class GenEngine:
     def _auto_retry(self, job_id: str, task_id: str | None, *, kind: str) -> bool:
         """Resubmit the clip later, on the same hold (no new charge).
 
-        ``text_reply`` resubmits right away; ``gateway`` / ``connect`` (the
-        submission did not get through) wait ``RESUBMIT_AFTER`` first. False
+        ``kind`` and the limits and waits per kind: see ``gen_retry``. False
         once the retries on the hold are used up.
         """
         job = GenJobRecord
         with self.factory() as session:
-            attempt = billing.bump_retries(
-                session,
-                job_id,
-                limit=AUTO_RETRIES,
-                kind=kind,
-                kind_limit=CONNECT_RETRIES if kind == "connect" else None,
+            bumped = gen_retry.bump(
+                session, job_id, owner_type=billing.OWNER_TYPE, action=None, kind=kind
             )
-            if attempt is None:
+            if bumped is None:
                 return False
-            lease = None
-            if kind != "text_reply":
-                lease = _now() + RESUBMIT_AFTER[min(attempt, len(RESUBMIT_AFTER)) - 1]
+            attempt, wait = bumped
+            lease = _now() + wait if wait else None
             same_task = (
                 job.provider_task_id.is_(None)
                 if task_id is None
@@ -490,19 +498,26 @@ class GenEngine:
             reset = session.execute(
                 update(job)
                 .where(job.id == job_id, job.status == "running", same_task)
-                .values(provider_task_id=None, stage="submitting", lease_until=lease)
+                .values(
+                    provider_task_id=None,
+                    stage="submitting",
+                    lease_until=lease,
+                    attempts=0,
+                )
                 .execution_options(synchronize_session=False)
             )
             if reset.rowcount != 1:  # type: ignore[attr-defined]
                 session.rollback()  # 已取消：什么都不做
                 return True
             session.commit()
-        logger.info(
-            "gen video auto resubmit job=%s task=%s reason=%s attempt=%s",
+        # 应用的 INFO 日志不输出，重提要能在日志里数得出来
+        logger.warning(
+            "gen video auto resubmit job=%s task=%s reason=%s attempt=%s wait=%ss",
             job_id,
             task_id,
             kind,
             attempt,
+            int(wait.total_seconds()),
         )
         return True
 
@@ -587,6 +602,9 @@ class GenEngine:
         except EcomVideoError:
             attempts = job["attempts"] + 1
             if attempts >= MAX_DOWNLOAD_ATTEMPTS:
+                # 任务说完成了却一直取不到视频：和文字回复式拒绝一样原样重提
+                if self._auto_retry(job_id, task_id, kind="no_video"):
+                    return
                 raise EcomVideoError(
                     "GEN_DOWNLOAD_FAILED",
                     "视频已生成但多次下载失败，积分已退回，请重试。",

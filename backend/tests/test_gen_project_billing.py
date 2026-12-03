@@ -548,7 +548,7 @@ def test_busy_gateway_used_up_fails_with_a_busy_reason(ecom, monkeypatch):  # no
     assert account(app, root) == (1000, 0)
 
 
-def test_text_reply_and_busy_share_the_two_retries(ecom, monkeypatch):  # noqa: F811
+def test_text_reply_and_busy_each_have_their_own_retries(ecom, monkeypatch):  # noqa: F811
     client, root, app, *_ = ecom
     set_balance(app, root, 1000)
     project = _create(client, root, mode="single", info="杯子在晨光里转一圈").json()
@@ -556,13 +556,15 @@ def test_text_reply_and_busy_share_the_two_retries(ecom, monkeypatch):  # noqa: 
     calls = busy_submits(monkeypatch, BUSY)
     monkeypatch.setattr(provider, "video_result", lambda *a, **k: TEXT_REPLY)
     engine = EcomVideoEngine(app.state.session_factory, app.state.settings)
-    engine.step(shot_id)  # 504 → 重提 1
+    engine.step(shot_id)  # 504 → 网关类重提 1
     engine.step(shot_id)  # 提交成功
-    engine.step(shot_id)  # 文字回复 → 重提 2
+    engine.step(shot_id)  # 文字回复 → 拒绝类重提 1
     engine.step(shot_id)  # 提交
-    engine.step(shot_id)  # 文字回复：次数用完
+    engine.step(shot_id)  # 文字回复 → 拒绝类重提 2
+    engine.step(shot_id)  # 提交
+    engine.step(shot_id)  # 文字回复：拒绝类的 2 次用完
     shot = project_of(client, root, project["id"])["shots"][0]
-    assert shot["video_status"] == "failed" and len(calls) == 3
+    assert shot["video_status"] == "failed" and len(calls) == 4
     assert account(app, root) == (1000, 0)
 
 
@@ -770,8 +772,8 @@ def test_waiting_since_survives_auto_retries_and_restarts_on_manual_retry(
         assert row.video_started_at.replace(tzinfo=UTC) > clicked
     assert since_of(client, root, project["id"]) == clicked
 
-    engine.step(shot_id)
-    engine.step(shot_id)  # 次数用完 → 失败
+    for _ in range(4):
+        engine.step(shot_id)  # 文字回复的 2 次用完 → 失败
     assert project_of(client, root, project["id"])["shots"][0]["video_status"] == (
         "failed"
     )

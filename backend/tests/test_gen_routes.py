@@ -446,7 +446,13 @@ def test_timeout_fails_and_refunds(gen, monkeypatch):
         row = session.get(GenJobRecord, job["id"])
         row.started_at = row.started_at.replace(year=2020)
         session.commit()
-    drive(client, engine, rounds=1)
+    drive(client, engine, rounds=2)  # 先放弃旧任务、原样重提 1 次
+    assert client.get(root + f"/jobs/{job['id']}").json()["status"] == "running"
+    with client.app.state.session_factory() as session:
+        row = session.get(GenJobRecord, job["id"])
+        row.started_at = row.started_at.replace(year=2020)
+        session.commit()
+    drive(client, engine, rounds=1)  # 重提的也没有结果：失败并退回
     failed = client.get(root + f"/jobs/{job['id']}").json()
     assert failed["error_code"] == "GEN_GENERATION_TIMEOUT"
     assert account(client, workspace) == (1000, 0)

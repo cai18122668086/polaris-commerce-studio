@@ -39,6 +39,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from . import gen_assets as files
 from . import gen_billing as billing
+from . import gen_retry
 from .config import Settings
 from .ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
 from .errors import ApiError
@@ -65,8 +66,6 @@ VOICE_CHARS_PER_SECOND = 5.4  # 按字数估配音秒数（登记表按秒计价
 # 配音预扣的兜底：项目不在生成中、这笔预扣又放了这么久，才由 sweep 退回
 VOICE_ORPHAN_AFTER = timedelta(minutes=15)
 DEFAULT_IMAGE_MODEL = "gpt-image-2"
-AUTO_RETRIES = 2  # 文字回复式拒绝、网关繁忙、连不上合计：同一镜头最多自动重提几次
-CONNECT_RETRIES = 1  # 其中连不上通道（可能已建任务）最多几次
 
 
 # ------------------------------------------------------------------ models
@@ -355,16 +354,12 @@ def waiting_since(session: Session, shot_ids: list[str]) -> dict[str, datetime]:
     }
 
 
-def bump_retry(session: Session, shot_id: str, kind: str = "") -> int | None:
-    """One automatic resubmission of this shot's clip (see ``gen_billing``)."""
-    return billing.bump_retries(
-        session,
-        shot_id,
-        owner_type=OWNER_TYPE,
-        action=VIDEO,
-        limit=AUTO_RETRIES,
-        kind=kind,
-        kind_limit=CONNECT_RETRIES if kind == "connect" else None,
+def bump_retry(
+    session: Session, shot_id: str, kind: str
+) -> tuple[int, timedelta] | None:
+    """One automatic resubmission of this shot's clip (see ``gen_retry``)."""
+    return gen_retry.bump(
+        session, shot_id, owner_type=OWNER_TYPE, action=VIDEO, kind=kind
     )
 
 

@@ -518,3 +518,21 @@ def test_wait_times_follow_the_pilot_measurements(gen):  # noqa: F811
     assert models["Muse-30秒"]["typical_seconds"] == 660  # 实测 5–11 分钟
     assert models["Muse-60秒"]["typical_seconds"] is None  # 没实测
     assert models["Muse-30秒"]["slow_seconds"] is None
+
+
+def test_a_rejection_says_whether_it_named_content_review(
+    monkeypatch, tmp_path, no_sleep
+):
+    # 477「需要审核」：这一层不重发，但告诉上层它是审核类（手持讲解等会原样再发 1 次）
+    review = Answer(
+        477,
+        text='{"error":{"message":"上游图片任务失败或需要审核，请更换提示词后重试"}}',
+    )
+    channel, run = storyboard(monkeypatch, tmp_path, review)
+    with pytest.raises(legacy.ImageRejected) as caught:
+        run()
+    assert caught.value.final is True and len(channel.calls) == 1
+    channel, run = storyboard(monkeypatch, tmp_path, REJECTED)
+    with pytest.raises(legacy.ImageRejected) as caught:
+        run()
+    assert caught.value.final is False

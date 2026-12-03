@@ -47,6 +47,18 @@ class SubmitBusy(EcomVideoError):
         self.kind = kind
 
 
+class ImageRejected(EcomVideoError):
+    """生图被通道拒绝（4xx）。
+
+    ``final``：通道的回复里提到了审核，``storyboard_image`` 自己没有重发过
+    （别的拒绝它已经原样重发过 ``IMAGE_REJECT_RETRIES`` 次）。
+    """
+
+    def __init__(self, code: str, message: str, *, final: bool):
+        super().__init__(code, message)
+        self.final = final
+
+
 # 网关 502/503/504：通道没接下这次提交
 GATEWAY_BUSY = {502, 503, 504}
 BUSY_MESSAGE = "视频线路繁忙，这个镜头没有提交成功，请稍后重试。"
@@ -358,15 +370,15 @@ def storyboard_image(
             )
             # 偶发拒绝：同样的请求再发一次通常就过（12-02 小样 10 条里 2 次）；
             # 明说是内容审核的不重发
-            if rejected < IMAGE_REJECT_RETRIES and not rejection_is_final(
-                response.text
-            ):
+            final = rejection_is_final(response.text)
+            if rejected < IMAGE_REJECT_RETRIES and not final:
                 rejected += 1
                 time.sleep(IMAGE_REJECT_WAIT)
                 continue
-            raise EcomVideoError(
+            raise ImageRejected(
                 "ECOM_VIDEO_IMAGE_REJECTED",
                 "分镜图没有生成成功，可以改一下画面描述再试。",
+                final=final,
             )
         try:
             item = response.json()["data"][0]

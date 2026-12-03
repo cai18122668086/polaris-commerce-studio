@@ -6,6 +6,7 @@ import threading
 import pytest
 from fastapi.testclient import TestClient
 
+from app.config import Settings
 from app.auth import get_principal
 from app.ecom_canvas_routes import TEMPLATE_DIR, digest_of
 from app.main import create_app
@@ -425,3 +426,25 @@ def test_catalog_says_which_modules_are_open(canvas):
     client, _, workspace, _ = canvas
     catalog = client.get(f"/api/v1/ecom-video/workspaces/{workspace}/catalog").json()
     assert catalog["canvas_enabled"] is True and catalog["reference_enabled"] is False
+
+
+def test_launch_defaults_are_off_until_production_config_turns_them_on():
+    # 不配置时：总开关关、两个子开关关、模拟通道关、不带任何通道地址和密钥
+    fields = Settings.model_fields
+    for name in (
+        "ecom_video_enabled",
+        "ecom_reference_enabled",
+        "ecom_canvas_enabled",
+        "ecom_video_mock",
+    ):
+        assert fields[name].default is False, name
+    for name in ("ecom_video_base_url", "ecom_video_llm_base_url"):
+        assert fields[name].default == "", name
+    for name in (
+        "ecom_video_api_key_file",
+        "ecom_video_llm_api_key_file",
+        "ecom_video_wuye_api_key_file",
+        "ecom_library_dir",
+    ):
+        assert fields[name].default is None, name
+    assert fields["gen_enabled_video_models"].default == ""

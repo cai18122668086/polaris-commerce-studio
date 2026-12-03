@@ -152,7 +152,10 @@ export function referenceProblems(caps: ModelCaps, mode: VideoMode, counts: Refe
     const refImages = roles.filter((role) => role === "reference_image").length;
     if (refImages > caps.maxRefImages) {
         const frames = roles.length - refImages;
-        problems.push(mode === "frames" && caps.maxRefImages === 0
+        // polaris: 只按文字出片的型号（不收首帧也不收参考图）说清楚不能连图
+        problems.push(!caps.firstFrame && caps.maxRefImages === 0
+            ? `${label} 只按文字出片，不能连图片，现在连了 ${counts.images} 张；去掉图片连线，或换一个支持首帧的模型`
+            : mode === "frames" && caps.maxRefImages === 0
             ? `${label} 只用 ${frames} 张图作${caps.lastFrame ? "首帧和尾帧" : "首帧"}，现在连了 ${counts.images} 张`
             : over(label, "参考图", "张", caps.maxRefImages, refImages));
     }

@@ -393,7 +393,8 @@ def test_a_wear_project_is_written_with_the_wear_rules(worn):
     assert body["plan_status"] == "planned" and len(body["shots"]) == 4
     assert [s["kind"] for s in body["shots"]] == list(wear.KINDS)
     assert [s["scale"] for s in body["shots"]] == list(wear.SCALES)
-    assert body["script"]["category"] == "女装"
+    # 模特选了男：页面上的品类跟着显示男装；存下来的（选场景、选话术用的）不动
+    assert body["script"]["category"] == "男装"
     assert body["script"]["scene"]["key"] == "wear_bedroom"
     assert body["script"]["scene"]["can_change"] is True
     assert body["script"]["warnings"] == []
@@ -401,6 +402,7 @@ def test_a_wear_project_is_written_with_the_wear_rules(worn):
     assert options["feature"] == "wear" and options["gender"] == "male"
     assert product["part"] == "上装" and script["part"] == "上装"
     assert script["gender"] == "male" and script["person"] and script["outfit"]
+    assert script["category"] == "女装"
     system, text = writer.written()[0]
     assert "穿搭上身" in system and "虚构的普通男性" in system
     assert "这件商品穿戴在：上装。模特：男性。" in text
@@ -759,3 +761,15 @@ def _holds(app):
     from tests.test_ecom_talk_flow import all_holds
 
     return all_holds(app)
+
+
+def test_the_shown_category_follows_the_model_gender_only_for_wear():
+    shown = scripts.shown_category
+    assert shown({"feature": "wear", "gender": "male", "category": "女装"}) == "男装"
+    assert shown({"feature": "wear", "gender": "female", "category": "男装"}) == "女装"
+    assert shown({"feature": "wear", "gender": "female", "category": "女装"}) == "女装"
+    assert shown({"feature": "wear", "gender": "male", "category": "鞋靴"}) == "鞋靴"
+    # 口播带货的出镜人物和商品给谁穿无关；手持讲解没有性别
+    assert shown({"feature": "koubo", "gender": "male", "category": "女装"}) == "女装"
+    assert shown({"category": "女装"}) == "女装"
+    assert shown({}) == ""

@@ -1339,11 +1339,28 @@ def edit_action(script: dict[str, Any], index: int, action: str) -> dict[str, An
     return {**script, "lines": lines}
 
 
+# 穿搭上身：品类是看图认的，认不出这件衣服给男还是给女穿；页面上按所选模特显示
+_WEAR_CATEGORY_BY_GENDER = {"male": ("女装", "男装"), "female": ("男装", "女装")}
+
+
+def shown_category(script: dict[str, Any]) -> str:
+    """The category the page shows. Only the label: the stored one (which the
+    scene pool and the script rules were picked by) is left as it is."""
+    category = str(script.get("category") or "")
+    if script.get("feature") == "wear":
+        wrong, right = _WEAR_CATEGORY_BY_GENDER.get(
+            str(script.get("gender") or ""), ("", "")
+        )
+        if category == wrong:
+            return right
+    return category
+
+
 def public(script: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
     """What the page gets (设计 3.2)。组合、范例、相似度这些内部记录不返回。"""
     scene = script.get("scene") or {}
     return {
-        "category": script.get("category") or "",
+        "category": shown_category(script),
         "dense_text": bool(script.get("dense_text")),
         "target_seconds": int(script.get("target_seconds") or 0),
         "chars": int(script.get("chars") or 0),

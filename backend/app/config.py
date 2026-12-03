@@ -181,7 +181,8 @@ class Settings(BaseSettings):
     ecom_video_wuye_api_key: SecretStr = SecretStr("")
     ecom_video_wuye_api_key_file: Path | None = None
     # 启用的视频模型：逗号分隔的登记表 id（POLARIS_GEN_ENABLED_VIDEO_MODELS）；
-    # 不配置 = Muse 四个。登记表没有的 id 启动时告警并忽略（gen_catalog.configure）
+    # 不配置 = gen_catalog.DEFAULT_ENABLED_VIDEO（主通道验收过的型号）。
+    # 登记表没有的 id 启动时告警并忽略（gen_catalog.configure）
     gen_enabled_video_models: str = ""
     ecom_video_llm_base_url: str = ""
     ecom_video_llm_api_key: SecretStr = SecretStr("")

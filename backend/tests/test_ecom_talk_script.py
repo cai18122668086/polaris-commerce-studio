@@ -762,6 +762,7 @@ def test_create_writes_a_script_without_charging(talk):
         "error": None,
         "failed_stage": None,
         "started_at": None,
+        "queued": False,
         "typical_seconds": 600,
         "slow_seconds": project["produce"]["slow_seconds"],
         "usage": None,

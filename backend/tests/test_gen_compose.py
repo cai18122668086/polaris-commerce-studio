@@ -359,6 +359,13 @@ def test_caption_rows_fold_long_lines_in_two_and_never_overflow(tmp_path):
     assert gen_compose._caption_timeline([(1.0, 3.0, "，。")], 10.0) == []
 
 
+def _has_cjk_font() -> bool:
+    from app import ecom_ref_make
+
+    return ecom_ref_make.caption_font() is not None
+
+
+@pytest.mark.skipif(not _has_cjk_font(), reason="no CJK font installed")
 def test_caption_is_six_percent_wide_like_the_reference_remake(tmp_path):
     from app import ecom_ref_make
 

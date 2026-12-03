@@ -326,6 +326,7 @@ def test_caption_timeline_stays_inside_each_shot():
     assert timeline[1][1] <= 3.0 and timeline[2][0] >= 3.0 and timeline[2][1] <= 7.0
 
 
+@pytest.mark.skipif(make.caption_font() is None, reason="no CJK font installed")
 def test_caption_is_rendered_with_a_cjk_font(tmp_path):
     w, h = make.render_caption("换成你的商品", 720, tmp_path / "c.png")
     image = Image.open(tmp_path / "c.png")

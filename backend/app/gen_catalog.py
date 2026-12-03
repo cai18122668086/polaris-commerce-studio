@@ -151,12 +151,10 @@ FIRST_FRAME_ONLY = Caps(text_only=True, first_frame=True)
 IMAGE_ASPECTS = ("9:16", "16:9", "1:1", "3:4", "4:3")
 # 不配置 POLARIS_GEN_ENABLED_VIDEO_MODELS 时启用的视频模型：Muse（第一个是默认模型，
 # 电商视频三个功能的规则都是在它上面验证的）+ 主通道上 12-03 实测能稳定出片的全部型号。
-# 无夜的其他型号不默认启用。
+# 无夜通道的型号（Muse-15秒 / 30秒 / 60秒 等）都不默认启用：这次上线没有验收它们，
+# 正式环境也不配无夜的密钥。要用时在 POLARIS_GEN_ENABLED_VIDEO_MODELS 里显式写上。
 DEFAULT_ENABLED_VIDEO = (
     "muse-video",
-    "Muse-15秒",
-    "Muse-30秒",
-    "Muse-60秒",
     "minimax-h3",
     "seedance-2.0-mini",
     "seedance-2.0-fast",

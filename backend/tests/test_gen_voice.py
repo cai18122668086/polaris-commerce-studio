@@ -639,8 +639,10 @@ def test_pick_for_takes_the_cheapest_enabled_model_that_fits():
         assert picked is not None and picked.id == "muse-video"
         assert picked.caps.first_frame and {6, 8, 10} <= set(picked.seconds)
         # 只看 caps 和档位：整段直出的 Muse 15/30/60 秒没有这些档位
-        assert gen_catalog.pick_for(seconds=(15,)).id == "Muse-15秒"
+        assert gen_catalog.pick_for(seconds=(15,)) is None  # 默认清单里没有 15 秒档
         assert gen_catalog.pick_for(seconds=(7,)) is None
+        gen_catalog.configure("muse-video,Muse-15秒")
+        assert gen_catalog.pick_for(seconds=(15,)).id == "Muse-15秒"
         # 只在启用的模型里挑
         gen_catalog.configure("Muse-30秒")
         assert gen_catalog.pick_for() is None

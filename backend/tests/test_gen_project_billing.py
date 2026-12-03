@@ -238,7 +238,8 @@ def test_project_catalog_offers_only_enabled_muse_models(ecom):  # noqa: F811
         for i in gen_catalog.DEFAULT_ENABLED_VIDEO
         if gen_catalog.MODEL_IDS[i].channel == "main"
     }
-    assert models == MUSE | main
+    assert models == main and "muse-video" in models
+    assert not (MUSE - {"muse-video"}) & models  # 无夜通道的默认不启用
 
 
 def test_disabled_video_models_are_refused_everywhere(ecom):  # noqa: F811

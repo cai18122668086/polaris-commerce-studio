@@ -273,8 +273,11 @@ def _create(client, root, **form):
     return client.post(root + "/projects", data=data, files=files)
 
 
-def test_catalog_lists_scenarios_and_local_frame_models(ecom):
+def test_catalog_lists_scenarios_and_local_frame_models(ecom, monkeypatch):
     client, root, *_ = ecom
+    monkeypatch.setattr(
+        gen_catalog, "_enabled_video", ("muse-video", "Muse-15秒", "Muse-30秒")
+    )
     body = client.get(root + "/catalog").json()
     assert len(body["scenarios"]) == 9
     assert body["max_product_images"] == 9
@@ -347,8 +350,13 @@ def test_single_mode_queues_one_clip_from_the_uploaded_photo(ecom):
     assert replan.status_code == 422
 
 
-def test_single_mode_on_a_hosted_frame_model_draws_the_first_frame_then_clips(ecom):
+def test_single_mode_on_a_hosted_frame_model_draws_the_first_frame_then_clips(
+    ecom, monkeypatch
+):
     client, root, _app, _plans, grids = ecom
+    monkeypatch.setattr(
+        gen_catalog, "_enabled_video", ("muse-video", "Muse-15秒", "Muse-30秒")
+    )
     response = _create(
         client, root, mode="single", info="耳机放在海边礁石上", video_model="Muse-15秒"
     )

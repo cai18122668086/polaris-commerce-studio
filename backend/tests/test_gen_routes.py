@@ -172,7 +172,8 @@ def test_catalog_enables_muse_by_default_and_hides_channels(gen):
     models = {m["id"]: m for m in data["models"]}
     videos = {k for k, m in models.items() if m["kind"] == "video" and m["enabled"]}
     assert videos == set(gen_catalog.DEFAULT_ENABLED_VIDEO)
-    assert {"muse-video", "Muse-15秒", "Muse-30秒", "Muse-60秒"} < videos
+    assert "muse-video" in videos
+    assert not {"Muse-15秒", "Muse-30秒", "Muse-60秒"} & videos  # 无夜通道的默认不启用
     assert not models["seedance-2.0-fast-alt"]["enabled"]
     muse = models["muse-video"]
     assert muse["caps"] == {
@@ -191,8 +192,11 @@ def test_catalog_enables_muse_by_default_and_hides_channels(gen):
         assert secret not in response.text
 
 
-def test_quote_uses_the_same_price_as_the_hold(gen):
+def test_quote_uses_the_same_price_as_the_hold(gen, monkeypatch):
     client, _, root, workspace = gen
+    monkeypatch.setattr(
+        gen_catalog, "_enabled_video", ("muse-video", "Muse-15秒", "Muse-30秒")
+    )
     cases = [
         (video_body(), 10),  # muse-video 5 秒 × 2
         (video_body(model="Muse-15秒", params={"prompt": "x"}), 15),

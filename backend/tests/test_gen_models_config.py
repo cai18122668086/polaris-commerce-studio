@@ -91,7 +91,8 @@ def enabled_videos(client, root):
 def test_without_configuration_only_muse_is_enabled(make_gen):
     client, _, root, _ = make_gen("")
     assert set(enabled_videos(client, root)) == set(gen_catalog.DEFAULT_ENABLED_VIDEO)
-    assert set(gen_catalog.DEFAULT_ENABLED_VIDEO) > MUSE
+    assert "muse-video" in gen_catalog.DEFAULT_ENABLED_VIDEO
+    assert not (MUSE - {"muse-video"}) & set(gen_catalog.DEFAULT_ENABLED_VIDEO)
     refused = client.post(
         root + "/jobs", json=video_body(model="seedance-2.0-fast-alt")
     )

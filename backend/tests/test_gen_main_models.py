@@ -33,12 +33,14 @@ MAIN_OPEN = ("muse-video", "minimax-h3", *SEEDANCE)
 def test_default_list_is_every_verified_main_channel_model():
     assert (
         "muse-video",
-        "Muse-15秒",
-        "Muse-30秒",
-        "Muse-60秒",
         "minimax-h3",
         *SEEDANCE,
     ) == gen_catalog.DEFAULT_ENABLED_VIDEO
+    # 无夜通道的型号（Muse 15 / 30 / 60 秒）这次没有验收，默认不启用
+    assert all(
+        gen_catalog.MODEL_IDS[i].channel == "main"
+        for i in gen_catalog.DEFAULT_ENABLED_VIDEO
+    )
     assert gen_catalog.default_video().id == "muse-video"
     for model_id in MAIN_OPEN:
         spec = gen_catalog.MODEL_IDS[model_id]
@@ -46,11 +48,10 @@ def test_default_list_is_every_verified_main_channel_model():
         assert "9:16" in spec.aspects  # 电商视频的主画幅
         assert spec.caps.audio_out
         assert spec.credits.per_second > 0
-    # 无夜的型号除 Muse 长段外都不默认启用
+    # 无夜的型号一个都不默认启用（Muse 长段也不）
     for spec in gen_catalog.MODELS:
         if spec.kind == "video" and spec.channel == "wuye":
-            enabled = spec.id in gen_catalog.DEFAULT_ENABLED_VIDEO
-            assert enabled is spec.id.startswith("Muse-")
+            assert spec.id not in gen_catalog.DEFAULT_ENABLED_VIDEO
 
 
 def test_caps_are_what_was_measured():

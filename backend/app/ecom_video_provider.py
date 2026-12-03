@@ -8,6 +8,7 @@ as "not yet" and only gives up at the deadline.
 from __future__ import annotations
 
 import base64
+import io
 import json
 import logging
 import re
@@ -21,6 +22,7 @@ from typing import Any
 from uuid import uuid4
 
 import httpx
+from PIL import Image, ImageOps
 
 from . import gen_catalog as registry
 from .config import Settings
@@ -461,6 +463,141 @@ _FINAL_REJECTIONS = (
     "违规",
     "敏感",
 )
+
+
+# ------------------------------------------------------------------ 首帧备用线路
+
+# 主通道生图这几种失败时可以切备用线路：额度用完（ChannelQuota）、5xx/429 重发后
+# 仍不行、超时、连不上（都归在 ECOM_VIDEO_IMAGE_UNAVAILABLE）。审核拒绝
+# （ImageRejected）、返回的图读不出来、没配置都不切。
+FALLBACK_CODES = frozenset({QUOTA_CODE, "ECOM_VIDEO_IMAGE_UNAVAILABLE"})
+FALLBACK_SIZES = LEGACY_IMAGE_SIZES  # 没实测过自定义尺寸：要 1024x1536 再裁
+
+
+def takes_data_frame(model: str) -> bool:
+    """Whether video ``model`` takes its first frame as a data URI.
+
+    A fallback frame has no hosted public URL (and the URL artflow may answer
+    with is of the uncropped 2:3 picture), so only these models can use it;
+    MiniMax-H3 takes no frame, main-channel Seedance and the wuye models only
+    take public URLs.
+    """
+    spec = VIDEO_MODEL_IDS.get(model)
+    return spec is not None and spec.reference == "data"
+
+
+def fallback_ready(settings: Settings, exc: EcomVideoError) -> bool:
+    """The switch is on, the route is configured and ``exc`` is worth switching."""
+    if not getattr(settings, "ecom_frame_fallback", False):
+        return False
+    return (
+        exc.code in FALLBACK_CODES
+        and not isinstance(exc, ImageRejected)
+        and settings.image_base_url.startswith("https://")
+        and bool(settings.image_api_key.get_secret_value().strip())
+    )
+
+
+def crop_to_aspect(data: bytes, aspect: str) -> bytes:
+    """Centre-crop to the video aspect (1024x1536 is 2:3, not 9:16) as PNG."""
+    width, height = ASPECTS.get(aspect, ASPECTS["9:16"])
+    with Image.open(io.BytesIO(data)) as opened:
+        image = ImageOps.exif_transpose(opened).convert("RGB")
+    ratio = width / height
+    if abs(image.width / image.height - ratio) > 0.01:
+        if image.width / image.height > ratio:
+            box_w, box_h = round(image.height * ratio), image.height
+        else:
+            box_w, box_h = image.width, round(image.width / ratio)
+        left = (image.width - box_w) // 2
+        top = (image.height - box_h) // 2
+        image = image.crop((left, top, left + box_w, top + box_h))
+    out = io.BytesIO()
+    image.save(out, "PNG")
+    return out.getvalue()
+
+
+def fallback_image(
+    settings: Settings,
+    prompt: str,
+    references: list[Path],
+    aspect: str,
+    *,
+    size: str | None = None,
+    crop: bool = True,
+    timeout: float = 300,
+) -> bytes:
+    """One image-to-image on the fallback route (artflow), cropped to ``aspect``.
+
+    ``size`` overrides the size asked for; ``crop=False`` leaves the cropping
+    to the caller (the generation base crops every image itself).
+
+    Sent once: this already is the second route, and the caller has waited out
+    the main one. Never returns a URL: whatever artflow hosts is the uncropped
+    picture, not the frame we keep.
+    """
+    base = settings.image_base_url.strip().rstrip("/")
+    key = settings.image_api_key.get_secret_value().strip()
+    model = settings.image_model
+    unavailable = EcomVideoError(
+        "ECOM_VIDEO_FALLBACK_UNAVAILABLE", "首帧图备用线路也没有出图，请稍后重试。"
+    )
+    files = [
+        (
+            "image[]" if len(references) > 1 else "image",
+            (upload_name(p), p.read_bytes(), media_type(p)),
+        )
+        for p in references[:4]
+    ]
+    try:
+        response = httpx.post(
+            base + "/v1/images/edits",
+            headers={"Authorization": f"Bearer {key}"},
+            data={
+                "model": model,
+                "prompt": prompt,
+                "n": "1",
+                "size": size or FALLBACK_SIZES.get(aspect, FALLBACK_SIZES["9:16"]),
+            },
+            files=files,
+            timeout=timeout,
+        )
+    except httpx.HTTPError as exc:
+        logger.warning("ecom frame fallback unreachable error=%s", type(exc).__name__)
+        raise unavailable from None
+    if response.status_code >= 400:
+        logger.warning(
+            "ecom frame fallback rejected model=%s status=%s body=%s",
+            model,
+            response.status_code,
+            response.text[:300],
+        )
+        if 400 <= response.status_code < 500 and rejection_is_final(response.text):
+            raise ImageRejected(
+                "ECOM_VIDEO_IMAGE_REJECTED",
+                "分镜图没有生成成功，可以改一下画面描述再试。",
+                final=True,
+            )
+        raise unavailable
+    try:
+        item = response.json()["data"][0]
+        if item.get("b64_json"):
+            raw = base64.b64decode(item["b64_json"])
+        else:
+            url = item["url"]
+            if not isinstance(url, str) or not url.startswith("https://"):
+                raise ValueError("url")
+            fetched = httpx.get(url, timeout=120, follow_redirects=True)
+            fetched.raise_for_status()
+            raw = fetched.content
+        if not crop:
+            Image.open(io.BytesIO(raw)).verify()
+            return raw
+        return crop_to_aspect(raw, aspect)
+    except Exception:
+        raise EcomVideoError(
+            "ECOM_VIDEO_IMAGE_INVALID", "分镜图服务返回的图片读不出来。"
+        ) from None
 
 
 def rejection_is_final(text: str) -> bool:

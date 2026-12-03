@@ -28,6 +28,7 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from . import ecom_talk_usage as talk_usage
+from . import ecom_video_cleanup as cleanup
 from . import ecom_video_pipeline as pipeline
 from . import ecom_video_provider as provider
 from . import gen_catalog, gen_retry
@@ -70,6 +71,8 @@ class EcomVideoEngine:
         )
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        # 成片文件保留与清理（默认关），按自己的间隔在兜底扫描时执行
+        self.cleanup = cleanup.Scheduler(settings)
 
     # ------------------------------------------------------------ lifecycle
 
@@ -108,6 +111,7 @@ class EcomVideoEngine:
                 project_billing.sweep(self.factory, self.settings)
                 # 手持讲解：进程重启后没人接手的项目，由编排接着往下做
                 self._talk_flow("sweep")
+                self.cleanup.tick(self.factory)
 
     def _talk_flow(self, name: str, *args: Any) -> None:
         """Call ``ecom_talk_flow.advance`` / ``sweep`` (E3's orchestration).

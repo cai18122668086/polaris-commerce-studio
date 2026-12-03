@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session, object_session
 
 from . import ecom_talk_flow as talk_flow
 from . import ecom_talk_script as talk_script
+from . import ecom_video_cleanup as cleanup
 from . import ecom_video_pipeline as pipeline
 from . import ecom_video_provider as provider
 from . import ecom_video_scenarios as scenarios
@@ -1250,6 +1251,7 @@ def generate_image(
     settings = _settings(request)
     project = _own_project(session, workspace, project_id)
     shot = _own_shot(session, project, shot_id)
+    cleanup.require_intact(project)
     if project.mode == "talk":
         # 手持讲解的「重出画面」：首帧走它自己的出图函数（带第 1 镜做参考），
         # 之后这一镜的视频和成片自动重做
@@ -1293,6 +1295,7 @@ def generate_images(
     require_workspace_write(workspace)
     settings = _settings(request)
     project = _own_project(session, workspace, project_id)
+    cleanup.require_intact(project)
     _no_talk(project)
     chain = pipeline.chained(project)
     pending = [
@@ -1349,6 +1352,7 @@ def generate_video(
     _settings(request)
     project = _own_project(session, workspace, project_id)
     shot = _own_shot(session, project, shot_id)
+    cleanup.require_intact(project)
     if shot.video_status in {"running", "waiting"}:
         raise ApiError(409, "ECOM_VIDEO_BUSY", "这个镜头正在生成。")
     shots = _shots(session, project.id)
@@ -1461,6 +1465,7 @@ def generate_videos(
     require_workspace_write(workspace)
     _settings(request)
     project = _own_project(session, workspace, project_id)
+    cleanup.require_intact(project)
     _no_talk(project)
     chain = pipeline.chained(project)
     shots = _shots(session, project.id)
@@ -1507,6 +1512,7 @@ def compose(
     settings = _settings(request)
     project = _own_project(session, workspace, project_id)
     shots = _shots(session, project.id)
+    cleanup.require_intact(project)
     _expire(session, project, shots)
     if project.final_status == "running":
         raise ApiError(409, "ECOM_VIDEO_BUSY", "成片正在合成。")

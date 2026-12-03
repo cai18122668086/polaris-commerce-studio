@@ -6,8 +6,8 @@ import threading
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import Settings
 from app.auth import get_principal
+from app.config import Settings
 from app.ecom_canvas_routes import TEMPLATE_DIR, digest_of
 from app.main import create_app
 from app.models import WorkspaceMemberRecord

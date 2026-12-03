@@ -371,6 +371,8 @@ def _response(
     talk = project.mode == "talk"
     talk_shots = talk_flow.shot_extras(project) if talk else {}
     talk_script_data = talk_flow.script_of(project) if talk else {}
+    # 单独重出一张首帧图要扣的积分（整个项目同一个生图模型）
+    image_credits = project_billing.image_price(project)
     return EcomVideoProject(
         feature=(project.settings or {}).get("feature") if talk else None,
         script=(
@@ -444,7 +446,8 @@ def _response(
                 chain_block=pipeline.chain_block(
                     shots, index, chain, local=_local_frames(shot.video_model)
                 ),
-                **_redo_credits(project, shot),
+                image_credits=image_credits,
+                video_credits=_video_credits(shot),
                 **talk_shots.get(shot.id, {}),
             )
             for index, shot in enumerate(shots)
@@ -648,22 +651,14 @@ def _video_model_option(model: provider.VideoModel) -> dict[str, Any]:
     return option
 
 
-def _redo_credits(
-    project: EcomVideoProjectRecord, shot: EcomVideoShotRecord
-) -> dict[str, int | None]:
-    """What redoing this one shot holds: one first frame, and its clip.
-
-    Same functions the hold itself uses, so the confirm text on the page and the
-    charge cannot drift apart. None when it cannot be priced (model switched off).
-    """
+def _video_credits(shot: EcomVideoShotRecord) -> int | None:
+    """What redoing this shot's clip holds; None when it cannot be priced
+    (its model has been switched off). Same function the hold itself uses, so
+    the confirm text on the page and the charge cannot drift apart."""
     try:
-        video: int | None = project_billing.video_price(shot)
+        return project_billing.video_price(shot)
     except ApiError:
-        video = None
-    return {
-        "image_credits": project_billing.image_price(project),
-        "video_credits": video,
-    }
+        return None
 
 
 def _local_frames(model_id: str) -> bool:

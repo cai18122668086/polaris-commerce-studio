@@ -876,3 +876,125 @@ def test_closing_the_app_stops_its_clip_engine(tmp_path):
     assert engine._stop.is_set()
     engine._thread.join(timeout=5)
     assert not engine._thread.is_alive()
+
+
+# ------------------------------------------ 打磨二轮：同时配、换音色小幅变速
+
+
+def test_lines_are_spoken_side_by_side_and_a_refused_one_is_spoken_again(
+    tmp_path, monkeypatch
+):
+    fake_voice(monkeypatch, 4.7)
+    stub = video_tts.synthesize
+    refused: list[str] = []
+
+    def flaky(settings, selection, text, target, transport=None):
+        if text == SENTENCES[3][1] and not refused:
+            refused.append(text)  # 同时配时通道嫌多拒了一句
+            raise ApiError(429, "VIDEO_TTS_BUSY", "配音线路忙")
+        return stub(settings, selection, text, target, transport)
+
+    monkeypatch.setattr(video_tts, "synthesize", flaky)
+    assert gen_voice.PARALLEL > 1
+    track = speak(settings_for(tmp_path, mock=False), tmp_path)
+    assert refused and len(track.lines) == len(LINES)
+    # 时间线仍按句子顺序排
+    assert [line.start for line in track.lines] == sorted(
+        line.start for line in track.lines
+    )
+    assert track.tempo == 1.0 and track.tempo_lines == 0
+
+
+def test_a_line_refused_twice_fails_the_voice_and_leaves_no_files(
+    tmp_path, monkeypatch
+):
+    fake_voice(monkeypatch, 4.7)
+    stub = video_tts.synthesize
+
+    def broken(settings, selection, text, target, transport=None):
+        if text == SENTENCES[3][1]:
+            raise ApiError(502, "VIDEO_TTS_FAILED", "配音失败")
+        return stub(settings, selection, text, target, transport)
+
+    monkeypatch.setattr(video_tts, "synthesize", broken)
+    with pytest.raises(EcomVideoError) as caught:
+        speak(settings_for(tmp_path, mock=False), tmp_path)
+    assert caught.value.code == "ECOM_TALK_VOICE_FAILED"
+    assert list((tmp_path / "project").iterdir()) == []
+
+
+def test_revoice_may_speed_a_shot_up_a_little_to_fit_its_clip(tmp_path):
+    """换音色：第 1 镜的新配音比片段长一点（9.8 秒对 9.7 秒），小幅加快就放得进。"""
+    settings = settings_for(tmp_path, mock=True)
+    # 不允许变速时只能换语速档整条重配
+    plain = speak(settings, tmp_path, start_speed=1.2, shot_limits=[9.7, 99, 99, 99])
+    assert plain.speed > 1.2 and plain.tempo == 1.0
+    for file in (tmp_path / "project").iterdir():
+        file.unlink()
+    track = speak(
+        settings,
+        tmp_path,
+        start_speed=1.2,
+        shot_limits=[9.7, 99, 99, 99],
+        max_tempo=1.12,
+    )
+    assert track.speed == 1.2  # 没有换语速档重配
+    assert 1.0 < track.tempo <= 1.12 and track.tempo_lines == 3
+    assert track.shot_seconds[0] <= 9.7
+    names = [line.file for line in track.lines]
+    assert all(f"-t{round(track.tempo * 100)}" in name for name in names[:3])
+    assert not any("-t" in name for name in names[3:])
+    # 留下的只有成片要用的文件
+    assert sorted(p.name for p in (tmp_path / "project").iterdir()) == sorted(names)
+    for line in track.lines[:3]:
+        assert wav_seconds(tmp_path / "project" / line.file) == pytest.approx(
+            line.seconds, abs=0.01
+        )
+
+
+def test_revoice_that_needs_more_than_the_small_speed_up_fails_and_says_why(tmp_path):
+    settings = settings_for(tmp_path, mock=True)
+    with pytest.raises(EcomVideoError) as caught:
+        speak(settings, tmp_path, shot_limits=[3.0, 3.0, 3.0, 3.0], max_tempo=1.12)
+    assert caught.value.code == "ECOM_TALK_VOICE_FIT"
+    message = caught.value.message
+    assert "这个音色的配音放不进现有的镜头" in message and "1.12 倍" in message
+    assert "换一个音色" in message and "把句子改短" not in message
+    assert list((tmp_path / "project").iterdir()) == []
+
+
+def test_tempo_factors_only_squeeze_the_speech_and_stop_at_the_cap():
+    lines = [Line("一", 0), Line("二", 0), Line("三", 1)]
+    seconds = [4.0, 4.0, 5.0]
+    per_shot = gen_voice._shot_seconds(lines, seconds, 2)
+    # 第 1 镜 8.24 秒，片段只放得下 7.9 秒：句子本身 8 秒，要压到 7.63 秒
+    factors = gen_voice._tempo_factors(lines, seconds, per_shot, [7.9, 9.0], 1.12)
+    assert factors == [1.05, 1.0]
+    assert gen_voice._tempo_factors(lines, seconds, per_shot, [7.0, 9.0], 1.12) is None
+    assert gen_voice._tempo_factors(lines, seconds, per_shot, [9.0, 9.0], 1.12) is None
+
+
+@pytest.mark.skipif(FFMPEG is None, reason="ffmpeg not available")
+def test_tempo_really_shortens_the_audio(tmp_path):
+    settings = Settings(
+        ecom_video_mock=False,
+        video_media_dir=tmp_path / "media",
+        video_editing_ffmpeg=FFMPEG,
+    )
+    source, target = tmp_path / "a.wav", tmp_path / "a-t110.wav"
+    subprocess.run(
+        [
+            FFMPEG,
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=300:duration=4",
+            str(source),
+        ],
+        check=True,
+    )
+    gen_voice._tempo(settings, source, target, 1.1, False)
+    assert wav_seconds(target) == pytest.approx(4 / 1.1, abs=0.05)
+    assert list(tmp_path.glob("*.part*")) == []

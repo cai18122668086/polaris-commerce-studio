@@ -18,9 +18,11 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import math
 import re
 import subprocess
 import wave
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -42,6 +44,9 @@ TOTAL_TOLERANCE = 2.2  # 成片时长和目标最多差几秒
 RATE_RANGE = (5.1, 6.3)  # 字每秒
 LIMIT_MARGIN = 0.3  # 超出镜头上限后重配时，往回多收这么多
 MOCK_SAMPLE_RATE = 16000
+# 一轮里同时配几句：逐句串行时 10 句要 25–32 秒（12-03 实测每句 2.1–2.8 秒，
+# 不是轮询在等），同时配能压到 10 秒左右
+PARALLEL = 4
 
 _PUNCTUATION = re.compile(r"[\s，。、！？；：,.!?;:“”\"'（）()…—-]")
 
@@ -67,6 +72,8 @@ class VoiceTrack:
     total: float
     rate: float
     shot_seconds: list[float]  # 每镜配音需要的秒数
+    tempo: float = 1.0  # 为贴合镜头做的变速里最大的一档（没做是 1）
+    tempo_lines: int = 0  # 做了变速的句数
 
 
 def spoken_chars(text: str) -> int:
@@ -83,8 +90,13 @@ def speak_lines(
     target_seconds: float,
     shot_limits: list[float],
     start_speed: float | None = None,
+    max_tempo: float = 1.0,
 ) -> VoiceTrack:
     """逐句配音并校语速（最多 3 轮）。
+
+    ``max_tempo`` 大于 1（换音色时）：某一镜的配音比上限长一点，就把这一镜的句子
+    小幅加快（不超过 ``max_tempo`` 倍，ffmpeg atempo，音高不变）去贴合，
+    超出这个幅度才算放不进。
 
     校不进去抛 ``EcomVideoError("ECOM_TALK_VOICE_FIT", 中文原因)``；配音通道
     本身失败抛 ``EcomVideoError("ECOM_TALK_VOICE_FAILED", …)``。两种情况都不留
@@ -111,19 +123,59 @@ def speak_lines(
     problem = ""
     try:
         for attempt in range(ROUNDS):
-            names: list[str] = []
-            seconds: list[float] = []
-            for index, line in enumerate(lines):
-                target = directory / _file_name(index, voice, line.text, speed, mock)
-                if not target.is_file():
-                    _speak(settings, voice, speed, line.text, target, mock)
-                    made.append(target)
-                names.append(target.name)
-                seconds.append(media_seconds(settings, target))
+            targets = [
+                directory / _file_name(index, voice, line.text, speed, mock)
+                for index, line in enumerate(lines)
+            ]
+            missing = [
+                (line.text, target)
+                for line, target in zip(lines, targets, strict=True)
+                if not target.is_file()
+            ]
+            made.extend(target for _text, target in missing)
+            _speak_all(settings, voice, speed, missing, mock)
+            names = [target.name for target in targets]
+            seconds = [media_seconds(settings, target) for target in targets]
             per_shot = _shot_seconds(lines, seconds, shots)
             total = sum(per_shot)
             rate = chars / total if total > 0 else 0.0
             problem = _problem(total, rate, per_shot, target_seconds, shot_limits)
+            tempo, tempo_lines = 1.0, 0
+            factors = (
+                _tempo_factors(lines, seconds, per_shot, shot_limits, max_tempo)
+                if problem and max_tempo > 1.0
+                else None
+            )
+            if factors is not None:
+                # 只差一点：把超了的镜头里的句子小幅加快，再照实际时长检查一遍
+                fitted = list(targets)
+                for index, line in enumerate(lines):
+                    factor = factors[line.shot]
+                    if factor <= 1.0:
+                        continue
+                    quick = targets[index].with_name(
+                        f"{targets[index].stem}-t{round(factor * 100)}"
+                        f"{targets[index].suffix}"
+                    )
+                    if not quick.is_file():
+                        _tempo(settings, targets[index], quick, factor, mock)
+                        made.append(quick)
+                    fitted[index] = quick
+                    tempo_lines += 1
+                quick_seconds = [media_seconds(settings, file) for file in fitted]
+                quick_shots = _shot_seconds(lines, quick_seconds, shots)
+                quick_total = sum(quick_shots)
+                quick_rate = chars / quick_total if quick_total > 0 else 0.0
+                # 加快过的配音不再卡语速范围（它本来就是为了贴合片段）
+                if not _problem(
+                    quick_total, None, quick_shots, target_seconds, shot_limits
+                ):
+                    names = [file.name for file in fitted]
+                    seconds, per_shot = quick_seconds, quick_shots
+                    total, rate, problem = quick_total, quick_rate, ""
+                    tempo = max(factors)
+                else:
+                    tempo_lines = 0
             logger.info(
                 "talk voice round=%s speed=%s total=%.2f rate=%.2f shots=%s%s",
                 attempt + 1,
@@ -143,6 +195,13 @@ def speak_lines(
                 break  # 语速档已经到头，再配一轮也是同一个结果
             speed = wanted
         if not kept:
+            if max_tempo > 1.0:
+                # 换音色：片段和句子都已经定了，说清是新音色放不进，不让用户去改句子
+                raise EcomVideoError(
+                    "ECOM_TALK_VOICE_FIT",
+                    f"这个音色的配音放不进现有的镜头（{problem}；"
+                    f"已经试过加快到 {max_tempo:g} 倍）。可以换一个音色再试。",
+                )
             raise EcomVideoError(
                 "ECOM_TALK_VOICE_FIT",
                 f"配音没对上镜头时长，请重试或把句子改短（{problem}）。",
@@ -166,6 +225,8 @@ def speak_lines(
         total=round(total, 2),
         rate=round(rate, 2),
         shot_seconds=[round(value, 2) for value in per_shot],
+        tempo=round(tempo, 2),
+        tempo_lines=tempo_lines,
     )
 
 
@@ -186,7 +247,7 @@ def _shot_seconds(lines: list[Line], seconds: list[float], shots: int) -> list[f
 
 def _problem(
     total: float,
-    rate: float,
+    rate: float | None,
     per_shot: list[float],
     target_seconds: float,
     shot_limits: list[float],
@@ -197,9 +258,40 @@ def _problem(
             return f"第 {index + 1} 镜配音 {need:.1f} 秒，最多 {limit:.1f} 秒"
     if abs(total - target_seconds) > TOTAL_TOLERANCE:
         return f"配音共 {total:.1f} 秒，目标 {target_seconds:.0f} 秒"
-    if not RATE_RANGE[0] <= rate <= RATE_RANGE[1]:
+    if rate is not None and not RATE_RANGE[0] <= rate <= RATE_RANGE[1]:
         return f"语速每秒 {rate:.1f} 个字，不在 {RATE_RANGE[0]}–{RATE_RANGE[1]} 之间"
     return ""
+
+
+def _tempo_factors(
+    lines: list[Line],
+    seconds: list[float],
+    per_shot: list[float],
+    shot_limits: list[float],
+    max_tempo: float,
+) -> list[float] | None:
+    """每镜的句子要加快到几倍才放得进上限（不用加快的是 1）。
+
+    句间空隙和收尾不压，只压句子本身。哪一镜要超过 ``max_tempo`` 就返回 None
+    （这一轮不靠变速，换语速档再配）。没有哪一镜超也返回 None。
+    """
+    factors = [1.0] * len(shot_limits)
+    for shot, (need, limit) in enumerate(zip(per_shot, shot_limits, strict=True)):
+        if need <= limit + 1e-6:
+            continue
+        speech = sum(
+            length
+            for line, length in zip(lines, seconds, strict=True)
+            if line.shot == shot
+        )
+        room = limit - (need - speech) - 0.03  # 变速后的实际时长会差几毫秒
+        if speech <= 0 or room <= 0:
+            return None
+        factor = math.ceil(speech / room * 100) / 100
+        if factor > max_tempo + 1e-6:
+            return None
+        factors[shot] = max(1.0, factor)
+    return factors if max(factors) > 1.0 else None
 
 
 def _next_speed(
@@ -263,6 +355,75 @@ def _speak(
         raise EcomVideoError(
             "ECOM_TALK_VOICE_FAILED", "配音没有生成成功，请稍后重试。"
         ) from None
+
+
+def _speak_all(
+    settings: Settings,
+    voice: str,
+    speed: float,
+    jobs: list[tuple[str, Path]],
+    mock: bool,
+) -> None:
+    """把这一轮还没有的句子配出来，几句同时配。
+
+    同时配时没成的句子（通道可能嫌并发多）再一句一句配一遍，仍不成才算失败。
+    """
+    if mock or len(jobs) < 2:
+        for text, target in jobs:
+            _speak(settings, voice, speed, text, target, mock)
+        return
+    failed: list[tuple[str, Path]] = []
+
+    def one(job: tuple[str, Path]) -> None:
+        try:
+            _speak(settings, voice, speed, job[0], job[1], mock)
+        except EcomVideoError:
+            failed.append(job)
+
+    with ThreadPoolExecutor(max_workers=PARALLEL) as pool:
+        list(pool.map(one, jobs))
+    for text, target in failed:
+        _speak(settings, voice, speed, text, target, mock)
+
+
+def _tempo(
+    settings: Settings, source: Path, target: Path, factor: float, mock: bool
+) -> None:
+    """把一句配音加快到 ``factor`` 倍（音高不变），写到 ``target``。"""
+    if mock:
+        write_silence(target, media_seconds(settings, source) / factor)
+        return
+    partial = target.with_name(f"{target.stem}.part{target.suffix}")
+    try:
+        result = subprocess.run(
+            [
+                settings.video_editing_ffmpeg,
+                "-hide_banner",
+                "-nostdin",
+                "-y",
+                "-i",
+                str(source),
+                "-vn",
+                "-filter:a",
+                f"atempo={factor:.3f}",
+                str(partial),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        if result.returncode != 0 or not partial.is_file():
+            raise EcomVideoError(
+                "ECOM_TALK_VOICE_FAILED", "配音变速没有成功，请稍后重试。"
+            )
+        partial.replace(target)
+    except (OSError, subprocess.TimeoutExpired):
+        raise EcomVideoError(
+            "ECOM_TALK_VOICE_FAILED", "配音变速没有成功，请稍后重试。"
+        ) from None
+    finally:
+        partial.unlink(missing_ok=True)
 
 
 def write_silence(target: Path, seconds: float) -> None:

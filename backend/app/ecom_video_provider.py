@@ -862,6 +862,33 @@ def _mock_clip(
         raise EcomVideoError("ECOM_VIDEO_DOWNLOAD_FAILED", "模拟视频没有生成成功。")
 
 
+# 下载成片。通道偶尔传到一半就停住，或者只是一点一点地滴（12-03 稳定性验收里一个 6 秒的
+# 片段下了 1.8MB 以后十几分钟没有动静）。正常情况几 MB 的片段几秒就下完，所以：
+# 60 秒收不到数据就断开重下；一次下载最多 150 秒，到点也断开重下。
+# 4 次加起来不到 11 分钟，在引擎给下载留的 12 分钟之内。
+DOWNLOAD_TIMEOUT = httpx.Timeout(60.0, connect=20.0)
+DOWNLOAD_ATTEMPT_SECONDS = 150.0
+
+
+def stream_to_file(url: str, headers: dict[str, str], partial: Path) -> None:
+    """把一个地址的内容流式写进 ``partial``；太慢或中途停住抛 ``httpx.HTTPError``。"""
+    started = time.monotonic()
+    with httpx.stream(
+        "GET",
+        url,
+        headers=headers,
+        timeout=DOWNLOAD_TIMEOUT,
+        follow_redirects=True,
+    ) as stream:
+        if stream.status_code >= 400:
+            raise httpx.HTTPError(f"status {stream.status_code}")
+        with partial.open("wb") as out:
+            for chunk in stream.iter_bytes():
+                out.write(chunk)
+                if time.monotonic() - started > DOWNLOAD_ATTEMPT_SECONDS:
+                    raise httpx.HTTPError("download too slow")
+
+
 def download_video(
     settings: Settings,
     task_id: str,
@@ -879,23 +906,17 @@ def download_video(
     partial = target.with_suffix(".part")
     for attempt in range(4):
         try:
-            with httpx.stream(
-                "GET",
-                f"{base}/v1/videos/{task_id}/content",
-                headers=headers,
-                timeout=300,
-                follow_redirects=True,
-            ) as stream:
-                if stream.status_code >= 400:
-                    raise httpx.HTTPError("status")
-                with partial.open("wb") as out:
-                    for chunk in stream.iter_bytes(1024 * 256):
-                        out.write(chunk)
+            stream_to_file(f"{base}/v1/videos/{task_id}/content", headers, partial)
             if partial.stat().st_size > 10_000:
                 partial.replace(target)
                 return
-        except (httpx.HTTPError, OSError):
-            pass
+        except (httpx.HTTPError, OSError) as exc:
+            logger.warning(
+                "ecom video download retry task=%s attempt=%s err=%s",
+                task_id,
+                attempt + 1,
+                exc,
+            )
         time.sleep(5 * (attempt + 1))
     partial.unlink(missing_ok=True)
     raise EcomVideoError(

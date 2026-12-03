@@ -671,3 +671,51 @@ def test_compose_command_limits_ffmpeg_threads() -> None:
     encoder = args.index("libx264")
     assert args[encoder:].count("-threads") == 1
     assert args[args.index("-threads", encoder) + 1] == limit
+
+
+def test_stalled_download_is_cut_and_retried(monkeypatch, tmp_path) -> None:
+    """视频已生成、下载到一半通道那头只是一点点滴：到时限就断开重下，第二次正常下完。"""
+    import httpx
+
+    from app import ecom_video_provider as provider
+    from app.config import Settings
+
+    clock = {"now": 0.0}
+    calls: list[httpx.Timeout] = []
+
+    class Stream:
+        status_code = 200
+
+        def __init__(self, slow: bool) -> None:
+            self.slow = slow
+
+        def __enter__(self) -> "Stream":
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            return None
+
+        def iter_bytes(self):
+            if self.slow:
+                for _ in range(100):  # 每 10 秒来 1KB：读超时不会触发
+                    clock["now"] += 10.0
+                    yield b"x" * 1024
+            else:
+                yield b"v" * 50_000
+
+    def stream(method: str, url: str, **kwargs: object) -> Stream:
+        calls.append(kwargs["timeout"])  # type: ignore[arg-type]
+        return Stream(slow=len(calls) == 1)
+
+    monkeypatch.setattr(provider.httpx, "stream", stream)
+    monkeypatch.setattr(provider.time, "monotonic", lambda: clock["now"])
+    monkeypatch.setattr(provider.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(
+        provider, "video_gateway", lambda settings, model: ("http://x", "k")
+    )
+    target = tmp_path / "clip.mp4"
+    provider.download_video(Settings(), "task_real", target, model="muse-video")
+    assert target.read_bytes() == b"v" * 50_000
+    assert len(calls) == 2  # 第一次被掐断，第二次下完
+    assert clock["now"] <= provider.DOWNLOAD_ATTEMPT_SECONDS + 10
+    assert calls[0].read == 60.0  # 一点数据都收不到时 60 秒断开

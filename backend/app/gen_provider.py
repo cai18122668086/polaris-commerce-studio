@@ -399,23 +399,21 @@ def download_video(
     partial = target.with_suffix(".part")
     for attempt in range(4):
         try:
-            with httpx.stream(
-                "GET",
+            legacy.stream_to_file(
                 f"{base}/v1/videos/{task_id}/content",
-                headers={"Authorization": f"Bearer {key}"},
-                timeout=300,
-                follow_redirects=True,
-            ) as stream:
-                if stream.status_code >= 400:
-                    raise httpx.HTTPError(f"status {stream.status_code}")
-                with partial.open("wb") as out:
-                    for chunk in stream.iter_bytes(1024 * 256):
-                        out.write(chunk)
+                {"Authorization": f"Bearer {key}"},
+                partial,
+            )
             if partial.stat().st_size > 10_000:
                 partial.replace(target)
                 return
         except (httpx.HTTPError, OSError) as exc:
-            logger.info("gen video download retry task=%s err=%s", task_id, exc)
+            logger.warning(
+                "gen video download retry task=%s attempt=%s err=%s",
+                task_id,
+                attempt + 1,
+                exc,
+            )
         time.sleep(5 * (attempt + 1))
     partial.unlink(missing_ok=True)
     raise EcomVideoError("GEN_DOWNLOAD_FAILED", "视频已生成但下载失败，正在重试。")

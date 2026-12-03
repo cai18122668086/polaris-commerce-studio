@@ -486,6 +486,60 @@ def seconds_at_least(model: str, needed: float) -> int | None:
     return registry.seconds_at_least(entry, needed)
 
 
+# 通道不收画幅字段的型号：把画幅写在提示词开头
+ASPECT_WORDS = {
+    "9:16": "竖屏 9:16 画面。",
+    "16:9": "横屏 16:9 画面。",
+    "1:1": "方形 1:1 画面。",
+}
+
+
+def main_body(
+    entry: registry.ModelSpec,
+    *,
+    prompt: str,
+    seconds: int,
+    aspect: str,
+    resolution: str,
+    first: str | None,
+) -> dict[str, Any]:
+    """The main channel's /v1/videos body for one model.
+
+    Where the aspect and the first frame go differs per model and comes from
+    the registry (``aspect_wire`` / ``frame_wire`` / ``send_resolution``), as
+    probed on 12-03: Seedance refuses a top-level ``aspect_ratio`` and wants
+    ``metadata.ratio``, and only honours a first frame sent as ``images``
+    (an array of public URLs); MiniMax-H3 takes no aspect field at all, so
+    the orientation is written at the start of the prompt.
+    """
+    body: dict[str, Any] = {
+        "model": entry.upstream or entry.id,
+        "prompt": prompt,
+        "seconds": str(seconds),
+    }
+    if entry.aspect_wire == "metadata.ratio":
+        body["metadata"] = {"ratio": aspect}
+    elif entry.aspect_wire == "prompt":
+        body["prompt"] = ASPECT_WORDS.get(aspect, "") + prompt
+    else:
+        body["aspect_ratio"] = aspect
+    if entry.send_resolution or len(entry.resolutions) > 1:
+        body["resolution"] = (
+            resolution
+            if resolution in entry.resolutions or not entry.resolutions
+            else entry.resolutions[0]
+        )
+    if first is not None:
+        if not entry.caps.first_frame:
+            # 登记为不收首帧的型号：宁可不提交，也不悄悄丢掉这张图
+            raise EcomVideoError(
+                "ECOM_VIDEO_INPUT_UNSUPPORTED",
+                f"{entry.label} 不支持首帧图，请去掉图片或换一个模型。",
+            )
+        body[entry.frame_wire] = [first] if entry.frame_wire == "images" else first
+    return body
+
+
 @dataclass(frozen=True)
 class Submitted:
     """A created clip task and the length that was really asked for."""
@@ -589,21 +643,18 @@ def submit_clip(
         if images:
             body["referenceImages"] = [link for _, link in images]
     else:
-        body = {
-            "model": model,
-            "prompt": prompt,
-            "seconds": str(length),
-            "aspect_ratio": aspect,
-        }
-        if len(spec.resolutions) > 1:
-            body["resolution"] = (
-                resolution if resolution in spec.resolutions else "720p"
-            )
+        first: str | None = None
         if first_frame is not None:
             path, link = first_frame
-            body["input_reference"] = (
-                link if spec.reference == "url" else data_uri(path)
-            )
+            first = link if spec.reference == "url" else data_uri(path)
+        body = main_body(
+            entry,
+            prompt=prompt,
+            seconds=length,
+            aspect=aspect,
+            resolution=resolution,
+            first=first,
+        )
         others["last_frame"] = [last_frame] if last_frame is not None else []
         others["reference_image"] = reference_images
     for role, items in others.items():

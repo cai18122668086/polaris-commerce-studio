@@ -137,20 +137,21 @@ def submit_video(
                 extras=extras or {},
             )
         else:
-            body: dict[str, Any] = {
-                "model": spec.upstream,
-                "prompt": prompt,
-                "seconds": str(seconds),
-                "aspect_ratio": aspect,
-            }
-            if len(spec.resolutions) > 1:
-                body["resolution"] = resolution
+            first: str | None = None
             if first_frame is not None:
-                body["input_reference"] = (
+                first = (
                     first_frame_url
                     if spec.reference != "data" and first_frame_url
                     else legacy.data_uri(first_frame)
                 )
+            body: dict[str, Any] = legacy.main_body(
+                spec,
+                prompt=prompt,
+                seconds=seconds,
+                aspect=aspect,
+                resolution=resolution,
+                first=first,
+            )
             for role, items in (extras or {}).items():
                 if items:
                     body[_field(spec, role)] = [

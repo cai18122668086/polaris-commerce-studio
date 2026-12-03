@@ -2376,12 +2376,19 @@
             "type": "string"
           },
           "images": {
-            "items": {
-              "contentMediaType": "application/octet-stream",
-              "type": "string"
-            },
-            "title": "Images",
-            "type": "array"
+            "anyOf": [
+              {
+                "items": {
+                  "contentMediaType": "application/octet-stream",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Images"
           },
           "info": {
             "default": "",
@@ -2460,8 +2467,7 @@
           }
         },
         "required": [
-          "mode",
-          "images"
+          "mode"
         ],
         "title": "Body_create_project_api_v1_ecom_video_workspaces__workspace_id__projects_post",
         "type": "object"
@@ -7068,6 +7074,14 @@
       "EcomVideoModelOption": {
         "additionalProperties": false,
         "properties": {
+          "aspects": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Aspects",
+            "type": "array"
+          },
           "caps": {
             "anyOf": [
               {

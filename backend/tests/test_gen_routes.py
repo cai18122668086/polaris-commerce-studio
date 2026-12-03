@@ -172,7 +172,7 @@ def test_catalog_enables_muse_by_default_and_hides_channels(gen):
     models = {m["id"]: m for m in data["models"]}
     videos = {k for k, m in models.items() if m["kind"] == "video" and m["enabled"]}
     assert videos == {"muse-video", "Muse-15秒", "Muse-30秒", "Muse-60秒"}
-    assert not models["seedance-2.0-fast"]["enabled"]
+    assert not models["wuye-seedance-2.0-fast"]["enabled"]
     muse = models["muse-video"]
     assert muse["caps"] == {
         "text_only": True,
@@ -228,7 +228,7 @@ def test_quote_uses_the_same_price_as_the_hold(gen):
         ),
         ({"params": {"prompt": "x", "system": "s"}}, "GEN_PARAM_UNSUPPORTED", "system"),
         ({"params": {"prompt": "x", "count": 2}}, "GEN_PARAM_UNSUPPORTED", "最多"),
-        ({"model": "seedance-2.0-fast"}, "GEN_MODEL_DISABLED", "暂未开放"),
+        ({"model": "wuye-seedance-2.0-fast"}, "GEN_MODEL_DISABLED", "暂未开放"),
         ({"model": "gpt-image-2"}, "GEN_MODEL_UNKNOWN", "模型"),
         ({"params": {"prompt": "  "}}, "GEN_PROMPT_REQUIRED", "描述"),
     ],

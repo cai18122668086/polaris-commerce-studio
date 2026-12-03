@@ -91,7 +91,9 @@ def enabled_videos(client, root):
 def test_without_configuration_only_muse_is_enabled(make_gen):
     client, _, root, _ = make_gen("")
     assert set(enabled_videos(client, root)) == MUSE
-    refused = client.post(root + "/jobs", json=video_body(model="seedance-2.0-fast"))
+    refused = client.post(
+        root + "/jobs", json=video_body(model="wuye-seedance-2.0-fast")
+    )
     assert refused.status_code == 400
     assert refused.json()["error"]["code"] == "GEN_MODEL_DISABLED"
 
@@ -99,22 +101,22 @@ def test_without_configuration_only_muse_is_enabled(make_gen):
 def test_configured_models_show_up_and_unknown_ids_are_skipped(make_gen, caplog):
     with caplog.at_level(logging.WARNING):
         client, engine, root, workspace = make_gen(
-            "seedance-2.0-fast, muse-video, no-such-model, seedance-2.0-720p"
+            "wuye-seedance-2.0-fast, muse-video, no-such-model, seedance-2.0-720p"
         )
     assert "no-such-model" in caplog.text  # 告警，不崩
     assert enabled_videos(client, root) == [
         "muse-video",
-        "seedance-2.0-fast",
-        "seedance-2.0",  # 旧流程的上游 id 也认
+        "wuye-seedance-2.0-fast",
+        "wuye-seedance-2.0",  # 旧流程的上游 id 也认
     ]
-    assert gen_catalog.default_video().id == "seedance-2.0-fast"  # 第一个是默认
+    assert gen_catalog.default_video().id == "wuye-seedance-2.0-fast"  # 第一个是默认
     refused = client.post(root + "/jobs", json=video_body(model="Muse-15秒"))
     assert refused.json()["error"]["code"] == "GEN_MODEL_DISABLED"
 
     job = client.post(
         root + "/jobs",
         json=video_body(
-            model="seedance-2.0-fast", params={"prompt": "x", "seconds": 4}
+            model="wuye-seedance-2.0-fast", params={"prompt": "x", "seconds": 4}
         ),
     ).json()
     assert job["status"] == "queued"
@@ -308,7 +310,7 @@ def test_public_catalog_hides_channel_details(make_gen):
 
 def test_project_flow_follows_the_enabled_list(ecom):  # noqa: F811
     client, root, app, *_ = ecom
-    gen_catalog.configure("muse-video,seedance-2.0-fast")
+    gen_catalog.configure("muse-video,wuye-seedance-2.0-fast")
     offered = [m["id"] for m in client.get(root + "/catalog").json()["video_models"]]
     assert offered == ["muse-video", "seedance-2.0fast极速版"]
     made = _create(
@@ -324,7 +326,7 @@ def test_project_flow_follows_the_enabled_list(ecom):  # noqa: F811
     retry = root + f"/projects/{project['id']}/shots/{shot_id}/video"
 
     # 旧项目存着的模型：只要还在启用清单里就能继续用
-    gen_catalog.configure("seedance-2.0-fast")
+    gen_catalog.configure("wuye-seedance-2.0-fast")
     assert client.post(retry).status_code == 200
     with app.state.session_factory() as session:
         row = session.get(EcomVideoShotRecord, shot_id)

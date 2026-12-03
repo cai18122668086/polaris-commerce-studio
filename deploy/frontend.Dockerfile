@@ -8,13 +8,13 @@ RUN npm ci --ignore-scripts --no-audit --fund=false
 # 和 vendor/infinite-canvas/apps/polaris/build-to-public.sh 是同一组命令；
 # 必须在主站 npm run build 之前放进 public/canvas-studio/（vinext 构建时才登记 public 里的文件）。
 FROM ${POLARIS_NODE_BASE_IMAGE} AS canvas
-ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
+ENV npm_config_update_notifier=false \
     CI=true
 WORKDIR /canvas
 COPY vendor/infinite-canvas ./
-RUN corepack pnpm@12.6.0 install --filter "@infinite-canvas/polaris..." --ignore-scripts --frozen-lockfile \
+RUN npx --yes pnpm@12.6.0 install --filter "@infinite-canvas/polaris..." --ignore-scripts --frozen-lockfile \
     && cd apps/polaris \
-    && VITE_BASE=/canvas-studio/ corepack pnpm@12.6.0 exec vite build \
+    && VITE_BASE=/canvas-studio/ npx --yes pnpm@12.6.0 exec vite build \
     && test -f dist/index.html
 
 FROM dependencies AS build

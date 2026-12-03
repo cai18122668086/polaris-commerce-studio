@@ -7304,7 +7304,7 @@ export interface components {
             price: string;
             /**
              * Seconds
-             * @default 30
+             * @default 0
              */
             seconds: number;
             /**
@@ -8749,6 +8749,10 @@ export interface components {
             started_at?: string | null;
             /** Typical Seconds */
             typical_seconds?: number | null;
+            /** Usage */
+            usage?: {
+                [key: string]: number;
+            } | null;
         };
         /** EcomTalkQuote */
         EcomTalkQuote: {
@@ -8883,6 +8887,11 @@ export interface components {
         };
         /** EcomVideoFeature */
         EcomVideoFeature: {
+            /**
+             * About Seconds
+             * @default false
+             */
+            about_seconds: boolean;
             /** Default Seconds */
             default_seconds: number;
             /** Enabled */

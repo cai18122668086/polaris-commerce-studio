@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ImagePlus, LoaderCircle, Square, Volume2, X } from "lucide-react";
 import type { EcomCatalog, EcomFeature, EcomProject, EcomVideoApi, EcomVoice } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
-import { acceptImages, genderName, narrationName, TALK_GENDERS, TALK_NAME_MAX, TALK_NARRATIONS, TALK_POINTS_MAX, TALK_PRICE_MAX, TALK_SILENT_NOTE, TALK_SILENT_SECONDS, talkCopy, talkMissing, voiceName, type TalkGender, type TalkNarration } from "@/features/ecom-video/rules";
+import { acceptImages, genderName, narrationName, TALK_GENDERS, TALK_NAME_MAX, TALK_NARRATIONS, TALK_POINTS_MAX, TALK_PRICE_MAX, TALK_SILENT_NOTE, TALK_SILENT_SECONDS, talkCopy, talkMissing, talkSecondsLabel, voiceName, type TalkGender, type TalkNarration } from "@/features/ecom-video/rules";
 import { mediaUrl } from "@/lib/api/base-url";
 import { Options, Pill } from "./create-box";
 import styles from "./ecom-video.module.css";
@@ -111,8 +111,8 @@ export function TalkCreate({ feature, catalog, api, onCreated }: { feature: Ecom
           {silent
             ? <span className={styles.pill} data-static><span>时长</span><b>约 {TALK_SILENT_SECONDS} 秒</b></span>
             : lengths.length > 1
-              ? <Pill label="时长" value={`${seconds} 秒`}>{close => <Options items={lengths} value={seconds} render={item => `${item} 秒`} onPick={item => { setSeconds(item); close(); }} />}</Pill>
-              : <span className={styles.pill} data-static><span>时长</span><b>{seconds} 秒</b></span>}
+              ? <Pill label="时长" value={talkSecondsLabel(feature, seconds)}>{close => <Options items={lengths} value={seconds} render={item => talkSecondsLabel(feature, item)} onPick={item => { setSeconds(item); close(); }} />}</Pill>
+              : <span className={styles.pill} data-static><span>时长</span><b>{talkSecondsLabel(feature, seconds)}</b></span>}
           {copy.narration && <Pill label="配音" value={narrationName(narration)}>{close => <Options items={[...TALK_NARRATIONS]} value={narration} render={narrationName} onPick={item => { setNarration(item); close(); }} />}</Pill>}
           {!silent && (voices.length > 0
             ? <Pill label={copy.narration ? "音色" : "配音"} value={voiceName(voices, voice)}>{close => <VoiceList voices={voices} value={voice} onPick={id => { setVoice(id); close(); }} />}</Pill>

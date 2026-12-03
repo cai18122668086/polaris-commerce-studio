@@ -334,7 +334,7 @@ const TALK_COPY: Record<string, TalkCopy> = {
     namePlaceholder: "例如：OLAY 烟酰胺身体乳 260ml",
     pointsPlaceholder: "写几条卖点，大白话就行。\n例如：按压泵头单手能用；质地轻、吸收快、不粘衣服；香味淡。",
     missingImages: "先上传商品图",
-    note: "系统先写一份口播稿，这一步不扣费；确认后再出片。竖屏，镜头数由系统定。出镜的人是虚构的普通人形象，声音是你选的配音。",
+    note: "系统先写一份口播稿，这一步不扣费；确认后再出片。竖屏，成片约 25 秒，镜头数由系统定。出镜的人是虚构的普通人形象，声音是你选的配音。",
     gender: true,
     genderLabel: "出镜人物",
     narration: false,
@@ -497,8 +497,8 @@ export function talkFailure(project: TalkProject): TalkFailure | null {
 
 /**
  * 镜头卡片下面的一句状态；还没轮到的镜头按项目所处的状态说话。
- * 点生成后 4 个镜头的首帧都会被后端标成「进行中」，实际是先配音、再出第 1 镜、最后才出其余镜头，
- * 所以要看 queue：voice = 还在配音；first = 在等第 1 镜的首帧图。
+ * 点生成后 4 个镜头的首帧都会被后端标成「进行中」，实际是配音和第 1 镜同时开始、第 1 镜好了才出其余镜头，
+ * 所以要看 queue：first = 在等第 1 镜的首帧图（voice = 在等配音，现在的流程不会出现，留着兼容）。
  */
 export function talkShotStatus(shot: Pick<EcomShot, "image_status" | "video_status" | "video_stage" | "seconds">, view: TalkView, queue?: "voice" | "first" | null) {
   const producing = view === "producing";
@@ -530,12 +530,18 @@ export function talkShotNote(script: Pick<TalkScript, "shot_notes"> | null | und
   return view === "ready" && !busy ? (script?.shot_notes?.[index] ?? "").trim() : "";
 }
 
-/** 这个镜头的首帧在排什么队（给 talkShotStatus 用）：配音没完都在等配音；第 1 镜首帧没好时，其余镜头在等它。 */
+/** 这个镜头的首帧在排什么队（给 talkShotStatus 用）：第 1 镜的首帧和配音同时开始，不用等配音；第 1 镜首帧没好时，其余镜头在等它。 */
 export function talkShotQueue(project: Pick<TalkProject, "produce" | "shots">, index: number): "voice" | "first" | null {
-  if (project.produce?.stage === "voice") return "voice";
   const first = project.shots[0];
   return index > 0 && first && first.image_status === "running" ? "first" : null;
 }
+
+/** 镜头卡片里的原始片段要不要默认静音：人对镜头说话的镜头，片段里是视频模型自己的声音，成片里已经换成配音。 */
+export const talkClipMuted = (kind: string | null | undefined) => kind === "人物口播";
+
+/** 创建页「时长」上的字：人对镜头说话的功能成片长度由说话快慢定，写「约 N 秒」。 */
+export const talkSecondsLabel = (feature: { about_seconds?: boolean }, seconds: number) =>
+  feature.about_seconds ? `约 ${seconds} 秒` : `${seconds} 秒`;
 
 /** 生成按钮上的字：带总积分；报价还没拿到时不写数字。 */
 export const quoteLabel = (quote: Pick<TalkQuote, "credits"> | null | undefined, verb = "生成视频") =>

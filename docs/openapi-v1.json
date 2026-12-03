@@ -2678,9 +2678,9 @@
             "type": "string"
           },
           "seconds": {
-            "default": 30,
+            "default": 0,
             "maximum": 120.0,
-            "minimum": 5.0,
+            "minimum": 0.0,
             "title": "Seconds",
             "type": "integer"
           },
@@ -6612,6 +6612,20 @@
               }
             ],
             "title": "Typical Seconds"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usage"
           }
         },
         "required": [
@@ -6937,6 +6951,11 @@
       "EcomVideoFeature": {
         "additionalProperties": false,
         "properties": {
+          "about_seconds": {
+            "default": false,
+            "title": "About Seconds",
+            "type": "boolean"
+          },
           "default_seconds": {
             "title": "Default Seconds",
             "type": "integer"

@@ -113,6 +113,8 @@ export type EcomFeature = {
   /** 可选成片时长（秒）；第一期只有 [30] */
   seconds: number[];
   default_seconds: number;
+  /** 时长是大约的（页面写「约 N 秒」） */
+  about_seconds?: boolean;
   max_images: number;
   enabled: boolean;
 };

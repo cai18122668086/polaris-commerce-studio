@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   actionBlock, fitNotice, genderName, lineBlock, narrationName, QUOTE_NOTE, TALK_NARRATIONS, TALK_SILENT_NOTE, TALK_SILENT_SECONDS, talkSilent, pickFeature, quoteDetail, quoteLabel, rewriteBlock, scriptNotes, talkBusy, talkCopy, talkFailure, talkGroups, talkLength, talkMissing, TALK_GENDERS,
-  talkShotNote, talkShotQueue, talkShotStatus, talkSteps, talkView, talkWait, voiceName, MINUTE,
+  talkClipMuted, talkSecondsLabel, talkShotNote, talkShotQueue, talkShotStatus, talkSteps, talkView, talkWait, voiceName, MINUTE,
 } from "../features/ecom-video/rules.ts";
 
 const shot = (over = {}) => ({
@@ -153,7 +153,7 @@ test("镜头卡片状态", () => {
   assert.equal(talkShotStatus(shot({ image_status: "running" }), "producing", "first"), "等第 1 镜的首帧图");
   assert.equal(talkShotStatus(shot({ image_status: "ready" }), "producing", "first"), "首帧图已出，等出视频");
   const running = [0, 1, 2, 3].map(() => shot({ image_status: "running" }));
-  assert.deepEqual([0, 1, 2, 3].map(i => talkShotQueue({ produce: produce("voice"), shots: running }, i)), ["voice", "voice", "voice", "voice"]);
+  assert.deepEqual([0, 1, 2, 3].map(i => talkShotQueue({ produce: produce("voice"), shots: running }, i)), [null, "first", "first", "first"]);
   assert.deepEqual([0, 1, 2, 3].map(i => talkShotQueue({ produce: produce("frames"), shots: running }, i)), [null, "first", "first", "first"]);
   const firstDone = [shot({ image_status: "ready" }), ...running.slice(1)];
   assert.deepEqual([0, 1, 2, 3].map(i => talkShotQueue({ produce: produce("frames"), shots: firstDone }, i)), [null, null, null, null]);
@@ -308,4 +308,22 @@ test("不加配音：改画面说明不能空，最多 40 个字", () => {
 test("生成按钮旁边说明：按钮上的积分是上限，按实际用量结算", () => {
   assert.equal(QUOTE_NOTE, "按实际用量结算，多扣的会退回");
   assert.ok([...QUOTE_NOTE].length <= 16);
+});
+
+test("镜头卡片：人对镜头说话的片段默认静音，别的镜头照常有声", () => {
+  assert.equal(talkClipMuted("人物口播"), true);
+  for (const kind of ["手持特写", "手持展示", "细节特写", "使用场景", "", undefined, null]) assert.equal(talkClipMuted(kind), false);
+});
+
+test("创建页时长：口播带货写「约 25 秒」，别的功能照写", () => {
+  assert.equal(talkSecondsLabel({ about_seconds: true }, 25), "约 25 秒");
+  assert.equal(talkSecondsLabel({ about_seconds: false }, 30), "30 秒");
+  assert.equal(talkSecondsLabel({}, 30), "30 秒");
+});
+
+test("配音阶段第 1 镜已经在出首帧：第 1 镜不写「正在配音」", () => {
+  const running = [0, 1, 2, 3].map(i => shot({ id: String(i), image_status: "running" }));
+  const p = { produce: produce("voice"), shots: running };
+  assert.equal(talkShotStatus(running[0], "producing", talkShotQueue(p, 0)), "正在出首帧图");
+  assert.equal(talkShotStatus(running[1], "producing", talkShotQueue(p, 1)), "等第 1 镜的首帧图");
 });

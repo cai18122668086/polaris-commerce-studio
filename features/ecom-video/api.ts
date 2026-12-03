@@ -20,6 +20,8 @@ export type TalkCreateInput = {
   feature: string; images: File[]; name: string; points: string; price: string; seconds: number; voice: string;
   /** 穿搭上身的模特（female / male）；别的功能不传 */
   gender?: string;
+  /** 穿搭上身加不加配音（on / off，默认 on）；别的功能不传 */
+  narration?: string;
 };
 
 /* 新增字段的请求/返回在 openapi 重新生成前没有类型：这里按手写类型收发。 */
@@ -82,11 +84,15 @@ export function ecomVideoApi(workspaceId: string) {
       data.append("seconds", String(input.seconds));
       if (input.voice) data.append("voice", input.voice);
       if (input.gender) data.append("gender", input.gender);
+      if (input.narration) data.append("narration", input.narration);
       return asProject(unwrapApiResponse(await loose.POST(`${root}/talk/projects`, { params: { path }, cache: "no-store", signal: AbortSignal.timeout(120000), body: {}, bodySerializer: () => data })));
     },
     /** 改一句口播（≤60 字）。 */
     talkLine: async (id: string, index: number, text: string) =>
       asProject(unwrapApiResponse(await loose.PATCH(`${root}/projects/{project_id}/script/lines/{index}`, { ...line(id, index), body: { text } }))),
+    /** 不加配音的片子：改一条画面说明（≤40 字），这一镜的首帧跟着改。 */
+    talkAction: async (id: string, index: number, action: string) =>
+      asProject(unwrapApiResponse(await loose.PATCH(`${root}/projects/{project_id}/script/lines/{index}`, { ...line(id, index), body: { action } }))),
     /** 重写一版或换场景；返回的项目回到 planning。有镜头在生成时 409，重写超过 10 次时后端给中文提示。 */
     talkScript: async (id: string, change: TalkScriptChange) =>
       asProject(unwrapApiResponse(await loose.POST(`${root}/projects/{project_id}/script`, { ...project(id), body: { change } }))),

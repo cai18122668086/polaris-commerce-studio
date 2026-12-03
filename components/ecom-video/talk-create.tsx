@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ImagePlus, LoaderCircle, Square, Volume2, X } from "lucide-react";
 import type { EcomCatalog, EcomFeature, EcomProject, EcomVideoApi, EcomVoice } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
-import { acceptImages, genderName, TALK_GENDERS, TALK_NAME_MAX, TALK_POINTS_MAX, TALK_PRICE_MAX, talkCopy, talkMissing, voiceName, type TalkGender } from "@/features/ecom-video/rules";
+import { acceptImages, genderName, narrationName, TALK_GENDERS, TALK_NAME_MAX, TALK_NARRATIONS, TALK_POINTS_MAX, TALK_PRICE_MAX, TALK_SILENT_NOTE, TALK_SILENT_SECONDS, talkCopy, talkMissing, voiceName, type TalkGender, type TalkNarration } from "@/features/ecom-video/rules";
 import { mediaUrl } from "@/lib/api/base-url";
 import { Options, Pill } from "./create-box";
 import styles from "./ecom-video.module.css";
@@ -41,7 +41,7 @@ function VoiceList({ voices, value, onPick }: { voices: EcomVoice[]; value: stri
 }
 
 /** 电商视频功能的创作框（手持讲解、穿搭上身共用）：商品图、商品名、卖点、价格；选项只有时长和配音，
-    穿搭上身多一个「模特」。文案和输入提示按功能取（rules.ts 的 talkCopy）。 */
+    穿搭上身多一个「模特」和「配音：加 / 不加」（不加时不选音色）。文案和输入提示按功能取（rules.ts 的 talkCopy）。 */
 export function TalkCreate({ feature, catalog, api, onCreated }: { feature: EcomFeature; catalog: EcomCatalog; api: EcomVideoApi; onCreated: (project: EcomProject) => void }) {
   const maxImages = feature.max_images || MAX_IMAGES_FALLBACK;
   const voices = catalog.voices ?? [];
@@ -55,6 +55,8 @@ export function TalkCreate({ feature, catalog, api, onCreated }: { feature: Ecom
   const [seconds, setSeconds] = useState(lengths.includes(feature.default_seconds) ? feature.default_seconds : lengths[0]);
   const [voice, setVoice] = useState(voices[0]?.id ?? "");
   const [gender, setGender] = useState<TalkGender>(TALK_GENDERS[0]);
+  const [narration, setNarration] = useState<TalkNarration>(TALK_NARRATIONS[0]);
+  const silent = copy.narration && narration === "off";
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -72,7 +74,7 @@ export function TalkCreate({ feature, catalog, api, onCreated }: { feature: Ecom
     if (busy || missing) return;
     setBusy(true); setError("");
     try {
-      onCreated(await api.talkCreate({ feature: feature.id, images, name: name.trim(), points: points.trim(), price: price.trim(), seconds, voice, ...(copy.gender ? { gender } : {}) }));
+      onCreated(await api.talkCreate({ feature: feature.id, images, name: name.trim(), points: points.trim(), price: price.trim(), seconds, voice, ...(copy.gender ? { gender } : {}), ...(copy.narration ? { narration } : {}) }));
     } catch (reason) { setError(failureText(reason)); } finally { setBusy(false); }
   };
 
@@ -106,17 +108,20 @@ export function TalkCreate({ feature, catalog, api, onCreated }: { feature: Ecom
       </div>
       <footer className={styles.boxFoot}>
         <div className={styles.pills}>
-          {lengths.length > 1
-            ? <Pill label="时长" value={`${seconds} 秒`}>{close => <Options items={lengths} value={seconds} render={item => `${item} 秒`} onPick={item => { setSeconds(item); close(); }} />}</Pill>
-            : <span className={styles.pill} data-static><span>时长</span><b>{seconds} 秒</b></span>}
-          {voices.length > 0
-            ? <Pill label="配音" value={voiceName(voices, voice)}>{close => <VoiceList voices={voices} value={voice} onPick={id => { setVoice(id); close(); }} />}</Pill>
-            : <span className={styles.pill} data-static><span>配音</span><b>默认音色</b></span>}
+          {silent
+            ? <span className={styles.pill} data-static><span>时长</span><b>约 {TALK_SILENT_SECONDS} 秒</b></span>
+            : lengths.length > 1
+              ? <Pill label="时长" value={`${seconds} 秒`}>{close => <Options items={lengths} value={seconds} render={item => `${item} 秒`} onPick={item => { setSeconds(item); close(); }} />}</Pill>
+              : <span className={styles.pill} data-static><span>时长</span><b>{seconds} 秒</b></span>}
+          {copy.narration && <Pill label="配音" value={narrationName(narration)}>{close => <Options items={[...TALK_NARRATIONS]} value={narration} render={narrationName} onPick={item => { setNarration(item); close(); }} />}</Pill>}
+          {!silent && (voices.length > 0
+            ? <Pill label={copy.narration ? "音色" : "配音"} value={voiceName(voices, voice)}>{close => <VoiceList voices={voices} value={voice} onPick={id => { setVoice(id); close(); }} />}</Pill>
+            : <span className={styles.pill} data-static><span>{copy.narration ? "音色" : "配音"}</span><b>默认音色</b></span>)}
           {copy.gender && <Pill label="模特" value={genderName(gender)}>{close => <Options items={[...TALK_GENDERS]} value={gender} render={genderName} onPick={item => { setGender(item); close(); }} />}</Pill>}
         </div>
         <div className={styles.actions}>
           <button type="button" className={styles.primary} disabled={busy || Boolean(missing)} title={missing || undefined} onClick={() => void submit()}>
-            {busy ? <><LoaderCircle size={15} className={styles.spin} />正在提交</> : "写口播稿"}
+            {busy ? <><LoaderCircle size={15} className={styles.spin} />正在提交</> : silent ? "设计镜头" : "写口播稿"}
           </button>
         </div>
       </footer>
@@ -124,6 +129,6 @@ export function TalkCreate({ feature, catalog, api, onCreated }: { feature: Ecom
     {copy.imageHint && <p className={styles.createNote}>{copy.imageHint}</p>}
     {fileNote && <p className={styles.createNote} role="status">{fileNote}</p>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
-    <p className={styles.boxNote}>{copy.note}{missing && <span> · {missing}</span>}</p>
+    <p className={styles.boxNote}>{silent ? TALK_SILENT_NOTE : copy.note}{missing && <span> · {missing}</span>}</p>
   </section>;
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  fitNotice, genderName, lineBlock, pickFeature, quoteDetail, quoteLabel, rewriteBlock, scriptNotes, talkBusy, talkCopy, talkFailure, talkGroups, talkLength, talkMissing, TALK_GENDERS,
+  actionBlock, fitNotice, genderName, lineBlock, narrationName, QUOTE_NOTE, TALK_NARRATIONS, TALK_SILENT_NOTE, TALK_SILENT_SECONDS, talkSilent, pickFeature, quoteDetail, quoteLabel, rewriteBlock, scriptNotes, talkBusy, talkCopy, talkFailure, talkGroups, talkLength, talkMissing, TALK_GENDERS,
   talkShotQueue, talkShotStatus, talkSteps, talkView, talkWait, voiceName, MINUTE,
 } from "../features/ecom-video/rules.ts";
 
@@ -225,4 +225,46 @@ test("确认稿页：不太适合这个功能的提醒单独拿出来，其余�
   assert.equal(fitNotice([other]), "");
   assert.equal(fitNotice(undefined), "");
   assert.deepEqual(scriptNotes(null), []);
+});
+
+test("穿搭上身：配音可以选加或不加，默认加；手持讲解没有这个选项", () => {
+  assert.deepEqual([...TALK_NARRATIONS], ["on", "off"]);
+  assert.equal(narrationName(TALK_NARRATIONS[0]), "加");
+  assert.equal(narrationName("off"), "不加");
+  assert.equal(talkCopy("wear").narration, true);
+  assert.equal(talkCopy("handheld").narration, false);
+  assert.equal(talkCopy("koubo").narration, false);
+  assert.equal(TALK_SILENT_SECONDS, 22);
+  assert.match(TALK_SILENT_NOTE, /约 22 秒/);
+  assert.match(TALK_SILENT_NOTE, /没有口播和字幕/);
+});
+
+test("不加配音的项目：写稿中看设置，有稿子看稿子", () => {
+  assert.equal(talkSilent({ script: null, settings: { narration: false } }), true);
+  assert.equal(talkSilent({ script: null, settings: { narration: true } }), false);
+  assert.equal(talkSilent({ script: null, settings: {} }), false);
+  assert.equal(talkSilent({ script: script({ silent: true }), settings: {} }), true);
+  assert.equal(talkSilent({ script: script(), settings: { narration: false } }), false);
+});
+
+test("不加配音：进度只有首帧图、视频、合成三格；报价明细不列配音", () => {
+  const silent = script({ silent: true, chars: 0, lines: script().lines.map(item => ({ ...item, text: "" })) });
+  assert.deepEqual(talkSteps(project({ script: silent })).map(step => step.key), ["frames", "videos", "compose"]);
+  assert.deepEqual(talkSteps(project()).map(step => step.key), ["voice", "frames", "videos", "compose"]);
+  const ready = project({ script: silent, produce: produce("ready"), final_status: "ready",
+    shots: [shot({ image_status: "ready", video_status: "ready" })] });
+  assert.deepEqual(talkSteps(ready).map(step => step.state), ["done", "done", "done"]);
+  assert.equal(quoteDetail({ credits: 88, parts: { voice: 0, images: 40, videos: 48 } }), "首帧图 40 + 视频 48 积分；失败的部分自动退回");
+  assert.match(quoteDetail({ credits: 90, parts: { voice: 2, images: 40, videos: 48 } }), /^配音 2 \+ 首帧图 40/);
+});
+
+test("不加配音：改画面说明不能空，最多 40 个字", () => {
+  assert.equal(actionBlock("  "), "画面说明不能是空的");
+  assert.equal(actionBlock("手插进口袋再拿出来"), "");
+  assert.match(actionBlock("字".repeat(41)), /最多 40 个字，现在 41 个字/);
+});
+
+test("生成按钮旁边说明：按钮上的积分是上限，按实际用量结算", () => {
+  assert.equal(QUOTE_NOTE, "按实际用量结算，多扣的会退回");
+  assert.ok([...QUOTE_NOTE].length <= 16);
 });

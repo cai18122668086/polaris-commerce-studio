@@ -294,6 +294,8 @@ export type TalkCopy = {
   note: string;
   /** 创建页要不要「模特」选项（女 / 男） */
   gender: boolean;
+  /** 创建页要不要「配音：加 / 不加」选项 */
+  narration: boolean;
 };
 
 const HANDHELD_COPY: TalkCopy = {
@@ -305,6 +307,7 @@ const HANDHELD_COPY: TalkCopy = {
   missingImages: "先上传商品图",
   note: "系统先写一份口播稿，这一步不扣费；确认后再出片。竖屏，镜头数由系统定。",
   gender: false,
+  narration: false,
 };
 
 const TALK_COPY: Record<string, TalkCopy> = {
@@ -318,6 +321,7 @@ const TALK_COPY: Record<string, TalkCopy> = {
     missingImages: "先上传服装或鞋的图片",
     note: "系统先写一份口播稿，这一步不扣费；确认后再出片。竖屏，镜头数由系统定。模特是虚构的普通人形象。",
     gender: true,
+    narration: true,
   },
 };
 
@@ -327,6 +331,27 @@ export const talkCopy = (feature: string | null | undefined): TalkCopy => TALK_C
 export const TALK_GENDERS = ["female", "male"] as const;
 export type TalkGender = typeof TALK_GENDERS[number];
 export const genderName = (value: string) => value === "male" ? "男" : "女";
+
+/** 穿搭上身加不加配音：默认加。不加 = 不写口播、不配音、不带字幕，四个镜头固定时长，保留片段自带的环境声。 */
+export const TALK_NARRATIONS = ["on", "off"] as const;
+export type TalkNarration = typeof TALK_NARRATIONS[number];
+export const narrationName = (value: string) => value === "off" ? "不加" : "加";
+/** 不加配音的成片大约多长（后端：4 镜 × 5.5 秒） */
+export const TALK_SILENT_SECONDS = 22;
+export const TALK_SILENT_NOTE = `系统先设计镜头，这一步不扣费；确认后再出片。不加配音的成片约 ${TALK_SILENT_SECONDS} 秒，没有口播和字幕，保留现场的环境声。模特是虚构的普通人形象。`;
+export const TALK_ACTION_MAX = 40;
+
+/** 这个项目是不是不加配音：有稿子看稿子，写稿中看建项目时存的设置。 */
+export const talkSilent = (project: { script?: Pick<TalkScript, "silent"> | null; settings?: Record<string, unknown> | null }) =>
+  project.script ? Boolean(project.script.silent) : project.settings?.narration === false;
+
+/** 改一条画面说明能不能保存；空串表示可以。 */
+export function actionBlock(text: string) {
+  const size = [...text.trim()].length;
+  if (!size) return "画面说明不能是空的";
+  if (size > TALK_ACTION_MAX) return `一条最多 ${TALK_ACTION_MAX} 个字，现在 ${size} 个字`;
+  return "";
+}
 
 /** 口播稿的提醒里，「这件商品不太适合这个功能」那一条（后端认完品类后给的）；没有返回空串。 */
 const FIT_NOTE_HEAD = "这个功能适合";
@@ -423,12 +448,14 @@ export function talkSteps(project: TalkProject): TalkStep[] {
     : total > 0 && clips === total ? "done" : stage === "videos" || shots.some(item => item.video_status === "running" || item.video_status === "waiting") ? "doing" : "todo";
   const compose: TalkStep["state"] = project.final_status === "failed" || failed === "compose" ? "failed"
     : project.final_status === "running" || stage === "compose" ? "doing" : project.final_status === "ready" && (stage === "ready" || rank < 0) ? "done" : "todo";
-  return [
+  const steps: TalkStep[] = [
     { key: "voice", label: "配音", state: voice, value: voice === "done" ? "已配好" : voice === "doing" ? "配音中" : voice === "failed" ? "失败" : "—" },
     { key: "frames", label: "首帧图", state: frames, value: count(images) },
     { key: "videos", label: "视频", state: videos, value: count(clips) },
     { key: "compose", label: "合成", state: compose, value: compose === "done" ? "已合成" : compose === "doing" ? "合成中" : compose === "failed" ? "失败" : "—" },
   ];
+  // 不加配音的片子没有配音这一步
+  return project.script?.silent ? steps.slice(1) : steps;
 }
 
 export type TalkFailure = { step: TalkStepKey | "produce"; title: string; reason: string };
@@ -493,6 +520,9 @@ export function talkShotQueue(project: Pick<TalkProject, "produce" | "shots">, i
 export const quoteLabel = (quote: Pick<TalkQuote, "credits"> | null | undefined, verb = "生成视频") =>
   quote ? `${verb} · ${quote.credits} 积分` : verb;
 
-/** 报价明细（悬停提示）。 */
+/** 报价明细（悬停提示）。没有配音这一项时（不加配音的片子、配音已经配好）不列它。 */
 export const quoteDetail = (quote: TalkQuote | null | undefined) =>
-  quote ? `配音 ${quote.parts.voice} + 首帧图 ${quote.parts.images} + 视频 ${quote.parts.videos} 积分；失败的部分自动退回` : "";
+  quote ? `${quote.parts.voice > 0 ? `配音 ${quote.parts.voice} + ` : ""}首帧图 ${quote.parts.images} + 视频 ${quote.parts.videos} 积分；失败的部分自动退回` : "";
+
+/** 生成按钮旁边的一句话：按钮上的数是上限（每镜的秒数先按上限预扣，配音出来后按实际取档位）。 */
+export const QUOTE_NOTE = "按实际用量结算，多扣的会退回";

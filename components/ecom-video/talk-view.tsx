@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { CircleAlert, Download, LoaderCircle, RefreshCw } from "lucide-react";
 import type { EcomCatalog, EcomProject, EcomVideoApi, TalkQuote } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
-import { fitNotice, optionsWithCurrent, quoteDetail, quoteLabel, shotFailed, shotWorking, talkBusy, talkFailure, talkGroups, talkShotQueue, talkShotStatus, talkSteps, talkView, talkWait, voiceName, type TalkGroup, type TalkStepKey, type TalkView as TalkViewState } from "@/features/ecom-video/rules";
+import { fitNotice, optionsWithCurrent, quoteDetail, quoteLabel, shotFailed, shotWorking, talkBusy, talkFailure, talkGroups, talkShotQueue, talkShotStatus, talkSilent, talkSteps, talkView, talkWait, voiceName, type TalkGroup, type TalkStepKey, type TalkView as TalkViewState } from "@/features/ecom-video/rules";
 import { useWaitClock } from "@/features/ecom-video/wait-clock";
 import { ConfirmDock, SceneGroup, ScriptPanel } from "./talk-script";
 import styles from "./ecom-video.module.css";
@@ -94,8 +94,10 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
   const elapsedOf = useWaitClock(`talk:${project.id}`, view === "producing" ? ["produce"] : []);
   const elapsed = elapsedOf("produce", produce?.started_at);
 
-  const rewrite = () => { if (window.confirm("重写一版会替换现在的口播稿，改过的句子不保留。")) run("rewrite", () => api.talkScript(project.id, "rewrite")); };
-  const changeScene = () => { if (window.confirm("换一个场景，口播稿会按新场景重写，改过的句子不保留。")) run("scene", () => api.talkScript(project.id, "scene")); };
+  // 不加配音的片子（穿搭上身可选）：没有口播、配音和字幕，确认的是每镜的画面说明
+  const silent = talkSilent(project);
+  const rewrite = () => { if (window.confirm(silent ? "重新设计会替换现在的镜头设计，改过的画面说明不保留。" : "重写一版会替换现在的口播稿，改过的句子不保留。")) run("rewrite", () => api.talkScript(project.id, "rewrite")); };
+  const changeScene = () => { if (window.confirm(silent ? "换一个场景，镜头会按新场景重新设计，改过的画面说明不保留。" : "换一个场景，口播稿会按新场景重写，改过的句子不保留。")) run("scene", () => api.talkScript(project.id, "scene")); };
   const pickVoice = (id: string) => {
     if (!script || id === script.voice) return;
     if (view === "ready" && !window.confirm(`换成「${voiceName(voices, id)}」？会重新配音并重新合成，按配音计一次积分；镜头视频不重出。`)) return;
@@ -121,8 +123,9 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
         </section>
         {script && view !== "script_failed" && <>
           <SceneGroup script={script} editable={view === "confirm"} busy={Boolean(pending)} onChangeScene={changeScene} />
-          <ScriptPanel project={project} script={script} editable={view === "confirm"} onSaveLine={(index, text) => api.talkLine(project.id, index, text).then(setProject)} />
-          <section className={styles.group}>
+          <ScriptPanel project={project} script={script} editable={view === "confirm"} onSaveLine={(index, text) => api.talkLine(project.id, index, text).then(setProject)}
+            onSaveAction={(index, action) => api.talkAction(project.id, index, action).then(setProject)} />
+          {!silent && <section className={styles.group}>
             <h3>配音和字幕</h3>
             <div className={styles.row}><span>配音</span>
               <select value={script.voice} aria-label="配音" disabled={!settable} onChange={event => pickVoice(event.target.value)}>
@@ -134,7 +137,7 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
                 disabled={!settable} onClick={() => run("subtitles", () => api.talkSettings(project.id, { subtitles: !script.subtitles }))}><span /></button>
             </div>
             {view === "ready" && <p className={styles.hint}>换配音会重新配音并重新合成，按配音计一次积分，镜头视频不重出。开关字幕只重新合成，不扣积分。</p>}
-          </section>
+          </section>}
         </>}
       </div>
     </aside>
@@ -147,9 +150,9 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
           <li key={step.key} data-done={step.state === "done" || undefined}>{step.label}<b data-warn={step.state === "failed" || undefined}>{step.value}</b></li>)}</ol>}
       </div>
       <div className={styles.stage}>
-        {view === "writing" && <div className={styles.notice}><LoaderCircle size={20} className={styles.spin} /><div><strong>正在写口播稿</strong><p>通常不到一分钟，这一步不扣费。可以先离开，回来在「生成历史」里继续。</p></div></div>}
-        {view === "script_failed" && <div className={styles.notice} role="alert"><div><strong data-warn>口播稿没有写出来</strong><p>{project.plan_error || "这次没有拿到口播稿，可以重写一版。"}</p></div>
-          <button type="button" className={styles.secondary} disabled={Boolean(pending)} onClick={() => run("rewrite", () => api.talkScript(project.id, "rewrite"))}><RefreshCw size={14} />重写一版</button></div>}
+        {view === "writing" && <div className={styles.notice}><LoaderCircle size={20} className={styles.spin} /><div><strong>{silent ? "正在设计镜头" : "正在写口播稿"}</strong><p>通常不到一分钟，这一步不扣费。可以先离开，回来在「生成历史」里继续。</p></div></div>}
+        {view === "script_failed" && <div className={styles.notice} role="alert"><div><strong data-warn>{silent ? "镜头没有设计出来" : "口播稿没有写出来"}</strong><p>{project.plan_error || (silent ? "这次没有拿到镜头设计，可以重新设计。" : "这次没有拿到口播稿，可以重写一版。")}</p></div>
+          <button type="button" className={styles.secondary} disabled={Boolean(pending)} onClick={() => run("rewrite", () => api.talkScript(project.id, "rewrite"))}><RefreshCw size={14} />{silent ? "重新设计" : "重写一版"}</button></div>}
         {view === "confirm" && project.plan_error && <p className={styles.talkTip} role="status"><CircleAlert size={14} />{project.plan_error}</p>}
         {view === "ready" && produce?.error && <p className={styles.talkTip} role="status"><CircleAlert size={14} />{produce.error}</p>}
         {view === "confirm" && fit && <p className={styles.talkTip} role="status"><CircleAlert size={14} />{fit}</p>}
@@ -165,7 +168,7 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
         {script && project.final_file && (view === "ready" || view === "producing") && <div className={styles.talkFinal}>
           <div className={styles.mat}><video src={api.file(project.id, project.final_file)} controls playsInline preload="metadata" /></div>
           <div><strong>成片</strong>
-            <p>{view === "ready" ? `约 ${script.target_seconds} 秒 · 配音${script.subtitles ? "和字幕" : "，不带字幕"}` : "正在更新。这是上一版，新的做好后自动换上。"}</p></div>
+            <p>{view === "ready" ? (silent ? `约 ${script.target_seconds} 秒 · 不加配音，保留环境声` : `约 ${script.target_seconds} 秒 · 配音${script.subtitles ? "和字幕" : "，不带字幕"}`) : "正在更新。这是上一版，新的做好后自动换上。"}</p></div>
         </div>}
         {script && view !== "writing" && view !== "script_failed" && <div className={styles.board}>
           {groups.map(group => <ShotCard key={group.index} group={group} project={project} api={api} view={view} locked={Boolean(pending)}
@@ -176,7 +179,7 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
         onRewrite={rewrite} onProduce={() => run("produce", () => api.talkProduce(project.id))} onQuoteRetry={() => setQuoteTry(value => value + 1)} />}
       {view === "producing" && <div className={styles.dock}>
         {error && <p role="alert" className={styles.error} title={error}>{error}</p>}
-        <span className={styles.dockNote}><LoaderCircle size={14} className={styles.spin} />{doing ? DOING[doing.key] : "生成中"}，可以先离开</span>
+        <span className={styles.dockNote}><LoaderCircle size={14} className={styles.spin} />{doing ? (silent && doing.key === "compose" ? "正在合成" : DOING[doing.key]) : "生成中"}，可以先离开</span>
       </div>}
       {view === "ready" && project.final_file && <div className={styles.dock}>
         {error && <p role="alert" className={styles.error} title={error}>{error}</p>}

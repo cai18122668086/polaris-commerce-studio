@@ -158,6 +158,8 @@ export type TalkScript = {
   /** 音色 id */
   voice: string;
   subtitles: boolean;
+  /** 不加配音的片子（穿搭上身可选）：没有口播、配音和字幕，lines 里只有画面说明（action） */
+  silent?: boolean;
   warnings: string[];
   lines: TalkLine[];
   /** 「重写一版」「换场景」合计还能用几次（上限 10）；超限时接口返回 429 和中文提示 */

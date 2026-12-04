@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import {
   AtSign,
-  BellRing,
   CalendarDays,
   ChevronDown,
   Megaphone,
@@ -12,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 
+import { AuroraIcon } from "./aurora/aurora-icon";
 import { usePublicAnnouncements } from "@/features/announcements/api/announcements";
 import { errorMessage } from "@/lib/api/request";
 import { useBodyScrollLock } from "@/lib/hooks/use-body-scroll-lock";
@@ -63,7 +63,7 @@ export function AnnouncementBanner() {
         aria-haspopup="dialog"
         aria-expanded={open}
       >
-        <BellRing size={15} aria-hidden="true" />
+        <AuroraIcon name="bell" size={20} />
         <span>公告通知</span>
         {items.length > 0 && <i className="announcement-center__trigger-dot" aria-hidden="true" />}
         <ChevronDown className="announcement-center__trigger-chevron" size={13} aria-hidden="true" />

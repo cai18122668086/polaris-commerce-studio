@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, ChevronDown, Coins, Crown, Images, RefreshCw, UserRound } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Crown, Images, RefreshCw, UserRound } from "lucide-react";
+import { AuroraIcon } from "./aurora/aurora-icon";
 import { useWorkspace } from "@/features/workspaces/api/workspaces";
 import { authUserLabel, useCurrentAuthUser } from "@/features/auth/api/me";
 import { useCreditAccount } from "@/features/billing/api/credits";
@@ -29,17 +30,19 @@ export function AccountStatusMenu() {
   }, [open]);
   const plan = member.data?.plan_name;
   const pending = member.data?.next_plan_name;
+  const label = authUserLabel(user.data);
+  const avatarText = label === "个人中心" ? "我" : Array.from(label)[0].toUpperCase();
   const identity = plan ? `${plan}会员` : pending ? "会员待生效" : member.data?.membership_status === "expired" ? "会员已到期" : "创作账户";
   return <div ref={ref} className={styles.root}>
-    <button ref={trigger} type="button" className={styles.trigger} data-member={Boolean(plan) || undefined} aria-label={`账户与积分：${identity}${wallet.data ? `，可用 ${number(wallet.data.available_credits)} 积分` : ""}`} aria-expanded={open} aria-controls="polaris-account-summary" onClick={() => setOpen(value => !value)}>
-      <span className={styles.identity}>{plan ? <Crown size={14} /> : <UserRound size={14} />}<span>{identity}</span></span>
-      <span className={styles.balance}><Coins size={14} />{wallet.data ? <><b>{number(wallet.data.available_credits)}</b><span>积分</span></> : wallet.isError ? "待同步" : "同步中"}</span><ChevronDown size={12} />
+    <button ref={trigger} type="button" className="aurora-account" data-member={Boolean(plan) || undefined} aria-label={`账户与积分：${identity}${wallet.data ? `，可用 ${number(wallet.data.available_credits)} 积分` : ""}`} aria-expanded={open} aria-controls="polaris-account-summary" onClick={() => setOpen(value => !value)}>
+      <span className="aurora-badge aurora-account__credits"><AuroraIcon name="coin" size={18} />{wallet.data ? <><b>{number(wallet.data.available_credits)}</b><span className="aurora-hide-m">积分</span></> : wallet.isError ? "待同步" : "同步中"}</span>
+      <span className="aurora-avatar">{avatarText}{plan && <i aria-hidden="true"><AuroraIcon name="vip" size={12} /></i>}</span>
     </button>
-    {open && <section id="polaris-account-summary" className={styles.panel} aria-label="会员与积分摘要">
-      <div className={styles.memberCard}>
+    {open && <section id="polaris-account-summary" className={`${styles.panel} aurora-pop`} aria-label="会员与积分摘要">
+      <div className={`${styles.memberCard} aurora-pop__head`}>
         <div className={styles.heading}>
-          <span className={styles.memberIcon}>{plan ? <Crown size={21} /> : <UserRound size={21} />}</span>
-          <div><strong>{identity}</strong><small>{authUserLabel(user.data)}</small></div>
+          <span className={`${styles.memberIcon} aurora-pop__icon`}>{plan ? <Crown size={21} /> : <UserRound size={21} />}</span>
+          <div><strong>{identity}</strong><small>{label}</small></div>
           <span className={styles.status}>{plan ? "权益生效中" : pending ? "待生效" : "我的账户"}</span>
         </div>
         {plan && <p className={styles.validity}>{day(member.data?.ends_at)} 到期</p>}
@@ -52,7 +55,7 @@ export function AccountStatusMenu() {
           <div><dt>任务预留</dt><dd>{number(wallet.data.reserved_credits)}</dd></div>
         </dl> : <button className={styles.retry} onClick={() => void wallet.refetch()}><RefreshCw size={14} />{wallet.isError ? "积分同步失败，重试" : "正在同步积分"}</button>}
         {member.isError && <button className={styles.retry} onClick={() => void member.refetch()}><RefreshCw size={14} />会员信息同步失败，重试</button>}
-        <div className={styles.primaryActions} onClick={() => setOpen(false)}>
+        <div className={`${styles.primaryActions} aurora-pop__actions`} onClick={() => setOpen(false)}>
           <Link href="/account#membership">{plan ? "管理会员" : "开通会员"}<ArrowUpRight size={14} /></Link>
           <Link href="/account#credits">积分明细</Link>
         </div>

@@ -265,6 +265,10 @@
   .idea { display: none; }
   .features { display: flex; margin-right: -16px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
   .feature { min-width: 78%; scroll-snap-align: start; }
+  /* 手机上卡片窄：「热门」贴到图片右上角，说明最多 3 行，不压到箭头 */
+  .hot { position: absolute; z-index: 2; top: 24px; right: 24px; margin: 0; background: rgb(0 0 0 / 55%); }
+  .featurePhoto { width: 40%; }
+  .feature > span:not([class]) { display: -webkit-box; max-width: 54%; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
   .tools { grid-template-columns: repeat(4, 1fr); gap: 8px; }
   .tool { flex-direction: column; gap: 6px; padding: 12px 4px; text-align: center; }
   .tool small { display: none; }

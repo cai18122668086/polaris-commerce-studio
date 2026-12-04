@@ -79,6 +79,8 @@ import {
 } from "@/lib/jobs/presentation";
 import styles from "./account-center.module.css";
 import { withBasePath } from "@/lib/base-path";
+import { brandImage } from "@/lib/brand-images";
+import { AuroraIcon } from "@/components/aurora/aurora-icon";
 
 type Page =
   | "overview"
@@ -363,7 +365,7 @@ function AccountCenter({ workspaceId }: { workspaceId: string }) {
               极光商绘<small>POLARIS STUDIO</small>
             </span>
           </Link>
-          <div className="topbar-right"><RewardsNavigation /><Link className="account-button" href="/jobs">任务中心</Link><AccountStatusMenu />
+          <div className="topbar-right"><RewardsNavigation /><Link className="account-button aurora-task-link" href="/jobs"><AuroraIcon name="list" size={18} />任务中心</Link><AccountStatusMenu />
             {process.env.NODE_ENV !== "production" && (
               <span className="local-badge">
                 <span />
@@ -527,12 +529,7 @@ function Overview({
           </div>
         </div>
         <div className="hero-art" aria-hidden="true">
-          <span className="orbit one" />
-          <span className="orbit two" />
-          <span className="hero-star">✦</span>
-          <span className="tiny-star a">✦</span>
-          <span className="tiny-star b">✦</span>
-          <span className="hero-tag">让它出彩。</span>
+          <img src={brandImage("kv-glass2")} alt="" />
         </div>
       </section>
       <section className="stats-grid">

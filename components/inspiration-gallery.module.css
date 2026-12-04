@@ -350,6 +350,16 @@
 :global(html.theme-plaster) .hero{background:radial-gradient(40% 70% at 80% 30%,rgb(240 122 43 / 6%),transparent 70%),transparent}
 :global(html.theme-plaster) .composerControls .repositoryButton{color:#1a1a19;border-color:rgb(30 28 24 / 14%)}
 
+/* 墨夜极光（html.theme-aurora）手调：首屏去掉淡紫光斑和白底，露出页面浅灰底；输入框按 DESIGN.md 的白色大圆角卡；素材库按钮改成浅灰胶囊（生成器会把它映成白底白字） */
+:global(html.theme-aurora) .page{background:transparent}
+:global(html.theme-aurora) .hero{min-height:0;background:transparent}
+:global(html.theme-aurora) .hero::after{display:none}
+:global(html.theme-aurora) .heroTitle h1{font-weight:700;letter-spacing:0}
+:global(html.theme-aurora) .command{border:0;border-radius:24px;background:#fff;box-shadow:0 2px 6px rgb(15 25 40 / 4%),0 16px 40px -20px rgb(15 25 40 / 18%)}
+:global(html.theme-aurora) .composerControls{border-top-color:#eceef2}
+:global(html.theme-aurora) .composerControls .repositoryButton{border:0;border-radius:999px;background:#eceef2;color:#14161c;font-size:13px;font-weight:600;padding:8px 14px}
+:global(html.theme-aurora) .composerControls .repositoryButton:hover{background:#e2e5ea}
+
 /* ember-dark:start — 由 scripts/ember-dark-gen.py 生成，请勿手改 */
 :global(.theme-ember) .page{background:rgb(255 250 244 / 0.025)}
 :global(.theme-ember) .composerControls .repositoryButton{background:rgb(255 250 244 / 0.04);border-radius:999px}

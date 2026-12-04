@@ -13,8 +13,9 @@ import type { RefObject } from "react";
 import {
   ChevronDown,
   Menu,
-  PanelRightOpen,
 } from "lucide-react";
+import { AuroraIcon } from "./aurora/aurora-icon";
+import { WELCOME_CREDITS } from "@/lib/pricing-catalog";
 import { useCreationSummary } from "@/features/jobs/api/creation-summary";
 import { AccountStatusMenu } from "./account-status-menu";
 import { useWorkspace } from "@/features/workspaces/api/workspaces";
@@ -190,12 +191,13 @@ export function TopNavigation({
           pathname={pathname}
         />
         <div className="top-nav__actions">
+          {!workspace && publicGrowth.data?.welcome_enabled && <Link href="/auth/register" className="aurora-badge"><AuroraIcon name="gift" size={18} /><span className="aurora-hide-m">新人</span>送 {WELCOME_CREDITS} 积分</Link>}
           <RewardsNavigation />
           <AnnouncementBanner />
           <button ref={taskTriggerRef} className={`task-trigger ${taskStateClass}`} onClick={() => workspace ? onOpenTasks() : window.location.assign(loginHref("/jobs"))} aria-label={taskAriaLabel} aria-controls="task-drawer" aria-expanded={taskOpen} aria-haspopup="dialog">
-            <PanelRightOpen size={18} /><span>{taskLabel}</span>{activeCount || errorCount ? <i>{activeCount || errorCount}</i> : null}
+            <AuroraIcon name="list" size={18} /><span>{taskLabel}</span>{activeCount || errorCount ? <i>{activeCount || errorCount}</i> : null}
           </button>
-          {workspace ? <AccountStatusMenu /> : <Link href={loginHref(pathname)} className="user-menu">登录 / 注册</Link>}
+          {workspace ? <AccountStatusMenu /> : <Link href={loginHref(pathname)} className="user-menu">登录<span className="aurora-hide-m"> / 注册</span></Link>}
         </div>
       </div>
     </header>

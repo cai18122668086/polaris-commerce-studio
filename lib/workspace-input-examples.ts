@@ -1,15 +1,16 @@
 import type { ProductImagePreset } from "./feature-registry";
 import { withBasePath } from "./base-path";
+import { brandImage } from "./brand-images";
 
 export const PRODUCT_INPUT_EXAMPLES: Record<ProductImagePreset, { product: string; reference?: string }> = {
-  change_background: { product: withBasePath("/images/cases/platform-v3/02-headphones-messy.png") },
-  change_scene: { product: withBasePath("/images/homepage-features/native-v2-webp/02-input-desktop.webp") },
-  change_color: { product: withBasePath("/images/cases/platform-v3/01-bag-white.png") },
-  change_model: { product: withBasePath("/images/cases/platform-v2/04-model.png") },
-  try_on: { product: withBasePath("/images/cases/platform-v2/03-cardigan.png"), reference: withBasePath("/images/cases/platform-v2/04-model.png") },
-  scene_main: { product: withBasePath("/images/cases/platform-v3/01-bag-white.png") },
-  white_background: { product: withBasePath("/images/homepage-features/native-v2-webp/02-input-desktop.webp") },
-  model_image: { product: withBasePath("/images/cases/platform-v2/03-cardigan.png") },
+  change_background: { product: brandImage("hp-before") },
+  change_scene: { product: brandImage("n-serum2") },
+  change_color: { product: brandImage("n-bag-white") },
+  change_model: { product: brandImage("n-model2") },
+  try_on: { product: brandImage("n-knit-flat"), reference: brandImage("n-model") },
+  scene_main: { product: brandImage("n-bag-white") },
+  white_background: { product: brandImage("hp-before") },
+  model_image: { product: brandImage("n-knit-flat") },
 };
 
 /** Existing site illustrations, retained as illustrations rather than new platform-run evidence. */

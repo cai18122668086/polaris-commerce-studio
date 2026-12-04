@@ -237,8 +237,8 @@ export function freePlanText(plan: EcomFreePlan | null | undefined, model: EcomV
   if (!count) return "";
   const from = plan.source === "timeline" ? "按提示词里的时间线，" : "";
   const head = count > 1
-    ? `${from}将分 ${count} 段生成，共 ${plan.total_seconds} 秒，约 ${plan.credits} 积分（${model?.label ?? "所选模型"}一段最长 ${plan.max_clip} 秒，出好后自动拼成一条）。`
-    : `${from}一段，${plan.total_seconds} 秒，约 ${plan.credits} 积分。`;
+    ? `${from}将分 ${count} 段生成，共 ${plan.total_seconds} 秒，约 ${plan.credits} 积分（${model?.label ?? "所选模型"}一段最长 ${plan.max_clip} 秒，每段按上限出，出好后自动拼成一条）。`
+    : `${from}整段生成，共 ${plan.total_seconds} 秒，约 ${plan.credits} 积分。`;
   const uses = plan.inputs === "refs"
     ? `${images} 张图都作为参考图直接交给模型（提示词里可以叫它们图片1、图片2…）。`
     : plan.inputs === "frame" && plan.frames > 0

@@ -845,6 +845,17 @@ def default_video() -> ModelSpec | None:
     return None
 
 
+def default_for(kind: str, mock: bool = False) -> ModelSpec | None:
+    """The default model of this kind: video = ``default_video``; the others =
+    the first enabled one in table order. Never a 「即将上线」 one."""
+    if kind == "video":
+        return default_video()
+    for spec in MODELS:
+        if spec.kind == kind and is_enabled(spec, mock) and is_available(spec):
+            return spec
+    return None
+
+
 class CatalogError(Exception):
     """A request the chosen model cannot serve; becomes a 400 at the route."""
 

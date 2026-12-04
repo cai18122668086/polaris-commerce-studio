@@ -242,7 +242,7 @@ def line_fields(line: dict[str, Any], shot: dict[str, Any]) -> dict[str, Any]:
 def shot_fields(shot: dict[str, Any]) -> dict[str, Any]:
     """存进稿子的一镜多带的统一字段（有才带）。"""
     extra: dict[str, Any] = {}
-    for key in ("op", "state", "role"):
+    for key in ("op", "state", "role", "check"):
         value = str(shot.get(key) or "").strip()
         if value:
             extra[key] = value

@@ -4,10 +4,12 @@
 一个视频模型一次只能出有限的秒数（登记表里这个型号最长的一档），用户要的更长时，
 这里把它拆成几段，每段各出一条，最后用现有的成片合成拼起来。
 
-* 提示词里写了时间线（「0-5s：…」「5-10秒：…」「00:10-00:15 …」），按时间线拆：
-  每个节拍一段，节拍比模型上限还长的再均分；时间线外的文字（写在第一个节拍前面的
-  画风、人物描述等）是全局设定，每段都带上。
-* 没写时间线、但选了更长的总时长：均分成几段，每段都用整段描述。
+* 每段都按这个型号的单段上限出，段数取最少
+  （单段上限 10 秒的型号：28 秒 = 10 + 10 + 8）。
+* 提示词里写了时间线（「0-5s：…」「5-10秒：…」「00:10-00:15 …」），
+  相邻节拍合并进同一段，只在节拍边界切；一段里保留这几拍的原文和各自的秒数。单个节拍比上限还长的再切开。
+  时间线外的文字（写在第一个节拍前面的画风、人物描述等）是全局设定，每段都带上。
+* 没写时间线、但选了更长的总时长：前面每段取上限，剩下的给最后一段，每段都用整段描述。
 * 只要一段（总时长不超过模型上限）：和原来一样，提示词原样交给模型。
 
 拆段只看登记表（``gen_catalog``）里这个型号的可选时长，不写死任何秒数。
@@ -53,6 +55,7 @@ class Segment:
     seconds: int  # 实际提交给模型的秒数（登记表里的一档）
     action: str  # 这一段的画面（用户原文）
     part: tuple[int, int] = (1, 1)  # 一个节拍被拆成几部分时：第几部分 / 共几部分
+    first: str = ""  # 这一段开头那个节拍的画面（出首帧用）；没有时间线时为空
 
 
 @dataclass(frozen=True)
@@ -149,27 +152,76 @@ def _fit(spec: ModelSpec, length: float) -> int:
     return found if found is not None else max(spec.seconds)
 
 
-def split_seconds(spec: ModelSpec, length: float) -> list[int]:
-    """把一段长度分成最少的几段，每段取登记表里的一档，合计尽量贴近 ``length``。"""
-    count = max(1, math.ceil(length / max_clip(spec) - 1e-9))
-    pieces: list[int] = []
-    left = length
-    for index in range(count):
-        share = left / (count - index)
-        seconds = (
-            gen_catalog.nearest_seconds(spec, share)
-            if spec.seconds
-            else int(spec.default_seconds or 5)
-        )
-        pieces.append(seconds)
-        left -= seconds
+def split_seconds(spec: ModelSpec, length: float) -> list[float]:
+    """把一段长度切成最少的几段：前面每段都取这个模型的单段上限，剩下的给最后一段。
+
+    最后一段比登记表最短的一档还短时，从前一段匀一点过来（28 秒 → 10 + 10 + 8，
+    21 秒 → 10 + 8 + 3 而不是 10 + 10 + 1）。返回的是每段想要的长度，提交时再取档。
+    """
+    limit = max_clip(spec)
+    count = max(1, math.ceil(length / limit - 1e-9))
+    pieces = [float(limit)] * (count - 1) + [length - limit * (count - 1)]
+    low = min(spec.seconds) if spec.seconds else 1
+    if count > 1 and pieces[-1] < low:
+        lack = low - pieces[-1]
+        pieces[-2] -= lack
+        pieces[-1] = float(low)
     return pieces
+
+
+def _groups(beats: list[Beat], limit: int) -> list[tuple[list[Beat], tuple[int, int]]]:
+    """相邻节拍合并进同一段（一段不超过模型上限），段数最少；只在节拍边界切。
+
+    单个节拍就比上限还长的，自己切成几部分（前面每部分取上限），最后剩下的那部分
+    还能和后面的节拍合进同一段。
+    """
+    groups: list[tuple[list[Beat], tuple[int, int]]] = []
+    current: list[Beat] = []
+    part = (1, 1)
+
+    def flush() -> None:
+        nonlocal current
+        if current:
+            groups.append((current, part))
+            current = []
+
+    for beat in beats:
+        length = beat.end - beat.start
+        if length > limit + 1e-9:
+            flush()
+            pieces = [float(limit)] * (math.ceil(length / limit - 1e-9) - 1)
+            pieces.append(length - sum(pieces))
+            start = beat.start
+            for index, piece in enumerate(pieces):
+                part = (index + 1, len(pieces))
+                current = [Beat(start, start + piece, beat.text)]
+                start += piece
+                if index < len(pieces) - 1:
+                    flush()
+            continue
+        if current and beat.end - current[0].start > limit + 1e-9:
+            flush()
+        if not current:
+            part = (1, 1)
+        current.append(beat)
+    flush()
+    return groups
+
+
+def _action(beats: list[Beat], start: float) -> str:
+    """一段的画面：一个节拍就是原文；几个节拍按段内秒数逐条列出，各自保留原文。"""
+    if len(beats) == 1:
+        return beats[0].text
+    return "\n".join(
+        f"{_clock(beat.start - start)}–{_clock(beat.end - start)} 秒：{beat.text}"
+        for beat in beats
+    )
 
 
 def plan(
     spec: ModelSpec, text: str, total_seconds: int = 0, clip_seconds: int = 0
 ) -> FreePlan:
-    """把一段描述按模型上限拆成几段。
+    """把一段描述按模型单段上限拆成最少的几段。
 
     ``total_seconds``：页面上选的总时长（0 = 没选，按时间线或单段）。
     ``clip_seconds``：老调用方的单段时长（只要一段时用它，行为和原来一样）。
@@ -183,33 +235,26 @@ def plan(
         if wanted <= limit:
             seconds = _fit(spec, wanted)
             return FreePlan(
-                [Segment(0, 0, wanted, seconds, text.strip())],
+                [Segment(0, 0, wanted, seconds, text.strip(), first=beats[0].text)],
                 "",
                 "single",
                 wanted,
                 limit,
             )
         segments: list[Segment] = []
-        for beat in beats:
-            length = beat.end - beat.start
-            if length <= limit:
-                pieces = [_fit(spec, length)]
-            else:
-                pieces = split_seconds(spec, length)
-            start = beat.start
-            for part, seconds in enumerate(pieces):
-                stop = min(beat.end, start + seconds)
-                segments.append(
-                    Segment(
-                        len(segments),
-                        start,
-                        stop,
-                        seconds,
-                        beat.text,
-                        (part + 1, len(pieces)),
-                    )
+        for group, part in _groups(beats, limit):
+            start, stop = group[0].start, group[-1].end
+            segments.append(
+                Segment(
+                    len(segments),
+                    start,
+                    stop,
+                    _fit(spec, stop - start),
+                    _action(group, start),
+                    part,
+                    first=group[0].text,
                 )
-                start = stop
+            )
         if len(segments) > MAX_SEGMENTS:
             raise ValueError(
                 f"时间线拆出来有 {len(segments)} 段，超过 {MAX_SEGMENTS} 段的上限；"
@@ -218,7 +263,7 @@ def plan(
         if sum(item.seconds for item in segments) > wanted + 0.5:
             notes.append(
                 f"{spec.label} 只能出 {'、'.join(str(s) for s in spec.seconds)} 秒，"
-                "有的节拍按最接近且不短于它的一档出。"
+                "有的段按最接近且不短于它的一档出。"
             )
         return FreePlan(segments, lead, "timeline", wanted, limit, notes)
     wanted = float(total_seconds or clip_seconds or spec.default_seconds or 5)
@@ -235,16 +280,22 @@ def plan(
         )
     segments = []
     start = 0.0
-    for index, seconds in enumerate(split_seconds(spec, wanted)):
-        segments.append(Segment(index, start, start + seconds, seconds, text.strip()))
-        start += seconds
+    for index, piece in enumerate(split_seconds(spec, wanted)):
+        seconds = _fit(spec, piece)
+        segments.append(Segment(index, start, start + piece, seconds, text.strip()))
+        start += piece
     if len(segments) > MAX_SEGMENTS:
         raise ValueError(f"最多拆成 {MAX_SEGMENTS} 段，请缩短总时长。")
+    if sum(item.seconds for item in segments) > wanted + 0.5:
+        notes.append(
+            f"{spec.label} 只能出 {'、'.join(str(s) for s in spec.seconds)} 秒，"
+            "最后一段按最接近且不短于它的一档出。"
+        )
     return FreePlan(segments, "", "total", wanted, limit, notes)
 
 
 def _clock(value: float) -> str:
-    return f"{value:g}"
+    return f"{round(value, 2):g}"
 
 
 def video_prompt(plan_: FreePlan, segment: Segment) -> str:
@@ -265,17 +316,28 @@ def video_prompt(plan_: FreePlan, segment: Segment) -> str:
             f"本段是同一个节拍的第 {segment.part[0]}/{segment.part[1]} 部分，"
             "动作接着往下做。"
         )
-    body = f"本段画面：{segment.action}" if segment.action else ""
+    several = "\n" in segment.action
+    body = (
+        f"本段画面（秒数从本段开头算）：\n{segment.action}"
+        if several
+        else f"本段画面：{segment.action}"
+        if segment.action
+        else ""
+    )
     head = f"整体设定：{plan_.global_text}\n" if plan_.global_text else ""
     return f"{head}{where}\n{body}".strip()
 
 
 def frame_prompt(plan_: FreePlan, segment: Segment) -> str:
-    """出这一段首帧图的提示词（用户原文 + 「这是第一帧」的技术说明）。"""
+    """出这一段首帧图的提示词（用户原文 + 「这是第一帧」的技术说明）。
+
+    一段里有几个节拍时，首帧只画第一个节拍开头的样子。
+    """
+    opening = segment.first or segment.action
     if not plan_.split:
         return f"画面是这条视频的第一帧：{segment.action}"
     head = f"整体设定：{plan_.global_text}\n" if plan_.global_text else ""
     return (
         f"{head}画面是这条视频第 {segment.index + 1}/{len(plan_.segments)} 段的第一帧，"
-        f"本段画面：{segment.action}"
+        f"本段开头的画面：{opening}"
     )

@@ -2022,6 +2022,10 @@ def _run_compose(
             script = retimed_script(script, retimed)
         specs = [dict(spec) for spec in script.get("shots") or []]
         kept = [i for i in range(len(specs)) if i not in skipped]
+        for position in skipped:
+            # 跳过的镜头没进成片：上一次合成留下的用量清掉
+            for key in ("used", "trim", "stretch", "lip"):
+                specs[position].pop(key, None)
         for position, detail in zip(kept, composed.clips, strict=False):
             spec = specs[position]
             spec.update(

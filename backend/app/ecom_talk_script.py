@@ -1150,6 +1150,7 @@ def write_script(
     known: dict[str, Any] | None = None,
     feature: str | None = None,
     options: dict[str, Any] | None = None,
+    refs: dict[str, list[Path]] | None = None,
 ) -> dict[str, Any]:
     """Write one script. Raises ``EcomVideoError`` with a Chinese reason on failure.
 
@@ -1158,7 +1159,9 @@ def write_script(
     combo seed). ``known``: category / dense_text from an earlier run, so a
     rewrite does not pay for another vision call. ``feature``: 功能 id，决定用哪
     套规则（``ecom_talk_features``；默认手持讲解）。``options``: 项目的设置，
-    规则从里面取自己要的（穿搭上身的模特性别）。
+    规则从里面取自己要的（穿搭上身的模特性别）。``refs``：用户另外给的参考图
+    （穿搭上身的模特照、场景照，``ecom_talk_features.refs_of``），规则的 ``look``
+    先看一遍再写。
     """
     from . import ecom_talk_features as features  # 延迟导入：规则表依赖本模块
 
@@ -1170,6 +1173,8 @@ def write_script(
         "product": product,
         "target": target,
     }
+    if rules.look is not None and refs:
+        found.update(rules.look(settings, found, refs))
     category, dense = str(found["category"]), bool(found["dense_text"])
     guides = rules.guides()
     general = rules.general_combo(library)
@@ -1461,6 +1466,7 @@ def run_script(
             for name in (project.files or {}).get("product_images", [])
         ]
         rules = features.of(options)
+        refs = features.refs_of(project.files, directory)
         recent = recent_scripts(
             session, project.workspace_id, project_id, feature=rules.id
         )
@@ -1484,6 +1490,7 @@ def run_script(
             known=known,
             feature=rules.id,
             options=options,
+            refs=refs,
         )
     except EcomVideoError as exc:
         error = exc.message

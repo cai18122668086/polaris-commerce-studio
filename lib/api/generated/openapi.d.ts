@@ -2146,6 +2146,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/talk/image-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Image Roles
+         * @description 创建页（收人物照、场景照的功能）：看一眼放进来的图，每张是商品、人物还是
+         *     场景（不扣积分、不落库）。页面把结果显示出来，用户可以改；模拟通道下都按商品。
+         */
+        post: operations["image_roles_api_v1_ecom_video_workspaces__workspace_id__talk_image_roles_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ecom-video/workspaces/{workspace_id}/talk/projects": {
         parameters: {
             query?: never;
@@ -2160,6 +2181,10 @@ export interface paths {
          * @description 建项目并开始写口播稿（不扣积分）。``feature`` 决定用哪套规则；``gender``
          *     （模特的性别，默认女）和 ``narration``（``on`` 加配音，默认；``off`` 不加）
          *     只有穿搭上身用，手持讲解忽略它们。
+         *
+         *     ``roles``（只有登记了参考图规则的功能收，现在是穿搭上身；见 ``ecom_talk_refs``）：
+         *     逗号分隔，和 ``images`` 一一对应，``product`` 商品图、``person`` 人物（模特）照
+         *     （最多 1 张）、``scene`` 场景照（最多 1 张）。不传 = 全是商品图（和原来一样）。
          */
         post: operations["create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post"];
         delete?: never;
@@ -7340,6 +7365,11 @@ export interface components {
              */
             price: string;
             /**
+             * Roles
+             * @default
+             */
+            roles: string;
+            /**
              * Seconds
              * @default 0
              */
@@ -7349,6 +7379,11 @@ export interface components {
              * @default
              */
             voice: string;
+        };
+        /** Body_image_roles_api_v1_ecom_video_workspaces__workspace_id__talk_image_roles_post */
+        Body_image_roles_api_v1_ecom_video_workspaces__workspace_id__talk_image_roles_post: {
+            /** Images */
+            images: string[];
         };
         /** Body_upload_asset_api_v1_gen_workspaces__workspace_id__assets_post */
         Body_upload_asset_api_v1_gen_workspaces__workspace_id__assets_post: {
@@ -8836,6 +8871,11 @@ export interface components {
             /** Start */
             start: number;
         };
+        /** EcomTalkImageRoles */
+        EcomTalkImageRoles: {
+            /** Roles */
+            roles: ("product" | "person" | "scene")[];
+        };
         /** EcomTalkLine */
         EcomTalkLine: {
             /** Action */
@@ -9215,6 +9255,11 @@ export interface components {
              * @default []
              */
             notes: string[];
+            /**
+             * Person Images
+             * @default []
+             */
+            person_images: string[];
             /** Plan Error */
             plan_error: string | null;
             /** Plan Status */
@@ -9235,6 +9280,11 @@ export interface components {
              * @default
              */
             scenario_title: string;
+            /**
+             * Scene Images
+             * @default []
+             */
+            scene_images: string[];
             script?: components["schemas"]["EcomTalkScript"] | null;
             /** Settings */
             settings: {
@@ -19447,6 +19497,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RefProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    image_roles_api_v1_ecom_video_workspaces__workspace_id__talk_image_roles_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_image_roles_api_v1_ecom_video_workspaces__workspace_id__talk_image_roles_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EcomTalkImageRoles"];
                 };
             };
             /** @description Validation Error */

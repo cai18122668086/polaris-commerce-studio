@@ -4,11 +4,12 @@ import { useEffect, useState } from "react";
 import { ChevronDown, CircleAlert, Download, LoaderCircle, RefreshCw } from "lucide-react";
 import type { EcomCatalog, EcomProject, EcomVideoApi, TalkQuote } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
-import { QUEUED_LABEL, redoConfirm, fitNotice, quoteDetail, quoteLabel, shotFailed, shotWorking, talkBusy, talkClipMuted, talkFailure, talkGroups, talkShotNote, talkShotQueue, talkShotStatus, talkSilent, talkSteps, talkView, talkWait, voiceName, type TalkGroup, type TalkStepKey, type TalkView as TalkViewState } from "@/features/ecom-video/rules";
+import { QUEUED_LABEL, redoConfirm, fitNotice, quoteDetail, quoteLabel, shotFailed, shotWorking, talkBusy, talkClipMuted, talkFailure, talkGroups, talkShotNote, talkShotQueue, talkShotStatus, talkSilent, talkSteps, talkCopy, talkView, talkWait, voiceName, type TalkGroup, type TalkStepKey, type TalkView as TalkViewState } from "@/features/ecom-video/rules";
 import { useWaitClock } from "@/features/ecom-video/wait-clock";
 import { ConfirmDock, SceneGroup, ScriptPanel } from "./talk-script";
 import { useVoiceChoice } from "./voice-choice";
 import styles from "./ecom-video.module.css";
+import own from "./ref-slots.module.css";
 
 const pad = (value: number) => String(value).padStart(2, "0");
 const DOING: Record<TalkStepKey, string> = { voice: "正在配音", frames: "正在出首帧图", videos: "正在出视频", compose: "正在合成配音和字幕" };
@@ -115,6 +116,7 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
   const groups = script ? talkGroups(script.lines, shots) : [];
   const name = String(project.product.name ?? "");
   const price = String(project.product.price ?? "");
+  const refName = (role: "person" | "scene") => talkCopy(project.feature).refs?.[role] ?? (role === "person" ? "人物" : "场景");
 
   return <>
     <aside className={styles.rail}>
@@ -123,7 +125,11 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
           <h3>商品</h3>
           <div className={styles.thumbs}>{project.product_images.map((file, index) => <figure key={file}>
             <img src={api.file(project.id, file)} alt={`商品图 ${index + 1}`} />
-          </figure>)}</div>
+          </figure>)}
+          {/* 用户另外给的人物照、场景照（可选，refs.ts） */}
+          {([["person", project.person_images], ["scene", project.scene_images]] as const).flatMap(([role, files]) => (files ?? []).map(file => <figure key={file}>
+            <img src={api.file(project.id, file)} alt={refName(role)} /><figcaption className={own.thumbTag}>{refName(role)}</figcaption>
+          </figure>))}</div>
           {(name || price) && <p className={styles.readout}>{[name, price ? `价格 ${price}` : ""].filter(Boolean).join("\n")}</p>}
         </section>
         {script && view !== "script_failed" && <>

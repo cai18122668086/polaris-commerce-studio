@@ -1536,6 +1536,18 @@ def _run_frame(
             references = [*products[:2], directory / str(anchor.image_file)]
         else:
             prompt, references = base, products[:3]
+        refs = features_table.refs_of(project.files, directory)
+        if rules.frame_refs is not None and refs:
+            # 用户另外给了模特 / 场景照（穿搭上身）：每镜都带上，提示词前面写清每张
+            # 参考图是什么；另一个镜头的首帧照样带
+            peer = (
+                directory / str(anchor.image_file)
+                if anchor is not None
+                and anchor.image_status == "ready"
+                and anchor.image_file
+                else None
+            )
+            prompt, references = rules.frame_refs(base, products, refs, peer)
         script = script_of(project)
         position = next(
             (index for index, other in enumerate(ordered) if other.id == shot.id), 0

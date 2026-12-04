@@ -2701,6 +2701,12 @@
             "title": "Price",
             "type": "string"
           },
+          "roles": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Roles",
+            "type": "string"
+          },
           "seconds": {
             "default": 0,
             "maximum": 120.0,
@@ -2721,6 +2727,24 @@
           "points"
         ],
         "title": "Body_create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post",
+        "type": "object"
+      },
+      "Body_image_roles_api_v1_ecom_video_workspaces__workspace_id__talk_image_roles_post": {
+        "properties": {
+          "images": {
+            "items": {
+              "contentMediaType": "application/octet-stream",
+              "format": "binary",
+              "type": "string"
+            },
+            "title": "Images",
+            "type": "array"
+          }
+        },
+        "required": [
+          "images"
+        ],
+        "title": "Body_image_roles_api_v1_ecom_video_workspaces__workspace_id__talk_image_roles_post",
         "type": "object"
       },
       "Body_upload_asset_api_v1_gen_workspaces__workspace_id__assets_post": {
@@ -6642,6 +6666,28 @@
         "title": "EcomFreeSegment",
         "type": "object"
       },
+      "EcomTalkImageRoles": {
+        "additionalProperties": false,
+        "properties": {
+          "roles": {
+            "items": {
+              "enum": [
+                "product",
+                "person",
+                "scene"
+              ],
+              "type": "string"
+            },
+            "title": "Roles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "roles"
+        ],
+        "title": "EcomTalkImageRoles",
+        "type": "object"
+      },
       "EcomTalkLine": {
         "additionalProperties": false,
         "properties": {
@@ -7496,6 +7542,14 @@
             "title": "Notes",
             "type": "array"
           },
+          "person_images": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Person Images",
+            "type": "array"
+          },
           "plan_error": {
             "anyOf": [
               {
@@ -7559,6 +7613,14 @@
             "default": "",
             "title": "Scenario Title",
             "type": "string"
+          },
+          "scene_images": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Scene Images",
+            "type": "array"
           },
           "script": {
             "anyOf": [
@@ -32045,9 +32107,67 @@
         ]
       }
     },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/talk/image-roles": {
+      "post": {
+        "description": "创建页（收人物照、场景照的功能）：看一眼放进来的图，每张是商品、人物还是\n场景（不扣积分、不落库）。页面把结果显示出来，用户可以改；模拟通道下都按商品。",
+        "operationId": "image_roles_api_v1_ecom_video_workspaces__workspace_id__talk_image_roles_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_image_roles_api_v1_ecom_video_workspaces__workspace_id__talk_image_roles_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EcomTalkImageRoles"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Image Roles",
+        "tags": [
+          "ecom-video"
+        ]
+      }
+    },
     "/api/v1/ecom-video/workspaces/{workspace_id}/talk/projects": {
       "post": {
-        "description": "建项目并开始写口播稿（不扣积分）。``feature`` 决定用哪套规则；``gender``\n（模特的性别，默认女）和 ``narration``（``on`` 加配音，默认；``off`` 不加）\n只有穿搭上身用，手持讲解忽略它们。",
+        "description": "建项目并开始写口播稿（不扣积分）。``feature`` 决定用哪套规则；``gender``\n（模特的性别，默认女）和 ``narration``（``on`` 加配音，默认；``off`` 不加）\n只有穿搭上身用，手持讲解忽略它们。\n\n``roles``（只有登记了参考图规则的功能收，现在是穿搭上身；见 ``ecom_talk_refs``）：\n逗号分隔，和 ``images`` 一一对应，``product`` 商品图、``person`` 人物（模特）照\n（最多 1 张）、``scene`` 场景照（最多 1 张）。不传 = 全是商品图（和原来一样）。",
         "operationId": "create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post",
         "parameters": [
           {

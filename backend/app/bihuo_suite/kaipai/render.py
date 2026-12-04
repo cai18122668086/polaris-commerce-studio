@@ -3,12 +3,15 @@
 import json
 import subprocess
 from bisect import bisect_right
+from collections.abc import Callable
 from dataclasses import replace
 from functools import lru_cache
 from pathlib import Path
+from typing import IO, Any, cast
 
 import cv2
 import numpy as np
+from numpy.typing import NDArray
 from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageFont
 
 from . import motion_v2
@@ -20,34 +23,43 @@ RECIPES = {
 RESAMPLE = Image.Resampling.BICUBIC
 
 
-def crop(frame, width, height, zoom=1):
+def crop(
+    frame: NDArray[np.uint8], width: int, height: int, zoom: float = 1
+) -> NDArray[np.uint8]:
     h, w = frame.shape[:2]
     scale = max(width / w, height / h) * zoom
     w2, h2 = round(w * scale), round(h * scale)
-    frame = cv2.resize(
+    resized = cv2.resize(
         frame, (w2, h2), interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR
     )
     x, y = (w2 - width) // 2, (h2 - height) // 2
-    return frame[y : y + height, x : x + width]
+    return cast(NDArray[np.uint8], resized[y : y + height, x : x + width])
 
 
 @lru_cache(maxsize=32)
-def font(path, size):
+def font(path: str, size: int) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype(path, size)
 
 
 class Layers:
-    def __init__(self, width, height, fonts):
+    def __init__(self, width: int, height: int, fonts: dict[str, str]) -> None:
         self.w = width
         self.h = height
         self.scale = width / 540
         self.fonts = fonts
-        self.ink = lru_cache(maxsize=96)(self.ink)
+        self.ink = lru_cache(maxsize=96)(self._ink)
 
-    def units(self, number):
+    def units(self, number: float) -> int:
         return round(number * self.scale)
 
-    def ink(self, text, family, px, tone, max_width=0.9):
+    def _ink(
+        self,
+        text: str,
+        family: str,
+        px: float,
+        tone: motion_v2.Tone,
+        max_width: float = 0.9,
+    ) -> Image.Image:
         requested = self.units(px)
         face = font(self.fonts[family], requested)
         stroke = self.units(tone.stroke)
@@ -66,7 +78,7 @@ class Layers:
                 max(self.units(11), int(requested * allowed / (right - left))),
             )
             left, top, right, bottom = face.getbbox(text, stroke_width=stroke + weight)
-        size = (right - left + 2 * margin, bottom - top + 2 * margin)
+        size = (int(right - left) + 2 * margin, int(bottom - top) + 2 * margin)
         anchor = (margin - left, margin - top)
         shape = Image.new("RGBA", size)
         if tone.shadow:
@@ -133,19 +145,20 @@ class Layers:
 
     def sprite(
         self,
-        img,
-        layer,
-        x,
-        y,
+        img: Image.Image,
+        layer: Image.Image,
+        x: float,
+        y: float,
         *,
-        align="center",
-        scale=1,
-        opacity=1,
-        shear=0,
-        stretch=(1, 1),
-        angle=0,
-        clip=None,
-    ):
+        align: str = "center",
+        scale: float = 1,
+        opacity: float = 1,
+        shear: float = 0,
+        stretch: tuple[float, float] = (1, 1),
+        angle: float = 0,
+        clip: Callable[[int, int], tuple[int, int, int, int, float, float]]
+        | None = None,
+    ) -> None:
         if opacity <= 0:
             return
         if shear:
@@ -184,7 +197,19 @@ class Layers:
             layer.putalpha(layer.getchannel("A").point(lambda a: round(a * opacity)))
         img.alpha_composite(layer, origin)
 
-    def text(self, img, text, family, px, tone, x, y, *, max_width=0.9, **motion):
+    def text(
+        self,
+        img: Image.Image,
+        text: str,
+        family: str,
+        px: float,
+        tone: motion_v2.Tone,
+        x: float,
+        y: float,
+        *,
+        max_width: float = 0.9,
+        **motion: Any,
+    ) -> None:
         if text:
             self.sprite(
                 img, self.ink(text, family, px, tone, max_width), x, y, **motion
@@ -192,22 +217,22 @@ class Layers:
 
     def line(
         self,
-        img,
-        text,
-        family,
-        px,
-        tone,
-        x,
-        y,
+        img: Image.Image,
+        text: str,
+        family: str,
+        px: float,
+        tone: motion_v2.Tone,
+        x: float,
+        y: float,
         *,
-        align="center",
-        visible=None,
-        opacity=1,
-        emphasis="",
-        emphasis_fill="",
-        stretch=(1, 1),
-        max_width=0.9,
-    ):
+        align: str = "center",
+        visible: int | None = None,
+        opacity: float = 1,
+        emphasis: str | list[str] = "",
+        emphasis_fill: str = "",
+        stretch: tuple[float, float] = (1, 1),
+        max_width: float = 0.9,
+    ) -> None:
         if not text or visible is not None and visible <= 0:
             return
         sprite = self.ink(text, family, px, tone, max_width)
@@ -223,7 +248,7 @@ class Layers:
         )
         available = sprite.width - 2 * padding
 
-        def edge(position):
+        def edge(position: int) -> int:
             return round(
                 padding + available * letter.getlength(text[:position]) / total
             )
@@ -247,20 +272,20 @@ class Layers:
 
     def badge(
         self,
-        img,
-        text,
-        family,
-        px,
-        x,
-        y,
-        fill,
-        ink,
+        img: Image.Image,
+        text: str,
+        family: str,
+        px: float,
+        x: float,
+        y: float,
+        fill: str,
+        ink: str,
         *,
-        align="center",
-        max_width=0.82,
-        padding=(12, 7),
-        weight=0,
-    ):
+        align: str = "center",
+        max_width: float = 0.82,
+        padding: tuple[float, float] = (12, 7),
+        weight: float = 0,
+    ) -> None:
         if not text:
             return
         layer = self.ink(
@@ -279,7 +304,7 @@ class Layers:
 
 
 class Portrait:
-    def __init__(self, w, h):
+    def __init__(self, w: int, h: int) -> None:
         self.w, self.h = w, h
         self.green = np.full(
             (h, w, 3), ImageColor.getrgb("#97ad88")[::-1], dtype=np.uint8
@@ -298,7 +323,7 @@ class Portrait:
             np.float32
         )
 
-    def inset(self, frame, kind):
+    def inset(self, frame: NDArray[np.uint8], kind: str) -> NDArray[np.uint8]:
         green = kind == "chapter"
         background = (self.green if green else self.grid).copy()
         ratio, top = (0.654, 0.074) if green else (0.842, 0.078)
@@ -307,18 +332,23 @@ class Portrait:
         background[y : y + height, x : x + width] = crop(frame, width, height)
         return background
 
-    def apply(self, frame, visual, presenter_focus_y):
+    def apply(
+        self, frame: NDArray[np.uint8], visual: str, presenter_focus_y: float | None
+    ) -> NDArray[np.uint8]:
         if visual in {"green", "grid"}:
             return self.inset(frame, "chapter" if visual == "green" else "grid")
         image = crop(frame, self.w, self.h, 1.14 if visual == "punch" else 1)
         if visual == "circle":
             if presenter_focus_y is not None:
                 offset = self.h * (0.428 - presenter_focus_y)
-                image = cv2.warpAffine(
-                    image,
-                    np.array(((1, 0, 0), (0, 1, offset)), dtype=np.float32),
-                    (self.w, self.h),
-                    borderMode=cv2.BORDER_REFLECT,
+                image = cast(
+                    NDArray[np.uint8],
+                    cv2.warpAffine(
+                        image,
+                        np.array(((1, 0, 0), (0, 1, offset)), dtype=np.float32),
+                        (self.w, self.h),
+                        borderMode=cv2.BORDER_REFLECT,
+                    ),
                 )
             return (image * self.circle).astype(np.uint8)
         if visual == "spot":
@@ -326,7 +356,7 @@ class Portrait:
         return image
 
 
-def validate_plan(plan):
+def validate_plan(plan: dict[str, Any]) -> tuple[float, float]:
     start, end = float(plan["start"]), float(plan["end"])
     if not 0 <= start < end:
         raise ValueError("Expected 0 <= start < end")
@@ -346,14 +376,23 @@ def validate_plan(plan):
     return start, end
 
 
-def read_frame(stream, size):
+def read_frame(stream: IO[bytes], size: int) -> bytes:
     frame = stream.read(size)
     if len(frame) != size:
         raise RuntimeError("Source ended before the final requested frame")
     return frame
 
 
-def render(recipe, plan, source, output, ffmpeg, width, fps, fonts):
+def render(
+    recipe: dict[str, Any],
+    plan: dict[str, Any],
+    source: Path,
+    output: Path,
+    ffmpeg: str,
+    width: int,
+    fps: int,
+    fonts: dict[str, str],
+) -> int:
     style = recipe["n"]
     captions = []
     for item in plan["captions"]:
@@ -462,10 +501,12 @@ def render(recipe, plan, source, output, ffmpeg, width, fps, fonts):
             subprocess.Popen(decoder_args, stdout=subprocess.PIPE) as decoder,
             subprocess.Popen(encoder_args, stdin=subprocess.PIPE) as encoder,
         ):
+            source_pipe, output_pipe = decoder.stdout, encoder.stdin
+            assert source_pipe is not None and output_pipe is not None
             try:
                 for frame_number in range(frame_count):
                     frame = np.frombuffer(
-                        read_frame(decoder.stdout, dw * dh * 3), np.uint8
+                        read_frame(source_pipe, dw * dh * 3), np.uint8
                     ).reshape(dh, dw, 3)
                     clock = start + frame_number / fps
                     cue_index = bisect_right(times, clock) - 1
@@ -479,8 +520,8 @@ def render(recipe, plan, source, output, ffmpeg, width, fps, fonts):
                     img = Image.fromarray(cv2.cvtColor(base, cv2.COLOR_BGR2RGBA))
                     motion_v2.title(img, paint, style, plan, cue, clock)
                     motion_v2.caption(img, paint, style, cue, clock, visual)
-                    encoder.stdin.write(img.tobytes())
-                encoder.stdin.close()
+                    output_pipe.write(img.tobytes())
+                output_pipe.close()
                 if decoder.wait() != 0 or encoder.wait() != 0:
                     raise RuntimeError("FFmpeg reported an encoding error")
             except BaseException:

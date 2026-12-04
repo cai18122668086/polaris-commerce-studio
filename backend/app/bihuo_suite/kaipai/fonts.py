@@ -5,33 +5,44 @@ import json
 import os
 from functools import lru_cache
 from pathlib import Path
+from typing import TypedDict
 
 ROOT = Path(__file__).resolve().parent
 
 
+class FontRecord(TypedDict):
+    file: str
+    sha256: str
+
+
+class FontContract(TypedDict):
+    styles: dict[str, int]
+    fonts: dict[str, dict[str, FontRecord]]
+
+
 @lru_cache(maxsize=1)
-def contract():
+def contract() -> FontContract:
     return json.loads((ROOT / "font-contract.json").read_text("utf-8"))
 
 
-def style_number(template_id):
+def style_number(template_id: str) -> int | None:
     return contract()["styles"].get(template_id)
 
 
 @lru_cache(maxsize=192)
-def fingerprint(path, revision):
+def fingerprint(path: Path, revision: tuple[int, int, int, int]) -> str:
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def digest(path):
+def digest(path: Path) -> str:
     stat = path.stat()
     return fingerprint(
         path, (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
     )
 
 
-def resolve(style):
+def resolve(style: int) -> dict[str, str]:
     configured = os.environ.get("POLARIS_KAIPAI_FONTS_DIR")
     if not configured:
         raise ValueError("The calibrated portrait fonts have not been provisioned")
@@ -51,7 +62,7 @@ def resolve(style):
     return roles
 
 
-def ready(template_id):
+def ready(template_id: str) -> bool:
     style = style_number(template_id)
     if style is None:
         return True

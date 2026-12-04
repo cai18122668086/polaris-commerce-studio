@@ -1,4 +1,5 @@
 import { DisplayImage } from "./display-image";
+import { brandImage, FEATURE_BRAND_IMAGES } from "@/lib/brand-images";
 import Link from "next/link";
 import { ArrowUpRight, PackageCheck } from "lucide-react";
 import { ArrowRight, Grid2X2, ImagePlus } from "@/components/aurora/filled-icons";
@@ -20,6 +21,8 @@ export function CreationStartHub() {
   );
 }
 
+const QUICK_START_IMAGES: Record<string, string> = { ...FEATURE_BRAND_IMAGES, inspiration: brandImage("n-fashion") };
+
 export function CreationQuickStartLinks() {
-  return <section className="commerce-quick-start" aria-label="按创作目标快速开始"><h2>按你的目标，直接开始</h2><nav>{PRIMARY_CREATION_ENTRIES.map((entry, index) => <Link href={entry.href} key={entry.id}><span>0{index + 1}</span><div><strong>{entry.label}</strong><small>{entry.question}</small></div><ArrowUpRight size={17} /></Link>)}</nav></section>;
+  return <section className="commerce-quick-start" aria-label="按创作目标快速开始"><h2>按你的目标，直接开始</h2><nav>{PRIMARY_CREATION_ENTRIES.map((entry, index) => <Link href={entry.href} key={entry.id}>{QUICK_START_IMAGES[entry.id] ? <img src={QUICK_START_IMAGES[entry.id]} alt="" loading="lazy" decoding="async" /> : <span>0{index + 1}</span>}<div><strong>{entry.label}</strong><small>{entry.question}</small></div><ArrowUpRight size={17} /></Link>)}</nav></section>;
 }

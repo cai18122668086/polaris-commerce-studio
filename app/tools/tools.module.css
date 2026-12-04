@@ -50,3 +50,11 @@
   .card:hover { transform: none; }
   .card:hover .pic img { transform: none; }
 }
+
+/* 暂不可用的工具（2026-12-04）：不再盖「暂不可用」戳，图片转浅灰；悬停时把简介换成原因 */
+.card[aria-disabled] { opacity: 1; }
+.card[aria-disabled] .pic img { filter: grayscale(.85) brightness(1.06); opacity: .55; }
+.card[aria-disabled] .body b { color: #8a8f99; }
+.offNote { display: none; color: #8a8f99; }
+.card[aria-disabled]:hover .body small:not(.offNote) { display: none; }
+.card[aria-disabled]:hover .offNote { display: block; }

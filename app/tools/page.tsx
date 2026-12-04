@@ -82,9 +82,8 @@ export default function ToolsPage() {
               <span className={styles.pic}>
                 <img src={FEATURE_BRAND_IMAGES[feature.id]} alt="" loading="lazy" decoding="async" width={1200} height={800} />
                 {HOT_FEATURE_IDS.has(feature.id) && <em className={styles.tag}>热门</em>}
-                {!workflow.canSubmit && !runtime.isPending && <em className={`${styles.tag} ${styles.off}`}>暂不可用</em>}
               </span>
-              <span className={styles.body}><b>{feature.title}</b><small>{SHORT[feature.id] ?? feature.description}</small></span>
+              <span className={styles.body}><b>{feature.title}</b><small>{SHORT[feature.id] ?? feature.description}</small>{!workflow.canSubmit && !runtime.isPending && <small className={styles.offNote}>暂未开放，稍后再来试试</small>}</span>
             </Link>;
           })}
         </div>

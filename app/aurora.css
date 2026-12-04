@@ -699,3 +699,130 @@ html.theme-aurora .local-edit-page .edit-controls > .generation-feedback { margi
 html.theme-aurora .local-edit-page .result-preview-card { border: 0; border-radius: 24px; background: #fff; box-shadow: none; }
 @media (max-width: 900px) { html.theme-aurora .local-edit-page .local-edit-layout { grid-template-columns: 1fr; } }
 html.theme-aurora .aurora-ws-panel .generation-footer.aurora-ws-submit .generation-actions > p { max-width: none; }
+
+
+/* ===== 内页（控制台 / 任务中心 / 素材库 / 帮助）统一（2026-12-04 内页重做）=====
+   页头：去掉小眉标，32px 粗标题；数字卡 30px 数字；列表行白底、缩略图 72px、标题 16px；按钮一律胶囊 */
+html.theme-aurora .content-page { max-width: 1240px; margin-inline: auto; }
+html.theme-aurora .content-page > .page-title-row { align-items: flex-end; margin-bottom: 20px; }
+html.theme-aurora .content-page > .page-title-row > div > span { display: none; }
+html.theme-aurora .content-page > .page-title-row h1 { margin: 0; color: #14161c; font-size: 32px; font-weight: 700; line-height: 1.3; letter-spacing: 0; }
+html.theme-aurora .content-page > .page-title-row p { margin: 6px 0 0; color: #555a66; font-size: 16px; }
+html.theme-aurora .content-page :is(.job-stats, .overview-strip, .asset-overview) > div { padding: 20px 24px; border-radius: 24px; }
+html.theme-aurora .content-page :is(.job-stats, .overview-strip, .asset-overview) strong { color: #14161c; font-size: 30px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+html.theme-aurora .content-page :is(.job-stats, .overview-strip, .asset-overview) p { color: #555a66; font-size: 14px; }
+html.theme-aurora .content-page :is(.job-stats, .overview-strip, .asset-overview) :is(small, span:not([class])) { color: #8a8f99; font-size: 12px; }
+html.theme-aurora .content-page .stat-icon { width: 44px; height: 44px; border-radius: 14px; background: #f4f5f7; color: #14161c; }
+html.theme-aurora .content-page .records-card { overflow: hidden; border: 0; border-radius: 24px; background: #fff; box-shadow: none; }
+html.theme-aurora .content-page .record-tabs { min-height: 64px; padding: 0 24px; border-bottom: 1px solid #eceef2; background: #fff; }
+html.theme-aurora .content-page .record-tabs button { min-height: 64px; color: #8a8f99; font-size: 16px; font-weight: 600; }
+html.theme-aurora .content-page .record-tabs button.active { color: #14161c; font-weight: 700; }
+html.theme-aurora .content-page .record-tabs button.active::after { height: 3px; border-radius: 3px; background: #14161c; }
+html.theme-aurora .content-page .view-toggle { padding: 4px; border: 0; border-radius: 999px; background: #f4f5f7; }
+html.theme-aurora .content-page .view-toggle button { width: 36px; height: 32px; border: 0; border-radius: 999px; background: transparent; color: #8a8f99; }
+html.theme-aurora .content-page .view-toggle button.active { background: #fff; color: #14161c; box-shadow: 0 1px 3px rgb(15 25 40 / 10%); }
+html.theme-aurora .content-page .records-toolbar { padding: 16px 24px; border: 0; background: #fff; }
+html.theme-aurora .content-page .records-toolbar > span { color: #8a8f99; font-size: 12px; }
+html.theme-aurora .content-page .records-toolbar .search-field { min-height: 44px; border: 0; background: #f4f5f7; }
+html.theme-aurora .content-page .records-list { padding: 0 24px 8px; }
+html.theme-aurora .content-page .record-row { grid-template-columns: 72px minmax(0, 1fr) 160px auto; gap: 16px; min-height: 0; padding: 16px 0; border-bottom: 1px solid #f0f1f4; }
+html.theme-aurora .content-page .records-list > .record-row:hover { margin-inline: -12px; padding-inline: 12px; border-radius: 16px; background: #f7f8fa; }
+html.theme-aurora .record-cover { width: 72px; height: 72px; border: 0; border-radius: 14px; background: #f4f5f7; }
+html.theme-aurora .record-cover img { width: 100%; height: 100%; object-fit: cover; }
+html.theme-aurora .record-cover .record-cover__count { inset: auto 4px 4px auto; display: block; width: auto; height: 18px; min-width: 0; padding: 0 6px; border: 0; border-radius: 999px; background: rgb(0 0 0 / 62%); box-shadow: none; color: #fff; font-size: 12px; font-weight: 600; line-height: 18px; transform: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.theme-aurora .record-cover__empty { color: #8a8f99; font-size: 12px; }
+html.theme-aurora .content-page .record-main > div:first-child { display: flex; align-items: center; gap: 8px; }
+html.theme-aurora .content-page .record-main > div:first-child small { display: none; }
+html.theme-aurora .content-page .record-main h3 { margin: 6px 0 2px; overflow: hidden; color: #14161c; font-size: 16px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+html.theme-aurora .content-page .record-main h3 a { color: inherit; }
+html.theme-aurora .content-page .record-main > p { margin: 0; color: #666b77; font-size: 14px; }
+html.theme-aurora .content-page .record-progress i { background: linear-gradient(90deg, #6ea8ff, #a78bfa, #f0abfc); }
+html.theme-aurora .content-page .record-meta { gap: 2px; color: #555a66; font-size: 12px; }
+html.theme-aurora .content-page .record-meta > span { color: #8a8f99; font-size: 12px; }
+html.theme-aurora .content-page .record-meta strong { color: #14161c; font-size: 14px; font-weight: 600; }
+html.theme-aurora .content-page .record-meta small { color: #8a8f99; font-size: 12px; }
+html.theme-aurora .content-page .record-actions { gap: 8px; }
+html.theme-aurora .content-page .record-actions :is(button, a) { display: grid; width: 36px; height: 36px; place-items: center; border: 0; border-radius: 999px; background: #f4f5f7; color: #14161c; }
+html.theme-aurora .content-page .record-actions :is(button, a):hover { background: #14161c; color: #fff; }
+html.theme-aurora .content-page .record-actions button.emphasis { background: #14161c; color: #fff; }
+html.theme-aurora .content-page .records-grid .record-row { padding: 12px; border: 0; border-radius: 20px; background: #f7f8fa; }
+html.theme-aurora .content-page .records-grid .record-cover { width: 100%; height: auto; aspect-ratio: 1; }
+/* 控制台 */
+html.theme-aurora .personal-dashboard .dashboard-grid > div { padding: 24px; border: 0; border-radius: 24px; background: #fff; box-shadow: none; }
+html.theme-aurora .personal-dashboard .card-heading { align-items: center; margin-bottom: 8px; }
+html.theme-aurora .personal-dashboard .card-heading span { display: none; }
+html.theme-aurora .personal-dashboard .card-heading h2 { margin: 0; color: #14161c; font-size: 20px; font-weight: 700; }
+html.theme-aurora .personal-dashboard .card-heading > a { padding: 6px 14px; border-radius: 999px; background: #f4f5f7; color: #14161c; font-size: 14px; font-weight: 600; }
+html.theme-aurora .personal-dashboard .card-heading > svg { display: none; }
+html.theme-aurora .personal-dashboard .recent-job-list article { grid-template-columns: 72px minmax(0, 1fr) auto; gap: 16px; padding: 14px 0; border-bottom: 1px solid #f0f1f4; }
+html.theme-aurora .personal-dashboard .recent-job-list article:last-child { border-bottom: 0; }
+html.theme-aurora .personal-dashboard .recent-job__title strong { color: #14161c; font-size: 16px; font-weight: 700; }
+html.theme-aurora .personal-dashboard .recent-job-list article p { color: #666b77; font-size: 14px; }
+html.theme-aurora .personal-dashboard .recent-job-list article > div > span { color: #8a8f99; font-size: 12px; }
+html.theme-aurora .personal-dashboard .recent-job-list article > a { display: grid; width: 36px; height: 36px; place-items: center; border: 0; border-radius: 999px; background: #f4f5f7; color: #14161c; }
+html.theme-aurora .personal-dashboard .dashboard-shortcuts { display: grid; align-content: start; gap: 10px; }
+html.theme-aurora .personal-dashboard .dashboard-shortcuts > a { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center; column-gap: 14px; min-height: 0; padding: 10px 14px 10px 10px; border: 0; border-radius: 18px; background: #f4f5f7; box-shadow: none; }
+html.theme-aurora .personal-dashboard .dashboard-shortcuts > a:hover { background: #eceef2; }
+html.theme-aurora .personal-dashboard .dashboard-shortcuts > a > img { grid-row: 1 / 3; width: 56px; height: 56px; border-radius: 14px; object-fit: cover; }
+html.theme-aurora .personal-dashboard .dashboard-shortcuts > a > strong { align-self: end; color: #14161c; font-size: 16px; font-weight: 700; }
+html.theme-aurora .personal-dashboard .dashboard-shortcuts > a > span { grid-column: 2; align-self: start; color: #8a8f99; font-size: 12px; }
+html.theme-aurora .personal-dashboard .dashboard-shortcuts > a > svg { grid-column: 3; grid-row: 1 / 3; }
+html.theme-aurora .personal-dashboard .overview-strip__progress { display: flex; align-items: center; gap: 16px; }
+
+/* 帮助中心 */
+html.theme-aurora .help-page .help-hero { margin: 0; padding: 48px 24px 40px; border: 0; background: transparent; }
+html.theme-aurora .help-page .help-hero::before, html.theme-aurora .help-page .help-hero::after { display: none; }
+html.theme-aurora .help-page .help-hero > span { color: #8a8f99; font-size: 14px; }
+html.theme-aurora .help-page .help-hero h1 { color: #14161c; font-size: 40px; font-weight: 700; letter-spacing: 0; }
+html.theme-aurora .help-page .help-hero > p { color: #555a66; font-size: 16px; }
+html.theme-aurora .help-page .help-search { min-height: 60px; padding: 0 12px 0 20px; border: 0; border-radius: 999px; background: #fff; box-shadow: 0 1px 2px rgb(15 25 40 / 5%), 0 10px 28px -14px rgb(15 25 40 / 20%); }
+html.theme-aurora .help-page .help-search input { border: 0; background: transparent; box-shadow: none; font-size: 16px; }
+html.theme-aurora .help-page .help-search kbd { border: 0; border-radius: 999px; background: #f4f5f7; color: #8a8f99; font-family: inherit; font-size: 12px; }
+html.theme-aurora .help-page .help-page__content { max-width: 1240px; margin-inline: auto; }
+html.theme-aurora .commerce-quick-start h2, html.theme-aurora .help-page .section-heading h2 { color: #14161c; font-size: 20px; font-weight: 700; }
+html.theme-aurora .help-page .section-heading span { display: none; }
+html.theme-aurora .help-page .section-heading p { color: #666b77; font-size: 14px; }
+html.theme-aurora .commerce-quick-start nav { gap: 12px; }
+html.theme-aurora .commerce-quick-start nav > a { display: flex; align-items: center; gap: 14px; min-height: 0; padding: 12px 18px 12px 12px; border: 0; border-radius: 20px; background: #fff; box-shadow: none; }
+html.theme-aurora .commerce-quick-start nav > a:hover { box-shadow: 0 1px 2px rgb(15 25 40 / 5%), 0 10px 24px -14px rgb(15 25 40 / 22%); }
+html.theme-aurora .commerce-quick-start nav > a > img { flex: none; width: 64px; height: 64px; border-radius: 14px; object-fit: cover; }
+html.theme-aurora .commerce-quick-start nav > a > span { color: #14161c; font-weight: 700; }
+html.theme-aurora .commerce-quick-start nav > a strong { color: #14161c; font-size: 16px; font-weight: 700; }
+html.theme-aurora .commerce-quick-start nav > a small { color: #8a8f99; font-size: 12px; }
+html.theme-aurora .help-page .guide-launcher { border: 0; border-radius: 24px; background: #fff; box-shadow: none; }
+html.theme-aurora .help-page .guide-launcher__icon { border-radius: 16px; background: #14161c; color: #fff; }
+html.theme-aurora .help-page .guide-launcher__action { padding: 8px 16px; border-radius: 999px; background: #f4f5f7; color: #14161c; font-size: 14px; }
+html.theme-aurora .help-page .faq-list article { border: 0; border-radius: 16px; background: #fff; }
+html.theme-aurora .help-page .faq-list article + article { margin-top: 8px; }
+html.theme-aurora .help-page .faq-list article button strong { color: #14161c; font-size: 16px; font-weight: 600; }
+html.theme-aurora .help-page .faq-list article p { color: #555a66; font-size: 14px; }
+html.theme-aurora .help-page .support-card { border: 0; border-radius: 24px; background: #14161c; color: #fff; box-shadow: none; }
+html.theme-aurora .help-page .support-card h3 { color: #fff; font-size: 20px; font-weight: 700; }
+html.theme-aurora .help-page .support-card p, html.theme-aurora .help-page .support-card small { color: rgb(255 255 255 / 70%); }
+html.theme-aurora .help-page .support-card > span { border-radius: 16px; background: rgb(255 255 255 / 12%); color: #fff; }
+html.theme-aurora .help-page .support-card .primary-button { background: #fff; color: #14161c; }
+html.theme-aurora .help-page .help-show-all { border: 0; border-radius: 999px; background: #fff; color: #14161c; font-weight: 600; }
+html.theme-aurora .content-page .progress-ring strong, html.theme-aurora .content-page .progress-ring span { font-size: 14px; }
+html.theme-aurora .content-page .record-tabs .view-toggle button { min-height: 0; width: 36px; height: 32px; font-size: 14px; }
+html.theme-aurora .content-page .record-tabs .view-toggle button::after { display: none; }
+html.theme-aurora:where(:not([data-video-studio])) .help-page .help-search :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"])) { border: 0; background: transparent; box-shadow: none; }
+/* 素材库 */
+html.theme-aurora .assets-page .asset-library { overflow: hidden; border: 0; border-radius: 24px; background: #fff; box-shadow: none; }
+html.theme-aurora .assets-page .asset-library__head { min-height: 64px; padding: 0 24px; border-bottom: 1px solid #eceef2; background: #fff; }
+html.theme-aurora .assets-page .asset-tabs button { min-height: 64px; color: #8a8f99; font-size: 16px; font-weight: 600; }
+html.theme-aurora .assets-page .asset-tabs button.active { color: #14161c; font-weight: 700; }
+html.theme-aurora .assets-page .asset-tabs button.active::after { height: 3px; border-radius: 3px; background: #14161c; }
+html.theme-aurora .assets-page .view-toggle { padding: 4px; border: 0; border-radius: 999px; background: #f4f5f7; }
+html.theme-aurora .assets-page .view-toggle button { width: 36px; height: 32px; border: 0; border-radius: 999px; background: transparent; color: #8a8f99; }
+html.theme-aurora .assets-page .view-toggle button.active { background: #fff; color: #14161c; box-shadow: 0 1px 3px rgb(15 25 40 / 10%); }
+html.theme-aurora .assets-page .asset-toolbar { padding: 16px 24px; border: 0; background: #fff; }
+html.theme-aurora .assets-page .asset-toolbar .search-field { min-height: 44px; border: 0; background: #f4f5f7; }
+html.theme-aurora .assets-page .asset-toolbar > span, html.theme-aurora .assets-page .asset-count { color: #8a8f99; font-size: 12px; }
+html.theme-aurora .assets-page .asset-grid { gap: 16px; padding: 0 24px 24px; }
+html.theme-aurora .assets-page .asset-grid > * { overflow: hidden; border: 0; border-radius: 20px; background: #f4f5f7; box-shadow: none; }
+html.theme-aurora .assets-page .asset-grid > *:hover { box-shadow: 0 1px 2px rgb(15 25 40 / 5%), 0 12px 28px -16px rgb(15 25 40 / 28%); }
+html.theme-aurora .assets-page .asset-info { padding: 12px 14px 14px; }
+html.theme-aurora .assets-page .asset-info :is(strong, h3) { color: #14161c; font-size: 14px; font-weight: 700; }
+html.theme-aurora .assets-page .asset-info :is(small, span, p) { color: #8a8f99; font-size: 12px; }
+html.theme-aurora .assets-page .upload-asset-card { border: 1.5px dashed #d9dce2; background: #f4f5f7; }
+html.theme-aurora .assets-page .storage-card strong { font-size: 20px; }

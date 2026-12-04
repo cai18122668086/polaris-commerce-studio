@@ -13,6 +13,8 @@ import { formatDate, jobCount, jobNote, jobTitle } from "@/lib/jobs/presentation
 import { errorMessage } from "@/lib/api/request";
 import { jobWorkspaceHref } from "@/lib/jobs/workspace-link";
 import { TaskWorkspaceLink } from "@/components/task-workspace-link";
+import { JobRecordCover } from "@/features/jobs/components/job-record-cover";
+import { FEATURE_BRAND_IMAGES } from "@/lib/brand-images";
 
 export default function DashboardPage() {
   const { workspace, error: workspaceError } = useWorkspace();
@@ -43,7 +45,7 @@ export default function DashboardPage() {
             <div className="recent-job-list">
               {items.slice(0, 3).map((job) => (
                 <article key={job.id}>
-                  <div className="api-job-cover"><Sparkles size={20} /></div>
+                  <JobRecordCover workspaceId={workspace?.id ?? ""} job={job} />
                   <div><div className="recent-job__title"><strong>{jobTitle(job)}</strong><StatusBadge status={job.status} /></div><p>{jobNote(job)}</p><span><Clock3 size={13} />{formatDate(job.created_at)}<i>·</i>{jobCount(job)}</span></div>
                   <TaskWorkspaceLink href={jobWorkspaceHref(job)} aria-label={`查看任务 ${jobTitle(job)}`}><ArrowRight size={16} /></TaskWorkspaceLink>
                 </article>
@@ -52,10 +54,10 @@ export default function DashboardPage() {
           </div>
           <div className="dashboard-shortcuts">
             <div className="card-heading"><div><span>快捷开始</span><h2>常用创作工具</h2></div><ImagePlus size={22} /></div>
-            <Link href="/workspace/local-edit"><strong>一句话改图</strong><span>上传素材并进行局部精修</span><ArrowRight size={16} /></Link>
-            <Link href="/create?goal=detail"><strong>商品详情图</strong><span>先选择国内或跨境市场，再制作详情</span><ArrowRight size={16} /></Link>
-            <Link href="/workspace/domestic-main-image"><strong>国内电商主图</strong><span>生成 1 张搜索主图和 5 张连续轮播图</span><ArrowRight size={16} /></Link>
-            <Link href="/create?market=international"><strong>跨境电商图片</strong><span>亚马逊完整套图与海外商品详情图</span><ArrowRight size={16} /></Link>
+            <Link href="/workspace/local-edit"><img src={FEATURE_BRAND_IMAGES["local-edit"]} alt="" loading="lazy" /><strong>一句话改图</strong><span>上传素材并进行局部精修</span><ArrowRight size={16} /></Link>
+            <Link href="/create?goal=detail"><img src={FEATURE_BRAND_IMAGES["detail-pack"]} alt="" loading="lazy" /><strong>商品详情图</strong><span>先选择国内或跨境市场，再制作详情</span><ArrowRight size={16} /></Link>
+            <Link href="/workspace/domestic-main-image"><img src={FEATURE_BRAND_IMAGES["domestic-main-image"]} alt="" loading="lazy" /><strong>国内电商主图</strong><span>生成 1 张搜索主图和 5 张连续轮播图</span><ArrowRight size={16} /></Link>
+            <Link href="/create?market=international"><img src={FEATURE_BRAND_IMAGES["amazon-visual-suite"]} alt="" loading="lazy" /><strong>跨境电商图片</strong><span>亚马逊完整套图与海外商品详情图</span><ArrowRight size={16} /></Link>
           </div>
         </section>
       </div>

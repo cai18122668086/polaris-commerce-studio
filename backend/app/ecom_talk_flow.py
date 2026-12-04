@@ -644,6 +644,7 @@ def _plan(
         "videos": sum(
             _video_price(model, seconds[shots.index(shot)]) for shot in videos
         ),
+        "lip": lip_price(project, [shots.index(shot) for shot in videos]),
     }
     return _Plan(
         model, seconds, need_voice, first_run and silent, images, videos, parts
@@ -653,10 +654,15 @@ def _plan(
 def quote(
     project: EcomVideoProjectRecord, shots: list[EcomVideoShotRecord]
 ) -> dict[str, Any]:
-    """按钮上显示的总积分（不落库）。"""
+    """按钮上显示的总积分（不落库）。``lip``：这个功能有「口型精修」时，开它要多花
+    多少、多等多久（页面在开关旁边写明；开着时已经算进 ``credits``）。"""
     _require_script(project, shots)
     plan = _plan(project, shots, strict=False)
-    return {"credits": plan.credits, "parts": plan.parts}
+    result: dict[str, Any] = {"credits": plan.credits, "parts": plan.parts}
+    rules = features_table.of(project.settings)
+    if rules.refine_quote is not None:
+        result["lip"] = rules.refine_quote(script_of(project), None)
+    return result
 
 
 def _require_script(
@@ -666,6 +672,7 @@ def _require_script(
         raise ApiError(422, "ECOM_TALK_ONLY", "只有手持讲解项目支持这个操作。")
     if project.plan_status == "planning":
         raise ApiError(409, "ECOM_VIDEO_BUSY", "正在写口播稿，请稍等。")
+    # 镜头数以稿子为准（手持讲解、穿搭 4 镜；口播带货标准版 7 镜、短版 4 镜）
     script = script_of(project)
     if not script.get("lines") or len(shots) != len(script.get("shots") or []):
         raise ApiError(422, "ECOM_TALK_NO_SCRIPT", "还没有口播稿，先写口播稿。")
@@ -733,6 +740,8 @@ def start(
     }
     session.flush()
     project_billing.hold(session, project, images=plan.images, videos=plan.videos)
+    if plan.parts.get("lip"):
+        hold_lip(session, project, plan.parts["lip"])
     for shot in plan.images:
         # running 且没有开始时间 = 排着队（等配音或等第 1 镜）；
         # 预扣因此不会被兜底扫描退掉
@@ -750,8 +759,9 @@ def apply_settings(
     *,
     voice: str | None,
     subtitles: bool | None,
+    lip: bool | None = None,
 ) -> None:
-    """配音和字幕开关（设计 3.1 ``PATCH /talk``）。
+    """配音和字幕开关、口型精修开关（设计 3.1 ``PATCH /talk``）。
 
     Before the voice-over exists both are just stored. Afterwards a new voice
     re-voices and recomposes (one voice hold, clips untouched) and a subtitle
@@ -775,7 +785,13 @@ def apply_settings(
     changing_subtitles = subtitles is not None and subtitles != (
         options.get("subtitles") is not False
     )
-    if (changing_voice or changing_subtitles) and busy(project, shots):
+    # 口型精修（只有登记了 refine 的功能）：成片前只存；成片后打开 = 预扣精修的积分
+    # 并重新合成（合成前精修），关掉 = 免费重新合成
+    rules = features_table.of(options)
+    changing_lip = lip is not None and lip != (options.get("lip_refine") is True)
+    if changing_lip and rules.refine is None:
+        raise ApiError(422, "ECOM_TALK_NO_LIP", "这个功能没有口型精修。")
+    if (changing_voice or changing_subtitles or changing_lip) and busy(project, shots):
         raise ApiError(409, "ECOM_VIDEO_BUSY", "正在生成，完成后再改。")
     produce = produce_of(project)
     if changing_voice:
@@ -795,10 +811,19 @@ def apply_settings(
         options["voice"] = voice
     if subtitles is not None:
         options["subtitles"] = subtitles
+    if changing_lip:
+        options["lip_refine"] = lip
     options["produce"] = produce
     project.settings = options
     if (
-        changing_subtitles
+        voiced
+        and options.get("lip_refine") is True
+        and (changing_voice or changing_lip)
+    ):
+        # 新配音或刚打开：人物镜头都要按（新的）配音重画嘴部
+        hold_lip(session, project, lip_price(project, list(range(len(shots)))))
+    if (
+        (changing_subtitles or changing_lip)
         and voiced
         and not changing_voice
         and project.final_status in {"ready", "failed"}
@@ -847,15 +872,22 @@ def redo_frame(
     _set_produce(project, produce)
     session.flush()
     project_billing.hold(session, project, images=[shot], videos=[shot])
+    add_lip(session, project, shots.index(shot))
     shot.image_status, shot.image_error = "running", None
     shot.image_started_at = None
 
 
-def redo_clip(project: EcomVideoProjectRecord) -> None:
+def redo_clip(
+    project: EcomVideoProjectRecord,
+    session: Session | None = None,
+    position: int | None = None,
+) -> None:
     """「重做视频」(旧接口 ``/shots/{id}/video``): 这一次从现在算起。
 
     The route holds and queues the clip itself; this only marks the run so the
-    waiting text counts from now. The film is recomposed by ``advance``.
+    waiting text counts from now. The film is recomposed by ``advance``. With
+    ``session`` and ``position``, a lip-refined project also holds the refine of
+    this shot (402 when short).
     """
     if produce_of(project).get("voice") == "running" or not script_of(project).get(
         "voice_track"
@@ -863,6 +895,8 @@ def redo_clip(project: EcomVideoProjectRecord) -> None:
         raise ApiError(422, "ECOM_TALK_NOT_STARTED", "先点「生成视频」。")
     if project.final_status == "running":
         raise ApiError(409, "ECOM_VIDEO_BUSY", "成片正在合成，完成后再重做。")
+    if session is not None and position is not None:
+        add_lip(session, project, position)
     produce = produce_of(project)
     produce.update(
         active=True, stage="videos", error=None, started_at=_now().isoformat()
@@ -1152,6 +1186,7 @@ def sweep(factory: sessionmaker[Session], settings: Settings) -> None:
         advance(factory, settings, project_id)
     if _real(project_billing, "hold_voice") is None:
         _sweep_voice_holds(factory)
+    _sweep_lip_holds(factory)
 
 
 # ------------------------------------------------------------------ 配音
@@ -1714,6 +1749,11 @@ def _run_compose(
     composed: Any = None
     ruler: dict[str, Any] = {}
     retimed: Any = None
+    refined: set[int] = set()
+    if ready and not silent and rules.refine is not None and options.get("lip_refine"):
+        # 口型精修：人物镜头先交给视频数字人按配音重画嘴部（几分钟，不占合成锁）；
+        # 做成的镜头换用新片段，没做成的用原来的。新做成的按镜头计积分，其余退回
+        clips, refined = _refine(factory, settings, project_id, script, clips)
     base_script, base_clips = script, clips
 
     def build() -> tuple[Any, dict[str, Any], Any]:
@@ -1835,12 +1875,18 @@ def _run_compose(
         if retimed is not None:
             script = retimed_script(script, retimed)
         specs = [dict(spec) for spec in script.get("shots") or []]
-        for spec, detail in zip(specs, composed.clips, strict=False):
+        for position, (spec, detail) in enumerate(
+            zip(specs, composed.clips, strict=False)
+        ):
             spec.update(
                 used=detail.get("used"),
                 trim=detail.get("trim_head"),
                 stretch=detail.get("stretch"),
             )
+            # 这一镜用的是口型精修过的片段（成片页不再提示口型）
+            spec.pop("lip", None)
+            if position in refined:
+                spec["lip"] = True
         rules = features_table.of(project.settings)
         if rules.shot_note is not None:
             # 这个功能要在个别镜头上给用户一句提示（口型可能没对上、商品可能有出入）
@@ -1878,6 +1924,45 @@ def _run_compose(
             ruler.get("total"),
             [name for name, ok in (ruler.get("checks") or {}).items() if not ok],
         )
+
+
+def _refine(
+    factory: sessionmaker[Session],
+    settings: Settings,
+    project_id: str,
+    script: dict[str, Any],
+    clips: list[Any],
+) -> tuple[list[Any], set[int]]:
+    """合成前的口型精修（功能规则的 ``refine``）。返回换好片段的 clips 和精修过的
+    镜头。新做成几镜就按几镜扣，预扣的其余部分退回；精修出错按全部没做成处理。"""
+    directory = pipeline.project_dir(settings, project_id)
+    with factory() as session:
+        project = session.get(EcomVideoProjectRecord, project_id)
+        rules = features_table.of(project.settings if project else None)
+    if rules.refine is None:
+        return clips, set()
+    try:
+        files, made = rules.refine(
+            settings, directory, script, [Path(clip.file) for clip in clips]
+        )
+    except Exception:
+        logger.exception("ecom talk lip refine failed project=%s", project_id)
+        files, made = [None] * len(clips), 0
+    with factory() as session:
+        settle_lip(session, project_id, made * _lip_each(rules, script))
+        session.commit()
+    _, clip_type = compose_api()
+    done = {index for index, file in enumerate(files) if file is not None}
+    logger.warning(
+        "ecom talk lip project=%s shots=%s new=%s",
+        project_id,
+        sorted(done),
+        made,
+    )
+    return [
+        clip_type(file=files[index], need=clip.need) if index in done else clip
+        for index, clip in enumerate(clips)
+    ], done
 
 
 def retimed_script(script: dict[str, Any], retimed: Any) -> dict[str, Any]:
@@ -2304,6 +2389,123 @@ def release_voice(session: Session, project_id: str) -> None:
         real(session, project_id)
         return
     billing.release(session, project_id, owner_type=VOICE_OWNER, action=VOICE_ACTION)
+
+
+# ------------------------------------------------------------------ 口型精修的积分
+
+# 一个项目一笔：点「生成」（或成片后打开精修、开着精修换音色）时预扣，合成前精修
+# 做完按新做成的镜头数结算、其余退回
+LIP_OWNER = "ecom_lip"
+LIP_ACTION = "gen_video"
+LIP_ORPHAN_AFTER = timedelta(minutes=40)
+
+
+def _lip_each(rules: features_table.FeatureRules, script: dict[str, Any]) -> int:
+    if rules.refine_quote is None:
+        return 0
+    quote = rules.refine_quote(script, None)
+    return int(quote["credits"]) // max(1, int(quote["shots"]))
+
+
+def lip_price(project: EcomVideoProjectRecord, positions: list[int]) -> int:
+    """这几个镜头要出新片段时，口型精修要预扣多少（没开精修、不配音是 0）。"""
+    options = dict(project.settings or {})
+    rules = features_table.of(options)
+    script = script_of(project)
+    if rules.refine_quote is None or options.get("lip_refine") is not True:
+        return 0
+    if is_silent(script):
+        return 0
+    return int(rules.refine_quote(script, positions)["credits"])
+
+
+def hold_lip(session: Session, project: EcomVideoProjectRecord, credits: int) -> None:
+    """预扣口型精修。已经有一笔没结的（上次没走到合成）先退掉再扣。"""
+    release_lip(session, project.id)
+    billing.hold(
+        session,
+        project.workspace_id,
+        project.id,
+        "video",
+        credits,
+        owner_type=LIP_OWNER,
+        what="口型精修",
+    )
+
+
+def _lip_held(session: Session, project_id: str) -> int:
+    """这个项目没结的精修预扣有多少（没有是 0）。"""
+    from .models import CreditReservationRecord
+
+    held = session.scalar(
+        select(CreditReservationRecord.reserved_credits).where(
+            CreditReservationRecord.owner_type == LIP_OWNER,
+            CreditReservationRecord.owner_id == project_id,
+            CreditReservationRecord.charge_action == LIP_ACTION,
+            CreditReservationRecord.status == billing.ACTIVE,
+        )
+    )
+    return int(held or 0)
+
+
+def add_lip(session: Session, project: EcomVideoProjectRecord, position: int) -> None:
+    """单镜重出画面 / 重出视频：这一镜出了新片段，合成时要重新精修，补扣这一镜。
+
+    一个项目只有一笔精修预扣：有没结的就并进去（几镜接连重做时合起来扣），总数
+    不超过全部人物镜头的价钱。合成时照样按新做成的镜头结算，其余退回；没开精修、
+    不是人物镜头、不配音的都是 0，不动。"""
+    credits = lip_price(project, [position])
+    if credits <= 0:
+        return
+    cap = lip_price(project, list(range(len(script_of(project).get("shots") or []))))
+    hold_lip(session, project, min(cap, _lip_held(session, project.id) + credits))
+
+
+def settle_lip(session: Session, project_id: str, charged: int) -> None:
+    """精修做完：按新做成的镜头扣，其余退回（一镜都没做成就全退）。最多扣到预扣的
+    数（没预扣的不扣）。"""
+    charged = min(charged, _lip_held(session, project_id))
+    if charged > 0:
+        billing.settle(
+            session, project_id, charged, owner_type=LIP_OWNER, action=LIP_ACTION
+        )
+    else:
+        release_lip(session, project_id)
+
+
+def release_lip(session: Session, project_id: str) -> None:
+    billing.release(session, project_id, owner_type=LIP_OWNER, action=LIP_ACTION)
+
+
+def _sweep_lip_holds(factory: sessionmaker[Session]) -> None:
+    """项目删了、或者不在生成而精修预扣挂了很久（进程重启没走到合成）：退回。"""
+    from .models import CreditReservationRecord
+
+    try:
+        with factory() as session:
+            held = session.execute(
+                select(
+                    CreditReservationRecord.owner_id,
+                    CreditReservationRecord.created_at,
+                )
+                .where(
+                    CreditReservationRecord.owner_type == LIP_OWNER,
+                    CreditReservationRecord.status == billing.ACTIVE,
+                )
+                .limit(200)
+            ).all()
+            for project_id, created in cast(Any, held):
+                project = session.get(EcomVideoProjectRecord, str(project_id))
+                old = created is None or _now() - _aware(created) > LIP_ORPHAN_AFTER
+                working = project is not None and (
+                    produce_of(project).get("active")
+                    or project.final_status == "running"
+                )
+                if project is None or (old and not working):
+                    release_lip(session, str(project_id))
+            session.commit()
+    except Exception:
+        logger.exception("ecom talk lip hold sweep failed")
 
 
 def _sweep_voice_holds(factory: sessionmaker[Session]) -> None:

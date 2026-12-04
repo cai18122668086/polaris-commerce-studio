@@ -22,6 +22,7 @@ from pydantic import Field
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
+from . import gen_catalog
 from .auth import SessionDependency, WorkspaceContext, require_workspace_write
 from .config import Settings
 from .ecom_canvas_covers import template_cover_svg
@@ -405,11 +406,32 @@ def get_template(
     request: Request, template_id: str, workspace: VideoWorkspace
 ) -> dict[str, Any]:
     """完整工程 JSON（infinite-canvas 的 CanvasDocument）；新建时前端换 id 后保存。"""
-    _settings(request)
+    settings = _settings(request)
     data = _templates().get(template_id)
     if data is None:
         raise ApiError(404, "CANVAS_TEMPLATE_NOT_FOUND", "没有找到这个模板。")
     document: dict[str, Any] = json.loads(json.dumps(data["document"]))
+    return open_models(document, settings.ecom_video_mock)
+
+
+def open_models(document: dict[str, Any], mock: bool = False) -> dict[str, Any]:
+    """模板下发时按上线状态换模型：节点默认的模型「即将上线」就换成同类的默认模型。
+
+    节点上的模型写作「分组::模型 id」（也收只写 id 的）；登记表里没有的不动。
+    模板文件不用跟着上线状态改：恢复可用后照原样下发。
+    """
+    for node in document.get("nodes", []):
+        meta = node.get("metadata")
+        value = meta.get("model") if isinstance(meta, dict) else None
+        if not isinstance(value, str) or not value:
+            continue
+        group, separator, model_id = value.rpartition("::")
+        spec = gen_catalog.MODEL_IDS.get(model_id)
+        if spec is None or gen_catalog.is_available(spec):
+            continue
+        target = gen_catalog.default_for(spec.kind, mock)
+        if target is not None:
+            meta["model"] = f"{group}{separator}{target.id}"
     return document
 
 

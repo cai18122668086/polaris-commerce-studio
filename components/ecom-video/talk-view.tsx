@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ChevronDown, CircleAlert, Download, LoaderCircle, RefreshCw } from "lucide-react";
 import type { EcomCatalog, EcomProject, EcomVideoApi, TalkQuote } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
-import { QUEUED_LABEL, redoConfirm, fitNotice, quoteDetail, quoteLabel, shotFailed, shotWorking, talkBusy, talkClipMuted, talkFailure, talkGroups, talkShotNote, talkShotQueue, talkShotStatus, talkSilent, talkSteps, talkCopy, talkView, talkWait, voiceName, type TalkGroup, type TalkStepKey, type TalkView as TalkViewState } from "@/features/ecom-video/rules";
+import { QUEUED_LABEL, lipNote, redoConfirm, fitNotice, quoteDetail, quoteLabel, shotFailed, shotWorking, talkBusy, talkClipMuted, talkFailure, talkGroups, talkShotNote, talkShotQueue, talkShotStatus, talkSilent, talkSteps, talkCopy, talkView, talkWait, voiceName, type TalkGroup, type TalkStepKey, type TalkView as TalkViewState } from "@/features/ecom-video/rules";
 import { useWaitClock } from "@/features/ecom-video/wait-clock";
 import { AiNotice } from "./ai-notice";
 import { ConfirmDock, SceneGroup, ScriptPanel } from "./talk-script";
@@ -88,8 +88,11 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
   // 镜头失败在那个镜头上重试；没有哪个镜头是失败的（比如生成中断）就整次接着做
   const shotToRetry = shots.some(item => !shotWorking(item) && shotFailed(item));
   const restart = view === "failed" && (failure?.step === "voice" || failure?.step === "produce" || (failure?.step !== "compose" && !shotToRetry));
+  // 口播带货：口型精修开关（默认关）。成片后也读一次报价，开关旁边写明开它多花多少、多等多久
   const copy = talkCopy(project.feature);
-  const quoteKey = view === "confirm" || restart ? `${project.id}:${script?.chars ?? 0}:${script?.voice ?? ""}:${quoteTry}` : "";
+  const lipOn = project.settings?.lip_refine === true;
+  const lipShown = Boolean(copy.library) && !talkSilent(project);
+  const quoteKey = view === "confirm" || restart || (lipShown && view === "ready") ? `${project.id}:${script?.chars ?? 0}:${script?.voice ?? ""}:${lipOn}:${quoteTry}` : "";
   useEffect(() => {
     if (!quoteKey) return;
     let alive = true;
@@ -147,7 +150,15 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
               <button type="button" role="switch" aria-checked={script.subtitles} aria-label="字幕" aria-describedby={`talk-subtitles-${project.id}`} className={styles.switch}
                 disabled={!settable} onClick={() => run("subtitles", () => api.talkSettings(project.id, { subtitles: !script.subtitles }))}><span /></button>
             </div>
-            {view === "ready" && <p className={styles.hint}>换音色会重新配音并重新合成，按配音计一次积分，镜头视频不重出。开关字幕只重新合成，不扣积分。</p>}
+            {lipShown && <div className={styles.switchRow}>
+              <div><strong>口型精修</strong><p className={styles.hint} id={`talk-lip-${project.id}`}>{lipNote(quote?.lip)}</p></div>
+              <button type="button" role="switch" aria-checked={lipOn} aria-label="口型精修" aria-describedby={`talk-lip-${project.id}`} className={styles.switch}
+                disabled={!settable} onClick={() => {
+                  if (view === "ready" && !lipOn && !window.confirm(`打开口型精修？会把人物镜头的嘴型按配音重画并重新合成，${quote?.lip?.shots ? `多 ${quote.lip.credits} 积分、多等约 ${quote.lip.minutes} 分钟` : "按精修的镜头另算积分"}；没做成的镜头不收。`)) return;
+                  run("lip", () => api.talkSettings(project.id, { lip_refine: !lipOn }));
+                }}><span /></button>
+            </div>}
+            {view === "ready" && <p className={styles.hint}>换音色会重新配音并重新合成，按配音计一次积分，镜头视频不重出。开关字幕只重新合成，不扣积分。{lipShown ? "关掉口型精修也只重新合成，不扣积分。" : ""}</p>}
           </section>}
         </>}
       </div>
@@ -193,7 +204,7 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
         onRewrite={rewrite} onProduce={() => run("produce", () => api.talkProduce(project.id))} onQuoteRetry={() => setQuoteTry(value => value + 1)} />}
       {view === "producing" && <div className={styles.dock}>
         {error && <p role="alert" className={styles.error} title={error}>{error}</p>}
-        <span className={styles.dockNote}>{produce?.queued ? QUEUED_LABEL : <><LoaderCircle size={14} className={styles.spin} />{doing ? (silent && doing.key === "compose" ? "正在合成" : DOING[doing.key]) : "生成中"}，可以先离开</>}</span>
+        <span className={styles.dockNote}>{produce?.queued ? QUEUED_LABEL : <><LoaderCircle size={14} className={styles.spin} />{doing ? (silent && doing.key === "compose" ? "正在合成" : lipOn && lipShown && doing.key === "compose" ? "正在精修口型并合成，要多等几分钟" : DOING[doing.key]) : "生成中"}，可以先离开</>}</span>
       </div>}
       {view === "ready" && project.final_file && <div className={styles.dock}>
         {error && <p role="alert" className={styles.error} title={error}>{error}</p>}

@@ -102,6 +102,25 @@ export function swapComingSoon<T extends ModelNode>(nodes: readonly T[], fallbac
     return { nodes: next, swapped: [...swapped] };
 }
 
+/**
+ * polaris: 换过模型的画布要提示的那一句，按画布记下；用户打开这个画布时才取出来提示，
+ * 每个画布一次会话只提示一次。读全部画布（列表、刚从模板新建）时只记不提示。
+ */
+const swapNotices = new Map<string, string>();
+const shownNotices = new Set<string>();
+
+export function noteSwap(projectId: string, notice: string) {
+    if (!shownNotices.has(projectId)) swapNotices.set(projectId, notice);
+}
+
+export function takeSwapNotice(projectId: string) {
+    const notice = swapNotices.get(projectId);
+    swapNotices.delete(projectId);
+    if (notice === undefined || shownNotices.has(projectId)) return undefined;
+    shownNotices.add(projectId);
+    return notice;
+}
+
 // ---------------------------------------------------------------- 取值
 
 /** 时长：取模型支持的最接近的一档 */

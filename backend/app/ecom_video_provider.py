@@ -390,7 +390,7 @@ def storyboard_image(
     ]
     upstream = HOSTED_IMAGE_MODELS.get(model, model)
     last = EcomVideoError("ECOM_VIDEO_IMAGE_UNAVAILABLE", "分镜图服务暂时不可用。")
-    busy = rejected = 0
+    busy = rejected = full = 0
     while busy < 2:
         try:
             response = httpx.post(
@@ -416,19 +416,21 @@ def storyboard_image(
             busy += 1
             time.sleep(3 * busy)
             continue
-        if response.status_code >= 400 and IMAGE_QUEUE_FULL in response.text:
-            # 通道排队满（488 queue_full）：是忙，不是拒绝。按忙处理，到头了提示
-            # 稍后再试，不让用户去改画面描述（12-04 桌拍实测碰到过）
+        if response.status_code >= 400 and channel_full(response.text):
+            # 通道排队满（488 queue_full）：是忙，不是拒绝（12-04 正式站 c07f169b、
+            # 桌拍实测、dev 都碰到）。隔 15/30/45/60 秒原样再发（在后台任务里等，
+            # 一张图最多多等 150 秒）；仍然满就提示稍后再试，不让用户去改画面描述
+            full += 1
             logger.warning(
                 "ecom video image busy model=%s status=%s attempt=%s",
                 upstream,
                 response.status_code,
-                busy + 1,
+                full,
             )
-            busy += 1
-            last = EcomVideoError("ECOM_VIDEO_IMAGE_UNAVAILABLE", IMAGE_BUSY_MESSAGE)
-            time.sleep(IMAGE_REJECT_WAIT)
-            continue
+            if full <= IMAGE_FULL_RETRIES:
+                time.sleep(IMAGE_FULL_WAIT * full)
+                continue
+            raise EcomVideoError("ECOM_VIDEO_IMAGE_UNAVAILABLE", IMAGE_BUSY_MESSAGE)
         if response.status_code >= 400:
             logger.warning(
                 "ecom video image rejected model=%s status=%s attempt=%s body=%s",
@@ -483,6 +485,17 @@ _FINAL_REJECTIONS = (
     "违规",
     "敏感",
 )
+
+
+# 出图通道排队满（返回体里 code=queue_full）：不是被拒，隔 15、30、45、60 秒再发；
+# 提示文案分镜图、桌拍首帧、画布生图三处共用 IMAGE_BUSY_MESSAGE
+IMAGE_FULL_RETRIES = 4
+IMAGE_FULL_WAIT = 15.0
+
+
+def channel_full(text: str) -> bool:
+    """The image channel says its queue is full (retrying later helps)."""
+    return IMAGE_QUEUE_FULL in text
 
 
 def rejection_is_final(text: str) -> bool:

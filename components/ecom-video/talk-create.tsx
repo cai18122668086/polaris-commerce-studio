@@ -4,10 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, ImagePlus, LoaderCircle, X } from "lucide-react";
 import type { EcomCatalog, EcomFeature, EcomProject, EcomVideoApi } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
-import { acceptImages, genderName, narrationName, TALK_GENDERS, TALK_NAME_MAX, TALK_NARRATIONS, TALK_POINTS_MAX, TALK_PRICE_MAX, TALK_SILENT_NOTE, TALK_SILENT_SECONDS, TALK_TITLE_BARS, talkCopy, talkMissing, talkSecondsLabel, titleBarName, type TalkGender, type TalkNarration, type TalkTitleBar } from "@/features/ecom-video/rules";
+import { acceptImages, CTA_CHOICES, ctaName, genderName, narrationName, personFrom, personNote, TALK_GENDERS, TALK_NAME_MAX, TALK_NARRATIONS, TALK_POINTS_MAX, TALK_PRICE_MAX, TALK_SILENT_NOTE, TALK_SILENT_SECONDS, talkCopy, talkLengthLabel, talkMissing, TALK_TITLE_BARS, titleBarName, type PersonChoice, type TalkCta, type TalkGender, type TalkNarration, type TalkTitleBar } from "@/features/ecom-video/rules";
 import { countRole, guessNote, refNote, refProblem, refRoles } from "@/features/ecom-video/refs";
 import { AiNotice } from "./ai-notice";
 import { Options, Pill } from "./create-box";
+import { PersonSource } from "./person-source";
 import { RefSlots, useRefPicks } from "./ref-slots";
 import { useVoiceChoice } from "./voice-choice";
 import styles from "./ecom-video.module.css";
@@ -37,6 +38,9 @@ export function TalkCreate({ feature, catalog, api, onCreated }: { feature: Ecom
   const [voice, setVoice] = useState(voices[0]?.id ?? "");
   const [gender, setGender] = useState<TalkGender>(TALK_GENDERS[0]);
   const [narration, setNarration] = useState<TalkNarration>(TALK_NARRATIONS[0]);
+  // 口播带货：出镜人物（虚构 / 我的形象 / 固定形象）、下单引导（默认不带）；口型精修在项目页确认稿时再开
+  const [person, setPerson] = useState<PersonChoice>({ kind: "fiction" });
+  const [cta, setCta] = useState<TalkCta>(CTA_CHOICES[0]);
   const [titleBar, setTitleBar] = useState<TalkTitleBar>(TALK_TITLE_BARS[0]);
   const silent = copy.narration && narration === "off";
   const voiceChoice = useVoiceChoice({ workspaceId: api.workspaceId, fallback: catalog.voices, value: voice, onPick: setVoice });
@@ -48,6 +52,14 @@ export function TalkCreate({ feature, catalog, api, onCreated }: { feature: Ecom
   const refLabels = copy.refs;
   const refs = useRefPicks(api, maxImages, refLabels ? refRoles(refLabels) : undefined);
   const ownPerson = Boolean(refLabels) && countRole(refs.picks, "person") > 0;
+  const library = Boolean(copy.library);
+  // 从形象库选了人：性别以照片为准，不再选；固定形象带的声音能用就顺手选上
+  const pickPerson = (choice: PersonChoice) => {
+    setPerson(choice);
+    if (choice.kind === "persona" && choice.voice && voiceChoice.voices.some(item => item.id === choice.voice)) setVoice(choice.voice);
+  };
+  const fromLibrary = library && !ownPerson && person.kind !== "fiction";
+  const lengthLabel = (item: number) => talkLengthLabel(feature, item, copy.shotsBySeconds);
 
   const addImages = (list: FileList | File[] | null) => {
     if (!list) return;
@@ -63,7 +75,8 @@ export function TalkCreate({ feature, catalog, api, onCreated }: { feature: Ecom
     setBusy(true); setError("");
     try {
       const files = refLabels ? { images: refs.picks.map(pick => pick.file), roles: refs.picks.map(pick => pick.role) } : { images };
-      onCreated(await api.talkCreate({ feature: feature.id, ...files, name: name.trim(), points: points.trim(), price: price.trim(), seconds, voice, ...(copy.gender && !ownPerson ? { gender } : {}), ...(copy.narration ? { narration } : {}), ...(copy.titleBar ? { title: titleBar } : {}) }));
+      const extra = library ? { personFrom: personFrom(person, ownPerson) || undefined, cta: cta === "on" ? "on" : undefined } : {};
+      onCreated(await api.talkCreate({ feature: feature.id, ...files, name: name.trim(), points: points.trim(), price: price.trim(), seconds, voice, ...(copy.gender && !ownPerson && !fromLibrary ? { gender } : {}), ...(copy.narration ? { narration } : {}), ...(copy.titleBar ? { title: titleBar } : {}), ...extra }));
     } catch (reason) { setError(failureText(reason)); } finally { setBusy(false); }
   };
 
@@ -100,12 +113,15 @@ export function TalkCreate({ feature, catalog, api, onCreated }: { feature: Ecom
           {silent
             ? <span className={styles.pill} data-static><span>时长</span><b>约 {TALK_SILENT_SECONDS} 秒</b></span>
             : lengths.length > 1
-              ? <Pill label="时长" value={talkSecondsLabel(feature, seconds)}>{close => <Options items={lengths} value={seconds} render={item => talkSecondsLabel(feature, item)} onPick={item => { setSeconds(item); close(); }} />}</Pill>
-              : <span className={styles.pill} data-static><span>时长</span><b>{talkSecondsLabel(feature, seconds)}</b></span>}
+              ? <Pill label="时长" value={lengthLabel(seconds)}>{close => <Options items={lengths} value={seconds} render={lengthLabel} onPick={item => { setSeconds(item); close(); }} />}</Pill>
+              : <span className={styles.pill} data-static><span>时长</span><b>{lengthLabel(seconds)}</b></span>}
           {copy.narration && <Pill label="配音" value={narrationName(narration)}>{close => <Options items={[...TALK_NARRATIONS]} value={narration} render={narrationName} onPick={item => { setNarration(item); close(); }} />}</Pill>}
           {!silent && <button type="button" className={styles.pill} aria-haspopup="dialog" onClick={voiceChoice.open}><span>音色</span><b>{voiceChoice.name}</b><ChevronDown size={13} /></button>}
           {copy.titleBar && <Pill label="标题条" value={titleBarName(titleBar)}>{close => <Options items={[...TALK_TITLE_BARS]} value={titleBar} render={titleBarName} onPick={item => { setTitleBar(item); close(); }} />}</Pill>}
-          {copy.gender && !ownPerson && <Pill label={copy.genderLabel} value={genderName(gender)}>{close => <Options items={[...TALK_GENDERS]} value={gender} render={genderName} onPick={item => { setGender(item); close(); }} />}</Pill>}
+          {library
+            ? <PersonSource api={api} uploaded={ownPerson} choice={person} gender={gender} onChoice={pickPerson} onGender={setGender} />
+            : copy.gender && !ownPerson && <Pill label={copy.genderLabel} value={genderName(gender)}>{close => <Options items={[...TALK_GENDERS]} value={gender} render={genderName} onPick={item => { setGender(item); close(); }} />}</Pill>}
+          {library && <Pill label="下单引导" value={ctaName(cta)}>{close => <Options items={[...CTA_CHOICES]} value={cta} render={item => item === "on" ? "带：最后一句可以说去下单" : "不带：不说链接、下单"} onPick={item => { setCta(item); close(); }} />}</Pill>}
         </div>
         <div className={styles.actions}>
           <button type="button" className={styles.primary} disabled={busy || Boolean(missing)} title={missing || undefined} onClick={() => void submit()}>
@@ -119,7 +135,7 @@ export function TalkCreate({ feature, catalog, api, onCreated }: { feature: Ecom
     {fileNote && <p className={styles.createNote} role="status">{fileNote}</p>}
     {refLabels && (refs.fileNote || guessNote(refs.picks, refLabels)) && <p className={styles.createNote} role="status">{refs.fileNote || guessNote(refs.picks, refLabels)}</p>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
-    <p className={styles.boxNote}>{silent ? TALK_SILENT_NOTE : copy.note}{refLabels ? refNote(refs.picks, refLabels) : ""}{missing && <span> · {missing}</span>}</p>
+    <p className={styles.boxNote}>{silent ? TALK_SILENT_NOTE : copy.note}{fromLibrary ? personNote(person) + (countRole(refs.picks, "scene") && refLabels ? `${refLabels.scene ?? "场景"}用你上传的照片。` : "") : refLabels ? refNote(refs.picks, refLabels) : ""}{missing && <span> · {missing}</span>}</p>
     {copy.aiNotice && <AiNotice />}
   </section>;
 }

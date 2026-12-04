@@ -12,7 +12,7 @@ import { hostActions } from "@workbench/lib/canvas/host-actions";
 import { formatBytes } from "@workbench/lib/image-utils";
 import { readNodeResource } from "@workbench/lib/canvas/node-registry";
 import { useNodeTaskHint } from "@workbench/lib/canvas/task-hints";
-import { isImageUploadSlot } from "@workbench/lib/canvas/upload-slot";
+import { isImageUploadSlot, uploadSlotLabel } from "@workbench/lib/canvas/upload-slot";
 import { canvasThemes } from "@workbench/lib/canvas-theme";
 import { useThemeStore } from "@workbench/stores/use-theme-store";
 import { useCanvasStore } from "@workbench/stores/canvas/use-canvas-store";
@@ -87,7 +87,7 @@ export function ImageContent({ ctx }: CanvasNodeContentProps) {
         {/* polaris：上传位直接给一块上传区（点节点只会打开生成面板，原来的上传入口藏在节点上方的小图标里）。画布常缩到四成，字号按缩小后还能看清来定 */}
         <button type="button" data-upload-slot={node.id} className="flex h-full max-h-60 w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed transition hover:opacity-75" style={{ borderColor: theme.node.stroke, color: theme.node.text }} onClick={(event) => { event.stopPropagation(); void run(() => hostActions.canvasOpenMediaPicker({ nodeId: node.id }, ctx.scope.signal)); }} onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
             <Upload className="size-7" />
-            <span className="text-xl font-medium">上传图片</span>
+            <span className="text-xl font-medium">{uploadSlotLabel(node.title)}</span>
             <span className="text-sm opacity-60">或把图片拖到这里</span>
         </button>
     </div>;

@@ -3,6 +3,7 @@ import { assertModelTaskTarget, ModelExecutionError, modelAssetUrl, type ModelTa
 import { CanvasNodeType, isCanvasTaskBinding, type CanvasNodeData, type CanvasNodeMetadata, type CanvasTaskBinding } from "@infinite-canvas/shared/canvas/schema/canvas";
 import { imageMetadata, audioMetadata, videoMetadata } from "@workbench/lib/canvas/canvas-node-factory";
 import { fitNodeSize } from "@workbench/lib/canvas/canvas-node-size";
+import { generatedVideoBox } from "@workbench/lib/canvas/video-node-size";
 import { uploadMediaFile } from "@workbench/services/file-storage";
 import { models } from "@workbench/services/api/models/runtime";
 import type { ModelRequestOptions } from "@workbench/services/api/models/types";
@@ -67,6 +68,10 @@ function updateRecovered(node: CanvasNodeData, binding: Binding, patch: CanvasNo
             metadata.bytes = image.bytes;
             metadata.mimeType = image.mimeType;
         } else if (texts) metadata.primaryTextId = primary.id;
+    }
+    if (patch.status === "success" && !binding.slotId && !meta.freeResize && node.type === CanvasNodeType.Video) {
+        // polaris：视频按宽高比缩进原框；读不出尺寸时按请求的画幅（见 video-node-size）
+        return { ...node, ...generatedVideoBox(node, { width: patch.naturalWidth, height: patch.naturalHeight }), metadata };
     }
     if (patch.status === "success" && (!binding.slotId || primary?.id === binding.slotId) && patch.naturalWidth && patch.naturalHeight && !meta.freeResize && (node.type === CanvasNodeType.Image || node.type === CanvasNodeType.Video)) {
         const size = fitNodeSize(patch.naturalWidth, patch.naturalHeight, node.width, node.height);

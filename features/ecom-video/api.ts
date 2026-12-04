@@ -3,9 +3,9 @@
 import { apiClient } from "@/lib/api/client";
 import { unwrapApiResponse } from "@/lib/api/request";
 import { mediaUrl } from "@/lib/api/base-url";
-import type { EcomCatalog, EcomFreePlan, EcomMode, EcomProject, EcomSettingsUpdate, EcomShotUpdate, EcomSummary, PolishKind, TalkQuote, TalkScriptChange, TalkSettingsUpdate } from "./types";
+import type { EcomCatalog, EcomFreePlan, EcomMode, EcomProject, EcomSettingsUpdate, EcomShotUpdate, EcomSummary, PolishKind, TalkPersonSource, TalkQuote, TalkScriptChange, TalkSettingsUpdate } from "./types";
 
-export type { EcomCatalog, EcomFeature, EcomFreePlan, EcomMode, EcomProject, EcomScenario, EcomSettingsUpdate, EcomShot, EcomShotUpdate, EcomSummary, EcomVideoModel, EcomVoice, PolishKind, TalkLine, TalkProduce, TalkQuote, TalkScript, TalkScriptChange, TalkSettingsUpdate } from "./types";
+export type { EcomCatalog, EcomFeature, EcomFreePlan, EcomMode, EcomProject, EcomScenario, EcomSettingsUpdate, EcomShot, EcomShotUpdate, EcomSummary, EcomVideoModel, EcomVoice, PolishKind, TalkLine, TalkPersonSource, TalkProduce, TalkQuote, TalkScript, TalkScriptChange, TalkSettingsUpdate } from "./types";
 
 const root = "/api/v1/ecom-video/workspaces/{workspace_id}" as const;
 
@@ -28,6 +28,12 @@ export type TalkCreateInput = {
   narration?: string;
   /** 收人物照、场景照的功能（talkCopy(功能).refs）：和 images 一一对应的 product / person / scene；别的功能不传 */
   roles?: string[];
+  /** 口播带货：带不带下单引导（on；默认不带，不传） */
+  cta?: string;
+  /** 口播带货：口型精修（on；默认关，不传） */
+  lip?: string;
+  /** 口播带货：出镜人物从形象库选（avatar:<id> 我的形象 / persona:<id> 固定形象）；和上传的人物照二选一 */
+  personFrom?: string;
   /** 桌拍带货加不加顶部标题条（on / off，默认 on）；别的功能不传 */
   title?: string;
 };
@@ -103,9 +109,15 @@ export function ecomVideoApi(workspaceId: string) {
       if (input.gender) data.append("gender", input.gender);
       if (input.narration) data.append("narration", input.narration);
       if (input.roles?.length) data.append("roles", input.roles.join(","));
+      if (input.cta) data.append("cta", input.cta);
+      if (input.lip) data.append("lip", input.lip);
+      if (input.personFrom) data.append("person_from", input.personFrom);
       if (input.title) data.append("title", input.title);
       return asProject(unwrapApiResponse(await loose.POST(`${root}/talk/projects`, { params: { path }, cache: "no-store", signal: AbortSignal.timeout(120000), body: {}, bodySerializer: () => data })));
     },
+    /** 口播带货创建页「出镜人物」：我的形象、固定形象（公共数字人不列）。 */
+    talkPersonSources: async () =>
+      unwrapApiResponse(await loose.GET(`${root}/talk/person-sources`, { params: { path }, cache: "no-store", signal: AbortSignal.timeout(15000) })) as TalkPersonSource[],
     /** 看一眼放进来的图，每张是商品、人物还是场景（不扣费、不落库；模拟通道下都按商品）。 */
     talkImageRoles: async (images: File[]) => {
       const data = new FormData();

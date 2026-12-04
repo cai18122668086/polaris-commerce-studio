@@ -1581,7 +1581,8 @@ def generate_video(
         return _load(request, session, project)
     _check_video(project, shot)
     if project.mode == "talk":
-        talk_flow.redo_clip(project)  # 写状态在预扣之前，和「重出画面」一致
+        # 写状态在预扣之前，和「重出画面」一致；开了口型精修的这一镜也补扣精修
+        talk_flow.redo_clip(project, session, shots.index(shot))
         session.flush()
     followers = _hold_with_followers(session, project, shots, shot)
     _start_video(shot)

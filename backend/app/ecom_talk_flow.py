@@ -870,15 +870,22 @@ def redo_frame(
     _set_produce(project, produce)
     session.flush()
     project_billing.hold(session, project, images=[shot], videos=[shot])
+    add_lip(session, project, shots.index(shot))
     shot.image_status, shot.image_error = "running", None
     shot.image_started_at = None
 
 
-def redo_clip(project: EcomVideoProjectRecord) -> None:
+def redo_clip(
+    project: EcomVideoProjectRecord,
+    session: Session | None = None,
+    position: int | None = None,
+) -> None:
     """「重做视频」(旧接口 ``/shots/{id}/video``): 这一次从现在算起。
 
     The route holds and queues the clip itself; this only marks the run so the
-    waiting text counts from now. The film is recomposed by ``advance``.
+    waiting text counts from now. The film is recomposed by ``advance``. With
+    ``session`` and ``position``, a lip-refined project also holds the refine of
+    this shot (402 when short).
     """
     if produce_of(project).get("voice") == "running" or not script_of(project).get(
         "voice_track"
@@ -886,6 +893,8 @@ def redo_clip(project: EcomVideoProjectRecord) -> None:
         raise ApiError(422, "ECOM_TALK_NOT_STARTED", "先点「生成视频」。")
     if project.final_status == "running":
         raise ApiError(409, "ECOM_VIDEO_BUSY", "成片正在合成，完成后再重做。")
+    if session is not None and position is not None:
+        add_lip(session, project, position)
     produce = produce_of(project)
     produce.update(
         active=True, stage="videos", error=None, started_at=_now().isoformat()
@@ -2390,8 +2399,38 @@ def hold_lip(session: Session, project: EcomVideoProjectRecord, credits: int) ->
     )
 
 
+def _lip_held(session: Session, project_id: str) -> int:
+    """这个项目没结的精修预扣有多少（没有是 0）。"""
+    from .models import CreditReservationRecord
+
+    held = session.scalar(
+        select(CreditReservationRecord.reserved_credits).where(
+            CreditReservationRecord.owner_type == LIP_OWNER,
+            CreditReservationRecord.owner_id == project_id,
+            CreditReservationRecord.charge_action == LIP_ACTION,
+            CreditReservationRecord.status == billing.ACTIVE,
+        )
+    )
+    return int(held or 0)
+
+
+def add_lip(session: Session, project: EcomVideoProjectRecord, position: int) -> None:
+    """单镜重出画面 / 重出视频：这一镜出了新片段，合成时要重新精修，补扣这一镜。
+
+    一个项目只有一笔精修预扣：有没结的就并进去（几镜接连重做时合起来扣），总数
+    不超过全部人物镜头的价钱。合成时照样按新做成的镜头结算，其余退回；没开精修、
+    不是人物镜头、不配音的都是 0，不动。"""
+    credits = lip_price(project, [position])
+    if credits <= 0:
+        return
+    cap = lip_price(project, list(range(len(script_of(project).get("shots") or []))))
+    hold_lip(session, project, min(cap, _lip_held(session, project.id) + credits))
+
+
 def settle_lip(session: Session, project_id: str, charged: int) -> None:
-    """精修做完：按新做成的镜头扣，其余退回（一镜都没做成就全退）。"""
+    """精修做完：按新做成的镜头扣，其余退回（一镜都没做成就全退）。最多扣到预扣的
+    数（没预扣的不扣）。"""
+    charged = min(charged, _lip_held(session, project_id))
     if charged > 0:
         billing.settle(
             session, project_id, charged, owner_type=LIP_OWNER, action=LIP_ACTION

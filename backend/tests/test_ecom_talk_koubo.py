@@ -17,12 +17,14 @@ from app import ecom_talk_refs as refs_kit
 from app import ecom_talk_script as scripts
 from app import ecom_talk_usage as usage
 from app import ecom_video_provider as provider
+from app import gen_billing as billing
 from app.ecom_video_models import EcomVideoProjectRecord
 from app.ecom_video_provider import EcomVideoError
 from app.gen_voice import media_seconds
 from tests.test_ecom_talk_flow import (
     START,
     all_holds,
+    clip_prices,
     get,
     live,
     produce,
@@ -1452,3 +1454,92 @@ def test_people_parse_and_store(tmp_path):
     cover.write_bytes(b"x")
     (tmp_path / "proj").mkdir()
     assert people.store(cover, tmp_path / "proj") == "person-1.jpg"
+
+
+@needs_ffmpeg
+def test_redoing_a_talking_shot_holds_its_refine_again(spoken, monkeypatch):
+    client, root, app, _ = spoken
+    pid = create_koubo(client, root, lip="on").json()["id"]
+    assert produce(client, root, pid).status_code == 200
+    run_clips(app, monkeypatch, pid)
+    done = get(client, root, pid)
+    assert done["produce"]["stage"] == "ready", done["produce"]
+    directory = Path(app.state.settings.video_media_dir)
+    assert len(list(directory.rglob("lip-*.mp4"))) == 4
+    each = koubo.LIP_CREDITS
+    made: list[int] = []
+    real = koubo.refine
+
+    def counted(settings, folder, script, clips, **kwargs):
+        files, count = real(settings, folder, script, clips, **kwargs)
+        made.append(count)
+        return files, count
+
+    monkeypatch.setattr(koubo, "refine", counted)
+    # 重做第 3 镜（人物镜头）的视频：补扣这一镜的精修，合成时只重修这一镜
+    before, _ = account(app, root)
+    third = done["shots"][2]
+    redo = client.post(root + f"/projects/{pid}/shots/{third['id']}/video")
+    assert redo.status_code == 200, redo.text
+    assert ("ecom_lip", "gen_video", "active", each) in all_holds(app)
+    clip = clip_prices(app, pid)[2]
+    run_clips(app, monkeypatch, pid)
+    again = get(client, root, pid)
+    assert again["produce"]["stage"] == "ready", again["produce"]
+    assert made == [1] and not live(app)
+    assert account(app, root) == (before - clip - each, 0)
+    # 重做插入镜头（第 2 镜）：不是人物镜头，不扣精修，也不重修
+    before, _ = account(app, root)
+    second = again["shots"][1]
+    redo = client.post(root + f"/projects/{pid}/shots/{second['id']}/video")
+    assert redo.status_code == 200, redo.text
+    assert not [hold for hold in live(app) if hold[0] == "ecom_lip"]
+    run_clips(app, monkeypatch, pid)
+    assert get(client, root, pid)["produce"]["stage"] == "ready"
+    assert made == [1, 0]
+    clip = clip_prices(app, pid)[1]
+    assert account(app, root) == (before - clip, 0)
+
+
+@needs_ffmpeg
+def test_a_redone_frame_holds_the_refine_and_a_failed_one_refunds_it(
+    spoken, monkeypatch
+):
+    client, root, app, _ = spoken
+    pid = create_koubo(client, root, lip="on").json()["id"]
+    assert produce(client, root, pid).status_code == 200
+    run_clips(app, monkeypatch, pid)
+    done = get(client, root, pid)
+    assert done["produce"]["stage"] == "ready", done["produce"]
+
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("供应商挂了")
+
+    monkeypatch.setattr(koubo, "refine", broken)
+    first = done["shots"][0]
+    redo = client.post(root + f"/projects/{pid}/shots/{first['id']}/image")
+    assert redo.status_code == 200, redo.text
+    holds = [hold for hold in live(app) if hold[0] == "ecom_lip"]
+    assert holds == [("ecom_lip", "gen_video", "active", koubo.LIP_CREDITS)]
+    run_clips(app, monkeypatch, pid)
+    assert get(client, root, pid)["produce"]["stage"] == "ready"
+    # 精修失败：这一镜的精修全退，成片照常出
+    assert not live(app)
+    lip_rows = [hold for hold in all_holds(app) if hold[0] == "ecom_lip"]
+    assert lip_rows[-1][2] == billing.RELEASED
+
+
+def test_add_lip_merges_into_one_hold_and_never_passes_the_full_price(
+    spoken, monkeypatch
+):
+    client, root, app, _ = spoken
+    pid = create_koubo(client, root, lip="on").json()["id"]
+    with app.state.session_factory() as session:
+        project = session.get(EcomVideoProjectRecord, pid)
+        for position in (0, 2, 4, 6, 0, 2):
+            flow.add_lip(session, project, position)
+        flow.add_lip(session, project, 1)  # 插入镜头：不动
+        session.commit()
+        assert flow._lip_held(session, pid) == 4 * koubo.LIP_CREDITS
+    holds = [hold for hold in live(app) if hold[0] == "ecom_lip"]
+    assert holds == [("ecom_lip", "gen_video", "active", 4 * koubo.LIP_CREDITS)]

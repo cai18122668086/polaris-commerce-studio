@@ -121,7 +121,7 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
   const groups = script ? talkGroups(script.lines, shots) : [];
   const name = String(project.product.name ?? "");
   const price = String(project.product.price ?? "");
-  const refName = (role: "person" | "scene") => talkCopy(project.feature).refs?.[role] ?? (role === "person" ? "人物" : "场景");
+  const refName = (role: "person" | "scene" | "package") => copy.refs?.[role] ?? { person: "人物", scene: "场景", package: "包装" }[role];
 
   return <>
     <aside className={styles.rail}>
@@ -131,8 +131,8 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
           <div className={styles.thumbs}>{project.product_images.map((file, index) => <figure key={file}>
             <img src={api.file(project.id, file)} alt={`商品图 ${index + 1}`} />
           </figure>)}
-          {/* 用户另外给的人物照、场景照（可选，refs.ts） */}
-          {([["person", project.person_images], ["scene", project.scene_images]] as const).flatMap(([role, files]) => (files ?? []).map(file => <figure key={file}>
+          {/* 用户另外给的人物照、场景照、包装照（可选，refs.ts） */}
+          {([["person", project.person_images], ["scene", project.scene_images], ["package", project.package_images]] as const).flatMap(([role, files]) => (files ?? []).map(file => <figure key={file}>
             <img src={api.file(project.id, file)} alt={refName(role)} /><figcaption className={own.thumbTag}>{refName(role)}</figcaption>
           </figure>))}</div>
           {(name || price) && <p className={styles.readout}>{[name, price ? `价格 ${price}` : ""].filter(Boolean).join("\n")}</p>}

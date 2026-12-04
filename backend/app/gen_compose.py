@@ -15,6 +15,8 @@
    字号是画面宽度的 6%（和 ``ecom_ref_make.render_caption`` 一致），带描边；
    一行最多 14 个字，长句折成两行居中，两行还放不下才分页、按字数分时间；
    渲染出来比画面宽就缩字号，不会出画。``captions=None`` 就是不要字幕。
+5. 顶部标题条（可选，桌拍带货用）：``title`` 最多两行，第一行白字、第二行黄字，
+   带描边，从头到尾压在画面顶部（``TITLE_TOP``），不压到中下部的手和商品。
 
 合成是一次 ffmpeg 调用（之前量响度的那一遍只解码配音），同一进程里同时只跑
 一个（内存紧，见设计 2.7）。
@@ -70,6 +72,10 @@ AMBIENT_GAIN_RANGE = (-30.0, 24.0)
 # 往上加时，峰值最多超出成片峰值上限（VOICE_PEAK）这么多 dB，超出的部分交给限幅器
 # （偶尔一声磕碰）；再多就少加一点，不让限幅器长时间压着、听起来发闷或破
 AMBIENT_PEAK_ROOM = 3.0
+# 顶部标题条：第一行字号是画面宽度的 8%、第二行 6.5%，块的上沿在画面高度的 7%
+TITLE_SIZES = (0.08, 0.065)
+TITLE_COLORS = ((255, 255, 255, 255), (255, 225, 0, 255))
+TITLE_TOP = 0.07
 FPS = 30
 _ONE_AT_A_TIME = threading.Lock()
 # 合成那条 ffmpeg 的线程数。不限的话它按机器的核数开：预览站容器看得到 8 个核，
@@ -103,8 +109,12 @@ def compose_talk(
     ambient: float = 0.10,
     trim_static_head: float = 0.5,
     ambient_only: bool = False,
+    title: list[str] | None = None,
 ) -> Composed:
     """Cut the clips to the voice-over and lay voice and captions over them.
+
+    ``title``: up to two rows shown at the top for the whole film (桌拍带货的
+    标题条); None or empty = no title bar.
 
     ``ambient_only``: a film without a voice-over (不加配音). The clips' own
     sound is the only track, so instead of the fixed ``ambient`` share it is
@@ -139,6 +149,13 @@ def compose_talk(
                     image = work / f"cap-{number:03d}.png"
                     width, height = render_caption(text.split("\n"), size[0], image)
                     pages.append((start, end, image, width, height))
+            banner: tuple[Path, int, int] | None = None
+            rows = [row.strip() for row in title or [] if row.strip()][:2]
+            if rows:
+                work.mkdir(exist_ok=True)
+                image = work / "title.png"
+                width, height = render_title(rows, size[0], image)
+                banner = (image, width, height)
             gain = voice_gain(settings, voice, total)
             if ambient_only:
                 ambient = ambient_share(settings, clips, plans)
@@ -153,6 +170,7 @@ def compose_talk(
                 ambient,
                 partial,
                 gain=gain,
+                banner=banner,
             )
             _run(args, 1200, "compose")
             if not partial.is_file():
@@ -446,6 +464,53 @@ def render_caption(rows: list[str], width: int, target: Path) -> tuple[int, int]
     return w, h
 
 
+def render_title(rows: list[str], width: int, target: Path) -> tuple[int, int]:
+    """The title bar (1–2 centred rows: white, then yellow) as a transparent PNG.
+
+    Same outline as the captions; each row shrinks until it fits the picture.
+    """
+    font_path = caption_font()
+    probe = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
+    drawn: list[tuple[str, Any, int, tuple[int, int, int, int]]] = []
+    for number, row in enumerate(rows[:2]):
+        size = max(20, round(width * TITLE_SIZES[min(number, 1)]))
+        while True:
+            font = (
+                ImageFont.truetype(font_path, size)
+                if font_path
+                else ImageFont.load_default(size=size)
+            )
+            stroke = max(2, size // 9)
+            left, top, right, bottom = (
+                int(value)
+                for value in probe.textbbox((0, 0), row, font=font, stroke_width=stroke)
+            )
+            if right - left + 8 <= width * CAPTION_MAX_WIDTH or size <= 16:
+                break
+            size = max(16, int(size * 0.92))
+        drawn.append((row, font, stroke, (left, top, right, bottom)))
+    gap = round(width * 0.012)
+    w = max(box[2] - box[0] for _row, _font, _stroke, box in drawn) + 8
+    h = sum(box[3] - box[1] + 8 for _row, _font, _stroke, box in drawn)
+    h += gap * (len(drawn) - 1)
+    image = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    y = 0
+    for number, (row, font, stroke, box) in enumerate(drawn):
+        row_w = box[2] - box[0] + 8
+        draw.text(
+            ((w - row_w) // 2 + 4 - box[0], y + 4 - box[1]),
+            row,
+            font=font,
+            fill=TITLE_COLORS[min(number, 1)],
+            stroke_width=stroke,
+            stroke_fill=(20, 20, 20, 230),
+        )
+        y += box[3] - box[1] + 8 + gap
+    image.save(target, "PNG")
+    return w, h
+
+
 # ------------------------------------------------------------------ ffmpeg 参数
 
 _AUDIO = "aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo"
@@ -569,6 +634,7 @@ def _args(
     target: Path,
     *,
     gain: float = 0.0,
+    banner: tuple[Path, int, int] | None = None,
 ) -> list[str]:
     width, height = size
     threads = str(FFMPEG_THREADS)
@@ -630,6 +696,14 @@ def _args(
             f"enable='between(t,{start:.3f},{end:.3f})'[c{number}]"
         )
         last = f"c{number}"
+    if banner is not None:
+        image, w, _h = banner
+        args += ["-threads", threads, "-i", str(image)]
+        filters.append(
+            f"[{last}][{first_page + len(pages)}:v]overlay=({width}-{w})/2:"
+            f"{round(height * TITLE_TOP)}[title]"
+        )
+        last = "title"
     return [
         *args,
         "-filter_complex",

@@ -78,7 +78,7 @@ class EcomTalkPersonSource(StrictVideoModel):
 
 class EcomTalkImageRoles(StrictVideoModel):
     # 和上传的图一一对应：product 商品、person 出镜人物（模特）、scene 场景
-    roles: list[Literal["product", "person", "scene"]]
+    roles: list[Literal["product", "person", "scene", "package"]]
 
 
 class EcomTalkQuoteParts(StrictVideoModel):
@@ -130,14 +130,18 @@ async def create_talk(
     cta: Annotated[str, Form(max_length=8)] = "",
     lip: Annotated[str, Form(max_length=8)] = "",
     person_from: Annotated[str, Form(max_length=120)] = "",
+    title: Annotated[str, Form(max_length=8)] = "",
 ) -> EcomVideoProject:
     """建项目并开始写口播稿（不扣积分）。``feature`` 决定用哪套规则；``gender``
     （模特的性别，默认女）和 ``narration``（``on`` 加配音，默认；``off`` 不加）
-    只有穿搭上身用，手持讲解忽略它们。
+    只有穿搭上身用，别的功能忽略它们；``title``（``on`` 加顶部标题条，默认；``off``
+    不加）只有桌拍带货用。手持讲解已合进桌拍带货（catalog 里标 legacy，左栏不再出现），
+    接口仍收 ``handheld``、不传 ``feature`` 也按它，留给旧客户端和旧测试。
 
-    ``roles``（只有登记了参考图规则的功能收，现在是穿搭上身；见 ``ecom_talk_refs``）：
-    逗号分隔，和 ``images`` 一一对应，``product`` 商品图、``person`` 人物（模特）照
-    （最多 1 张）、``scene`` 场景照（最多 1 张）。不传 = 全是商品图（和原来一样）。
+    ``roles``（只有登记了参考图规则的功能收；见 ``ecom_talk_refs``）：逗号分隔，
+    和 ``images`` 一一对应，``product`` 商品图；穿搭上身另收 ``person`` 人物（模特）照
+    、``scene`` 场景照，桌拍带货另收 ``package`` 包装照（各最多 1 张）。不传 = 全是
+    商品图（和原来一样）。口播带货收人物照、场景照。
 
     口播带货另收：``cta``（``on`` 带下单引导，默认不带）、``lip``（``on`` 打开口型
     精修，默认关）、``person_from``（出镜人物从形象库选：``avatar:<我的形象 id>`` 或
@@ -180,7 +184,7 @@ async def create_talk(
         )
     try:
         extra = features_table.get(feature).options(
-            gender=gender, narration=narration, cta=cta, lip=lip
+            gender=gender, narration=narration, cta=cta, lip=lip, title=title
         )
     except ValueError as exc:
         raise ApiError(422, "ECOM_TALK_OPTION", str(exc)) from None
@@ -259,7 +263,11 @@ async def create_talk(
     return _response(project, _shots(session, project.id))
 
 
-_ROLE_NAMES = {refs_kit.PERSON: "人物照", refs_kit.SCENE: "场景照"}
+_ROLE_NAMES = {
+    refs_kit.PERSON: "人物照",
+    refs_kit.SCENE: "场景照",
+    refs_kit.PACKAGE: "包装照",
+}
 
 
 def _image_roles(feature: str, roles: str, count: int) -> list[str]:
@@ -268,7 +276,8 @@ def _image_roles(feature: str, roles: str, count: int) -> list[str]:
     if not roles.strip() or features_table.get(feature).frame_refs is None:
         return ["product"] * count
     kinds = [item.strip() for item in roles.split(",")]
-    if len(kinds) != count or any(kind not in refs_kit.ROLES for kind in kinds):
+    allowed = {refs_kit.PRODUCT, *features_table.get(feature).ref_roles}
+    if len(kinds) != count or any(kind not in allowed for kind in kinds):
         raise ApiError(
             422, "ECOM_TALK_IMAGE_ROLES", "图片的用途没有标对，请重新放一次图片。"
         )

@@ -2732,6 +2732,12 @@
             "title": "Seconds",
             "type": "integer"
           },
+          "title": {
+            "default": "",
+            "maxLength": 8,
+            "title": "Title",
+            "type": "string"
+          },
           "voice": {
             "default": "",
             "maxLength": 60,
@@ -6692,7 +6698,8 @@
               "enum": [
                 "product",
                 "person",
-                "scene"
+                "scene",
+                "package"
               ],
               "type": "string"
             },
@@ -6728,9 +6735,30 @@
             "title": "Index",
             "type": "integer"
           },
+          "op": {
+            "default": "",
+            "title": "Op",
+            "type": "string"
+          },
+          "point": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Point"
+          },
           "shot": {
             "title": "Shot",
             "type": "integer"
+          },
+          "shows": {
+            "default": "",
+            "title": "Shows",
+            "type": "string"
           },
           "start": {
             "anyOf": [
@@ -7076,6 +7104,11 @@
             "title": "Lines",
             "type": "array"
           },
+          "mode": {
+            "default": "",
+            "title": "Mode",
+            "type": "string"
+          },
           "product_word": {
             "title": "Product Word",
             "type": "string"
@@ -7101,6 +7134,14 @@
             "title": "Silent",
             "type": "boolean"
           },
+          "speak_only": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Speak Only",
+            "type": "array"
+          },
           "subtitles": {
             "title": "Subtitles",
             "type": "boolean"
@@ -7108,6 +7149,19 @@
           "target_seconds": {
             "title": "Target Seconds",
             "type": "integer"
+          },
+          "title": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Title",
+            "type": "array"
+          },
+          "title_bar": {
+            "default": false,
+            "title": "Title Bar",
+            "type": "boolean"
           },
           "use_scene": {
             "title": "Use Scene",
@@ -7322,6 +7376,11 @@
             "title": "Id",
             "type": "string"
           },
+          "legacy": {
+            "default": false,
+            "title": "Legacy",
+            "type": "boolean"
+          },
           "max_images": {
             "title": "Max Images",
             "type": "integer"
@@ -7434,6 +7493,20 @@
             },
             "title": "Aspects",
             "type": "array"
+          },
+          "availability": {
+            "default": "available",
+            "enum": [
+              "available",
+              "coming_soon"
+            ],
+            "title": "Availability",
+            "type": "string"
+          },
+          "availability_note": {
+            "default": "",
+            "title": "Availability Note",
+            "type": "string"
           },
           "caps": {
             "anyOf": [
@@ -7652,6 +7725,14 @@
               "type": "string"
             },
             "title": "Notes",
+            "type": "array"
+          },
+          "package_images": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Package Images",
             "type": "array"
           },
           "person_images": {
@@ -32331,7 +32412,7 @@
     },
     "/api/v1/ecom-video/workspaces/{workspace_id}/talk/projects": {
       "post": {
-        "description": "建项目并开始写口播稿（不扣积分）。``feature`` 决定用哪套规则；``gender``\n（模特的性别，默认女）和 ``narration``（``on`` 加配音，默认；``off`` 不加）\n只有穿搭上身用，手持讲解忽略它们。\n\n``roles``（只有登记了参考图规则的功能收，现在是穿搭上身；见 ``ecom_talk_refs``）：\n逗号分隔，和 ``images`` 一一对应，``product`` 商品图、``person`` 人物（模特）照\n（最多 1 张）、``scene`` 场景照（最多 1 张）。不传 = 全是商品图（和原来一样）。\n\n口播带货另收：``cta``（``on`` 带下单引导，默认不带）、``lip``（``on`` 打开口型\n精修，默认关）、``person_from``（出镜人物从形象库选：``avatar:<我的形象 id>`` 或\n``persona:<固定形象 id>``，封面照存成人物照；和上传的人物照只能二选一）。",
+        "description": "建项目并开始写口播稿（不扣积分）。``feature`` 决定用哪套规则；``gender``\n（模特的性别，默认女）和 ``narration``（``on`` 加配音，默认；``off`` 不加）\n只有穿搭上身用，别的功能忽略它们；``title``（``on`` 加顶部标题条，默认；``off``\n不加）只有桌拍带货用。手持讲解已合进桌拍带货（catalog 里标 legacy，左栏不再出现），\n接口仍收 ``handheld``、不传 ``feature`` 也按它，留给旧客户端和旧测试。\n\n``roles``（只有登记了参考图规则的功能收；见 ``ecom_talk_refs``）：逗号分隔，\n和 ``images`` 一一对应，``product`` 商品图；穿搭上身另收 ``person`` 人物（模特）照\n、``scene`` 场景照，桌拍带货另收 ``package`` 包装照（各最多 1 张）。不传 = 全是\n商品图（和原来一样）。口播带货收人物照、场景照。\n\n口播带货另收：``cta``（``on`` 带下单引导，默认不带）、``lip``（``on`` 打开口型\n精修，默认关）、``person_from``（出镜人物从形象库选：``avatar:<我的形象 id>`` 或\n``persona:<固定形象 id>``，封面照存成人物照；和上传的人物照只能二选一）。",
         "operationId": "create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post",
         "parameters": [
           {

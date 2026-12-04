@@ -7,6 +7,9 @@
   不配置时见 ``DEFAULT_ENABLED_VIDEO``：Muse + 主通道实测可用的型号），启动时
   ``configure()``。
   图片/文本/音频仍按条目上的 ``enabled``。
+* 启用的型号还有「上线状态」（``availability``）：``coming_soon`` 的照常列出、页面
+  灰掉写「即将上线」，提交一律拒绝。代码默认值 ``DEFAULT_COMING_SOON``，运行时可用
+  数据目录里的 ``model_status.json`` 覆盖（不发版切换），见下面「上线状态」一节。
 * ``/catalog`` 只吐公开字段；通道、上游模型名、参考素材传法（``channel`` /
   ``upstream`` / ``reference`` / ``wire``）和待实测项（``checks``）留在后端。
 * 积分单价全部集中在 ``credits`` 里，目前是占位值，上线前由用户定价。
@@ -17,9 +20,12 @@
 
 from __future__ import annotations
 
+import json
 import logging
+import time
 from collections import Counter
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Literal
 
 Kind = Literal["text", "image", "video", "audio"]
@@ -672,6 +678,123 @@ MODEL_IDS: dict[str, ModelSpec] = {spec.id: spec for spec in MODELS}
 logger = logging.getLogger(__name__)
 _enabled_video: tuple[str, ...] = DEFAULT_ENABLED_VIDEO
 
+# ------------------------------------------------------------ 上线状态
+# 启用（configure）决定一个型号在不在清单里；上线状态决定清单里的它能不能选：
+# available = 照常可用；coming_soon = 清单里照常显示，页面灰掉写「即将上线」，
+# 提交一律拒绝（不预扣积分）。代码默认值见 DEFAULT_COMING_SOON；不发版切换用数据目录
+# （ecom_library_dir，即数据卷 ecom-ruler/runtime/）里的 model_status.json 覆盖：
+#   {"models": {"seedance-2.0-mini": "available",
+#               "seedance-2.5": {"availability": "coming_soon", "note": "…"}}}
+# 文件里没写的型号用代码默认值；文件不存在或读不出来时全部用代码默认值。
+Availability = Literal["available", "coming_soon"]
+AVAILABILITY: tuple[Availability, ...] = ("available", "coming_soon")
+STATUS_FILE = "model_status.json"
+COMING_SOON_NOTE = "即将上线，暂不可用"
+COMING_SOON_MESSAGE = "该模型即将上线，暂不可用，请换一个模型。"
+# 12-04 03:35 起主通道所有 Seedance 型号都回 503「no available channel」，价格也没确认
+DEFAULT_COMING_SOON: frozenset[str] = frozenset(
+    {
+        "seedance-2.0-mini",
+        "seedance-2.0-fast",
+        "seedance-2.0",
+        "seedance-2.5-flash",
+        "seedance-2.5",
+    }
+)
+# 覆盖文件最多隔这么久看一次修改时间（秒）；修改时间没变就不重读
+STATUS_RECHECK_SECONDS = 10.0
+
+
+@dataclass
+class _StatusFile:
+    directory: str = ""
+    checked_at: float | None = None
+    stamp: tuple[int, int] | None = None
+    overrides: dict[str, tuple[Availability, str]] = field(default_factory=dict)
+
+
+_status = _StatusFile()
+
+
+def configure_status(directory: str | Path | None) -> None:
+    """Where ``model_status.json`` lives (the runtime data directory); "" = none."""
+    global _status
+    _status = _StatusFile(directory=str(directory or ""))
+
+
+def reload_status() -> None:
+    """Look at the override file on the next call (tests; right after editing it)."""
+    _status.checked_at = None
+
+
+def _parse_status(raw: Any) -> dict[str, tuple[Availability, str]]:
+    models = raw.get("models") if isinstance(raw, dict) else None
+    if not isinstance(models, dict):
+        raise ValueError("顶层要有 models 对象")
+    out: dict[str, tuple[Availability, str]] = {}
+    for key, value in models.items():
+        entry = value if isinstance(value, dict) else {"availability": value}
+        state = entry.get("availability")
+        note = entry.get("note") or ""
+        if state not in AVAILABILITY or not isinstance(note, str):
+            logger.warning("%s: %s 的写法不对，已忽略：%r", STATUS_FILE, key, value)
+            continue
+        spec = MODEL_IDS.get(str(key)) or for_upstream("video", str(key))
+        if spec is None:
+            logger.warning("%s: %s 不在模型登记表里，已忽略", STATUS_FILE, key)
+            continue
+        out[spec.id] = (state, note.strip())
+    return out
+
+
+def _overrides() -> dict[str, tuple[Availability, str]]:
+    state = _status
+    if not state.directory:
+        return {}
+    now = time.monotonic()
+    if state.checked_at is not None and now - state.checked_at < STATUS_RECHECK_SECONDS:
+        return state.overrides
+    state.checked_at = now
+    path = Path(state.directory) / STATUS_FILE
+    try:
+        info = path.stat()
+    except OSError:
+        if state.stamp is not None:
+            logger.info("%s 已删除，模型上线状态改回代码默认值", path)
+        state.stamp, state.overrides = None, {}
+        return state.overrides
+    stamp = (info.st_mtime_ns, info.st_size)
+    if stamp == state.stamp:
+        return state.overrides
+    state.stamp = stamp
+    try:
+        state.overrides = _parse_status(json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError) as exc:
+        logger.warning("%s 读不出来（%s），模型上线状态用代码默认值", path, exc)
+        state.overrides = {}
+    else:
+        logger.info(
+            "模型上线状态覆盖：%s",
+            ", ".join(f"{key}={value[0]}" for key, value in state.overrides.items())
+            or "(空)",
+        )
+    return state.overrides
+
+
+def availability(spec: ModelSpec) -> tuple[Availability, str]:
+    """(state, note shown under it) for this model: override file, else code."""
+    found = _overrides().get(spec.id)
+    if found is not None:
+        state, note = found
+        return state, note or (COMING_SOON_NOTE if state == "coming_soon" else "")
+    if spec.id in DEFAULT_COMING_SOON:
+        return "coming_soon", COMING_SOON_NOTE
+    return "available", ""
+
+
+def is_available(spec: ModelSpec) -> bool:
+    return availability(spec)[0] == "available"
+
 
 def configure(raw: str | None) -> tuple[str, ...]:
     """Set the enabled video models from ``POLARIS_GEN_ENABLED_VIDEO_MODELS``.
@@ -715,8 +838,11 @@ def enabled_video_ids() -> tuple[str, ...]:
 
 
 def default_video() -> ModelSpec | None:
-    """The first enabled video model (configuration order)."""
-    return MODEL_IDS[_enabled_video[0]] if _enabled_video else None
+    """The first enabled video model that is not 「即将上线」 (configuration order)."""
+    for model_id in _enabled_video:
+        if is_available(MODEL_IDS[model_id]):
+            return MODEL_IDS[model_id]
+    return None
 
 
 class CatalogError(Exception):
@@ -739,12 +865,16 @@ def is_enabled(spec: ModelSpec, mock: bool = False) -> bool:
 
 def public(spec: ModelSpec, mock: bool = False) -> dict[str, Any]:
     caps = spec.caps
+    state, note = availability(spec)
     return {
         "id": spec.id,
         "label": spec.label,
         "kind": spec.kind,
         "note": spec.note,
         "enabled": is_enabled(spec, mock),
+        # 启用了但还不能选的型号：清单里照常有，页面灰掉写「即将上线」
+        "availability": state,
+        "availability_note": note,
         "caps": {
             "text_only": caps.text_only,
             "first_frame": caps.first_frame,
@@ -786,6 +916,8 @@ def resolve(kind: str, model: str, mock: bool) -> ModelSpec:
         raise CatalogError(
             "GEN_MODEL_DISABLED", f"{spec.label} 暂未开放，请换一个模型。"
         )
+    if not is_available(spec):
+        raise CatalogError("GEN_MODEL_COMING_SOON", COMING_SOON_MESSAGE)
     return spec
 
 
@@ -953,11 +1085,13 @@ def pick_for(
     caps and lengths, never by name. It must take a first frame (when asked)
     and make every length in ``seconds``; among those the lowest credits per
     second wins, ties go to the configuration order. None when nothing fits.
+    「即将上线」的型号不参与。
     """
     fits = [
         MODEL_IDS[model_id]
         for model_id in _enabled_video
-        if (MODEL_IDS[model_id].caps.first_frame or not first_frame)
+        if is_available(MODEL_IDS[model_id])
+        and (MODEL_IDS[model_id].caps.first_frame or not first_frame)
         and all(length in MODEL_IDS[model_id].seconds for length in seconds)
     ]
     if not fits:

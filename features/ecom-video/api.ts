@@ -34,6 +34,8 @@ export type TalkCreateInput = {
   lip?: string;
   /** 口播带货：出镜人物从形象库选（avatar:<id> 我的形象 / persona:<id> 固定形象）；和上传的人物照二选一 */
   personFrom?: string;
+  /** 桌拍带货加不加顶部标题条（on / off，默认 on）；别的功能不传 */
+  title?: string;
 };
 
 /* 新增字段的请求/返回在 openapi 重新生成前没有类型：这里按手写类型收发。 */
@@ -110,6 +112,7 @@ export function ecomVideoApi(workspaceId: string) {
       if (input.cta) data.append("cta", input.cta);
       if (input.lip) data.append("lip", input.lip);
       if (input.personFrom) data.append("person_from", input.personFrom);
+      if (input.title) data.append("title", input.title);
       return asProject(unwrapApiResponse(await loose.POST(`${root}/talk/projects`, { params: { path }, cache: "no-store", signal: AbortSignal.timeout(120000), body: {}, bodySerializer: () => data })));
     },
     /** 口播带货创建页「出镜人物」：我的形象、固定形象（公共数字人不列）。 */

@@ -241,7 +241,8 @@ def test_koubo_has_its_own_rules_and_the_last_two_are_still_coming():
     assert by_id["koubo"]["default_seconds"] == 35
     assert by_id["handheld"]["seconds"] == [30]
     assert not by_id["handheld"]["about_seconds"]
-    assert not any(by_id[key]["enabled"] for key in ("demo", "unbox"))
+    # 功能演示、开箱合进了桌拍带货，不再单列
+    assert "demo" not in by_id and "unbox" not in by_id
 
 
 def test_the_other_features_keep_the_plain_voice_and_frame_steps():

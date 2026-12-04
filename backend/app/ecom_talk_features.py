@@ -1,5 +1,6 @@
 """电商视频各功能的规则表：同一条流程，按功能 id 换一套规则。
 
+桌拍带货（``desk``，12-04 起代替手持讲解，旧的手持讲解项目仍按 ``handheld``）、
 手持讲解（``handheld``）、穿搭上身（``wear``）和口播带货（``koubo``）走的是同一条流程、同一套接口、编排和
 扣费（``ecom_talk_script.write_script`` / ``ecom_talk_flow``）；不同的只有这里登记的
 这些：怎么认品类、取什么场景、写稿的提示词和规格检查、首帧和出视频的提示词。
@@ -17,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from . import ecom_library as library_data
+from . import ecom_talk_desk as desk
 from . import ecom_talk_koubo as koubo
 from . import ecom_talk_refs as refs_kit
 from . import ecom_talk_script as scripts
@@ -113,6 +115,34 @@ class FeatureRules:
     refine_quote: (
         Callable[[dict[str, Any], list[int] | None], dict[str, int]] | None
     ) = None
+    # 自己的话术组合（桌拍：按 desk_scripts.json 的品类组权重抽）：
+    # (话术库, 品类, 商品, 最近几条稿子, seed, 这一轮被否掉的组合) → 组合；
+    # 和 (话术库, 组合, 最近几条稿子) → (【这一条的写法】, 引用的样本原句)。
+    # 不设就用 ``ecom_talk_script`` 按 E5 话术分布抽的那套
+    choose_combo: (
+        Callable[
+            [
+                Library,
+                str,
+                dict[str, Any],
+                list[dict[str, Any]],
+                str,
+                list[dict[str, Any]],
+            ],
+            dict[str, Any],
+        ]
+        | None
+    ) = None
+    combo_brief: (
+        Callable[[Library, dict[str, Any], list[dict[str, Any]]], tuple[str, list[str]]]
+        | None
+    ) = None
+    # 建项目时这个功能收哪几种参考图（``ecom_talk_refs`` 的角色，商品图以外的）
+    ref_roles: tuple[str, ...] = (refs_kit.PERSON, refs_kit.SCENE)
+    # 成片顶部标题条的几行（稿子、项目设置）；空 = 不加。只有桌拍带货有
+    title_rows: Callable[[dict[str, Any], dict[str, Any]], list[str]] = (
+        lambda _script, _settings: []
+    )
     # 尺子里「语速」一项的合理范围（字每秒）
     ruler_rate: tuple[float, float] = (5.0, 6.5)
     # 可选的成片时长（秒），第一个是默认；``about``：页面上写「约 N 秒」
@@ -239,7 +269,51 @@ KOUBO = FeatureRules(
     about=True,
 )
 
+DESK = FeatureRules(
+    id=desk.FEATURE,
+    title=desk.FEATURE_TITLE,
+    summary=desk.SUMMARY,
+    options=desk.options,
+    context=desk.context,
+    identify=lambda settings, library, product, images: desk.identify(
+        settings, library, product, images
+    ),
+    known=desk.known,
+    pick_scene=lambda library, category, taken, skip, _found: scripts.pick_scene(
+        library, category, taken, skip
+    ),
+    general_combo=lambda _library: False,
+    guides=lambda: scripts.GUIDES,
+    examples=lambda library, category, combo, used: library_data.pick_examples(
+        library, category, None, combo, used, k=2
+    ),
+    system_prompt=desk.system_prompt,
+    user_text=desk.user_text,
+    problems=desk.script_problems,
+    extras=desk.extras,
+    product_extras=desk.product_extras,
+    frame_prompt=desk.frame_prompt,
+    beat_prompt=desk.beat_prompt,
+    follow=lambda: desk.FOLLOW,
+    first_follows_peer=False,
+    voice_target=desk.voice_target,
+    frame_check=lambda settings, script, index, products, frame: desk.frame_check(
+        settings, script, index, products, frame
+    ),
+    shot_note=desk.shot_note,
+    look=desk.look,
+    frame_refs=desk.frame_refs,
+    ref_roles=(refs_kit.PACKAGE,),
+    choose_combo=desk.choose_combo,
+    combo_brief=desk.combo_brief,
+    title_rows=desk.title_rows,
+    seconds=desk.SECONDS,
+)
+
+# 手持讲解、功能演示、开箱三个入口合成了桌拍带货（12-04）：新项目都走桌拍带货；
+# 手持讲解的规则留着，旧项目照常打开、续做
 RULES: dict[str, FeatureRules] = {
+    DESK.id: DESK,
     HANDHELD.id: HANDHELD,
     WEAR.id: WEAR,
     KOUBO.id: KOUBO,

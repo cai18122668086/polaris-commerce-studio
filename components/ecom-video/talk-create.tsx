@@ -4,8 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, ImagePlus, LoaderCircle, X } from "lucide-react";
 import type { EcomCatalog, EcomFeature, EcomProject, EcomVideoApi } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
-import { acceptImages, CTA_CHOICES, ctaName, genderName, narrationName, personFrom, personNote, TALK_GENDERS, TALK_NAME_MAX, TALK_NARRATIONS, TALK_POINTS_MAX, TALK_PRICE_MAX, TALK_SILENT_NOTE, TALK_SILENT_SECONDS, talkCopy, talkLengthLabel, talkMissing, type PersonChoice, type TalkCta, type TalkGender, type TalkNarration } from "@/features/ecom-video/rules";
-import { countRole, guessNote, refNote, refProblem } from "@/features/ecom-video/refs";
+import { acceptImages, CTA_CHOICES, ctaName, genderName, narrationName, personFrom, personNote, TALK_GENDERS, TALK_NAME_MAX, TALK_NARRATIONS, TALK_POINTS_MAX, TALK_PRICE_MAX, TALK_SILENT_NOTE, TALK_SILENT_SECONDS, talkCopy, talkLengthLabel, talkMissing, TALK_TITLE_BARS, titleBarName, type PersonChoice, type TalkCta, type TalkGender, type TalkNarration, type TalkTitleBar } from "@/features/ecom-video/rules";
+import { countRole, guessNote, refNote, refProblem, refRoles } from "@/features/ecom-video/refs";
 import { AiNotice } from "./ai-notice";
 import { Options, Pill } from "./create-box";
 import { PersonSource } from "./person-source";
@@ -21,7 +21,7 @@ function useObjectUrls(files: File[]) {
   return urls;
 }
 
-/** 电商视频功能的创作框（手持讲解、口播带货、穿搭上身共用）：商品图、商品名、卖点、价格；选项只有时长和音色
+/** 电商视频功能的创作框（桌拍带货、口播带货、穿搭上身共用；桌拍带货多一个「标题条：加 / 不加」和可选的包装照）：商品图、商品名、卖点、价格；选项只有时长和音色
     （音色和数字人口播同一套：系统音色库 + 我的克隆音色），穿搭上身多一个「模特」和「配音：加 / 不加」（不加时不选音色），口播带货多一个「出镜人物」。文案和输入提示按功能取（rules.ts 的 talkCopy）。
     收人物照、场景照的功能（talkCopy(功能).refs）把图片区换成三个位置（ref-slots.tsx）；上传了人物照就不再选性别。 */
 export function TalkCreate({ feature, catalog, api, onCreated }: { feature: EcomFeature; catalog: EcomCatalog; api: EcomVideoApi; onCreated: (project: EcomProject) => void }) {
@@ -41,6 +41,7 @@ export function TalkCreate({ feature, catalog, api, onCreated }: { feature: Ecom
   // 口播带货：出镜人物（虚构 / 我的形象 / 固定形象）、下单引导（默认不带）；口型精修在项目页确认稿时再开
   const [person, setPerson] = useState<PersonChoice>({ kind: "fiction" });
   const [cta, setCta] = useState<TalkCta>(CTA_CHOICES[0]);
+  const [titleBar, setTitleBar] = useState<TalkTitleBar>(TALK_TITLE_BARS[0]);
   const silent = copy.narration && narration === "off";
   const voiceChoice = useVoiceChoice({ workspaceId: api.workspaceId, fallback: catalog.voices, value: voice, onPick: setVoice });
   const [dragging, setDragging] = useState(false);
@@ -49,7 +50,7 @@ export function TalkCreate({ feature, catalog, api, onCreated }: { feature: Ecom
   const [fileNote, setFileNote] = useState("");
   const previews = useObjectUrls(images);
   const refLabels = copy.refs;
-  const refs = useRefPicks(api, maxImages);
+  const refs = useRefPicks(api, maxImages, refLabels ? refRoles(refLabels) : undefined);
   const ownPerson = Boolean(refLabels) && countRole(refs.picks, "person") > 0;
   const library = Boolean(copy.library);
   // 从形象库选了人：性别以照片为准，不再选；固定形象带的声音能用就顺手选上
@@ -75,7 +76,7 @@ export function TalkCreate({ feature, catalog, api, onCreated }: { feature: Ecom
     try {
       const files = refLabels ? { images: refs.picks.map(pick => pick.file), roles: refs.picks.map(pick => pick.role) } : { images };
       const extra = library ? { personFrom: personFrom(person, ownPerson) || undefined, cta: cta === "on" ? "on" : undefined } : {};
-      onCreated(await api.talkCreate({ feature: feature.id, ...files, name: name.trim(), points: points.trim(), price: price.trim(), seconds, voice, ...(copy.gender && !ownPerson && !fromLibrary ? { gender } : {}), ...(copy.narration ? { narration } : {}), ...extra }));
+      onCreated(await api.talkCreate({ feature: feature.id, ...files, name: name.trim(), points: points.trim(), price: price.trim(), seconds, voice, ...(copy.gender && !ownPerson && !fromLibrary ? { gender } : {}), ...(copy.narration ? { narration } : {}), ...(copy.titleBar ? { title: titleBar } : {}), ...extra }));
     } catch (reason) { setError(failureText(reason)); } finally { setBusy(false); }
   };
 
@@ -116,6 +117,7 @@ export function TalkCreate({ feature, catalog, api, onCreated }: { feature: Ecom
               : <span className={styles.pill} data-static><span>时长</span><b>{lengthLabel(seconds)}</b></span>}
           {copy.narration && <Pill label="配音" value={narrationName(narration)}>{close => <Options items={[...TALK_NARRATIONS]} value={narration} render={narrationName} onPick={item => { setNarration(item); close(); }} />}</Pill>}
           {!silent && <button type="button" className={styles.pill} aria-haspopup="dialog" onClick={voiceChoice.open}><span>音色</span><b>{voiceChoice.name}</b><ChevronDown size={13} /></button>}
+          {copy.titleBar && <Pill label="标题条" value={titleBarName(titleBar)}>{close => <Options items={[...TALK_TITLE_BARS]} value={titleBar} render={titleBarName} onPick={item => { setTitleBar(item); close(); }} />}</Pill>}
           {library
             ? <PersonSource api={api} uploaded={ownPerson} choice={person} gender={gender} onChoice={pickPerson} onGender={setGender} />
             : copy.gender && !ownPerson && <Pill label={copy.genderLabel} value={genderName(gender)}>{close => <Options items={[...TALK_GENDERS]} value={gender} render={genderName} onPick={item => { setGender(item); close(); }} />}</Pill>}
@@ -133,7 +135,7 @@ export function TalkCreate({ feature, catalog, api, onCreated }: { feature: Ecom
     {fileNote && <p className={styles.createNote} role="status">{fileNote}</p>}
     {refLabels && (refs.fileNote || guessNote(refs.picks, refLabels)) && <p className={styles.createNote} role="status">{refs.fileNote || guessNote(refs.picks, refLabels)}</p>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
-    <p className={styles.boxNote}>{silent ? TALK_SILENT_NOTE : copy.note}{fromLibrary ? personNote(person) + (countRole(refs.picks, "scene") && refLabels ? `${refLabels.scene}用你上传的照片。` : "") : refLabels ? refNote(refs.picks, refLabels) : ""}{missing && <span> · {missing}</span>}</p>
+    <p className={styles.boxNote}>{silent ? TALK_SILENT_NOTE : copy.note}{fromLibrary ? personNote(person) + (countRole(refs.picks, "scene") && refLabels ? `${refLabels.scene ?? "场景"}用你上传的照片。` : "") : refLabels ? refNote(refs.picks, refLabels) : ""}{missing && <span> · {missing}</span>}</p>
     {copy.aiNotice && <AiNotice />}
   </section>;
 }

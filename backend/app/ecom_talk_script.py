@@ -1204,19 +1204,26 @@ def write_script(
     tried: list[dict[str, Any]] = []
     last_problems: list[str] = []
     for round_number in range(SIMILAR_ROUNDS):
-        combo = choose_combo(
-            category,
-            product,
-            recent,
-            library=library,
-            seed=f"{project_id}:{run}:{round_number}",
-            avoid=tried,
-            general=general,
-            guides=guides,
-        )
+        seed = f"{project_id}:{run}:{round_number}"
+        if rules.choose_combo is not None:  # 功能自己的话术表（桌拍带货）
+            combo = rules.choose_combo(library, category, product, recent, seed, tried)
+        else:
+            combo = choose_combo(
+                category,
+                product,
+                recent,
+                library=library,
+                seed=seed,
+                avoid=tried,
+                general=general,
+                guides=guides,
+            )
         tried.append(combo)
         examples = rules.examples(library, category, combo, used_examples)
-        brief, quoted = combo_brief(library, combo, recent, guides)
+        if rules.combo_brief is not None:
+            brief, quoted = rules.combo_brief(library, combo, recent)
+        else:
+            brief, quoted = combo_brief(library, combo, recent, guides)
         sources = quoted + [
             str(line.get("text") or "") for row in examples for line in row["lines"]
         ]
@@ -1390,6 +1397,12 @@ def public(script: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
         "subtitles": options.get("subtitles") is not False and not script.get("silent"),
         "silent": bool(script.get("silent")),
         "warnings": warnings(script),
+        # 桌拍带货：降级成短版时哪几条卖点只能讲、无法演示；顶部标题条
+        "mode": str(script.get("mode") or ""),
+        "speak_only": [str(item) for item in script.get("speak_only") or []],
+        "title": [str(item) for item in script.get("title") or []],
+        "title_bar": bool(script.get("title"))
+        and options.get("title_bar") is not False,
         # 成片后个别镜头上的一句提示（按镜头顺序；没有就是空串）
         "shot_notes": [
             str(spec.get("note") or "") for spec in script.get("shots") or []
@@ -1403,6 +1416,10 @@ def public(script: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
                 "tag": str(line.get("tag") or ""),
                 "start": line.get("start"),
                 "end": line.get("end"),
+                # 共用的逐句字段（旧稿子没有：point 为空、shows 和 op 是空串）
+                "point": line.get("point") or None,
+                "shows": str(line.get("shows") or ""),
+                "op": str(line.get("op") or ""),
             }
             for line in script.get("lines") or []
         ],

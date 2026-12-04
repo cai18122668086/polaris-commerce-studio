@@ -8,7 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@infinite-canvas/plugin
 import { cn } from "@infinite-canvas/plugin-sdk/ui/utils";
 import type { ModelCapability } from "@infinite-canvas/shared/models";
 import { findGroupModel, modelOptionLabel, modelOptionName, selectableModelsByCapability, type AiConfig } from "@workbench/stores/use-config-store";
-import { getModelCaps, modelDisplayName } from "@workbench/lib/canvas/model-caps";
+import { COMING_SOON, getModelCaps, isComingSoon, modelDisplayName } from "@workbench/lib/canvas/model-caps";
 
 type ModelPickerProps = {
     id?: string;
@@ -48,6 +48,8 @@ export function ModelPicker({ id, config, value, onChange, capability, className
     }, [pickerId]);
 
     const choose = (model: string) => {
+        // polaris: 「即将上线」的模型能看到、不能选
+        if (isComingSoon(model)) return;
         onChange(model);
         setOpen(false);
     };
@@ -140,24 +142,29 @@ export function ModelPicker({ id, config, value, onChange, capability, className
                     />
                 </div>
                 <div ref={list} role="listbox" aria-label="模型列表" className="thin-scrollbar max-h-[min(18rem,calc(var(--radix-popover-content-available-height)_-_3rem))] overflow-y-auto overscroll-contain p-1">
-                    {visibleOptions.map((model, index) => (
+                    {visibleOptions.map((model, index) => {
+                        const soon = isComingSoon(model);
+                        return (
                         <button
                             key={model}
                             type="button"
                             role="option"
                             aria-selected={model === current}
-                            className={cn("flex w-full items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-sm outline-none", index === activeIndex ? "bg-accent text-accent-foreground" : "hover:bg-accent hover:text-accent-foreground")}
+                            aria-disabled={soon || undefined}
+                            disabled={soon}
+                            className={cn("flex w-full items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-sm outline-none", soon ? "cursor-not-allowed text-muted-foreground" : index === activeIndex ? "bg-accent text-accent-foreground" : "hover:bg-accent hover:text-accent-foreground")}
                             onMouseEnter={() => setActiveIndex(index)}
                             onClick={() => choose(model)}
                         >
                             <ModelIcon model={model} />
                             <span className="min-w-0 flex-1">
-                                <span className="block truncate">{modelDisplayName(model)}</span>
+                                <span className="flex min-w-0 items-center gap-2"><span className="truncate">{modelDisplayName(model)}</span>{soon ? <span className="shrink-0 text-[11px] text-muted-foreground">{COMING_SOON}</span> : null}</span>
                                 {modelProviderLabel(config, model) ? <span className="block truncate text-xs text-muted-foreground">{modelProviderLabel(config, model)}</span> : null}
                             </span>
                             {model === current ? <CheckIcon className="size-4 shrink-0" /> : null}
                         </button>
-                    ))}
+                        );
+                    })}
                     {visibleOptions.length ? null : <div className="px-2 py-3 text-sm text-muted-foreground">{options.length ? "没有匹配的模型" : emptyModelLabel(config, capability)}</div>}
                 </div>
             </PopoverContent>
@@ -172,8 +179,10 @@ function emptyModelLabel(config: AiConfig, capability?: ModelCapability) {
 }
 
 function modelProviderLabel(config: AiConfig, model: string) {
-    // polaris: 有登记表说明（如「约 2–3 分钟/条」）就显示说明，渠道是固定的，不显示
-    const note = getModelCaps(model)?.note;
+    // polaris: 有登记表说明（如「约 2–3 分钟/条」）就显示说明，渠道是固定的，不显示；即将上线的显示上线说明
+    const caps = getModelCaps(model);
+    if (caps?.comingSoon) return caps.comingSoonNote || `${COMING_SOON}，暂不可用`;
+    const note = caps?.note;
     if (note !== undefined) return note;
     const found = findGroupModel(config, model);
     return found ? `${found.channel.name}-${found.group.name}` : "";

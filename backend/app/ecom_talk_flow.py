@@ -103,13 +103,14 @@ def _open(rules: features_table.FeatureRules) -> dict[str, Any]:
     }
 
 
-# 左栏「电商视频」的五个功能，顺序固定；没有规则的两个还没上线
+# 左栏「电商视频」的功能，顺序固定。手持讲解、功能演示、开箱三个入口 12-04 合成了
+# 桌拍带货；手持讲解留在列表最后、标成 legacy：旧项目照常打开、续做（页面要它的
+# 标题和时长），左栏不显示（接口仍收，留给旧客户端）
 FEATURES: tuple[dict[str, Any], ...] = (
-    _open(features_table.HANDHELD),
+    _open(features_table.DESK),
     _open(features_table.KOUBO),
-    {"id": "demo", "title": "功能演示", "summary": "", "enabled": False},
-    {"id": "unbox", "title": "开箱", "summary": "", "enabled": False},
     _open(features_table.WEAR),
+    {**_open(features_table.HANDHELD), "legacy": True},
 )
 
 
@@ -131,6 +132,7 @@ def features() -> list[dict[str, Any]]:
                 "default_seconds": lengths[0],
                 "about_seconds": bool(rules and rules.about),
                 "max_images": MAX_IMAGES,
+                "legacy": bool(item.get("legacy")),
             }
         )
     return result
@@ -1748,6 +1750,9 @@ def _run_compose(
             else None
         )
         extra: dict[str, Any] = {"ambient_only": True} if silent else {}
+        title = rules.title_rows(script, options)
+        if title:
+            extra["title"] = title  # 顶部标题条（桌拍带货）
         redone: Any = None
         measured: dict[str, Any] = {}
         with _heavy(settings, project_id):
@@ -1776,7 +1781,8 @@ def _run_compose(
                             )
                             for line in lines
                         ]
-                    extra = {"trim_static_head": 0.0}  # 片头已经按开口的位置裁好
+                    # 片头已经按开口的位置裁好
+                    extra = {**extra, "trim_static_head": 0.0}
                 made = compose(
                     settings,
                     clips=clips,
@@ -2027,7 +2033,7 @@ def measure(
         checks = {"时长与目标相差不超过 3 秒": abs(duration - target) <= 3}
     checks = {
         **checks,
-        "镜头数 2–4": 2 <= len(specs) <= 4,
+        "镜头数 2–8": 2 <= len(specs) <= 8,
         "镜头末尾没有静止画面": not tail,
         "至少两种景别且相邻不同": len(set(scales)) >= 2
         and all(a != b for a, b in zip(scales, scales[1:], strict=False)),
@@ -2212,8 +2218,9 @@ def fake_compose_talk(
     ambient: float = 0.10,
     trim_static_head: float = 0.5,
     ambient_only: bool = False,
+    title: list[str] | None = None,
 ) -> Composed:
-    """替身：每镜裁到配音需要的长度后直接拼接，静音轨；不混配音、不贴字幕。"""
+    """替身：每镜裁到配音需要的长度后直接拼接，静音轨；不混配音、不贴字幕和标题条。"""
     width, height = size
     args = [settings.video_editing_ffmpeg, "-hide_banner", "-loglevel", "error", "-y"]
     filters: list[str] = []

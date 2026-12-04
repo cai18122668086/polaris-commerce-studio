@@ -838,6 +838,7 @@ def redo_frame(
     project: EcomVideoProjectRecord,
     shots: list[EcomVideoShotRecord],
     shot: EcomVideoShotRecord,
+    settings: Settings | None = None,
 ) -> None:
     """「重出画面」: this shot's first frame again, then its clip, then the film.
 
@@ -872,7 +873,7 @@ def redo_frame(
     _set_produce(project, produce)
     session.flush()
     project_billing.hold(session, project, images=[shot], videos=[shot])
-    add_lip(session, project, shots.index(shot))
+    add_lip(session, project, shots.index(shot), settings)
     shot.image_status, shot.image_error = "running", None
     shot.image_started_at = None
 
@@ -881,6 +882,7 @@ def redo_clip(
     project: EcomVideoProjectRecord,
     session: Session | None = None,
     position: int | None = None,
+    settings: Settings | None = None,
 ) -> None:
     """「重做视频」(旧接口 ``/shots/{id}/video``): 这一次从现在算起。
 
@@ -896,7 +898,7 @@ def redo_clip(
     if project.final_status == "running":
         raise ApiError(409, "ECOM_VIDEO_BUSY", "成片正在合成，完成后再重做。")
     if session is not None and position is not None:
-        add_lip(session, project, position)
+        add_lip(session, project, position, settings)
     produce = produce_of(project)
     produce.update(
         active=True, stage="videos", error=None, started_at=_now().isoformat()
@@ -2440,17 +2442,36 @@ def _lip_held(session: Session, project_id: str) -> int:
     return int(held or 0)
 
 
-def add_lip(session: Session, project: EcomVideoProjectRecord, position: int) -> None:
-    """单镜重出画面 / 重出视频：这一镜出了新片段，合成时要重新精修，补扣这一镜。
+def add_lip(
+    session: Session,
+    project: EcomVideoProjectRecord,
+    position: int,
+    settings: Settings | None = None,
+) -> None:
+    """单镜重出画面 / 重出视频：合成时要精修的镜头补扣上。
 
-    一个项目只有一笔精修预扣：有没结的就并进去（几镜接连重做时合起来扣），总数
-    不超过全部人物镜头的价钱。合成时照样按新做成的镜头结算，其余退回；没开精修、
-    不是人物镜头、不配音的都是 0，不动。"""
-    credits = lip_price(project, [position])
-    if credits <= 0:
+    要精修的 = 这一镜（出了新片段）+ 别的人物镜头里现在的片段还没精修过的（例如上一轮
+    出片失败、预扣已经退回，这一轮合成时它们也要第一次精修）。已经精修过、结果还在的
+    不算。一个项目只有一笔精修预扣：有没结的取两者大的（几镜接连重做时不重复扣），
+    合成时照样按新做成的镜头结算，其余退回。没开精修、不是人物镜头、不配音的都是 0，
+    不动。"""
+    if lip_price(project, [position]) <= 0:
         return
-    cap = lip_price(project, list(range(len(script_of(project).get("shots") or []))))
-    hold_lip(session, project, min(cap, _lip_held(session, project.id) + credits))
+    rules = features_table.of(project.settings)
+    script = script_of(project)
+    count = len(script.get("shots") or [])
+    cached: set[int] = set()
+    if rules.refine_cached is not None and settings is not None:
+        directory = pipeline.project_dir(settings, project.id)
+        clips = [
+            directory / str(shot.video_file) if shot.video_file else None
+            for shot in _ordered(session, project.id)
+        ]
+        cached = set(rules.refine_cached(directory, script, clips))
+    pending = sorted({position} | (set(range(count)) - cached))
+    need = lip_price(project, pending)
+    cap = lip_price(project, list(range(count)))
+    hold_lip(session, project, min(cap, max(_lip_held(session, project.id), need)))
 
 
 def settle_lip(session: Session, project_id: str, charged: int) -> None:

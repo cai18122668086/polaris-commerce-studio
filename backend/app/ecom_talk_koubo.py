@@ -1118,7 +1118,7 @@ def dub(
 # 12-03 小样：2 次都成功，每次 ¥0.6、63–90 秒，只改嘴部。按视频创作的定价办法
 # （供应商成本 × 3 ÷ 每积分 ¥0.06）一个人物镜头 30 积分；失败的镜头不收。
 LIP_CREDITS = 30
-LIP_MINUTES = 3  # 页面上「多等约几分钟」（几个镜头同时提交，最慢的那个决定）
+LIP_MINUTES = 10  # 页面上「多等约几分钟」（几个镜头同时提交，最慢的那个决定）
 LIP_WAIT = 15 * 60.0  # 等结果最多这么久，过了就用原来的片段
 LIP_POLL = 10.0
 LIP_LEAD = 0.3  # 配音前后各留一点静音，嘴型开合有余地
@@ -1167,6 +1167,21 @@ def _lip_mark(files: list[Path], clip: Path) -> str:
 
 def lip_target(directory: Path, clip: Path, files: list[Path]) -> Path:
     return directory / f"lip-{clip.stem[:24]}-{_lip_mark(files, clip)}.mp4"
+
+
+def lip_cached(
+    directory: Path, script: dict[str, Any], clips: list[Path | None]
+) -> list[int]:
+    """哪几个人物镜头现在的片段已经精修过（结果还在，合成时直接用、不再收钱）。
+    片段还没有的镜头不算。"""
+    done = []
+    for index in lip_shots(script):
+        clip = clips[index] if index < len(clips) else None
+        if clip is None or not clip.is_file():
+            continue
+        if lip_target(directory, clip, _lip_audio(directory, script, index)).is_file():
+            done.append(index)
+    return done
 
 
 def _ffmpeg(settings: Settings, *args: str) -> None:

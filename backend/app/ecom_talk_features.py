@@ -120,6 +120,11 @@ class FeatureRules:
     refine_quote: (
         Callable[[dict[str, Any], list[int] | None], dict[str, int]] | None
     ) = None
+    # 哪几个人物镜头的片段已经精修过、结果还在：(项目目录, 稿子, 各镜片段或 None) →
+    # 镜头序号。单镜重做时用它算这次合成要补扣几镜
+    refine_cached: (
+        Callable[[Path, dict[str, Any], list[Path | None]], list[int]] | None
+    ) = None
     # 自己的话术组合（桌拍：按 desk_scripts.json 的品类组权重抽）：
     # (话术库, 品类, 商品, 最近几条稿子, seed, 这一轮被否掉的组合) → 组合；
     # 和 (话术库, 组合, 最近几条稿子) → (【这一条的写法】, 引用的样本原句)。
@@ -269,6 +274,7 @@ KOUBO = FeatureRules(
         settings, directory, script, clips
     ),
     refine_quote=koubo.lip_quote,
+    refine_cached=koubo.lip_cached,
     ruler_rate=koubo.RULER_RATE,
     seconds=koubo.SECONDS,
     about=True,

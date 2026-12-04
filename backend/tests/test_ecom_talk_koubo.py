@@ -1544,3 +1544,43 @@ def test_add_lip_merges_into_one_hold_and_never_passes_the_full_price(
         assert flow._lip_held(session, pid) == 4 * koubo.LIP_CREDITS
     holds = [hold for hold in live(app) if hold[0] == "ecom_lip"]
     assert holds == [("ecom_lip", "gen_video", "active", 4 * koubo.LIP_CREDITS)]
+
+
+@needs_ffmpeg
+def test_retrying_a_failed_shot_holds_every_talking_shot_not_refined_yet(
+    spoken, monkeypatch
+):
+    # dev 实测（12-04）：第一轮第 3 镜视频失败，精修预扣随出片失败全退；重试这一镜时
+    # 只补扣了这一镜，合成时第 1 镜也是第一次精修，结果少收了一镜
+    client, root, app, _ = spoken
+    pid = create_koubo(client, root, seconds="25", lip="on").json()["id"]
+    assert produce(client, root, pid).status_code == 200
+    run_clips(app, monkeypatch, pid, fail=(2,))
+    failed = get(client, root, pid)
+    assert failed["produce"]["stage"] == "failed", failed["produce"]
+    # 出片失败后精修预扣还挂着；挂久了兜底扫描会退掉（dev 上就是这样），这里直接退
+    with app.state.session_factory() as session:
+        flow.release_lip(session, pid)
+        session.commit()
+    assert not [hold for hold in live(app) if hold[0] == "ecom_lip"]
+    third = failed["shots"][2]
+    redo = client.post(root + f"/projects/{pid}/shots/{third['id']}/video")
+    assert redo.status_code == 200, redo.text
+    each = koubo.LIP_CREDITS
+    holds = [hold for hold in live(app) if hold[0] == "ecom_lip"]
+    assert holds == [("ecom_lip", "gen_video", "active", 2 * each)]
+    before, _ = account(app, root)
+    clip = clip_prices(app, pid)[2]
+    run_clips(app, monkeypatch, pid)
+    done = get(client, root, pid)
+    assert done["produce"]["stage"] == "ready", done["produce"]
+    assert not live(app)
+    # 两个人物镜头都精修了，两镜都收（加上这一镜的视频）
+    assert account(app, root) == (before - clip - 2 * each, 0)
+    _options, script = stored(app, pid)
+    assert [bool(spec.get("lip")) for spec in script["shots"]] == [
+        True,
+        False,
+        True,
+        False,
+    ]

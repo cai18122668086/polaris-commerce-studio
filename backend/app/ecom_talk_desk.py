@@ -351,7 +351,7 @@ IDENTIFY_SYSTEM = """你在给一条「桌拍带货」短视频做准备。桌�
 表外的动作一律不能用：转动或翻面、拿起提起、撕开或掀开的过程、倒水或液体流动、喷雾、起泡、冒热气、折叠伸缩拆部件、前后对比、屏幕内容。
 要做三件事：
 1. 品类：从给出的品类里选最接近的一个，都不合适写「其他」。dense_text：商品或包装正面是不是印满了字（成分表、多行宣传语、密集小字）。
-2. 给每条卖点找最合适的一个动作来演示（op 只能从表里选），写清首帧里画成什么状态、视频里手做什么小动作。香味、口感、耐用、安全这类画面演示不了的，或者表里没有合适动作的，放进 cant。
+2. 给每条卖点找最合适的一个动作来演示（op 只能从表里选），写清首帧里画成什么状态、视频里手做什么小动作。优先选能拍出使用过程的 B 档动作（装入收纳、挤出推开、涂抹试色、冲泡加工、取出摆好、多件摆开、书写……），其次 A 档；result（只拍用完的结果）每件商品随时都能用，这里不要选它，hold、point、detail、pinch 也尽量不选。香味、口感、耐用、安全这类画面演示不了的，或者表里没有合适动作的，放进 cant。
 3. fixed_parts：商品上固定、不能动的部位（视频里不能被画成能动的）。
 只输出一个 JSON 对象，不要解释：
 {{"category": "品类", "dense_text": true 或 false,
@@ -418,7 +418,11 @@ def admit(raw: dict[str, Any], points: tuple[str, ...]) -> dict[str, Any]:
         "ops": ops,
         "cant": cant,
         "fixed_parts": fixed[:6],
-        "mode": STANDARD if len(shown) >= 2 else SHORT,
+        # 标准版 8 镜里通用动作最多 3 镜、相邻不能同动作：只有 result 一种演示动作时
+        # 排不出来，所以还要至少一个 result 以外的动作
+        "mode": STANDARD
+        if len(shown) >= 2 and any(item["op"] not in ALWAYS for item in shown)
+        else SHORT,
     }
 
 
@@ -492,18 +496,43 @@ def plan(found: dict[str, Any]) -> list[dict[str, Any]]:
     return rows
 
 
+def suggested_ops(found: dict[str, Any]) -> list[str]:
+    """每镜建议用的 op：通用动作只放 3 镜（亮相 hold、细节 detail、再一个 point），
+    其余是准入动作和 result 交替，保证相邻不同、结尾两镜是完成状态能用的动作。
+    开箱头的两镜用分镜表里固定的 op。"""
+    admitted = [
+        str(item["op"])
+        for item in (found.get("admit") or {}).get("ops") or []
+        if item["op"] not in ALWAYS
+    ]
+    first = admitted[0] if admitted else "result"
+    second = admitted[1] if len(admitted) > 1 else first
+    if mode_of(found) == SHORT:
+        ops = (
+            ["hold", "detail", first, "result", "point", second]
+            if admitted
+            else ["hold", "result", "detail", "result", "point", "result"]
+        )
+    else:
+        ops = ["hold", "detail", first, "result", second, "point", "result", first]
+    for position, row in enumerate(plan(found)):
+        if row.get("op"):
+            ops[position] = str(row["op"])
+    return ops
+
+
 def target_of(found: dict[str, Any]) -> int:
     return SHORT_SECONDS if mode_of(found) == SHORT else SECONDS[0]
 
 
-def _plan_text(rows: list[dict[str, Any]]) -> str:
+def _plan_text(rows: list[dict[str, Any]], ops: list[str] | None = None) -> str:
     return "\n".join(
         f"镜头{number}：{row['scale']}，约 {row['seconds']:g} 秒，{row['role']}，"
         f"shows 用「{row['shows']}」"
         + (
             f"，op 固定用 {row['op']}，首帧状态：{row['state']}"
             if row.get("op")
-            else ""
+            else (f"，op 用 {ops[number - 1]}" if ops else "")
         )
         for number, row in enumerate(rows, 1)
     )
@@ -583,7 +612,10 @@ def user_text(
         f"【可用动作】（准入结果；另外 hold、point、detail、pinch、result 随时可用）\n"
         f"{ops or '- 没有和卖点对应的动作，只用通用动作和 result'}\n"
         f"【只能讲、不能演示的卖点】\n{cant or '- 无'}\n"
-        f"【分镜表】\n{_plan_text(plan(found))}\n{_scene_text(pick)}\n"
+        "【分镜表】（op 照表里的用：通用动作已经排好只有 3 镜，别的镜头不要再换成"
+        "hold、point、detail、pinch）\n"
+        f"{_plan_text(plan(found), suggested_ops(found))}\n"
+        f"{_scene_text(pick)}\n"
     )
     if found.get("dense_text"):
         text += (

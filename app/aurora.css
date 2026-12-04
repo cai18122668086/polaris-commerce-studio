@@ -843,3 +843,8 @@ html.theme-aurora .job-detail-drawer .job-detail-facts :is(dt, span) { color: #8
 html.theme-aurora .job-detail-drawer .job-detail-facts :is(dd, strong) { color: #14161c; font-size: 14px; }
 html.theme-aurora .job-detail-drawer .job-asset-grid, html.theme-aurora .job-detail-drawer .job-output-grid { gap: 8px; }
 html.theme-aurora .job-detail-drawer :is(.job-asset-grid, .job-output-grid) :is(img, figure) { border-radius: 12px; }
+
+/* ---- 详情图「补齐缺页」列表：浅灰圆角行 ---- */
+html.theme-aurora .detail-missing-list { display: grid; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
+html.theme-aurora .detail-missing-list li { padding: 10px 14px; border-radius: 12px; background: #f4f5f7; color: #14161c; font-size: 14px; line-height: 1.6; }
+html.theme-aurora section[aria-label="补齐缺页"] .detail-free-edit-note + .primary-button { margin-top: 16px; }

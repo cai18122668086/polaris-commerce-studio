@@ -104,3 +104,14 @@
 :global(.theme-aurora) .editedTag{color:#8a5a12;background:rgb(214 150 40 / 0.14)}
 :global(.theme-aurora) :global(.detail-free-edit-note){color:var(--text-muted, #656b77);font-size:14px}
 /* aurora:end */
+
+/* aurora-hand:start — 墨夜极光手调（app 层写不到的模块内样式），各主题生成器都不读、不改，原样保留 */
+/* 结果卡（详情图、跨境等共用）：浅灰底无描边；底栏允许换行——标题一行、「修改 / 下载」不再被挤成竖排 */
+:global(html.theme-aurora) .resultCard { border: 0; border-radius: 20px; background: #f4f5f7; }
+:global(html.theme-aurora) .resultCard > a { background: #eceef2; }
+:global(html.theme-aurora) .resultCard > div { flex-wrap: wrap; gap: 6px 12px; padding: 12px 14px; }
+:global(html.theme-aurora) .resultCard > div > :first-child { color: #14161c; font-size: 14px; font-weight: 700; white-space: nowrap; }
+:global(html.theme-aurora) .resultActions { gap: 12px; }
+:global(html.theme-aurora) .resultCard > div a, :global(html.theme-aurora) .resultCard > div button { color: #14161c; font-size: 13px; font-weight: 600; white-space: nowrap; }
+:global(html.theme-aurora) .resultCard > div a:hover, :global(html.theme-aurora) .resultCard > div button:hover:not(:disabled) { color: #000; text-decoration: underline; text-underline-offset: 3px; }
+/* aurora-hand:end */

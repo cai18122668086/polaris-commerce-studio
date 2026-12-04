@@ -534,4 +534,42 @@ a.fnItem:hover { background: var(--soft); }
 :global(html.theme-aurora) .hubCard li { color: #555a66; font-size: 14px; }
 :global(html.theme-aurora) .hubCard .enter { display: inline-flex; align-items: center; gap: 6px; width: fit-content; min-height: 44px; padding: 0 20px; border-radius: 999px; background: #14161c; color: #fff; font-size: 14px; font-weight: 600; }
 :global(html.theme-aurora) .top > strong { color: #14161c; font-size: 16px; font-weight: 700; }
+/* 电商视频页（/ecom-video）：标题加粗，左栏选中改圆角浅灰块（去掉竖线），输入盒去阴影大圆角，主按钮墨黑胶囊，历史卡大圆角 */
+:global(html.theme-aurora) .page { --stage: #f4f5f7; --soft: #f4f5f7; }
+:global(html.theme-aurora) .top > strong { font-size: 16px; font-weight: 700; }
+:global(html.theme-aurora) .group h3 { color: #14161c; font-size: 14px; font-weight: 700; }
+:global(html.theme-aurora) .fnItem { padding: 10px 12px; border-radius: 14px; }
+:global(html.theme-aurora) .fnItem strong { color: #14161c; font-size: 15px; font-weight: 600; }
+:global(html.theme-aurora) .fnItem span { color: #8a8f99; font-size: 12px; }
+:global(html.theme-aurora) .fnItem:hover:not([aria-current="page"]) { background: #f4f5f7; }
+:global(html.theme-aurora) .fnItem[aria-current="page"] { background: #14161c; box-shadow: none; }
+:global(html.theme-aurora) .fnItem[aria-current="page"] strong { color: #fff; font-weight: 700; }
+:global(html.theme-aurora) .fnItem[aria-current="page"] span { color: rgb(255 255 255 / 70%); }
+:global(html.theme-aurora) .fnItem[aria-disabled="true"] strong { color: #b4b8c0; }
+:global(html.theme-aurora) .createHead h1 { color: #14161c; font-size: 32px; font-weight: 700; letter-spacing: 0; }
+:global(html.theme-aurora) .createHead > p { color: #555a66; font-size: 14px; }
+:global(html.theme-aurora) .box { border: 0; border-radius: 24px; background: #fff; box-shadow: none; }
+:global(html.theme-aurora) .box:focus-within { border: 0; box-shadow: 0 0 0 2px #14161c; }
+:global(html.theme-aurora) .slot { border: 0; border-radius: 16px; background: #f4f5f7; }
+:global(html.theme-aurora) .slotAdd { border: 0; background: #f4f5f7; color: #555a66; }
+:global(html.theme-aurora) .slotAdd:hover { border: 0; background: #eceef2; color: #14161c; }
+:global(html.theme-aurora) .page .pill { height: 36px; border: 0; background: #f4f5f7; }
+:global(html.theme-aurora) .page .pill:hover, :global(html.theme-aurora) .page .pill[aria-expanded="true"] { border: 0; background: #eceef2; }
+:global(html.theme-aurora) .page .pill[data-static]:hover { background: #f4f5f7; }
+:global(html.theme-aurora) .popover { border: 0; border-radius: 16px; box-shadow: 0 16px 40px -12px rgb(15 25 40 / 28%); }
+:global(html.theme-aurora) .page .primary { border-radius: 999px; background: #14161c; color: #fff; font-weight: 700; }
+:global(html.theme-aurora) .page .primary:hover:not(:disabled) { background: #000; }
+:global(html.theme-aurora) .page .primary:disabled { opacity: 1; background: #d5d8de; color: #fff; }
+:global(html.theme-aurora) .actions .primary { min-height: 44px; padding: 0 24px; font-size: 14px; }
+:global(html.theme-aurora) .history h2 { color: #14161c; font-size: 16px; font-weight: 700; }
+:global(html.theme-aurora) .page .card > button:first-child { border-radius: 16px; }
+:global(html.theme-aurora) .card img, :global(html.theme-aurora) .cardBlank { border: 0; border-radius: 12px; }
+:global(html.theme-aurora) .cardText strong { color: #14161c; font-size: 14px; font-weight: 600; }
+:global(html.theme-aurora) .canvasTitle h1 { color: #14161c; font-size: 18px; font-weight: 700; }
+:global(html.theme-aurora) .progress li[data-done] b { font-weight: 700; }
+:global(html.theme-aurora) .mat { border-radius: 20px; box-shadow: none; }
+:global(html.theme-aurora) .mat img, :global(html.theme-aurora) .mat video, :global(html.theme-aurora) .mat .blank { border-radius: 14px; }
+:global(html.theme-aurora) .tile:hover .mat { box-shadow: 0 16px 36px -18px rgb(15 25 40 / 30%); }
+:global(html.theme-aurora) .tile[data-selected] .mat { box-shadow: 0 0 0 2px #14161c; }
+:global(html.theme-aurora) .tileMeta strong { color: #14161c; font-weight: 700; }
 /* aurora-hand:end */

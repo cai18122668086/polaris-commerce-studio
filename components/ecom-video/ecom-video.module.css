@@ -519,3 +519,19 @@ a.fnItem:hover { background: var(--soft); }
 :global(.theme-aurora) .page .dock a.dockPrimary{background:#ffffff;font-size:14px}
 :global(.theme-aurora) .page .dock a.dockPrimary:hover{background:#ebecee}
 /* aurora:end */
+
+/* aurora-hand:start — 墨夜极光手调（app 层写不到的模块内样式），各主题生成器都不读、不改，原样保留 */
+/* 视频入口页（/video）：卡片顶部配图、标题加粗、进入按钮胶囊 */
+.hubImage { display: none; }
+:global(html.theme-aurora) .hub h1 { color: #14161c; font-size: 40px; font-weight: 700; letter-spacing: 0; }
+:global(html.theme-aurora) .hub > p { color: #555a66; font-size: 16px; }
+:global(html.theme-aurora) .hubCard { overflow: hidden; padding: 0 0 24px; border: 0; border-radius: 24px; background: #fff; box-shadow: none; transition: box-shadow .2s, transform .2s; }
+:global(html.theme-aurora) .hubCard:hover { box-shadow: 0 1px 2px rgb(15 25 40 / 5%), 0 16px 36px -18px rgb(15 25 40 / 30%); transform: translateY(-2px); }
+:global(html.theme-aurora) .hubCard > .hubImage { display: block; width: 100%; aspect-ratio: 16 / 9; margin: 0 0 20px; object-fit: cover; background: #eceef2; }
+:global(html.theme-aurora) .hubCard > :not(.hubImage) { margin-inline: 28px; }
+:global(html.theme-aurora) .hubCard small { color: #8a8f99; font-size: 14px; }
+:global(html.theme-aurora) .hubCard h2 { color: #14161c; font-size: 24px; font-weight: 700; }
+:global(html.theme-aurora) .hubCard li { color: #555a66; font-size: 14px; }
+:global(html.theme-aurora) .hubCard .enter { display: inline-flex; align-items: center; gap: 6px; width: fit-content; min-height: 44px; padding: 0 20px; border-radius: 999px; background: #14161c; color: #fff; font-size: 14px; font-weight: 600; }
+:global(html.theme-aurora) .top > strong { color: #14161c; font-size: 16px; font-weight: 700; }
+/* aurora-hand:end */

@@ -826,3 +826,20 @@ html.theme-aurora .assets-page .asset-info :is(strong, h3) { color: #14161c; fon
 html.theme-aurora .assets-page .asset-info :is(small, span, p) { color: #8a8f99; font-size: 12px; }
 html.theme-aurora .assets-page .upload-asset-card { border: 1.5px dashed #d9dce2; background: #f4f5f7; }
 html.theme-aurora .assets-page .storage-card strong { font-size: 20px; }
+
+/* ---- 任务详情侧栏（任务中心点开一条任务） ---- */
+html.theme-aurora .job-detail-drawer .drawer-head p { display: none; }
+html.theme-aurora .job-detail-drawer .drawer-head strong { display: -webkit-box; overflow: hidden; color: #14161c; font-size: 20px; font-weight: 700; line-height: 1.4; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+html.theme-aurora .job-detail-drawer .job-detail-heading span { color: #8a8f99; font-size: 12px; }
+html.theme-aurora .job-detail-drawer .job-detail-content > a.secondary-button { min-height: 44px; border: 0; border-radius: 999px; background: #14161c; color: #fff; font-size: 14px; font-weight: 700; }
+html.theme-aurora .job-detail-drawer .job-detail-section { margin: 0; padding: 16px; border: 0; border-radius: 16px; background: #f4f5f7; box-shadow: none; }
+html.theme-aurora .job-detail-drawer .job-detail-section h3 { margin: 0 0 6px; color: #14161c; font-size: 16px; font-weight: 700; }
+html.theme-aurora .job-detail-drawer .job-detail-section > p { margin: 2px 0; color: #555a66; font-size: 14px; }
+html.theme-aurora .job-detail-drawer .job-detail-section > a { display: inline-block; margin-top: 6px; color: #14161c; font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+html.theme-aurora .job-detail-drawer .job-section-eyebrow { display: none; }
+html.theme-aurora .job-detail-drawer .job-detail-section__head small { color: #8a8f99; font-size: 12px; }
+html.theme-aurora .job-detail-drawer .job-detail-facts { border: 0; border-radius: 12px; background: #fff; }
+html.theme-aurora .job-detail-drawer .job-detail-facts :is(dt, span) { color: #8a8f99; font-size: 12px; }
+html.theme-aurora .job-detail-drawer .job-detail-facts :is(dd, strong) { color: #14161c; font-size: 14px; }
+html.theme-aurora .job-detail-drawer .job-asset-grid, html.theme-aurora .job-detail-drawer .job-output-grid { gap: 8px; }
+html.theme-aurora .job-detail-drawer :is(.job-asset-grid, .job-output-grid) :is(img, figure) { border-radius: 12px; }

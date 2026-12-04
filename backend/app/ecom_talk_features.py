@@ -80,6 +80,11 @@ class FeatureRules:
     frame_check: (
         Callable[[Settings, dict[str, Any], int, list[Path], Path], str] | None
     ) = None
+    # 核对没过最多重出几次（桌拍 1 次）
+    frame_redos: int = 2
+    # 首帧按镜头顺序一张一张出，每张拿上一个已经出好的首帧对齐（桌拍：盒子打开、
+    # 袋子撕开这类变化要一路带下去）。False = 第 1 镜好了其余一起出，都拿第 1 镜对齐
+    frames_in_order: bool = False
     # 合成前换声音：照片段里实际的人声重排配音和每镜的长度（稿子、各镜片段、
     # 配音通道的音色）→ ``ecom_talk_dub.Retimed``。None = 配音照配好的时间放
     dub: Callable[[Settings, Path, dict[str, Any], list[Path], str], Any] | None = None
@@ -279,6 +284,8 @@ DESK = FeatureRules(
     frame_check=lambda settings, script, index, products, frame: desk.frame_check(
         settings, script, index, products, frame
     ),
+    frame_redos=desk.FRAME_REDOS,
+    frames_in_order=True,
     shot_note=desk.shot_note,
     look=desk.look,
     frame_refs=desk.frame_refs,

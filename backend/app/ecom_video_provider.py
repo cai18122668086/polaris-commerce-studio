@@ -416,6 +416,19 @@ def storyboard_image(
             busy += 1
             time.sleep(3 * busy)
             continue
+        if response.status_code >= 400 and IMAGE_QUEUE_FULL in response.text:
+            # 通道排队满（488 queue_full）：是忙，不是拒绝。按忙处理，到头了提示
+            # 稍后再试，不让用户去改画面描述（12-04 桌拍实测碰到过）
+            logger.warning(
+                "ecom video image busy model=%s status=%s attempt=%s",
+                upstream,
+                response.status_code,
+                busy + 1,
+            )
+            busy += 1
+            last = EcomVideoError("ECOM_VIDEO_IMAGE_UNAVAILABLE", IMAGE_BUSY_MESSAGE)
+            time.sleep(IMAGE_REJECT_WAIT)
+            continue
         if response.status_code >= 400:
             logger.warning(
                 "ecom video image rejected model=%s status=%s attempt=%s body=%s",
@@ -458,6 +471,8 @@ def storyboard_image(
 # 预扣里，不另扣积分
 IMAGE_REJECT_RETRIES = 2
 IMAGE_REJECT_WAIT = 8.0
+IMAGE_QUEUE_FULL = "queue_full"  # 通道回复里的排队满标记（488）
+IMAGE_BUSY_MESSAGE = "图片服务繁忙，请稍后再试。"
 _FINAL_REJECTIONS = (
     "moderation",
     "content_policy",

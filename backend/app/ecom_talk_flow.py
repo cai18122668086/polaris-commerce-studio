@@ -997,14 +997,20 @@ def _advance(
             return jobs
         touched: list[str] = []
         first = shots[0]
-        # ---- 首帧：第 1 镜先出，好了再出其余（它们拿它对齐手和光线）
-        for shot in shots:
+        # ---- 首帧：第 1 镜先出，好了再出其余（它们拿它对齐手和光线）。
+        # 按顺序出的功能（``frames_in_order``）：前一镜的首帧不在出了才轮到下一镜
+        in_order = features_table.of(project.settings or {}).frames_in_order
+        for at, shot in enumerate(shots):
             if shot.image_status != "running":
                 continue
             began = shot.image_started_at
             if began is None:
                 ready_to_go = not held and (
-                    shot.id == first.id or first.image_status == "ready"
+                    shot.id == first.id
+                    or (
+                        first.image_status == "ready"
+                        and not (in_order and shots[at - 1].image_status == "running")
+                    )
                 )
                 if ready_to_go and _claim_frame(session, shot.id, None, now):
                     jobs.append((run_frame, factory, settings, shot.id))
@@ -1392,15 +1398,16 @@ def checked_frame(
     hosted: str | None,
     redraw: Callable[[str], tuple[bytes, str | None]],
     stem: str,
+    redos: int = FRAME_REDOS,
 ) -> tuple[str, str | None]:
     """首帧出图后按功能的规则看一次；有问题就把问题写进提示词重出，最多重出
-    ``FRAME_REDOS`` 次。返回最后用的那张（文件名、托管地址）。
+    ``redos`` 次（功能表的 ``frame_redos``）。返回最后用的那张（文件名、托管地址）。
 
     重出失败（通道拒绝）或重出到头仍有问题，都用手上最新的一张继续，不让整条
     片子停在这里；重出到头仍有问题的留一个记号（``unsure_mark``）。每一次的结果
     记日志。多出的图不向用户另收积分。
     """
-    for attempt in range(FRAME_REDOS + 1):
+    for attempt in range(redos + 1):
         problem = check(settings, script, position, products, directory / name)
         usage.note(directory, "frame_check", shot=position, passed=not problem)
         logger.info(
@@ -1411,7 +1418,7 @@ def checked_frame(
         )
         if not problem:
             break
-        if attempt == FRAME_REDOS:
+        if attempt == redos:
             # 重出到头还是有问题：不卡住流程，用这一张，并留一个记号（成片页在
             # 这一镜上给一句提示）。记号跟着图片文件名走，重出画面后自然失效
             unsure_mark(directory / name).write_text(problem, encoding="utf-8")
@@ -1520,7 +1527,18 @@ def _run_frame(
         ordered = _ordered(session, project_id)
         first = ordered[0]
         anchor: EcomVideoShotRecord | None = None
-        if shot.id != first.id:
+        if shot.id != first.id and rules.frames_in_order:
+            # 按顺序出的功能：拿前面最近一个已经出好的首帧（通常就是上一镜）
+            at = next(i for i, other in enumerate(ordered) if other.id == shot.id)
+            anchor = next(
+                (
+                    other
+                    for other in reversed(ordered[:at])
+                    if other.image_status == "ready" and other.image_file
+                ),
+                first,
+            )
+        elif shot.id != first.id:
             anchor = first
         elif rules.first_follows_peer:
             # 重出第 1 镜：画面里有人的功能要带上别的镜头，否则会换一个人
@@ -1595,6 +1613,7 @@ def _run_frame(
                     model,
                 ),
                 stem=f"shot-{shot_id[:8]}",
+                redos=rules.frame_redos,
             )
     except EcomVideoError as exc:
         error = exc.message

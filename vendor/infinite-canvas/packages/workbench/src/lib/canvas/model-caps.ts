@@ -25,6 +25,8 @@ export type ModelCaps = {
     aspects: string[];
     /** 形如 "720p" */
     resolutions: string[];
+    /** 首帧/尾帧能不能和参考图同一次一起用（如 Seedance 2.x 的参考图模式和首帧二选一）；不写 = 能 */
+    refsWithFrames?: boolean;
 };
 
 export type VideoMode = "frames" | "reference";
@@ -160,6 +162,10 @@ export function referenceProblems(caps: ModelCaps, mode: VideoMode, counts: Refe
             : mode === "frames" && caps.maxRefImages === 0
             ? `${label} 只用 ${frames} 张图作${caps.lastFrame ? "首帧和尾帧" : "首帧"}，现在连了 ${counts.images} 张`
             : over(label, "参考图", "张", caps.maxRefImages, refImages));
+    }
+    // polaris: 参考图和首尾帧二选一的模型，首尾帧模式里多连的图不能再当参考图
+    if (caps.refsWithFrames === false && mode === "frames" && refImages > 0 && refImages <= caps.maxRefImages) {
+        problems.push(`${label} 的参考图不能和首帧一起用：首帧模式只连 ${roles.length - refImages} 张图，或切到全能参考模式`);
     }
     if (counts.videos > caps.maxRefVideos) problems.push(over(label, "参考视频", "段", caps.maxRefVideos, counts.videos));
     if (counts.audios > caps.maxRefAudios) problems.push(over(label, "参考音频", "段", caps.maxRefAudios, counts.audios));

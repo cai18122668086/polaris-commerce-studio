@@ -21,6 +21,7 @@ from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, object_session
 
+from . import ecom_free_plan as free_plan
 from . import ecom_talk_flow as talk_flow
 from . import ecom_talk_script as talk_script
 from . import ecom_video_pipeline as pipeline
@@ -351,9 +352,14 @@ def _card_status(
     ):
         return "generating"
     if project.final_status == "ready" or (
-        project.mode == "single" and any(s.video_status == "ready" for s in shots)
+        # 自由创作只有一段时，出片就是成片；分了段的要等拼好
+        project.mode == "single"
+        and len(shots) == 1
+        and shots[0].video_status == "ready"
     ):
         return "ready"
+    if project.final_status == "failed":
+        return "failed"
     if any(s.video_status == "failed" or s.image_status == "failed" for s in shots):
         return "failed"
     return "planned"
@@ -508,6 +514,7 @@ class EcomVideoModelCaps(StrictVideoModel):
     max_ref_videos: int = 0
     max_ref_audios: int = 0
     audio_out: bool = False
+    refs_with_frames: bool = True
 
 
 class EcomVideoModelCredits(StrictVideoModel):
@@ -527,6 +534,8 @@ class EcomVideoModelOption(StrictVideoModel):
     # 本机图片可直接作首帧（宫格裁出的分镜图、上一镜尾帧、上传的图）；
     # false 的模型只收通道托管的公网图片地址，只能用逐张出的分镜图
     local_frames: bool = False
+    # 上传的图能直接作参考图交给这个模型（自由创作的参考图模式）
+    local_refs: bool = False
     # 视频模型才有：来自登记表；登记表里查不到时为空，页面按「只收首帧」处理
     caps: EcomVideoModelCaps | None = None
     credits: EcomVideoModelCredits | None = None
@@ -654,6 +663,7 @@ def _video_model_option(model: provider.VideoModel) -> dict[str, Any]:
             caps=entry["caps"],
             credits=entry["credits"],
             typical_seconds=entry["typical_seconds"],
+            local_refs=free_plan.refs_from_files(spec),
         )
     return option
 
@@ -689,63 +699,187 @@ def _check_aspect(model_id: str, aspect: str) -> None:
         )
 
 
-def _nearest_seconds(model_id: str, wanted: int) -> int:
-    spec = provider.VIDEO_MODEL_IDS.get(model_id)
-    allowed = spec.seconds if spec else (5,)
-    if wanted <= 0:
-        wanted = 5 if 5 in allowed else allowed[0]
-    return min(allowed, key=lambda value: abs(value - wanted))
+def _free_layout(
+    spec: gen_catalog.ModelSpec,
+    plan: free_plan.FreePlan,
+    images: int,
+    first_frame: str,
+) -> tuple[str, list[bool]]:
+    """自由创作怎么用图：(inputs, 每段要不要先出一张首帧图)。
+
+    inputs：text = 不用图（没传图，或型号只按文字出片）；refs = 全部图作参考图直接
+    交给视频模型；frame = 每段一张首帧。上传的图只有一张、选了「直接用这张图」、
+    型号收本机图时，第一段直接用它（补边）；两张及以上的图一律先合成首帧，
+    每张都用上，不只取第一张。
+    """
+    inputs = free_plan.inputs_for(spec, images, first_frame)
+    count = len(plan.segments)
+    if inputs != "frame":
+        return inputs, [False] * count
+    upload_first = images == 1 and first_frame == "upload" and spec.reference == "data"
+    return inputs, [not (index == 0 and upload_first) for index in range(count)]
 
 
-def _single_shot(
+def _free_shots(
     project: EcomVideoProjectRecord,
     directory: Path,
-    description: str,
-    first_frame: str,
-) -> EcomVideoShotRecord:
-    """自由创作的唯一镜头：首帧用上传的图（补边）或按描述出一张，随后直接出视频。
+    plan: free_plan.FreePlan,
+    inputs: str,
+    draws: list[bool],
+) -> list[EcomVideoShotRecord]:
+    """自由创作的镜头：一段一个。要出首帧的先出图，出好自动出视频；其余直接出视频。
 
-    不收首帧的型号（只按文字出片）：没有图、不出首帧，直接出视频。
+    段与段之间不互相等：每段的首帧都按同一组参考图出（人物不会越接越走样），
+    出片可以并发；全部出好后自动合成成片（见 ``pipeline.free_compose_due``）。
     """
     options = project.settings or {}
     model = str(options["video_model"])
-    shot = EcomVideoShotRecord(
-        id=str(uuid4()),
-        project_id=project.id,
-        position=0,
-        role="自由创作",
-        seconds=_nearest_seconds(model, int(options.get("shot_seconds") or 0)),
-        image_prompt=(
-            "以参考图里的商品为主体，画面是这条视频的第一帧："
-            f"{description}。商品完整、清晰地出现在画面里。"
-        )[:1500],
-        video_prompt=description[:1500],
-        video_model=model,
+    shots: list[EcomVideoShotRecord] = []
+    auto: list[str] = []
+    for segment, draw in zip(plan.segments, draws, strict=True):
+        shot = EcomVideoShotRecord(
+            id=str(uuid4()),
+            project_id=project.id,
+            position=segment.index,
+            role="自由创作" if not plan.split else f"第 {segment.index + 1} 段",
+            seconds=segment.seconds,
+            image_prompt=(
+                free_plan.frame_prompt(plan, segment)[:1500]
+                if inputs == "frame"
+                else ""
+            ),
+            video_prompt=free_plan.video_prompt(plan, segment)[:1500],
+            video_model=model,
+        )
+        shots.append(shot)
+        if inputs == "frame" and not draw:
+            name = f"first-{uuid4().hex[:8]}.jpg"
+            source = directory / (project.files or {})["product_images"][0]
+            try:
+                with Image.open(source) as image:
+                    pipeline.pad_frame(image, options["aspect"]).save(
+                        directory / name, "JPEG", quality=92
+                    )
+            except (OSError, Image.DecompressionBombError):
+                raise ApiError(
+                    422, "ECOM_VIDEO_IMAGE_UNREADABLE", "这张图读不出来，换一张试试。"
+                ) from None
+            shot.image_file, shot.image_status = name, "ready"
+        if draw:
+            # 先出首帧（全部参考图一起用），出好自动出视频
+            shot.image_status = "running"
+            shot.image_started_at = datetime.now(UTC)
+            auto.append(shot.id)
+        else:
+            pipeline.start_clip(shot)
+    project.settings = {
+        **options,
+        "auto_video_shots": auto,
+        "free": {
+            "segments": len(plan.segments),
+            "total": plan.total,
+            "wanted": plan.wanted,
+            "source": plan.source,
+            "inputs": inputs,
+        },
+    }
+    return shots
+
+
+class EcomFreePlanRequest(StrictVideoModel):
+    info: str = Field(default="", max_length=1500)
+    video_model: str = Field(default="", max_length=60)
+    total_seconds: int = Field(default=0, ge=0, le=free_plan.MAX_TOTAL_SECONDS)
+    images: int = Field(default=0, ge=0, le=MAX_PRODUCT_IMAGES)
+    first_frame: Literal["upload", "generate"] = "upload"
+
+
+class EcomFreeSegment(StrictVideoModel):
+    index: int
+    start: float
+    end: float
+    seconds: int
+    action: str
+
+
+class EcomFreePlanResponse(StrictVideoModel):
+    segments: list[EcomFreeSegment]
+    # 实际出片的总秒数（各段之和）与用户想要的总时长
+    total_seconds: int
+    wanted_seconds: float
+    # 这个型号一段最长几秒（登记表）
+    max_clip: int
+    # timeline = 按提示词里的时间线拆；total = 按选的总时长均分；single = 一段
+    source: str
+    # text = 不用图；refs = 图作参考图直接给视频模型；frame = 每段先出一张首帧
+    inputs: str
+    frames: int
+    credits: int
+    global_text: str = ""
+    notes: list[str] = []
+    # 拆不了（太长、段数超上限）时的原因；此时其余字段是空的
+    error: str | None = None
+
+
+def _free_quote(
+    spec: gen_catalog.ModelSpec, plan: free_plan.FreePlan, frames: int
+) -> int:
+    """和创建时的预扣同一套算法：每段按提交秒数计价 + 每张首帧一张图的价。"""
+    image = gen_catalog.for_upstream("image", project_billing.DEFAULT_IMAGE_MODEL)
+    assert image is not None
+    videos = sum(
+        gen_catalog.quote(spec, {"seconds": segment.seconds})
+        for segment in plan.segments
     )
-    if not _takes_frame(model):
-        shot.image_prompt = ""
-        pipeline.start_clip(shot)
-        return shot
-    source = directory / (project.files or {})["product_images"][0]
-    if first_frame == "upload" and _local_frames(model):
-        name = f"first-{uuid4().hex[:8]}.jpg"
-        try:
-            with Image.open(source) as image:
-                pipeline.pad_frame(image, options["aspect"]).save(
-                    directory / name, "JPEG", quality=92
-                )
-        except (OSError, Image.DecompressionBombError):
-            raise ApiError(
-                422, "ECOM_VIDEO_IMAGE_UNREADABLE", "第一张图读不出来，换一张试试。"
-            ) from None
-        shot.image_file, shot.image_status = name, "ready"
-        pipeline.start_clip(shot)
-    else:
-        # 只收公网地址的模型、或用户选了「按描述出首帧」：先出首帧，出好自动出视频
-        project.settings = {**options, "auto_video": True}
-        shot.image_status = "running"
-        shot.image_started_at = datetime.now(UTC)
-    return shot
+    return videos + frames * gen_catalog.quote(image, {"count": 1})
+
+
+@router.post("/free/plan", response_model=EcomFreePlanResponse)
+def free_creation_plan(
+    body: EcomFreePlanRequest, workspace: VideoWorkspace
+) -> EcomFreePlanResponse:
+    """提交前的预览：会分几段、每段几秒、共多少秒、大约多少积分（不扣费）。"""
+    model_id = body.video_model or project_billing.default_video_model()
+    project_billing.check_video_model(model_id)
+    spec = gen_catalog.for_upstream("video", model_id)
+    assert spec is not None
+    empty = EcomFreePlanResponse(
+        segments=[],
+        total_seconds=0,
+        wanted_seconds=0,
+        max_clip=free_plan.max_clip(spec),
+        source="single",
+        inputs=free_plan.inputs_for(spec, body.images, body.first_frame),
+        frames=0,
+        credits=0,
+    )
+    try:
+        plan = free_plan.plan(spec, body.info, body.total_seconds)
+    except ValueError as exc:
+        return empty.model_copy(update={"error": str(exc)})
+    inputs, draws = _free_layout(spec, plan, body.images, body.first_frame)
+    frames = sum(draws)
+    return EcomFreePlanResponse(
+        segments=[
+            EcomFreeSegment(
+                index=item.index,
+                start=item.start,
+                end=item.end,
+                seconds=item.seconds,
+                action=item.action[:200],
+            )
+            for item in plan.segments
+        ],
+        total_seconds=plan.total,
+        wanted_seconds=plan.wanted,
+        max_clip=plan.max_clip,
+        source=plan.source,
+        inputs=inputs,
+        frames=frames,
+        credits=_free_quote(spec, plan, frames),
+        global_text=plan.global_text[:300],
+        notes=plan.notes,
+    )
 
 
 @router.post("/projects", response_model=EcomVideoProject)
@@ -762,13 +896,18 @@ async def create_project(
     shot_count: Annotated[int, Form(ge=1, le=10)] = 5,
     # 单段时长（秒）：所选视频模型一次生成多长，就按多长出分镜；0 = 用模型默认
     shot_seconds: Annotated[int, Form(ge=0, le=60)] = 0,
+    # 自由创作的总时长（秒）：超过模型单段上限时拆成几段再拼；
+    # 0 = 一段（按 shot_seconds）
+    # 提示词里写了时间线（「0-5s：…」）时以时间线为准
+    total_seconds: Annotated[int, Form(ge=0, le=free_plan.MAX_TOTAL_SECONDS)] = 0,
     # 场景目录里的场景 id；旧调用方仍可只传 film_type（会换成对应场景）
     scenario: Annotated[str, Form(max_length=24)] = "",
     film_type: Annotated[str, Form(max_length=24)] = "",
     pace: Annotated[Literal["fast", "normal"] | None, Form()] = None,
     video_model: Annotated[str, Form(max_length=60)] = "",
     image_model: Annotated[str, Form(max_length=60)] = "",
-    # 自由创作的首帧：upload = 直接用第一张图；generate = 按描述先出一张
+    # 自由创作的首帧：upload = 只有一张图时直接用它；generate = 按描述先出一张
+    # （两张及以上的图总是合成首帧，或作参考图直接交给支持参考图的模型）
     first_frame: Annotated[Literal["upload", "generate"], Form()] = "upload",
     # 声音：true = 保留模型生成的环境音；false = 镜头下载后去掉音轨（后期配乐）
     audio: Annotated[bool, Form()] = True,
@@ -780,22 +919,41 @@ async def create_project(
     if video_model:
         project_billing.check_video_model(video_model)
     model_id = video_model or project_billing.default_video_model()
-    # 自由创作选了只按文字出片的型号：不用图，带了图要说明白，不悄悄丢掉
-    frameless = mode == "single" and not _takes_frame(model_id)
-    if frameless and images:
-        raise ApiError(
-            422,
-            "ECOM_VIDEO_FRAME_UNSUPPORTED",
-            "这个模型只按文字出片，不收图片；请去掉图片，或换一个模型。",
-        )
-    if not frameless and not 1 <= len(images) <= MAX_PRODUCT_IMAGES:
+    free: free_plan.FreePlan | None = None
+    if mode == "single":
+        # 自由创作是通用的视频能力：图可以不传（型号能纯文字出片时），传了就全部用上
+        spec = gen_catalog.for_upstream("video", model_id)
+        if spec is None:
+            raise ApiError(400, "GEN_MODEL_UNKNOWN", "没有这个视频模型，请换一个。")
+        if images and free_plan.inputs_for(spec, len(images), first_frame) == "text":
+            raise ApiError(
+                422,
+                "ECOM_VIDEO_FRAME_UNSUPPORTED",
+                "这个模型只按文字出片，不收图片；请去掉图片，或换一个模型。",
+            )
+        if not images and not spec.caps.text_only:
+            raise ApiError(
+                422,
+                "ECOM_VIDEO_IMAGES_REQUIRED",
+                f"{spec.label} 需要至少一张图，请上传图片或换一个模型。",
+            )
+        if len(images) > MAX_PRODUCT_IMAGES:
+            raise ApiError(
+                422,
+                "ECOM_VIDEO_IMAGES_REQUIRED",
+                f"最多 {MAX_PRODUCT_IMAGES} 张图。",
+            )
+        _check_aspect(model_id, aspect)
+        try:
+            free = free_plan.plan(spec, info, total_seconds, shot_seconds)
+        except ValueError as exc:
+            raise ApiError(422, "ECOM_VIDEO_FREE_TOO_LONG", str(exc)) from None
+    elif not 1 <= len(images) <= MAX_PRODUCT_IMAGES:
         raise ApiError(
             422,
             "ECOM_VIDEO_IMAGES_REQUIRED",
             f"请上传 1–{MAX_PRODUCT_IMAGES} 张商品图。",
         )
-    if mode == "single":
-        _check_aspect(model_id, aspect)
     if mode == "benchmark" and reference is None:
         raise ApiError(422, "ECOM_VIDEO_REFERENCE_REQUIRED", "请上传对标视频。")
     if mode == "single" and not info.strip():
@@ -818,12 +976,13 @@ async def create_project(
         names: list[str] = []
         for index, upload in enumerate(images):
             suffix = Path(upload.filename or "").suffix.lower()
+            noun = "图片" if mode == "single" else "商品图"
             if suffix not in IMAGE_SUFFIXES:
                 raise ApiError(
-                    422, "ECOM_VIDEO_IMAGE_TYPE", "商品图只支持 JPG、PNG、WebP。"
+                    422, "ECOM_VIDEO_IMAGE_TYPE", f"{noun}只支持 JPG、PNG、WebP。"
                 )
             target = directory / f"product-{index + 1}{suffix}"
-            await _store(upload, target, IMAGE_BYTES, "单张商品图最大 10 MB。")
+            await _store(upload, target, IMAGE_BYTES, f"单张{noun}最大 10 MB。")
             names.append(target.name)
         files: dict[str, Any] = {"product_images": names}
         if mode == "benchmark" and reference is not None:
@@ -836,9 +995,10 @@ async def create_project(
             await _store(reference, target, VIDEO_BYTES, "对标视频最大 200 MB。")
             files["reference_video"] = target.name
         clean_name = " ".join(name.split())
-        description = " ".join(info.split()) if mode == "single" else info.strip()
+        # 自由创作保留换行：时间线（「0-5s：…」）一行一个节拍，页面回看时照原样显示
+        description = info.strip()
         if mode == "single":
-            title = clean_name or description[:24] or "自由创作"
+            title = clean_name or " ".join(description.split())[:24] or "自由创作"
         elif chosen is not None:
             title = clean_name or description[:24] or f"{chosen.title}视频"
         else:
@@ -852,7 +1012,7 @@ async def create_project(
             product={"name": clean_name, "info": description, "extra": extra.strip()},
             settings={
                 "aspect": aspect,
-                "shot_count": 1 if mode == "single" else shot_count,
+                "shot_count": len(free.segments) if free else shot_count,
                 "shot_seconds": shot_seconds,
                 "pace": pace or (chosen.pace if chosen else "normal"),
                 "scenario": chosen.id if chosen else "",
@@ -868,14 +1028,18 @@ async def create_project(
             plan_started_at=datetime.now(UTC),
         )
         shots: list[EcomVideoShotRecord] = []
-        if mode == "single":
-            shots.append(_single_shot(project, directory, description, first_frame))
-            # 积分：自由创作一次扣好首帧（需要出时）和视频；不足 402，什么都不建
+        if free is not None:
+            spec = gen_catalog.for_upstream("video", model_id)
+            assert spec is not None
+            inputs, draws = _free_layout(spec, free, len(names), first_frame)
+            shots = _free_shots(project, directory, free, inputs, draws)
+            # 积分：自由创作一次扣好全部段的首帧（需要出时）和视频，按段结算、失败的段
+            # 退回；不足 402，什么都不建
             project_billing.hold(
                 session,
                 project,
-                images=[shots[0]] if shots[0].image_status == "running" else [],
-                videos=[shots[0]],
+                images=[shot for shot in shots if shot.image_status == "running"],
+                videos=shots,
             )
         session.add(project)
         session.add_all(shots)
@@ -888,10 +1052,15 @@ async def create_project(
         engine.submit_job(
             pipeline.run_plan, request.app.state.session_factory, settings, project_id
         )
-    elif shots[0].image_status == "running":
-        engine.submit_job(
-            pipeline.run_image, request.app.state.session_factory, settings, shots[0].id
-        )
+    else:
+        for shot in shots:
+            if shot.image_status == "running":
+                engine.submit_job(
+                    pipeline.run_image,
+                    request.app.state.session_factory,
+                    settings,
+                    shot.id,
+                )
     return _response(project, shots)
 
 
@@ -1197,6 +1366,11 @@ def polish(
     if body.project_id is not None:
         project = _own_project(session, workspace, body.project_id)
         product = project.product or {}
+    if body.project_id is not None and project.mode == "single":
+        # 自由创作不是电商功能：背景只给用户自己写的整段描述，不说「商品」「卖点」
+        info = str(product.get("info") or "")
+        context = f"整段视频的描述：{info}" if info else ""
+    elif body.project_id is not None:
         context = "\n".join(
             part
             for part in (
@@ -1326,11 +1500,17 @@ def generate_images(
     return _load(request, session, project)
 
 
-def _check_video(shot: EcomVideoShotRecord) -> None:
+def _check_video(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -> None:
     if not shot.video_prompt.strip():
         raise ApiError(422, "ECOM_VIDEO_PROMPT_REQUIRED", "请先写这一镜的镜头运动。")
     if not shot.image_file and not _takes_frame(shot.video_model):
         return  # 只按文字出片的型号：没有首帧也能出
+    if (
+        project.mode == "single"
+        and not shot.image_file
+        and pipeline.free_inputs(project) in {"text", "refs"}
+    ):
+        return  # 自由创作没传图（纯文字）或图作参考图：本来就不用首帧
     if shot.image_status != "ready" or not shot.image_file:
         raise ApiError(422, "ECOM_VIDEO_IMAGE_REQUIRED", "请先生成这一镜的分镜图。")
 
@@ -1372,7 +1552,7 @@ def generate_video(
         )
         session.expire_all()
         return _load(request, session, project)
-    _check_video(shot)
+    _check_video(project, shot)
     if project.mode == "talk":
         talk_flow.redo_clip(project)  # 写状态在预扣之前，和「重出画面」一致
         session.flush()

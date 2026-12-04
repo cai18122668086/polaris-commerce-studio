@@ -47,7 +47,7 @@ CAPTION_LIMIT = 14  # 字幕一行最多几个字（6% 字号时约占画面宽�
 CAPTION_LINES = 2  # 一页最多几行
 CAPTION_SIZE = 0.06  # 字号 = 画面宽度的 6%，和 ecom_ref_make.render_caption 一致
 CAPTION_MAX_WIDTH = 0.92  # 字幕图最宽占画面宽度的多少，再宽就缩字号
-CAPTION_CENTER = 0.80  # 字幕块的中心在画面高度的哪里（商品在画面中部，不压住）
+CAPTION_CENTER = 0.80  # 字幕块的中心在画面高度的哪里（画面主体多在中部，不压住）
 CAPTION_FLOOR = 0.90  # 字幕块的下沿最低到画面高度的哪里
 # 片头静止的判定。拿预览站 4 条真实成片的 16 个 Muse 片段量过（修复轮，
 # ~/work/ecomvideo/fix-run/freeze-measure.json）：真实片段有编码噪点，

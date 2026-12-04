@@ -1546,6 +1546,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/free/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Free Creation Plan
+         * @description 提交前的预览：会分几段、每段几秒、共多少秒、大约多少积分（不扣费）。
+         */
+        post: operations["free_creation_plan_api_v1_ecom_video_workspaces__workspace_id__free_plan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ecom-video/workspaces/{workspace_id}/polish": {
         parameters: {
             query?: never;
@@ -7198,6 +7218,11 @@ export interface components {
              */
             shot_seconds: number;
             /**
+             * Total Seconds
+             * @default 0
+             */
+            total_seconds: number;
+            /**
              * Video Model
              * @default
              */
@@ -8738,6 +8763,79 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** EcomFreePlanRequest */
+        EcomFreePlanRequest: {
+            /**
+             * First Frame
+             * @default upload
+             * @enum {string}
+             */
+            first_frame: "upload" | "generate";
+            /**
+             * Images
+             * @default 0
+             */
+            images: number;
+            /**
+             * Info
+             * @default
+             */
+            info: string;
+            /**
+             * Total Seconds
+             * @default 0
+             */
+            total_seconds: number;
+            /**
+             * Video Model
+             * @default
+             */
+            video_model: string;
+        };
+        /** EcomFreePlanResponse */
+        EcomFreePlanResponse: {
+            /** Credits */
+            credits: number;
+            /** Error */
+            error?: string | null;
+            /** Frames */
+            frames: number;
+            /**
+             * Global Text
+             * @default
+             */
+            global_text: string;
+            /** Inputs */
+            inputs: string;
+            /** Max Clip */
+            max_clip: number;
+            /**
+             * Notes
+             * @default []
+             */
+            notes: string[];
+            /** Segments */
+            segments: components["schemas"]["EcomFreeSegment"][];
+            /** Source */
+            source: string;
+            /** Total Seconds */
+            total_seconds: number;
+            /** Wanted Seconds */
+            wanted_seconds: number;
+        };
+        /** EcomFreeSegment */
+        EcomFreeSegment: {
+            /** Action */
+            action: string;
+            /** End */
+            end: number;
+            /** Index */
+            index: number;
+            /** Seconds */
+            seconds: number;
+            /** Start */
+            start: number;
+        };
         /** EcomTalkLine */
         EcomTalkLine: {
             /** Action */
@@ -8991,6 +9089,11 @@ export interface components {
              */
             max_ref_videos: number;
             /**
+             * Refs With Frames
+             * @default true
+             */
+            refs_with_frames: boolean;
+            /**
              * Text Only
              * @default true
              */
@@ -9032,6 +9135,11 @@ export interface components {
              * @default false
              */
             local_frames: boolean;
+            /**
+             * Local Refs
+             * @default false
+             */
+            local_refs: boolean;
             /**
              * Note
              * @default
@@ -18026,6 +18134,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EcomVideoCatalog"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    free_creation_plan_api_v1_ecom_video_workspaces__workspace_id__free_plan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EcomFreePlanRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EcomFreePlanResponse"];
                 };
             };
             /** @description Validation Error */

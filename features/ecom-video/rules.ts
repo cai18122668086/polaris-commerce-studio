@@ -1,4 +1,4 @@
-import type { EcomFeature, EcomProject, EcomShot, EcomSummary, EcomVideoModel, EcomVoice, TalkLine, TalkProduce, TalkQuote, TalkScript } from "./types";
+import type { EcomFeature, EcomFreePlan, EcomProject, EcomShot, EcomSummary, EcomVideoModel, EcomVoice, TalkLine, TalkProduce, TalkQuote, TalkScript } from "./types";
 
 /* 页面上的状态判断与文案：纯函数，不依赖 React 和接口，tests/ecom-video-rules.test.mjs 直接测。 */
 
@@ -186,6 +186,77 @@ export function aspectsText(aspects: string[] | undefined) {
 /** 模型下拉里每一项的第二行：备注 · 可选时长 · 画幅 · 单价。 */
 export const modelLine = (model: EcomVideoModel) =>
   [model.note, `可选 ${secondsText(model.seconds)}`, aspectsText(model.aspects), priceText(model.credits)].filter(Boolean).join(" · ");
+
+/**
+ * 模型能力写成一句（只读登记表 caps）：首帧、尾帧、参考图、声音、清晰度。
+ * 不支持的也写出来，用户一眼看出这个模型能做什么、不能做什么。
+ */
+export function capsText(model: EcomVideoModel) {
+  const caps = model.caps;
+  if (!caps) return "";
+  return [
+    caps.first_frame ? "收首帧图" : "不收首帧图",
+    caps.last_frame ? "收尾帧图" : "不收尾帧图",
+    caps.max_ref_images ? `参考图最多 ${caps.max_ref_images} 张${caps.refs_with_frames === false ? "（和首帧二选一）" : ""}` : "不收参考图",
+    caps.audio_out ? "带声音" : "无声",
+    model.resolutions?.length ? model.resolutions.join("/") : "",
+  ].filter(Boolean).join(" · ");
+}
+
+/** 自由创作的图能不能整组作参考图直接交给这个模型（张数在上限内）。 */
+export const takesReferences = (model: EcomVideoModel | undefined, images: number) =>
+  Boolean(model?.caps && model.local_refs !== false && images > 0 && images <= model.caps.max_ref_images);
+
+const KEEP_LOOKS = /保持|一致|同一个人|长相|五官|相貌|脸|人物不变/;
+
+/**
+ * 多张人物图、或描述里要求保持长相，而当前模型只能用图合成首帧时：建议换一个能直接
+ * 参考多张图的模型。只是建议，不替用户换。没有这样的模型时不提示。
+ */
+export function referenceHint(models: EcomVideoModel[], current: EcomVideoModel | undefined, images: number, text: string) {
+  if (!current || images < 1 || takesReferences(current, images)) return "";
+  if (images < 2 && !KEEP_LOOKS.test(text)) return "";
+  const better = models.filter(item => item.id !== current.id && takesReferences(item, images));
+  if (!better.length) return "";
+  return `多个人物或要保持长相，建议选 ${better.map(item => item.label).slice(0, 2).join(" 或 ")}：可以把 ${images} 张图直接作人物参考，${current.label} 只能先用图合成首帧。`;
+}
+
+/** 自由创作「时长」的候选：模型单段能出的档 + 拆段拼接的更长档（不超过 maxTotal）。 */
+export function freeDurations(model: EcomVideoModel | undefined, longer: number[], maxTotal = 60) {
+  const own = model?.seconds ?? [];
+  const top = own.length ? Math.max(...own) : 0;
+  return [...new Set([...own, ...longer.filter(item => item > top && item <= maxTotal)])].sort((a, b) => a - b);
+}
+
+/** 提交前那一句：分几段、共几秒、约多少积分；按时间线拆时说明来源。 */
+export function freePlanText(plan: EcomFreePlan | null | undefined, model: EcomVideoModel | undefined, images: number) {
+  if (!plan) return "";
+  if (plan.error) return plan.error;
+  const count = plan.segments.length;
+  if (!count) return "";
+  const from = plan.source === "timeline" ? "按提示词里的时间线，" : "";
+  const head = count > 1
+    ? `${from}将分 ${count} 段生成，共 ${plan.total_seconds} 秒，约 ${plan.credits} 积分（${model?.label ?? "所选模型"}一段最长 ${plan.max_clip} 秒，出好后自动拼成一条）。`
+    : `${from}一段，${plan.total_seconds} 秒，约 ${plan.credits} 积分。`;
+  const uses = plan.inputs === "refs"
+    ? `${images} 张图都作为参考图直接交给模型（提示词里可以叫它们图片1、图片2…）。`
+    : plan.inputs === "frame" && plan.frames > 0
+      ? `${images > 1 ? `${images} 张图一起` : "按图和描述"}先合成${count > 1 ? "每段的" : ""}首帧（保持每个人的长相），再出视频。`
+      : plan.inputs === "frame" ? "这张图就是视频首帧，比例不同会补边。" : images ? "" : "没有图，画面完全按描述生成。";
+  return [head, uses, ...(plan.notes ?? [])].filter(Boolean).join("");
+}
+
+/** 自由创作分了段的项目在标题栏说的状态。 */
+export function freeStatus(project: Pick<EcomProject, "shots" | "final_status">) {
+  const total = project.shots.length;
+  const ready = project.shots.filter(item => item.video_status === "ready").length;
+  const failed = project.shots.filter(item => shotFailed(item) && !shotWorking(item)).length;
+  if (project.final_status === "ready") return "已拼成成片";
+  if (project.final_status === "running") return "正在拼接成片";
+  if (project.final_status === "failed") return "成片没有拼好，可以重新拼接";
+  if (failed) return `已出 ${ready}/${total} 段，有 ${failed} 段没出来，点开那一段重试`;
+  return ready === total ? "各段已出好，等待拼接" : `已出 ${ready}/${total} 段，全部出好后自动拼成一条`;
+}
 
 /** 只按文字出片的型号（登记表标了不收首帧图）：自由创作里不用放图。 */
 export const frameless = (model: EcomVideoModel | undefined) => Boolean(model?.caps && !model.caps.first_frame);

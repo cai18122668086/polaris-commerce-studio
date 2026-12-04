@@ -273,10 +273,13 @@ def _video_pending(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -
     # 手持讲解：视频在点「生成」时预扣，要等配音和首帧；首帧失败这一镜就不等了
     if _producing(project) and shot.image_status != "failed":
         return True
-    # 自由创作：首帧出好后会自动出片，在此之前视频是 idle
-    return bool((project.settings or {}).get("auto_video")) and (
-        shot.image_status == "running"
+    # 自由创作：首帧出好后会自动出片，在此之前视频是 idle（每段一个标记；
+    # auto_video 是只有一段时的老标记，老项目还带着）
+    options = project.settings or {}
+    auto = shot.id in (options.get("auto_video_shots") or []) or bool(
+        options.get("auto_video")
     )
+    return auto and shot.image_status == "running"
 
 
 def reconcile_shot(

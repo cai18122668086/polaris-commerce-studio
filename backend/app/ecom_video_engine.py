@@ -219,8 +219,12 @@ class EcomVideoEngine:
                 "seconds": shot.seconds,
                 "aspect": options.get("aspect", "9:16"),
                 "resolution": options.get("resolution", "720p"),
-                # 按角色传参；项目流程目前只有首帧一个参考位
+                # 按角色传参：首帧；自由创作的参考图模式把上传的图全部作参考图
                 "first_frame": (image, shot.image_url) if image else None,
+                "reference_images": [
+                    (directory / name, None)
+                    for name in pipeline.free_reference_names(project)
+                ],
             }
         try:
             if task_id is None:
@@ -337,6 +341,11 @@ class EcomVideoEngine:
                 return
         # 这一镜有了结果：等着「接上一镜」的下一镜可以取尾帧开始，或随之失败
         pipeline.release_chain(self.factory, self.settings, project_id)
+        if pipeline.free_compose_due(self.factory, project_id):
+            # 自由创作分段出片：最后一段出好就把各段拼成成片
+            self.submit_job(
+                pipeline.run_compose, self.factory, self.settings, project_id
+            )
         if talk:
             # 手持讲解：这一镜出了结果，由编排决定下一步（合成，或记下失败）
             self._talk_flow("advance", project_id)

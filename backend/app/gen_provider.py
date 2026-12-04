@@ -144,6 +144,7 @@ def submit_video(
                     if spec.reference != "data" and first_frame_url
                     else legacy.data_uri(first_frame)
                 )
+            refs = (extras or {}).get("reference_image") or []
             body: dict[str, Any] = legacy.main_body(
                 spec,
                 prompt=prompt,
@@ -151,9 +152,10 @@ def submit_video(
                 aspect=aspect,
                 resolution=resolution,
                 first=first,
+                refs=[legacy.ref_value(spec, item) for item in refs],
             )
             for role, items in (extras or {}).items():
-                if items:
+                if items and role != "reference_image":
                     body[_field(spec, role)] = [
                         link or _data_uri(path) for path, link in items
                     ]

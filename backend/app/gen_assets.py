@@ -256,7 +256,7 @@ def make_thumb(settings: Settings, kind: str, file: Path) -> Path | None:
 
 # ------------------------------------------------------------------ 首帧画幅
 
-CROP_TOLERANCE = 0.15  # 比例差在这个范围内直接居中裁；更大就补边，不裁掉商品
+CROP_TOLERANCE = 0.15  # 比例差在这个范围内直接居中裁；更大就补边，不裁掉主体
 
 
 def fit_first_frame(source: Path, aspect: str, target: Path) -> Path:

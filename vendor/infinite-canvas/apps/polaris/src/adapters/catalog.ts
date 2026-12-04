@@ -11,7 +11,7 @@ import { hostJson, paths } from "../host";
 
 export type CatalogModel = {
     id: string; label: string; kind: ModelCapability; note: string; enabled: boolean;
-    caps: { text_only: boolean; first_frame: boolean; last_frame: boolean; max_ref_images: number; max_ref_videos: number; max_ref_audios: number; audio_out: boolean };
+    caps: { text_only: boolean; first_frame: boolean; last_frame: boolean; max_ref_images: number; max_ref_videos: number; max_ref_audios: number; audio_out: boolean; refs_with_frames?: boolean };
     seconds: number[]; aspects: string[]; resolutions: string[]; max_count?: number;
     credits: { base: number; per_second: number; per_item: number };
 };
@@ -62,6 +62,7 @@ function toModelCaps(model: CatalogModel): ModelCaps {
         textOnly: caps.text_only, firstFrame: caps.first_frame, lastFrame: caps.last_frame,
         maxRefImages: caps.max_ref_images, maxRefVideos: caps.max_ref_videos, maxRefAudios: caps.max_ref_audios,
         audioOut: caps.audio_out, seconds: model.seconds, aspects: model.aspects, resolutions: model.resolutions,
+        refsWithFrames: caps.refs_with_frames ?? true,
     };
 }
 

@@ -221,3 +221,48 @@ test("等待时长优先用后端的开始时间，没有或解析不了时用�
   assert.equal(elapsedSince(undefined, undefined, now), 0);
   assert.equal(elapsedSince("2026-12-02T08:11:00Z", undefined, now), 0, "钟差导致的未来时间按 0");
 });
+
+/* —— 自由创作：总时长、拆段预览、参考图 —— */
+import { capsText, freeDurations, freePlanText, freeStatus, referenceHint, takesReferences } from "../features/ecom-video/rules.ts";
+
+const muse = { id: "muse-video", label: "Muse", seconds: [3, 4, 5, 6, 8, 10], resolutions: ["720p"], local_frames: true,
+  caps: { text_only: true, first_frame: true, last_frame: false, max_ref_images: 0, max_ref_videos: 0, max_ref_audios: 0, audio_out: true } };
+const refs = { id: "seedance-2.0", label: "Seedance 2.0", seconds: [4, 5, 6, 8, 10], resolutions: ["720p"], local_frames: false, local_refs: true,
+  caps: { text_only: true, first_frame: true, last_frame: false, max_ref_images: 9, max_ref_videos: 0, max_ref_audios: 0, audio_out: true, refs_with_frames: false } };
+
+test("自由创作时长：模型自己的档 + 拆段的更长档", () => {
+  assert.deepEqual(freeDurations(muse, [15, 20, 30, 45, 60]), [3, 4, 5, 6, 8, 10, 15, 20, 30, 45, 60]);
+  assert.deepEqual(freeDurations({ ...muse, seconds: [15] }, [15, 20, 30]), [15, 20, 30]);
+});
+
+test("能力一句话：不支持的也写出来", () => {
+  assert.equal(capsText(muse), "收首帧图 · 不收尾帧图 · 不收参考图 · 带声音 · 720p");
+  assert.equal(capsText(refs), "收首帧图 · 不收尾帧图 · 参考图最多 9 张（和首帧二选一） · 带声音 · 720p");
+});
+
+test("多人物或要保持长相时建议能直接参考多张图的模型，不替用户换", () => {
+  assert.equal(takesReferences(refs, 2), true);
+  assert.equal(takesReferences({ ...refs, local_refs: false }, 2), false);
+  assert.match(referenceHint([muse, refs], muse, 2, "两个人散步"), /建议选 Seedance 2.0/);
+  assert.match(referenceHint([muse, refs], muse, 1, "人物长相保持一致"), /建议选/);
+  assert.equal(referenceHint([muse, refs], muse, 1, "一只猫"), "");
+  assert.equal(referenceHint([muse, refs], refs, 2, "两个人"), "", "已经选了能参考的模型");
+  assert.equal(referenceHint([muse], muse, 2, "两个人"), "", "没有能参考的模型时不提示");
+});
+
+test("提交前的一句：分几段、共几秒、约多少积分", () => {
+  const plan = { segments: Array.from({ length: 6 }, (_, index) => ({ index, start: 0, end: 0, seconds: 5, action: "" })), total_seconds: 28, wanted_seconds: 28,
+    max_clip: 10, source: "timeline", inputs: "frame", frames: 6, credits: 74, notes: [] };
+  assert.equal(freePlanText(plan, muse, 2),
+    "按提示词里的时间线，将分 6 段生成，共 28 秒，约 74 积分（Muse一段最长 10 秒，出好后自动拼成一条）。2 张图一起先合成每段的首帧（保持每个人的长相），再出视频。");
+  assert.match(freePlanText({ ...plan, segments: plan.segments.slice(0, 1), source: "single", total_seconds: 8, inputs: "refs", frames: 0, credits: 80 }, refs, 2), /^一段，8 秒，约 80 积分。2 张图都作为参考图/);
+  assert.equal(freePlanText({ ...plan, error: "太长了" }, muse, 0), "太长了");
+});
+
+test("分段项目的状态", () => {
+  const seg = (video_status) => ({ image_status: "ready", video_status });
+  assert.equal(freeStatus({ final_status: "idle", shots: [seg("ready"), seg("running")] }), "已出 1/2 段，全部出好后自动拼成一条");
+  assert.equal(freeStatus({ final_status: "idle", shots: [seg("ready"), seg("failed")] }), "已出 1/2 段，有 1 段没出来，点开那一段重试");
+  assert.equal(freeStatus({ final_status: "running", shots: [seg("ready"), seg("ready")] }), "正在拼接成片");
+  assert.equal(freeStatus({ final_status: "ready", shots: [seg("ready"), seg("ready")] }), "已拼成成片");
+});

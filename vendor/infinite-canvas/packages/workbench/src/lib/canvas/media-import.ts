@@ -14,6 +14,7 @@ import { audioMetadata, imageMetadata, videoMetadata } from "./canvas-node-facto
 import { fitNodeSize } from "./canvas-node-size";
 import type { CanvasSession } from "./canvas-session";
 import { prepareImage } from "./canvas-session-media";
+import { fitInsideSlot, isImageUploadSlot } from "./upload-slot";
 
 type MediaImportInput = { files: File[] } & ({ position: Position; nodeId?: string; sourceNodeId?: never } | { sourceNodeId: string; nodeId?: never; position?: never });
 
@@ -73,6 +74,14 @@ export function registerCanvasMediaImport(session: CanvasSession, requests: Map<
                 let outputY = source && current.nodes.reduce((y, node) => priorOutputs.has(node.id) ? Math.max(y, node.position.y + node.height + 32) : y, source.position.y);
                 const imported: CanvasNodeData[] = results.map((result, index) => {
                     const media = (result as PromiseFulfilledResult<Omit<CanvasNodeData, "id" | "position">>).value;
+                    // polaris：填上传位时缩进原来的框里，不撑大去盖住旁边的节点
+                    if (index === 0 && replaced && media.type === CanvasNodeType.Image && isImageUploadSlot(replaced)) return {
+                        ...media,
+                        ...fitInsideSlot(replaced, Number(media.metadata?.naturalWidth) || media.width, Number(media.metadata?.naturalHeight) || media.height),
+                        id: replaced.id,
+                        title: replaced.title || media.title,
+                        metadata: { ...media.metadata, ...(replaced.metadata?.groupId === undefined ? {} : { groupId: replaced.metadata.groupId }) },
+                    };
                     if (index === 0 && replaced) return {
                         ...media,
                         id: replaced.id,

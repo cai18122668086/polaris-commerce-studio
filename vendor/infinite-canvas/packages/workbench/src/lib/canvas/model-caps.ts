@@ -27,6 +27,10 @@ export type ModelCaps = {
     resolutions: string[];
     /** 首帧/尾帧能不能和参考图同一次一起用（如 Seedance 2.x 的参考图模式和首帧二选一）；不写 = 能 */
     refsWithFrames?: boolean;
+    /** 即将上线：清单里照常显示、灰掉写「即将上线」，不能选、不能当默认（后端提交也会拒绝）；不写 = 可用 */
+    comingSoon?: boolean;
+    /** 即将上线时下面那一句说明 */
+    comingSoonNote?: string;
 };
 
 export type VideoMode = "frames" | "reference";
@@ -66,6 +70,36 @@ export function useModelCaps(value: string | undefined) {
 /** 下拉里显示登记表的名称（如「Muse」），没有登记的显示模型 id */
 export function modelDisplayName(value: string) {
     return getModelCaps(value)?.label || modelId(value);
+}
+
+// ---------------------------------------------------------------- 上线状态
+
+export const COMING_SOON = "即将上线";
+
+/** 这个模型「即将上线」：能看到，不能选 */
+export function isComingSoon(value: string | undefined) {
+    return Boolean(getModelCaps(value)?.comingSoon);
+}
+
+type ModelNode = { type: string; metadata?: { model?: string; status?: string; tasks?: readonly unknown[]; webVideoTask?: unknown } };
+
+/**
+ * 旧画布里节点选的模型现在「即将上线」：换成同类的默认模型（fallback 按模型类别给，值是画布里的「分组::模型 id」）。
+ * 正在生成的节点不动（任务已经提交了）。返回换过的节点和被换掉的模型名称（去重）。
+ */
+export function swapComingSoon<T extends ModelNode>(nodes: readonly T[], fallback: Partial<Record<ModelKind, string>>): { nodes: T[]; swapped: string[] } {
+    const swapped = new Set<string>();
+    const next = nodes.map((node) => {
+        const model = node.metadata?.model;
+        const caps = getModelCaps(model);
+        if (!model || !caps?.comingSoon) return node;
+        if (node.metadata?.status === "loading" || node.metadata?.tasks?.length || node.metadata?.webVideoTask) return node;
+        const target = fallback[caps.kind];
+        if (!target || target === model) return node;
+        swapped.add(caps.label);
+        return { ...node, metadata: { ...node.metadata, model: target } };
+    });
+    return { nodes: next, swapped: [...swapped] };
 }
 
 // ---------------------------------------------------------------- 取值

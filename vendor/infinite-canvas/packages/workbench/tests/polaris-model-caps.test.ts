@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { videoModeName, effectiveVideoMode, nearestAspect, nearestResolution, nearestSeconds, referenceProblems, referenceSummary, videoImageRoles, videoModes, type ModelCaps } from "../src/lib/canvas/model-caps";
+import { videoModeName, effectiveVideoMode, isComingSoon, nearestAspect, nearestResolution, nearestSeconds, referenceProblems, referenceSummary, setModelCaps, swapComingSoon, videoImageRoles, videoModes, type ModelCaps } from "../src/lib/canvas/model-caps";
 
 const base: ModelCaps = { label: "", note: "", kind: "video", textOnly: true, firstFrame: false, lastFrame: false, maxRefImages: 0, maxRefVideos: 0, maxRefAudios: 0, audioOut: true, seconds: [], aspects: [], resolutions: [] };
 // 只有首帧（如现在的 Muse）
@@ -66,4 +66,36 @@ test("能力说明", () => {
     assert.equal(referenceSummary(firstOnly), "首帧模型 可用：首帧");
     assert.equal(referenceSummary(full), "全能模型 可用：首帧、尾帧 · 参考图最多 9 张 · 参考视频最多 2 段 · 参考音频最多 1 段");
     assert.equal(referenceSummary({ ...base, label: "文字模型" }), "文字模型 只用文字描述生成");
+});
+
+test("即将上线：能力表标了的模型不能选；旧节点换成同类默认模型，生成中的节点不动", () => {
+    setModelCaps({
+        "muse-video": { ...firstOnly, label: "Muse" },
+        "seedance-2.0": { ...firstOnly, label: "Seedance 2.0", comingSoon: true, comingSoonNote: "即将上线，暂不可用" },
+        "seedance-2.5": { ...firstOnly, label: "Seedance 2.5", comingSoon: true },
+        "gpt-image-2": { ...base, kind: "image", label: "GPT Image 2", maxRefImages: 4 },
+    });
+    assert.equal(isComingSoon("polaris::seedance-2.0"), true);
+    assert.equal(isComingSoon("seedance-2.0"), true);
+    assert.equal(isComingSoon("polaris::muse-video"), false);
+    assert.equal(isComingSoon(undefined), false);
+    assert.equal(isComingSoon("polaris::not-in-catalog"), false, "能力表里没有的模型按原有规则处理，不算即将上线");
+
+    const nodes = [
+        { id: "a", type: "video", metadata: { model: "polaris::seedance-2.0", status: "success" } },
+        { id: "b", type: "video", metadata: { model: "polaris::seedance-2.5" } },
+        { id: "c", type: "video", metadata: { model: "polaris::seedance-2.0", status: "loading" } },
+        { id: "d", type: "video", metadata: { model: "polaris::seedance-2.0", tasks: [{ taskId: "t" }] } },
+        { id: "e", type: "video", metadata: { model: "polaris::muse-video" } },
+        { id: "f", type: "image", metadata: { model: "polaris::gpt-image-2" } },
+        { id: "g", type: "text" },
+    ];
+    const { nodes: next, swapped } = swapComingSoon(nodes, { video: "polaris::muse-video", image: "polaris::gpt-image-2" });
+    assert.deepEqual(next.map((node) => node.metadata?.model), ["polaris::muse-video", "polaris::muse-video", "polaris::seedance-2.0", "polaris::seedance-2.0", "polaris::muse-video", "polaris::gpt-image-2", undefined]);
+    assert.deepEqual(swapped, ["Seedance 2.0", "Seedance 2.5"]);
+    assert.equal(next[0].metadata?.status, "success", "只换模型，节点其余内容不动");
+    assert.equal(next[4], nodes[4], "没换的节点原样返回");
+    // 没有同类的默认模型可换：不动
+    assert.deepEqual(swapComingSoon(nodes, {}).swapped, []);
+    setModelCaps({});
 });

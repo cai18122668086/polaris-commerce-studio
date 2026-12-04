@@ -44,6 +44,7 @@ from PIL import Image
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from . import ecom_talk_canon as canon_kit
 from . import ecom_talk_features as features_table
 from . import ecom_talk_script as scripts
 from . import ecom_talk_usage as usage
@@ -91,6 +92,10 @@ STEP_RETRY_WAIT = 5.0
 # 原来固定的 4 个音色（第一个是默认）；现在能选的是整个系统音色库和自己的克隆音色，
 # 见 ecom_talk_voices
 VOICE_IDS = talk_voices.VOICE_IDS
+# 用户点了「跳过这一镜，直接合成」的镜头（稳定性开关，``skip_shot``）：首帧 / 片段的
+# 状态都记成它，合成时这一镜和它的句子一起去掉
+SKIPPED = "skipped"
+CUT_EDGE = 0.8  # 一镜里切画面的位置离这一镜的头尾至少这么多秒，太近就不切
 
 
 def _open(rules: features_table.FeatureRules) -> dict[str, Any]:
@@ -241,7 +246,7 @@ def stage_of(
         return "frames", None
     if any(shot.video_status in {"running", "waiting"} for shot in shots):
         return "videos", None
-    if shots and all(shot.video_status == "ready" for shot in shots):
+    if shots and _all_done(shots):
         if project.final_status == "ready":
             return "ready", produce.get("error")  # 换音色没成功时这里带着原因
         if project.final_status == "failed":
@@ -272,6 +277,122 @@ def stage_of(
         # 首帧已经有了、片段还没开始，又排在别的项目后面：是在排队，不是中断
         return "videos", None
     return "failed", "生成中断了，可以重新生成。"
+
+
+def _all_done(shots: list[EcomVideoShotRecord]) -> bool:
+    """镜头都好了（用户跳过的不算），而且至少有一镜有片段，可以合成。"""
+    return (
+        bool(shots)
+        and all(shot.video_status in ("ready", SKIPPED) for shot in shots)
+        and any(shot.video_status == "ready" for shot in shots)
+    )
+
+
+def without_shots(script: dict[str, Any], skipped: set[int]) -> dict[str, Any]:
+    """去掉跳过的镜头：这几镜和它们的句子不要了，后面的句子在时间线上往前挪
+    （挪掉的是跳过的镜头各自的 ``need``），句子序号重排（并过的镜头 ``parts`` 里的
+    序号一起改）。没有跳过的原样返回。"""
+    if not skipped:
+        return script
+    lines = list(script.get("lines") or [])
+    kept_lines: list[dict[str, Any]] = []
+    shots: list[dict[str, Any]] = []
+    removed = 0.0
+    for position, spec in enumerate(script.get("shots") or []):
+        if position in skipped:
+            removed += float(spec.get("need") or 0)
+            continue
+        mapping: dict[int, int] = {}
+        for index in spec.get("lines") or []:
+            line = dict(lines[index])
+            for key in ("start", "end"):
+                if key in line:
+                    line[key] = round(float(line[key]) - removed, 3)
+            line["shot"] = len(shots)
+            line["index"] = len(kept_lines)
+            mapping[int(index)] = len(kept_lines)
+            kept_lines.append(line)
+        fresh = {**spec, "lines": [mapping[int(i)] for i in spec.get("lines") or []]}
+        if spec.get("parts"):
+            fresh["parts"] = [
+                {**part, "lines": [mapping[int(i)] for i in part.get("lines") or []]}
+                for part in spec["parts"]
+            ]
+        shots.append(fresh)
+    return {**script, "shots": shots, "lines": kept_lines, "skipped": sorted(skipped)}
+
+
+def with_cuts(
+    rules: features_table.FeatureRules,
+    script: dict[str, Any],
+    clips: list[Any],
+    clip_type: Callable[..., Any],
+) -> list[Any]:
+    """稳定性 full：一镜按句切成几个画面（``rules.cuts``）。切点 = 那一句在成片里的
+    开始时间 - 这一镜的开始时间；离头尾不到 ``CUT_EDGE`` 秒的切点挪到开头或不切。"""
+    if rules.cuts is None:
+        return clips
+    lines = list(script.get("lines") or [])
+    result: list[Any] = []
+    start = 0.0
+    for index, clip in enumerate(clips):
+        found: list[tuple[float, float, float, float]] = []
+        for line_index, zoom, cx, cy in rules.cuts(script, index):
+            if not 0 <= line_index < len(lines) or "start" not in lines[line_index]:
+                continue
+            at = float(lines[line_index]["start"]) - start
+            if at < CUT_EDGE:
+                at = 0.0
+            elif at > clip.need - CUT_EDGE:
+                continue
+            found.append((round(at, 3), float(zoom), float(cx), float(cy)))
+        result.append(
+            clip_type(file=clip.file, need=clip.need, cuts=tuple(found))
+            if found
+            else clip
+        )
+        start += float(clip.need)
+    return result
+
+
+def skip_shot(
+    session: Session,
+    settings: Settings,
+    project: EcomVideoProjectRecord,
+    shots: list[EcomVideoShotRecord],
+    shot_id: str,
+) -> None:
+    """「跳过这一镜，直接合成」（稳定性开关；用户点了才跳，自动重试后仍失败的
+    镜头不自动跳）。这一镜的首帧和片段记成 ``SKIPPED``、预扣退回；其余镜头都好了
+    就用它们合成（口播里这一镜的句子一起去掉）。第 1 镜是母版，不能跳。调用方提交
+    后 ``advance``。"""
+    shot = next((item for item in shots if item.id == shot_id), None)
+    if shot is None:
+        raise ApiError(404, "ECOM_VIDEO_SHOT_NOT_FOUND", "没有这个镜头。")
+    if shot.position == 0:
+        raise ApiError(
+            422, "ECOM_TALK_SKIP_FIRST", "第 1 个镜头是整条片子的基准，不能跳过。"
+        )
+    failed = shot.image_status == "failed" or shot.video_status == "failed"
+    if not failed:
+        raise ApiError(
+            409, "ECOM_TALK_SKIP_NOT_FAILED", "只有没生成成功的镜头可以跳过。"
+        )
+    if shot.image_status != "ready":
+        shot.image_status = SKIPPED
+    shot.video_status, shot.video_error, shot.video_task_id = SKIPPED, None, None
+    script = dict(script_of(project))
+    script["skipped"] = sorted({*script.get("skipped", []), shot.position})
+    _set_script(project, script)
+    produce = produce_of(project)
+    if produce.get("stage") in ("failed", "ready", "idle"):
+        produce.update(active=True, stage="videos", error=None)
+        _set_produce(project, produce)
+    if project.final_status in ("failed", "ready"):
+        project.final_status, project.final_error = "idle", None
+        project.final_started_at = None
+    session.flush()
+    project_billing.after_change(session, settings, project.id, [shot.id])
 
 
 def _quota(error: str | None) -> bool:
@@ -634,9 +755,17 @@ def _plan(
     else:
         seconds = [int(shot.seconds) for shot in shots]
     images = [
-        shot for shot in shots if not (shot.image_status == "ready" and shot.image_file)
+        shot
+        for shot in shots
+        if not (shot.image_status == "ready" and shot.image_file)
+        and shot.video_status != SKIPPED
     ]
-    videos = [shot for shot in shots if shot.video_status != "ready" or shot in images]
+    videos = [
+        shot
+        for shot in shots
+        if (shot.video_status != "ready" or shot in images)
+        and shot.video_status != SKIPPED
+    ]
     chars = int(script.get("chars") or 0)
     parts = {
         "voice": voice_price(chars) if need_voice else 0,
@@ -705,6 +834,12 @@ def start(
     _require_script(project, shots)
     if busy(project, shots):
         raise ApiError(409, "ECOM_VIDEO_BUSY", "这条视频正在生成。")
+    if canon_kit.waiting(project.product):
+        raise ApiError(
+            409,
+            "ECOM_TALK_CANON_UNCONFIRMED",
+            "先确认一下标准图是不是这件商品，再生成视频。",
+        )
     plan = _plan(project, shots, strict=True)
     nothing_left = not (plan.need_voice or plan.images or plan.videos)
     if nothing_left and project.final_status == "ready":
@@ -1095,7 +1230,7 @@ def _advance(
                 touched.append(shot.id)
         session.flush()
         # ---- 合成：镜头都好了、成片不是最新
-        if not voicing and all(shot.video_status == "ready" for shot in shots):
+        if not voicing and _all_done(shots):
             table = EcomVideoProjectRecord
             used = script.get("final_clips")
             if (
@@ -1564,6 +1699,8 @@ def _run_frame(
             directory / str(name)
             for name in (project.files or {}).get("product_images", [])
         ]
+        # 定妆过的项目（稳定性开关）：首帧参考和核对只认标准图
+        products = canon_kit.frame_products(project.product, directory) or products
         rules = features_table.of(options)
         lead = rules.follow()
         base = shot.image_prompt.removeprefix(lead)
@@ -1603,6 +1740,10 @@ def _run_frame(
         else:
             prompt, references = base, products[:3]
         refs = features_table.refs_of(project.files, directory)
+        if not canon_kit.unbox_allowed(project.product):
+            refs = {
+                k: v for k, v in refs.items() if k != features_table.refs_kit.PACKAGE
+            }
         if rules.frame_refs is not None and refs:
             # 用户另外给了模特 / 场景照（穿搭上身）：每镜都带上，提示词前面写清每张
             # 参考图是什么；另一个镜头的首帧照样带
@@ -1728,14 +1869,15 @@ def _run_compose(
         options = dict(project.settings or {})
         size = provider.ASPECTS.get(str(options.get("aspect") or "9:16"), (720, 1280))
         used_files = [str(shot.video_file) for shot in shots]
-        ready = bool(script.get("voice_track")) and all(
-            shot.video_status == "ready" and shot.video_file for shot in shots
-        )
+        skipped = {shot.position for shot in shots if shot.video_status == SKIPPED}
+        ready = bool(script.get("voice_track")) and _all_done(shots)
         clips = [
             clip_type(file=directory / str(shot.video_file), need=float(spec["need"]))
             for shot, spec in zip(shots, script.get("shots") or [], strict=False)
-            if ready
+            if ready and shot.position not in skipped
         ]
+        # 用户跳过的镜头：稿子里这一镜和它的句子去掉，后面的句子往前挪
+        script = without_shots(script, skipped)
         silent = is_silent(script)
         name = f"final-{uuid4().hex[:8]}.mp4"
         rules = features_table.of(options)
@@ -1812,6 +1954,7 @@ def _run_compose(
                         ]
                     # 片头已经按开口的位置裁好
                     extra = {**extra, "trim_static_head": 0.0}
+                clips = with_cuts(rules, script, clips, clip_type)
                 made = compose(
                     settings,
                     clips=clips,
@@ -1874,12 +2017,13 @@ def _run_compose(
             session.commit()
             return
         script = script_of(project)
-        if retimed is not None:
+        if retimed is not None and not skipped:
+            # 跳过了镜头时换声音的结果对不上原稿的句子，不写回（成片照样用了它）
             script = retimed_script(script, retimed)
         specs = [dict(spec) for spec in script.get("shots") or []]
-        for position, (spec, detail) in enumerate(
-            zip(specs, composed.clips, strict=False)
-        ):
+        kept = [i for i in range(len(specs)) if i not in skipped]
+        for position, detail in zip(kept, composed.clips, strict=False):
+            spec = specs[position]
             spec.update(
                 used=detail.get("used"),
                 trim=detail.get("trim_head"),
@@ -1887,7 +2031,7 @@ def _run_compose(
             )
             # 这一镜用的是口型精修过的片段（成片页不再提示口型）
             spec.pop("lip", None)
-            if position in refined:
+            if kept.index(position) in refined:
                 spec["lip"] = True
         rules = features_table.of(project.settings)
         if rules.shot_note is not None:
@@ -2140,6 +2284,8 @@ class VoiceTrack:
 class Clip:
     file: Path
     need: float  # 这一镜要播多久
+    # 一镜切成几个画面（稳定性 full）：((从第几秒起, 放大倍数, 中心 x, 中心 y), ...)
+    cuts: tuple[tuple[float, float, float, float], ...] = ()
 
 
 @dataclass(frozen=True)

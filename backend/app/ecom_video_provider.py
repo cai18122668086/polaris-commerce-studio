@@ -451,7 +451,7 @@ def storyboard_image(
                 continue
             raise ImageRejected(
                 "ECOM_VIDEO_IMAGE_REJECTED",
-                "分镜图没有生成成功，可以改一下画面描述再试。",
+                IMAGE_REVIEW_MESSAGE if final else IMAGE_REFUSED_MESSAGE,
                 final=final,
             )
         try:
@@ -484,6 +484,11 @@ IMAGE_BUSY_CODES = frozenset({IMAGE_QUEUE_FULL, "image_capacity_unavailable"})
 # 错误码里带这些词的也算忙（同一类容量问题，通道换个说法）
 _BUSY_CODE_WORDS = ("capacity", "queue_full", "overload", "busy", "temporarily")
 IMAGE_BUSY_MESSAGE = "图片服务繁忙，请稍后再试。"
+# 真正被拒（不是忙）时的提示。只有回复里明说是内容审核的，才让用户换个画面说法；
+# 别的拒绝多半是偶发（12-04 正式站口播 fa14a61b 同类拒绝原样重发有的能过），
+# 让用户直接重试，不叫人去改描述
+IMAGE_REVIEW_MESSAGE = "这张画面没有通过图片服务的内容审核，可以换一种画面说法再试。"
+IMAGE_REFUSED_MESSAGE = "这张画面这次没有生成成功，可以直接重试。"
 _FINAL_REJECTIONS = (
     "moderation",
     "content_policy",

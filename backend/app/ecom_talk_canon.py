@@ -1,0 +1,327 @@
+"""商品定妆（12-05 稳定性小样；开关 ``Settings.ecom_talk_stability``，默认关）。
+
+12-04 正式站口播 fa14a61b 商品走样的根因：首帧按上传顺序取前 2 张商品图当参考、
+核对也拿这两张比，取到的是「整箱混色的货」和「开盖局部」。定妆这一步在写稿前把
+「这件商品长什么样」定下来：
+
+- 看一次用户传的商品图（一次看图调用），每张归类、打分：单件完整正面 / 局部细节 /
+  背面 / 多件或多配色 / 用起来的样子 / 外包装；
+- 挑一张单件、完整、正面的当**标准图**；首帧的第一参考、首帧核对都只认它；整箱、
+  背面、多配色、外包装的图不再送进生图（``frame_products``）；
+- 没有合格的正面图：用上传的图合成一张白底标准图（一次生图），这时才要用户确认
+  （``confirm = pending``，确认前不能点生成）；重出最多 1 次（``MAX_REDOS``）；
+  页面提示「建议补一张单件正面图」（``HINT``）；
+- 商品本身就是软包装（湿巾、零食袋、面膜）：不排开箱头，外包装照不当包装用。
+
+结果存在项目 ``product["canon"]``；标准图是项目目录里的一个文件（上传的那张，或
+合成的 ``canon-N.*``）。旧项目、开关关着时没有这个键，一切照旧。
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from . import ecom_video_provider as provider
+from .config import Settings
+from .ecom_video_provider import EcomVideoError
+
+FRONT, DETAIL, BACK, MULTI, IN_USE, PACKAGE, OTHER = (
+    "front",
+    "detail",
+    "back",
+    "multi",
+    "in_use",
+    "package",
+    "other",
+)
+KINDS = (FRONT, DETAIL, BACK, MULTI, IN_USE, PACKAGE, OTHER)
+# 不送进生图的图：别的配色、整箱、背面、外包装（会把颜色和版式带歪）
+DROP = frozenset({BACK, MULTI, PACKAGE})
+PASS_SCORE = 7  # 合格正面图的分数线（满分 10）
+MAX_REDOS = 1  # 合成的标准图用户说不像，最多重出 1 次
+AUTO, PENDING, CONFIRMED = "auto", "pending", "confirmed"
+UPLOAD, MADE = "upload", "made"
+HINT = "建议补一张单件正面图：只拍一件商品，完整入镜，正面朝向镜头。"
+STABILITY = ("canon", "full")
+
+CANON_SYSTEM = """你在帮电商卖家挑一张「标准图」：后面视频里每一个画面的商品都照这张图画。用户上传的商品图按顺序编号。只输出一个 JSON 对象，不要解释：
+{"images": [{"kind": "front|detail|back|multi|in_use|package|other", "single": true或false, "complete": true或false, "front": true或false, "score": 0到10的整数, "note": "一句话：这张图拍的是什么"}], "soft_pack": true或false, "shape": "wide|tall|square", "look": "这件商品的外观要点，60 字以内：主体形状、配色和分布、品牌标志的位置、最容易画错的部件（例如盖子、浮雕、提手）是什么样子"}
+- images：一张图一项，顺序和图片一致。
+- kind：front 单件商品的正面图（白底图、主图、实拍都算）；detail 只拍了商品的一部分（局部、特写、打开的盖子、纹理、材质）；back 背面、侧面、成分表或条码那一面；multi 画面里有不止一件商品，或者有不同颜色、不同款式的同类商品（整箱、两件并排、套装、多配色）；in_use 商品正在用、用出来的效果，商品不是画面主体；package 商品外面另外的包装盒或袋子（不是商品本身）；other 都不是。
+- single：画面里是不是只有一件商品。complete：这件商品是不是整个都在画面里，边缘没有被裁掉。front：是不是正面朝向镜头（看得到品牌标志的那一面）。
+- score：这张图当标准图合不合适。只有 single、complete、front 都是 true 才能给 7 分以上；越清楚、越正、背景越干净分越高。
+- soft_pack：商品本身就是一个软包装（湿巾包、零食袋、面膜袋、洗衣凝珠袋这类，包装就是商品），没有另外可以打开的盒子。
+- shape：商品正面的形状，横长写 wide，竖长写 tall，差不多方写 square。
+- look：只写看得见的，不猜成分和功效。"""  # noqa: E501
+
+MAKE_PROMPT = (
+    "根据参考图，画一张这件商品的电商白底标准图：只有一件商品，整件完整入镜，"
+    "四条边都留出明显的白边，正面正对镜头，纯白背景，柔和均匀的棚拍光，清晰锐利。"
+    "商品的外形、比例、颜色、材质、品牌标志、包装上的文字和图案都和参考图一致，"
+    "不改写、不增删任何文字和图案；参考图里有多件或多种颜色时，只画最常见、"
+    "最完整的那一款。不要手、不要道具、不要阴影以外的任何东西，不要额外的文字和水印。"
+)
+
+
+def enabled(level: Any) -> bool:
+    return str(level or "") in STABILITY
+
+
+def canon_of(product: dict[str, Any] | None) -> dict[str, Any] | None:
+    found = (product or {}).get("canon")
+    return found if isinstance(found, dict) and found.get("standard") else None
+
+
+def _bool(value: Any) -> bool:
+    return value is True
+
+
+def read_answer(raw: dict[str, Any], count: int) -> list[dict[str, Any]]:
+    """看图回答 → 每张图一项（数量不够的补成 other、0 分）。"""
+    answer = raw.get("images")
+    items: list[Any] = answer if isinstance(answer, list) else []
+    found: list[dict[str, Any]] = []
+    for index in range(count):
+        item = items[index] if index < len(items) else {}
+        item = item if isinstance(item, dict) else {}
+        kind = str(item.get("kind") or "").strip().lower()
+        try:
+            score = max(0, min(10, int(item.get("score") or 0)))
+        except (TypeError, ValueError):
+            score = 0
+        found.append(
+            {
+                "kind": kind if kind in KINDS else OTHER,
+                "single": _bool(item.get("single")),
+                "complete": _bool(item.get("complete")),
+                "front": _bool(item.get("front")),
+                "score": score,
+                "note": str(item.get("note") or "")[:60],
+            }
+        )
+    return found
+
+
+def qualified(item: dict[str, Any]) -> bool:
+    """能当标准图：单件、完整、正面，分数过线。"""
+    return (
+        item["kind"] == FRONT
+        and item["single"]
+        and item["complete"]
+        and item["front"]
+        and item["score"] >= PASS_SCORE
+    )
+
+
+def choose(names: list[str], items: list[dict[str, Any]]) -> str | None:
+    """挑标准图：合格的里面分最高的（同分取先传的）；没有合格的返回 None。"""
+    best: tuple[int, int] | None = None
+    chosen: str | None = None
+    for index, (name, item) in enumerate(zip(names, items, strict=True)):
+        if not qualified(item):
+            continue
+        rank = (item["score"], -index)
+        if best is None or rank > best:
+            best, chosen = rank, name
+    return chosen
+
+
+def look(settings: Settings, images: list[Path]) -> dict[str, Any]:
+    """看一次商品图。看图服务不可用照常抛出（写稿失败，可以重试）。"""
+    text = f"一共 {len(images)} 张商品图，按附图顺序判断。"
+    answer = provider.chat(settings, CANON_SYSTEM, text, images)
+    try:
+        raw = provider.parse_json(answer)
+    except EcomVideoError:
+        raw = {}
+    shape = str(raw.get("shape") or "").strip().lower()
+    return {
+        "items": read_answer(raw, len(images)),
+        "soft_pack": raw.get("soft_pack") is True,
+        "shape": shape if shape in ("wide", "tall", "square") else "tall",
+        "look": str(raw.get("look") or "").strip()[:120],
+    }
+
+
+def make_refs(names: list[str], items: list[dict[str, Any]]) -> list[str]:
+    """合成标准图带哪些上传图：先单件的（分高的在前），再别的；背面、外包装不带；
+    最多 ``storyboard_image`` 能带的张数。"""
+    order = sorted(
+        range(len(names)),
+        key=lambda i: (
+            items[i]["kind"] in (BACK, PACKAGE),
+            items[i]["kind"] == MULTI,
+            -items[i]["score"],
+            i,
+        ),
+    )
+    keep = [names[i] for i in order if items[i]["kind"] not in (BACK, PACKAGE)]
+    return (keep or names)[: provider.EDIT_REFERENCES]
+
+
+def make(
+    settings: Settings,
+    directory: Path,
+    refs: list[Path],
+    shape: str,
+    look_text: str,
+    *,
+    model: str,
+    number: int,
+) -> str:
+    """合成一张白底标准图，存成 ``canon-N.*``，返回文件名。"""
+    prompt = MAKE_PROMPT + (f"商品外观要点：{look_text}。" if look_text else "")
+    aspect = "16:9" if shape == "wide" else "9:16"
+    data, _hosted = provider.storyboard_image(settings, prompt, refs, aspect, model)
+    name = f"canon-{number}{provider.image_suffix(data)}"
+    (directory / name).write_bytes(data)
+    return name
+
+
+def prepare(
+    settings: Settings,
+    directory: Path,
+    names: list[str],
+    *,
+    model: str,
+) -> dict[str, Any]:
+    """定妆：看图归类挑标准图，没有合格的就合成一张（要用户确认）。返回存进
+    ``product["canon"]`` 的东西。"""
+    seen = look(settings, [directory / name for name in names])
+    items = seen["items"]
+    standard = choose(names, items)
+    result: dict[str, Any] = {
+        "images": [
+            {"file": name, **item} for name, item in zip(names, items, strict=True)
+        ],
+        "soft_pack": seen["soft_pack"],
+        "shape": seen["shape"],
+        "look": seen["look"],
+        "redos": 0,
+    }
+    if standard is not None:
+        result.update(standard=standard, source=UPLOAD, confirm=AUTO, hint="")
+        return result
+    refs = [directory / name for name in make_refs(names, items)]
+    made = make(
+        settings, directory, refs, seen["shape"], seen["look"], model=model, number=1
+    )
+    result.update(standard=made, source=MADE, confirm=PENDING, hint=HINT)
+    return result
+
+
+def stand_in(names: list[str]) -> dict[str, Any]:
+    """模拟通道：不看图，第一张当标准图（开发、测试用）。"""
+    return {
+        "images": [
+            {
+                "file": name,
+                "kind": OTHER,
+                "single": False,
+                "complete": False,
+                "front": False,
+                "score": 0,
+                "note": "",
+            }
+            for name in names
+        ],
+        "soft_pack": False,
+        "shape": "tall",
+        "look": "",
+        "redos": 0,
+        "standard": names[0],
+        "source": UPLOAD,
+        "confirm": AUTO,
+        "hint": "",
+    }
+
+
+def redo(
+    settings: Settings, directory: Path, canon: dict[str, Any], *, model: str
+) -> dict[str, Any]:
+    """用户说合成的标准图不像：重出 1 次（``MAX_REDOS``）。"""
+    if canon.get("source") != MADE:
+        raise EcomVideoError(
+            "ECOM_TALK_CANON_UPLOADED", "标准图是你上传的那张，不用重出。"
+        )
+    if int(canon.get("redos") or 0) >= MAX_REDOS:
+        raise EcomVideoError(
+            "ECOM_TALK_CANON_REDOS",
+            "标准图已经重出过一次了。可以补传一张单件正面图再建项目。",
+        )
+    items = [dict(item) for item in canon.get("images") or []]
+    names = [str(item["file"]) for item in items]
+    refs = [directory / name for name in make_refs(names, items)]
+    made = make(
+        settings,
+        directory,
+        refs,
+        str(canon.get("shape") or "tall"),
+        str(canon.get("look") or ""),
+        model=model,
+        number=int(canon.get("redos") or 0) + 2,
+    )
+    return {
+        **canon,
+        "standard": made,
+        "redos": int(canon.get("redos") or 0) + 1,
+        "confirm": PENDING,
+    }
+
+
+def frame_products(
+    product: dict[str, Any] | None, directory: Path
+) -> list[Path] | None:
+    """出首帧、核对用的商品图：只有标准图。没定妆（旧项目、开关关着）返回 None，
+    调用方照原来的取法。"""
+    canon = canon_of(product)
+    if canon is None:
+        return None
+    return [directory / str(canon["standard"])]
+
+
+def write_images(product: dict[str, Any] | None, directory: Path) -> list[Path] | None:
+    """写稿认品类时看的图：标准图在前，再加局部细节和用起来的图（背面、整箱、
+    多配色、外包装不给）。没定妆返回 None。"""
+    canon = canon_of(product)
+    if canon is None:
+        return None
+    rest = [
+        directory / str(item["file"])
+        for item in canon.get("images") or []
+        if item.get("kind") not in DROP and item.get("file") != canon["standard"]
+    ]
+    return [directory / str(canon["standard"]), *rest]
+
+
+def unbox_allowed(product: dict[str, Any] | None) -> bool:
+    """有包装照时要不要从开箱开始：定妆认出是软包装（包装就是商品）就不开箱。"""
+    canon = canon_of(product)
+    return not (canon is not None and canon.get("soft_pack"))
+
+
+def waiting(product: dict[str, Any] | None) -> bool:
+    """合成的标准图还等用户确认（确认前不能生成）。"""
+    canon = canon_of(product)
+    return canon is not None and canon.get("confirm") == PENDING
+
+
+def public(product: dict[str, Any] | None) -> dict[str, Any] | None:
+    """给页面看的：标准图文件名、是不是合成的、要不要确认、提示语、还能不能重出。"""
+    canon = canon_of(product)
+    if canon is None:
+        return None
+    return {
+        "standard": canon["standard"],
+        "source": canon.get("source"),
+        "confirm": canon.get("confirm"),
+        "hint": canon.get("hint") or "",
+        "can_redo": canon.get("source") == MADE
+        and int(canon.get("redos") or 0) < MAX_REDOS,
+        "dropped": [
+            item["file"]
+            for item in canon.get("images") or []
+            if item.get("kind") in DROP
+        ],
+    }

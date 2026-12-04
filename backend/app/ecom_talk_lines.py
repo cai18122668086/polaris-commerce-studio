@@ -94,6 +94,42 @@ def _stage(value: Any) -> int | None:
     return stage if stage in STAGES else None
 
 
+# 用户按行粘贴的商品介绍：Windows 换行（\r\n）、空行、小标题都不是卖点（12-04 正式站
+# 桌拍 46664457：「只能讲」里 22 条是空行和「主要成分」「适用场景」这类标题）
+_POINT_SPLIT = re.compile(r"[\r\n；;]+")
+_POINT_STRIP = " -·•\t　*#>【】[]"
+_HEADING_WORDS = re.compile(
+    r"卖点|成分|配料|场景|规格|参数|特点|亮点|介绍|说明|功效|功能|用法|适用|人群|"
+    r"产品|商品|详情|信息|注意|优势|材质|尺寸|包装|核心|主要"
+)
+_HEADING_MAX = 8
+
+
+def is_heading(text: str) -> bool:
+    """一行是不是小标题：以冒号结尾，或者很短、没有标点和数字、带「卖点」「成分」
+    「适用场景」这类标题词（「产品核心卖点」「主要成分」）。"""
+    line = text.strip()
+    if not line:
+        return True
+    if line.endswith(("：", ":")):
+        return True
+    if len(line) > _HEADING_MAX or re.search(r"[，,。.！!？?、0-9０-９]", line):
+        return False
+    return bool(_HEADING_WORDS.search(line))
+
+
+def split_points(info: Any) -> list[str]:
+    """用户写的卖点，一条一条：按换行（含 \\r）和分号拆，去掉空行、只有符号的行和
+    小标题（``is_heading``）。各功能写稿、规格检查、准入都用这一个拆法。"""
+    points: list[str] = []
+    for part in _POINT_SPLIT.split(str(info or "")):
+        text = part.strip(_POINT_STRIP)
+        if not text or is_heading(text) or not re.search(r"\w", text):
+            continue
+        points.append(text)
+    return points
+
+
 def match_point(value: Any, points: tuple[str, ...]) -> str | None:
     """模型写的 point → 用户卖点原文。对不上（改了几个字、只写了一半）按包含关系
     找最像的一条；空、null、对不上任何一条都返回 None。"""

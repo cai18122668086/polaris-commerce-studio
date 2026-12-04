@@ -196,6 +196,10 @@ class Settings(BaseSettings):
     ecom_video_max_concurrent: int = Field(default=12, ge=1, le=500)
     # 同一个用户同时在做的电商视频项目数上限；超出的排队，前面的做完自动开始。
     ecom_talk_max_active_per_user: int = Field(default=3, ge=1, le=100)
+    # 桌拍 / 口播的稳定性改动（12-05 小样，``ecom_talk_canon``）：空 = 关（默认，和原来
+    # 一样）；canon = 只加商品定妆；full = 定妆 + 母版 + 少生成多裁切。只影响打开后
+    # 新建的项目（建项目时记在项目设置的 ``stability`` 里），旧项目照旧
+    ecom_talk_stability: Literal["", "canon", "full"] = ""
     # 分镜规划 / 分镜图 / 合成共用的线程数。
     ecom_video_job_workers: int = Field(default=24, ge=1, le=128)
     # 模拟通道（只用于联调和压测）：不调用视频模型，用首帧图合成一段推近镜头。

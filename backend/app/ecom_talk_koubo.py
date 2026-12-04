@@ -73,6 +73,7 @@ INSERT_SHOWS = {
 }
 SEND, JUST_TALK = lines_kit.TOWARD, lines_kit.TALK_ONLY
 TALK_SHOWS = (SEND, lines_kit.HANDS_ON, lines_kit.HOLDING, JUST_TALK)
+FULL_TALK_SHOWS = (lines_kit.HANDS_ON, lines_kit.HOLDING, JUST_TALK)  # 不往前送
 # 口播带货自己的门槛（12-03 真人出镜手册）：讲卖点的句子里至少这么多有画面配合，
 # 「往镜头前送」也算（人物镜头多，只算插入镜头的话写不出来）；只讲、拿着展示不算。
 # 共用检查的 DEMO 门槛因此不开（``LineRules(shown_share=0)``）
@@ -111,12 +112,32 @@ SHORT = (
 # 成片时长（秒）→ 镜头结构。标准版实测约 35 秒（12-03 总控定：不为凑 40 秒加字）
 # 短版实测约 17 秒（12-04 dev），页面和尺子的目标都写 18（12-04 总控定：写稿规格不动）；
 # 旧项目存的 25 也按短版
-PLANS = {35: ("standard", STANDARD), 18: ("short", SHORT)}
+# 稳定性 full（12-05 用户定）：只生成 4 镜——2 个主播镜头各约 8 秒（3 句，商品拿稳
+# 不转不前送，成片裁成中景 / 近景两个画面）+ 2 个插入（各 2 句）；标准版标「约 28 秒」。
+# 只有开关开着新建的项目用（``ecom_talk_features.STABLE``），旧项目照旧
+FULL = (
+    Beat(
+        TALK,
+        "中景",
+        3,
+        "钩子和亮相：第一句就点出场景或结论，前两句之内说出品类词；再讲卖点 1",
+    ),
+    Beat(CLOSE, HANDS_ON, 2, "卖点 1 或 2 的演示"),
+    Beat(TALK, "中景", 3, "卖点 2、3，或者适合谁、什么场景用"),
+    Beat(CLOSE, IN_USE, 2, "用起来的样子，最后一句同时是全片的收尾"),
+)
+FULL_TARGET = 28
+FULL_SECONDS = (FULL_TARGET, 18)
+PLANS = {35: ("standard", STANDARD), 18: ("short", SHORT), FULL_TARGET: ("full", FULL)}
 SECONDS = (35, 18)
 
 TALK_LINE = (9, 17)  # 人物口播每句字数（提示词里写 10–16，这里各放宽 1）
 TALK_PAIR = (23, 32)  # 人物口播两句合计（提示词 24–31）：再长，模型在 8 秒里说不完
 CLOSE_LINE = (13, 23)  # 插入镜头一句（提示词 14–22）：再长就要多一档片段
+# 稳定性 full：主播镜头 3 句合计、插入镜头 2 句合计（Muse 一段最长 10 秒）
+TALK_TRIO = (29, 37)  # 估 7.8 秒 × 1.22 + 0.5 ≤ 10（``clip_need``，再长预扣就超一段）
+CLOSE_PAIR = (25, 37)
+FULL_SHOW_SHARE = 0.6  # 主播镜头不再往镜头前送，演示只靠插入和上手，门槛放低一点
 # 配音校语速时按每秒几个字算目标总长：取配音允许范围里偏慢的一头，
 # 画外音的语速和人物镜头里（照模型的语速重配的）更接近
 VOICE_RATE = 5.3
@@ -128,6 +149,10 @@ RULER_RATE = (3.8, 6.5)  # 成片语速的合理范围（字每秒）
 
 # 人物镜头里商品拿在哪（按这是第几个人物镜头，收尾镜头和第 1 个一样）：
 # 三个人物镜头拿法不同，画面才不像同一张图（小样里每条手写，这里取通用的说法）
+HOLD_STEADY = (
+    "一只手把商品稳稳拿在胸前，商品完整入镜、正面正对镜头、竖直不倾斜，"
+    "占画面宽度的三分之一左右"
+)
 HOLDS = (
     "一只手把商品举在胸前、靠近镜头的位置，商品完整入镜、正面正对镜头、竖直不倾斜",
     "商品拿在腰前、离脸很远的高度，一只手托着、另一只手轻轻扶着，正面朝镜头，"
@@ -263,8 +288,16 @@ SCENES: tuple[dict[str, Any], ...] = (
 
 
 def plan_of(target: int) -> tuple[str, tuple[Beat, ...]]:
-    """成片时长 → 镜头结构。30 秒以上（旧项目存的 30）按标准版，否则短版。"""
+    """成片时长 → 镜头结构。28 是稳定性 full 的 4 镜版；30 秒以上（旧项目存的 30）
+    按标准版，否则短版。"""
+    if int(target or 0) == FULL_TARGET:
+        return PLANS[FULL_TARGET]
     return PLANS[35] if int(target or 0) >= 30 else PLANS[18]
+
+
+def is_full(data: dict[str, Any]) -> bool:
+    """这条是稳定性 full 的 4 镜版（稿子上 ``plan``，写稿时看 ``target``）。"""
+    return data.get("plan") == "full" or int(data.get("target") or 0) == FULL_TARGET
 
 
 def is_talk(script: dict[str, Any], index: int) -> bool:
@@ -398,13 +431,16 @@ def group_of(category: str) -> dict[str, Any]:
 def _range(beats: tuple[Beat, ...]) -> tuple[int, int]:
     low = high = 0
     for beat in beats:
-        if beat.kind == TALK and beat.lines == 2:
-            low, high = low + TALK_PAIR[0] + 1, high + TALK_PAIR[1] - 1
-        elif beat.kind == TALK:
-            low, high = low + TALK_LINE[0] + 1, high + TALK_LINE[1] - 1
-        else:
-            low, high = low + CLOSE_LINE[0] + 1, high + CLOSE_LINE[1] - 1
+        a, b = beat_chars(beat)
+        low, high = low + a + 1, high + b - 1
     return low, high
+
+
+def beat_chars(beat: Beat) -> tuple[int, int]:
+    """这一镜口播合计的字数范围（宽松的那一头；提示词里各收 1 字）。"""
+    if beat.kind == TALK:
+        return {3: TALK_TRIO, 2: TALK_PAIR}.get(beat.lines, TALK_LINE)
+    return CLOSE_PAIR if beat.lines == 2 else CLOSE_LINE
 
 
 def chars_range(target: int) -> tuple[int, int]:
@@ -416,10 +452,10 @@ def _shot_rules(beats: tuple[Beat, ...]) -> str:
     rows = []
     for number, beat in enumerate(beats, 1):
         if beat.kind == TALK:
-            pair = f"{TALK_PAIR[0] + 1}–{TALK_PAIR[1] - 1}"
+            low, high = beat_chars(beat)
             size = (
-                f"2 句，每句 10–16 字，两句合计 {pair} 字"
-                if beat.lines == 2
+                f"{beat.lines} 句，每句 10–16 字，合计 {low + 1}–{high - 1} 字"
+                if beat.lines > 1
                 else "1 句，10–16 字"
             )
             rows.append(
@@ -434,10 +470,17 @@ def _shot_rules(beats: tuple[Beat, ...]) -> str:
             IN_USE: "商品在用起来的位置或状态（放在手边桌上、挎在身侧、"
             "拿在手里正在用），画面就是这句话讲的那个场景",
         }[beat.scale]
+        low, high = beat_chars(beat)
+        size = (
+            f"{beat.lines} 句，每句 {CLOSE_LINE[0] + 1}–{CLOSE_LINE[1] - 1} 字，"
+            f"合计 {low + 1}–{high - 1} 字"
+            if beat.lines > 1
+            else f"1 句，{CLOSE_LINE[0] + 1}–{CLOSE_LINE[1] - 1} 字"
+        )
         rows.append(
             f"- 镜头 {number}：kind 写「{CLOSE}」，scale 写「{beat.scale}」。"
             f"拿着商品的人自己低头看的视角，不出现人脸，口播是画外音，"
-            f"1 句，{CLOSE_LINE[0] + 1}–{CLOSE_LINE[1] - 1} 字。{what}。"
+            f"{size}。{what}。"
             f"这一镜讲：{beat.role}。"
         )
     return "\n".join(rows)
@@ -473,10 +516,24 @@ def system_prompt(target: int, found: dict[str, Any]) -> str:
         if found.get("cta")
         else "- 不催单，不说链接、购物车、小黄车、下单、直播间。"
     )
+    full = is_full({"target": target})
+    hold_rule = (
+        "两个人物镜头里，商品都一直稳稳拿在胸前、正面朝镜头，不往镜头前送、不转、不翻；"
+        "两个不出脸的镜头和人物镜头是同一个地方，商品放在面前的桌面或茶几上，手在摆弄它。"
+        if full
+        else "三个人物镜头里商品的拿法要不一样：第一个举在胸前，中景拿在腰前，"
+        "后面的举在肩膀旁边（不挡脸和嘴）。"
+    )
+    send_rule = (
+        f"人物口播镜头里不写「{SEND}」（商品一直拿稳在胸前）；"
+        if full
+        else f"主播把商品往镜头前送一点让人看清讲到的地方，写「{SEND}」；"
+    )
+    share = FULL_SHOW_SHARE if full else SHOW_SHARE
     return f"""你在给一条「真人出镜带货」短视频写口播稿和分镜。这种视频的样子：一个普通人在自己生活的地方，手里拿着商品对着手机镜头讲，像在跟朋友聊天；中间插几个不出脸的镜头，演示正在讲的那个卖点。像随手拍的，不是广告片。
 【结构】恰好 {len(beats)} 个镜头，顺序和要求如下：
 {_shot_rules(beats)}
-- view 写这个镜头一开始的画面：人在哪、怎么坐或站、商品在画面里的位置和大小、周围看得到什么。不超过 40 字。三个人物镜头里商品的拿法要不一样：第一个举在胸前，中景拿在腰前，后面的举在肩膀旁边（不挡脸和嘴）。
+- view 写这个镜头一开始的画面：人在哪、怎么坐或站、商品在画面里的位置和大小、周围看得到什么。不超过 40 字。{hold_rule}
 【口播】
 - 口播总字数（不算标点）{low}–{high} 字。不为凑时长加字。
 - 口吻：{group["tone"]}。第一人称，有个人感受，口语，可以自然地带「真的」「就是」「而且」「你看」这类口头语（全片最多 3 个）。不要书面语、排比、广告腔，不要「它不仅…还…」。
@@ -490,13 +547,13 @@ def system_prompt(target: int, found: dict[str, Any]) -> str:
 - point：这句讲的是哪条卖点（照抄用户给的那一条卖点原文）；开头结论、收尾这类不讲具体卖点的句子写 null。
 - shows：这句说的时候画面怎么配合它。
   - 不出脸镜头里的句子：特写镜头写「{lines_kit.INSERT}」，上手镜头写「{lines_kit.HANDS_ON}」，效果镜头写「{lines_kit.RESULT}」；画面必须真的在演示这句讲的东西。
-  - 人物口播镜头里的句子：主播把商品往镜头前送一点让人看清讲到的地方，写「{SEND}」；主播用手摸一下、轻按一下讲到的地方，写「{lines_kit.HANDS_ON}」；只是拿着给镜头看，写「{lines_kit.HOLDING}」；只是拿着讲，写「{JUST_TALK}」。
-  - 全片讲卖点的句子（point 不为 null）里，至少 {round(SHOW_SHARE * 100)}% 的 shows 不能是「{JUST_TALK}」或「{lines_kit.HOLDING}」。
+  - 人物口播镜头里的句子：{send_rule}主播用手摸一下、轻按一下讲到的地方，写「{lines_kit.HANDS_ON}」；只是拿着给镜头看，写「{lines_kit.HOLDING}」；只是拿着讲，写「{JUST_TALK}」。
+  - 全片讲卖点的句子（point 不为 null）里，至少 {round(share * 100)}% 的 shows 不能是「{JUST_TALK}」或「{lines_kit.HOLDING}」。
 - 讲「{FUNCTION_KIND}」类卖点（商品能做什么）的句子，shows 必须是「{lines_kit.HANDS_ON}」或「{lines_kit.RESULT}」。
 - point_kinds：用户给的每条卖点标一个种类：{"、".join(POINT_KINDS)}。
 - 卖点讲法和画面的对应参考：{show_map}
 【动作】每句配一个动作（action，不超过 24 字），要和 shows 对得上：
-- 人物口播镜头里，主播一直对镜头说话，动作只能是这些简单的：把商品轻轻晃一下、往镜头前送一点再收回、用另一只手的手指点一下或摸一下讲到的地方、点头。商品不要挡住嘴。动作里不用再写「对镜头说话」。
+- 人物口播镜头里，主播一直对镜头说话，动作只能是这些简单的：{"用另一只手的手指点一下或摸一下讲到的地方、点头（商品不动）" if full else "把商品轻轻晃一下、往镜头前送一点再收回、用另一只手的手指点一下或摸一下讲到的地方、点头"}。商品不要挡住嘴。动作里不用再写「对镜头说话」。
 - 不出脸的镜头里只有手在动：一个一步到位的小动作，动作慢、幅度小；手和商品离镜头的远近不变（不写往前送、举起来、拿远、递到镜头前）。握着商品的那只手握法和位置不变，另一只手只做指、轻点、沿表面慢慢滑过、轻捏或轻按。
 - 这些动作一律不写（现在的视频模型做不好）：开盖、拧开、挤出、倒出、按压泵头、翻面、转动商品、换手、把商品放下再拿起、拆包装、拉拉链、戴上或穿上。
 - 商品正面始终朝向镜头，手指不挡住品牌字；盖子、提手、肩带等部件不离开商品本体。口播讲到商品图上看不见的部位时，画面不去展示它。
@@ -565,6 +622,7 @@ def script_problems(
 ) -> tuple[int, list[str]]:
     """(总字数, 不合规格的地方)。人物镜头的字数卡得紧：再长模型说不完。"""
     beats = plan_of(target)[1]
+    full = is_full({"target": target})
     normalize(raw, beats)
     problems: list[str] = []
     shots = raw.get("shots")
@@ -589,11 +647,12 @@ def script_problems(
             problems.append(f"镜头 {number} 有空的口播句")
         if len(lines) != beat.lines:
             problems.append(f"镜头 {number} 有 {len(lines)} 句，必须 {beat.lines} 句")
+        low, high = beat_chars(beat)
         if beat.kind == TALK:
-            if beat.lines == 2 and not TALK_PAIR[0] <= count <= TALK_PAIR[1]:
+            if beat.lines > 1 and not low <= count <= high:
                 problems.append(
                     f"镜头 {number} 是人物口播，口播 {count} 字，"
-                    f"必须 {TALK_PAIR[0] + 1}–{TALK_PAIR[1] - 1} 字"
+                    f"必须 {low + 1}–{high - 1} 字"
                 )
             if any(not TALK_LINE[0] <= value <= TALK_LINE[1] for value in counts):
                 problems.append(
@@ -605,15 +664,27 @@ def script_problems(
                     f"镜头 {number} 是人物口播，台词里不能有英文字母和数字，"
                     "换成中文说法，或挪到不出脸的镜头里讲"
                 )
-            if any(line.get("shows") not in TALK_SHOWS for line in lines):
+            allowed = FULL_TALK_SHOWS if full else TALK_SHOWS
+            if any(line.get("shows") not in allowed for line in lines):
                 problems.append(
-                    f"镜头 {number} 是人物口播，shows 只能是 " + " / ".join(TALK_SHOWS)
+                    f"镜头 {number} 是人物口播，shows 只能是 " + " / ".join(allowed)
+                )
+            if full and _PULL.search(actions):
+                problems.append(
+                    f"镜头 {number} 是人物口播，商品一直拿稳在胸前，动作里不能往前送、"
+                    "举起或拿远拿近"
                 )
         else:
+            each = "每句" if beat.lines > 1 else ""
             if any(not CLOSE_LINE[0] <= value <= CLOSE_LINE[1] for value in counts):
                 problems.append(
-                    f"镜头 {number} 是不出脸的镜头，必须 "
+                    f"镜头 {number} 是不出脸的镜头，{each}必须 "
                     f"{CLOSE_LINE[0] + 1}–{CLOSE_LINE[1] - 1} 字，现在是 {counts}"
+                )
+            if beat.lines > 1 and not low <= count <= high:
+                problems.append(
+                    f"镜头 {number} 是不出脸的镜头，合计必须 {low + 1}–{high - 1} 字，"
+                    f"现在是 {count}"
                 )
             regrip = scripts.regrip_problem(
                 [str(line.get("action") or "") for line in lines]
@@ -653,10 +724,11 @@ def script_problems(
     )
     problems += lines_kit.check(raw, rules)
     share = shown_share(every)
-    if share is not None and share < SHOW_SHARE:
+    need = FULL_SHOW_SHARE if full else SHOW_SHARE
+    if share is not None and share < need:
         problems.append(
             f"讲卖点的句子里画面有配合的只占 {share:.0%}，至少 "
-            f"{round(SHOW_SHARE * 100)}%（{JUST_TALK}、{lines_kit.HOLDING}不算）"
+            f"{round(need * 100)}%（{JUST_TALK}、{lines_kit.HOLDING}不算）"
         )
     low, high = _range(beats)
     if not low <= total <= high:
@@ -670,12 +742,7 @@ def script_problems(
 
 def _points(found: dict[str, Any]) -> list[str]:
     """用户写的卖点，一条一条（和写稿时给模型看的拆法一样）。"""
-    info = str((found.get("product") or {}).get("info") or "")
-    return [
-        part.strip(" -·•\t")
-        for part in re.split(r"[\n；;]+", info)
-        if part.strip(" -·•\t")
-    ]
+    return lines_kit.split_points((found.get("product") or {}).get("info"))
 
 
 def shown_share(lines: list[dict[str, Any]]) -> float | None:
@@ -783,6 +850,33 @@ POV = {
 }
 
 
+# 稳定性 full 的插入镜头：同一个地方，商品放在面前的桌面或茶几上，手在摆弄它
+FULL_INSERT = (
+    "第一人称视角，镜头就在{who}自己眼睛的位置往下看：商品放在面前的桌面或茶几上"
+    "（就是这个地方的桌面），{who}的手正在摆弄它，商品完整、清楚、正面朝上，"
+    "占画面一半左右，看得到一点桌面和周围的陈设"
+)
+STEADY = (
+    "商品一直稳稳拿在胸前同一个位置，正面朝镜头，不往镜头前送、不转、不翻、不放下。"
+)
+# 合成时主播镜头从第 2 句起裁成近景、插入镜头第 2 句推近一点（中心按画面比例）
+TALK_ZOOM = (1.35, 0.5, 0.4)
+INSERT_ZOOM = (1.3, 0.5, 0.55)
+
+
+def cuts(script: dict[str, Any], index: int) -> list[tuple[int, float, float, float]]:
+    """稳定性 full：合成时这一镜切成两个画面——主播镜头第 1 句中景、第 2 句起近景；
+    插入镜头第 2 句推近一点。别的稿子不切。"""
+    shots = script.get("shots") or []
+    if not is_full(script) or index >= len(shots):
+        return []
+    lines = list(shots[index].get("lines") or [])
+    if len(lines) < 2:
+        return []
+    zoom = TALK_ZOOM if is_talk(script, index) else INSERT_ZOOM
+    return [(int(lines[1]), *zoom)]
+
+
 def _person(script: dict[str, Any]) -> str:
     return str(script.get("person") or f"一位普通{_gender(script)}性")
 
@@ -796,6 +890,8 @@ def _place(script: dict[str, Any]) -> str:
 
 def _hold(script: dict[str, Any], index: int) -> str:
     """人物镜头里商品拿在哪：按这是第几个人物镜头轮换；收尾镜头和第一个一样。"""
+    if is_full(script):
+        return HOLD_STEADY
     talks = [i for i in range(len(script.get("shots") or [])) if is_talk(script, i)]
     order = talks.index(index) if index in talks else 0
     if order and index == talks[-1] and len(script["shots"][index]["lines"]) == 1:
@@ -824,6 +920,12 @@ def frame_prompt(script: dict[str, Any], index: int) -> str:
             f"商品不挡住{who}的嘴和脸。{KEEP}{REAL if real else FICT}{NOTXT}"
         )
     kind = _insert(script, index)
+    if is_full(script):
+        return (
+            f"{head}{FULL_INSERT.format(who=who)}：{first['text']}。"
+            f"只拍{script['hand']}和这件商品，镜头对面没有人，"
+            f"画面里没有任何人的身体躯干。{first['action']}。{NO_FACE}{KEEP}{NOTXT}"
+        )
     return (
         f"{head}{POV[kind].format(who=who)}：{first['text']}。"
         f"只拍{script['hand']}和这件商品，镜头对面没有人，"
@@ -866,7 +968,7 @@ def beat_prompt(script: dict[str, Any], index: int, seconds: int) -> str:
             "同时按时间依次做这些动作，动作慢、幅度小："
             f"{_even_beats(script, index, seconds)}。商品不要挡住{who}的嘴。"
             f"镜头不推拉、不切换画面。{SAME_PERSON}{SAME_PLACE}"
-            f"{PROD}不要字幕。"
+            f"{STEADY if is_full(script) else ''}{PROD}不要字幕。"
         )
     kind = _insert(script, index)
     view = {

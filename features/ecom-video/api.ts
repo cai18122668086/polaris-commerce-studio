@@ -3,9 +3,9 @@
 import { apiClient } from "@/lib/api/client";
 import { unwrapApiResponse } from "@/lib/api/request";
 import { mediaUrl } from "@/lib/api/base-url";
-import type { EcomCatalog, EcomMode, EcomProject, EcomSettingsUpdate, EcomShotUpdate, EcomSummary, PolishKind, TalkQuote, TalkScriptChange, TalkSettingsUpdate } from "./types";
+import type { EcomCatalog, EcomFreePlan, EcomMode, EcomProject, EcomSettingsUpdate, EcomShotUpdate, EcomSummary, PolishKind, TalkQuote, TalkScriptChange, TalkSettingsUpdate } from "./types";
 
-export type { EcomCatalog, EcomFeature, EcomMode, EcomProject, EcomScenario, EcomSettingsUpdate, EcomShot, EcomShotUpdate, EcomSummary, EcomVideoModel, EcomVoice, PolishKind, TalkLine, TalkProduce, TalkQuote, TalkScript, TalkScriptChange, TalkSettingsUpdate } from "./types";
+export type { EcomCatalog, EcomFeature, EcomFreePlan, EcomMode, EcomProject, EcomScenario, EcomSettingsUpdate, EcomShot, EcomShotUpdate, EcomSummary, EcomVideoModel, EcomVoice, PolishKind, TalkLine, TalkProduce, TalkQuote, TalkScript, TalkScriptChange, TalkSettingsUpdate } from "./types";
 
 const root = "/api/v1/ecom-video/workspaces/{workspace_id}" as const;
 
@@ -13,7 +13,11 @@ export type CreateInput = {
   mode: EcomMode; images: File[]; reference?: File; name: string; info: string; extra: string;
   aspect: string; shotCount: number; shotSeconds: number; videoModel: string; imageModel?: string;
   scenario?: string; firstFrame?: "upload" | "generate"; audio?: boolean;
+  /** 自由创作的总时长：超过模型单段上限时后端拆成几段再拼；0 / 不传 = 一段 */
+  totalSeconds?: number;
 };
+
+export type FreePlanInput = { info: string; videoModel: string; totalSeconds: number; images: number; firstFrame: "upload" | "generate" };
 
 /** 手持讲解的建项目输入（POST /talk/projects，multipart）。 */
 export type TalkCreateInput = {
@@ -60,9 +64,16 @@ export function ecomVideoApi(workspaceId: string) {
       if (input.scenario) data.append("scenario", input.scenario);
       if (input.firstFrame) data.append("first_frame", input.firstFrame);
       if (input.audio !== undefined) data.append("audio", String(input.audio));
+      if (input.totalSeconds) data.append("total_seconds", String(input.totalSeconds));
       // 参考视频最大 200 MB，上传给足时间
       return asProject(unwrapApiResponse(await apiClient.POST(`${root}/projects`, { params: { path }, cache: "no-store", signal: AbortSignal.timeout(600000), body: {} as never, bodySerializer: () => data })));
     },
+    /** 自由创作提交前的预览：分几段、共多少秒、约多少积分（不扣费）。 */
+    freePlan: async (input: FreePlanInput, signal?: AbortSignal) =>
+      unwrapApiResponse(await loose.POST(`${root}/free/plan`, {
+        params: { path }, cache: "no-store", signal: signal ?? AbortSignal.timeout(15000),
+        body: { info: input.info, video_model: input.videoModel, total_seconds: input.totalSeconds, images: input.images, first_frame: input.firstFrame },
+      })) as EcomFreePlan,
     remove: async (id: string) => { const result = await apiClient.DELETE(`${root}/projects/{project_id}`, project(id)); if (!result.response.ok) unwrapApiResponse(result as never); },
     settings: async (id: string, body: EcomSettingsUpdate) => asProject(unwrapApiResponse(await apiClient.PATCH(`${root}/projects/{project_id}`, { ...project(id), body }))),
     replan: async (id: string, extra: string) => asProject(unwrapApiResponse(await apiClient.POST(`${root}/projects/{project_id}/plan`, { ...project(id), body: { extra } }))),

@@ -30,6 +30,26 @@ export type EcomVideoCaps = {
   max_ref_videos: number;
   max_ref_audios: number;
   audio_out: boolean;
+  /** 首帧/尾帧能不能和参考图同一次一起用；没有这个字段 = 能 */
+  refs_with_frames?: boolean;
+};
+
+/** 自由创作提交前的预览（POST /free/plan）：分几段、每段几秒、共多少秒、约多少积分。 */
+export type EcomFreePlan = {
+  segments: { index: number; start: number; end: number; seconds: number; action: string }[];
+  total_seconds: number;
+  wanted_seconds: number;
+  /** 所选模型一段最长几秒（登记表） */
+  max_clip: number;
+  /** timeline = 按提示词里的时间线拆；total = 按选的总时长均分；single = 一段 */
+  source: "timeline" | "total" | "single" | string;
+  /** text = 不用图；refs = 图作参考图直接给视频模型；frame = 每段先出一张首帧 */
+  inputs: "text" | "refs" | "frame" | string;
+  frames: number;
+  credits: number;
+  global_text?: string;
+  notes?: string[];
+  error?: string | null;
 };
 
 export type EcomVideoCredits = { base: number; per_second: number; per_item: number };
@@ -37,6 +57,8 @@ export type EcomVideoCredits = { base: number; per_second: number; per_item: num
 export type EcomVideoModel = Omit<Generated["EcomVideoModelOption"], "caps" | "credits"> & {
   /** 本机图片可直接作首帧（宫格分镜图、上一镜尾帧、上传的图） */
   local_frames?: boolean;
+  /** 上传的图能直接作参考图交给这个模型（登记表的参考图传法）；没有这个字段 = 不能 */
+  local_refs?: boolean;
   /** 登记表查不到的模型没有 caps，按只收首帧处理 */
   caps?: EcomVideoCaps | null;
   credits?: EcomVideoCredits | null;

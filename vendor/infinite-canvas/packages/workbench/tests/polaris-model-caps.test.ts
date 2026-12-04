@@ -38,6 +38,11 @@ test("超出能力的素材给出中文说明", () => {
     // 首帧、尾帧之外还有 9 张参考图，正好到上限；参考音频多了一段
     assert.deepEqual(referenceProblems(full, "frames", { images: 11, videos: 2, audios: 2 }), ["全能模型 最多 1 段参考音频，现在连了 2 段"]);
     assert.deepEqual(referenceProblems(full, "reference", { images: 10, videos: 0, audios: 0 }), ["全能模型 最多 9 张参考图，现在连了 10 张"]);
+    // 参考图和首帧二选一（Seedance 2.x）：首尾帧模式里第 3 张起不能当参考图，全能参考模式没问题
+    const either: ModelCaps = { ...full, label: "二选一", lastFrame: false, refsWithFrames: false };
+    assert.deepEqual(referenceProblems(either, "frames", { images: 1, videos: 0, audios: 0 }), []);
+    assert.deepEqual(referenceProblems(either, "frames", { images: 3, videos: 0, audios: 0 }), ["二选一 的参考图不能和首帧一起用：首帧模式只连 1 张图，或切到全能参考模式"]);
+    assert.deepEqual(referenceProblems(either, "reference", { images: 3, videos: 0, audios: 0 }), []);
     assert.deepEqual(referenceProblems({ ...full, textOnly: false }, "reference", { images: 1, videos: 0, audios: 0 }), ["全能模型 需要连一张图作首帧"]);
     // 只按文字出片的型号：连了图要说清楚不能连，而不是「只用 0 张图作首帧」
     assert.deepEqual(referenceProblems({ ...base, label: "文字模型" }, "frames", { images: 1, videos: 0, audios: 0 }), ["文字模型 只按文字出片，不能连图片，现在连了 1 张；去掉图片连线，或换一个支持首帧的模型"]);

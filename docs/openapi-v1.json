@@ -2465,6 +2465,13 @@
             "title": "Shot Seconds",
             "type": "integer"
           },
+          "total_seconds": {
+            "default": 0,
+            "maximum": 60.0,
+            "minimum": 0.0,
+            "title": "Total Seconds",
+            "type": "integer"
+          },
           "video_model": {
             "default": "",
             "maxLength": 60,
@@ -6507,6 +6514,158 @@
         "title": "DraftSentence",
         "type": "object"
       },
+      "EcomFreePlanRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "first_frame": {
+            "default": "upload",
+            "enum": [
+              "upload",
+              "generate"
+            ],
+            "title": "First Frame",
+            "type": "string"
+          },
+          "images": {
+            "default": 0,
+            "maximum": 9.0,
+            "minimum": 0.0,
+            "title": "Images",
+            "type": "integer"
+          },
+          "info": {
+            "default": "",
+            "maxLength": 1500,
+            "title": "Info",
+            "type": "string"
+          },
+          "total_seconds": {
+            "default": 0,
+            "maximum": 60.0,
+            "minimum": 0.0,
+            "title": "Total Seconds",
+            "type": "integer"
+          },
+          "video_model": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Video Model",
+            "type": "string"
+          }
+        },
+        "title": "EcomFreePlanRequest",
+        "type": "object"
+      },
+      "EcomFreePlanResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "credits": {
+            "title": "Credits",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "frames": {
+            "title": "Frames",
+            "type": "integer"
+          },
+          "global_text": {
+            "default": "",
+            "title": "Global Text",
+            "type": "string"
+          },
+          "inputs": {
+            "title": "Inputs",
+            "type": "string"
+          },
+          "max_clip": {
+            "title": "Max Clip",
+            "type": "integer"
+          },
+          "notes": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/EcomFreeSegment"
+            },
+            "title": "Segments",
+            "type": "array"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "total_seconds": {
+            "title": "Total Seconds",
+            "type": "integer"
+          },
+          "wanted_seconds": {
+            "title": "Wanted Seconds",
+            "type": "number"
+          }
+        },
+        "required": [
+          "segments",
+          "total_seconds",
+          "wanted_seconds",
+          "max_clip",
+          "source",
+          "inputs",
+          "frames",
+          "credits"
+        ],
+        "title": "EcomFreePlanResponse",
+        "type": "object"
+      },
+      "EcomFreeSegment": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "seconds": {
+            "title": "Seconds",
+            "type": "integer"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          }
+        },
+        "required": [
+          "index",
+          "start",
+          "end",
+          "seconds",
+          "action"
+        ],
+        "title": "EcomFreeSegment",
+        "type": "object"
+      },
       "EcomTalkImageRoles": {
         "additionalProperties": false,
         "properties": {
@@ -7117,6 +7276,11 @@
             "title": "Max Ref Videos",
             "type": "integer"
           },
+          "refs_with_frames": {
+            "default": true,
+            "title": "Refs With Frames",
+            "type": "boolean"
+          },
           "text_only": {
             "default": true,
             "title": "Text Only",
@@ -7190,6 +7354,11 @@
           "local_frames": {
             "default": false,
             "title": "Local Frames",
+            "type": "boolean"
+          },
+          "local_refs": {
+            "default": false,
+            "title": "Local Refs",
             "type": "boolean"
           },
           "note": {
@@ -29561,6 +29730,64 @@
           }
         ],
         "summary": "Catalog",
+        "tags": [
+          "ecom-video"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/free/plan": {
+      "post": {
+        "description": "提交前的预览：会分几段、每段几秒、共多少秒、大约多少积分（不扣费）。",
+        "operationId": "free_creation_plan_api_v1_ecom_video_workspaces__workspace_id__free_plan_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EcomFreePlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EcomFreePlanResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Free Creation Plan",
         "tags": [
           "ecom-video"
         ]

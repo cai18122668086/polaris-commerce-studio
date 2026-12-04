@@ -343,14 +343,20 @@ def test_free_creation_with_a_text_only_model_needs_no_image(ecom):  # noqa: F81
     assert with_image.status_code == 422
     assert with_image.json()["error"]["code"] == "ECOM_VIDEO_FRAME_UNSUPPORTED"
 
-    # 收首帧的型号仍然必须有图；分镜流程不管什么型号都要商品图
-    for form in (
-        {"mode": "single", "info": "x", "video_model": "muse-video"},
-        {"mode": "auto", "info": "x", "video_model": "MiniMax-H3"},
-    ):
-        missing = client.post(root + "/projects", data=form)
-        assert missing.status_code == 422
-        assert missing.json()["error"]["code"] == "ECOM_VIDEO_IMAGES_REQUIRED"
+    # 自由创作是通用的视频能力：能纯文字出片的型号（Muse 也能）不传图也行；
+    # 分镜流程（电商功能）不管什么型号都要商品图
+    text_muse = client.post(
+        root + "/projects",
+        data={"mode": "single", "info": "x", "video_model": "muse-video"},
+    )
+    assert text_muse.status_code == 200, text_muse.text
+    assert text_muse.json()["shots"][0]["image_file"] is None
+    missing = client.post(
+        root + "/projects",
+        data={"mode": "auto", "info": "x", "video_model": "MiniMax-H3"},
+    )
+    assert missing.status_code == 422
+    assert missing.json()["error"]["code"] == "ECOM_VIDEO_IMAGES_REQUIRED"
 
 
 def test_text_only_clip_prompt_does_not_mention_a_first_frame(ecom):  # noqa: F811

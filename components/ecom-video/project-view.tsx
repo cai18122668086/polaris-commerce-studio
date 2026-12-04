@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUpRight, CircleAlert, Clapperboard, Copy, Download, LoaderCircle, Plus, RefreshCw, Trash2, Wand2, Waypoints, X } from "lucide-react";
 import { projectBusy, type EcomCatalog, type EcomProject, type EcomShot, type EcomVideoApi, type PolishKind } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
-import { busyNote, chainReady, chainedShot, frameless, modelBlock, modelLine, optionsWithCurrent, projectProgress, shotError, shotFailed, shotWorking, singleStatus, stageLabel, waitKind } from "@/features/ecom-video/rules";
+import { busyNote, chainReady, chainedShot, frameless, freeStatus, modelBlock, modelLine, optionsWithCurrent, projectProgress, shotError, shotFailed, shotWorking, singleStatus, stageLabel, waitKind } from "@/features/ecom-video/rules";
 import { useWaitClock } from "@/features/ecom-video/wait-clock";
 import { DIGITAL_HUMAN_ROUTE, OPEN_IN_CANVAS_READY } from "./sections";
 import styles from "./ecom-video.module.css";
@@ -164,7 +164,8 @@ function Inspector({ shot, index, previous, project, catalog, api, run, elapsed,
   };
   const seconds = model?.seconds.includes(shot.seconds) ? shot.seconds : model?.seconds.reduce((best, item) => Math.abs(item - shot.seconds) < Math.abs(best - shot.seconds) ? item : best, model.seconds[0]);
   // 自由创作里只按文字出片的型号：没有首帧也能出片
-  const textClip = single && !shot.image_file && frameless(model);
+  const freeInputs = String((project.settings.free as { inputs?: string } | undefined)?.inputs ?? "");
+  const textClip = single && !shot.image_file && (frameless(model) || freeInputs === "text" || freeInputs === "refs");
   const canVideo = Boolean(shot.video_prompt.trim()) && !locked && (chained ? chainReady(previous) : shot.image_status === "ready" || textClip);
   return <aside className={styles.inspector} aria-label={`镜头 ${index + 1}`}>
     <header>
@@ -241,7 +242,7 @@ export function ProjectView({ project, catalog, api, setProject }: { project: Ec
   const [error, setError] = useState("");
   const [pending, setPending] = useState("");
   const [picked, setPicked] = useState<string | null | undefined>(undefined);
-  const [size, setSize] = useState(project.mode === "single" ? 320 : 232);
+  const [size, setSize] = useState(project.mode === "single" && project.shots.length <= 1 ? 320 : 232);
   const run = useCallback(async (action: () => Promise<EcomProject>) => { setProject(await action()); }, [setProject]);
   const top = (key: string, action: () => Promise<EcomProject>) => {
     if (pending) return;
@@ -257,6 +258,8 @@ export function ProjectView({ project, catalog, api, setProject }: { project: Ec
   }, [api, busy, project, setProject]);
   const shots = project.shots;
   const single = project.mode === "single";
+  // 自由创作按总时长拆成了几段：各段一格，全部出好后自动拼成一条
+  const segmented = single && shots.length > 1;
   // 没点过时默认选中第一个镜头；点了关闭（null）就保持收起
   const selectedId = picked === undefined ? shots[0]?.id : picked;
   const selectedIndex = shots.findIndex(item => item.id === selectedId);
@@ -279,13 +282,15 @@ export function ProjectView({ project, catalog, api, setProject }: { project: Ec
     <section className={styles.canvas} data-wide={wide || undefined} style={{ ["--tile" as string]: `${wide ? size * 1.7 : size}px` }}>
       <div className={styles.canvasBar}>
         <div className={styles.canvasTitle}><h1>{project.title}</h1>
-          <span>{label} · {wide ? "16:9" : "9:16"} · {planning ? PLAN_LABEL.planning : single ? `${total} 秒 · ${singleStatus(project, shots[0] ? waitedFor(shots[0]) : 0)}` : `${shots.length} 个镜头，约 ${total} 秒`}</span></div>
+          <span>{label} · {wide ? "16:9" : "9:16"} · {planning ? PLAN_LABEL.planning : segmented ? `${shots.length} 段，共 ${total} 秒 · ${freeStatus(project)}` : single ? `${total} 秒 · ${singleStatus(project, shots[0] ? waitedFor(shots[0]) : 0)}` : `${shots.length} 个镜头，约 ${total} 秒`}</span></div>
         {!single && <ol className={styles.progress}>
           <li data-done={imageTotal > 0 && images === imageTotal || undefined}>分镜图<b>{images}/{imageTotal}</b></li>
           <li data-done={shots.length > 0 && clips === shots.length || undefined}>视频<b>{clips}/{shots.length}</b>{note && <em>{note}</em>}</li>
           <li data-done={project.final_status === "ready" || undefined}>成片<b data-warn={project.final_status === "failed" || undefined}>{project.final_status === "ready" ? "已合成" : project.final_status === "running" ? "合成中" : project.final_status === "failed" ? "失败" : "—"}</b></li>
         </ol>}
-        {!single && <label className={styles.zoom}><span>缩放</span><input type="range" min={150} max={340} step={2} value={size} aria-label="画布缩放" onChange={event => setSize(Number(event.target.value))} /></label>}
+        {segmented && clips === shots.length && project.final_status !== "running" && project.final_status !== "ready" &&
+          <button type="button" className={styles.secondary} disabled={Boolean(pending)} onClick={() => top("compose", () => api.compose(project.id))}><Clapperboard size={14} />{project.final_status === "failed" ? "重新拼接成片" : "拼成成片"}</button>}
+        {(!single || segmented) && <label className={styles.zoom}><span>缩放</span><input type="range" min={150} max={340} step={2} value={size} aria-label="画布缩放" onChange={event => setSize(Number(event.target.value))} /></label>}
         <CanvasButton project={project} api={api} />
       </div>
       <div className={styles.stage} onClick={event => { if (event.target === event.currentTarget) setPicked(null); }}>
@@ -299,7 +304,7 @@ export function ProjectView({ project, catalog, api, setProject }: { project: Ec
           {!single && shots.length > 0 && shots.length < catalog.max_shots && <button type="button" className={styles.addTile} disabled={Boolean(pending)} onClick={() => top("add", () => api.addShot(project.id))}><Plus size={18} /><span>加一个镜头</span></button>}
           {project.final_file && <article className={`${styles.tile} ${styles.finalTile}`}>
             <div className={styles.mat}><video src={api.file(project.id, project.final_file)} controls playsInline preload="metadata" /></div>
-            <div className={styles.tileMeta}><b>成片</b><strong>{clips} 个镜头拼接</strong>
+            <div className={styles.tileMeta}><b>成片</b><strong>{clips} {segmented ? "段" : "个镜头"}拼接 · {total} 秒</strong>
               <a href={api.file(project.id, project.final_file, true)} download><Download size={13} />下载</a></div>
           </article>}
         </div>}
@@ -314,7 +319,7 @@ export function ProjectView({ project, catalog, api, setProject }: { project: Ec
           {project.final_status === "running" ? <><LoaderCircle size={14} className={styles.spin} />正在合成</> : <><Clapperboard size={15} />{project.final_file ? "重新合成成片" : "合成成片"}</>}
         </button>
       </div>}
-      {single && error && <p role="alert" className={`${styles.error} ${styles.floatError}`}>{error}</p>}
+      {single && (error || (segmented && project.final_status === "failed")) && <p role="alert" className={`${styles.error} ${styles.floatError}`}>{error || `成片没有拼好：${project.final_error || "请重新拼接"}`}</p>}
     </section>
   </>;
 }

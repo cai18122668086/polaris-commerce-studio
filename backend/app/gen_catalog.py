@@ -83,6 +83,8 @@ class Caps:
     max_ref_videos: int = 0
     max_ref_audios: int = 0
     audio_out: bool = False
+    # 首帧/尾帧能不能和参考图在同一次生成里一起用（Seedance 2.x：二选一）
+    refs_with_frames: bool = True
 
 
 @dataclass(frozen=True)
@@ -122,8 +124,12 @@ class ModelSpec:
     # data = data URI（也收公网地址）；url = 只收公网地址（没有就要先托管/重新构图）；
     # url_or_file = 有公网地址用地址，没有就以表单文件提交
     reference: str = "data"
-    # 首帧以外的参考位在通道里的字段名（没写的参考位即使 caps 允许也发不出去）
+    # 首帧以外的参考位在通道里的字段名（没写的参考位即使 caps 允许也发不出去）。
+    # metadata.content = 放进 metadata.content，每张图一项并标明 role（主通道 Seedance）
     wire: dict[str, str] = field(default_factory=dict)
+    # 参考图（reference_image）怎么传，和首帧不同时才写（取值同 reference）；
+    # 空 = 和 reference 一样
+    ref_reference: str = ""
     # 还没实测、按保守值登记的项（只给人看，不影响逻辑）
     checks: tuple[str, ...] = ()
     mock_only: bool = False
@@ -217,7 +223,7 @@ MODELS: tuple[ModelSpec, ...] = (
         "seedance-2.0-fast-alt",
         "Seedance 2.0 极速版",
         "video",
-        "出片快，商品还原好，带环境音",
+        "出片快，参考图还原好，带环境音",
         False,
         Caps(text_only=True, first_frame=True, audio_out=True),
         Credits(per_second=3),
@@ -586,7 +592,7 @@ MODELS: tuple[ModelSpec, ...] = (
         "gpt-image-2",
         "GPT Image 2",
         "image",
-        "商品还原最稳，最多 4 张参考图",
+        "参考图还原最稳，最多 4 张参考图",
         True,
         Caps(max_ref_images=4),
         Credits(per_item=5),
@@ -747,6 +753,7 @@ def public(spec: ModelSpec, mock: bool = False) -> dict[str, Any]:
             "max_ref_videos": caps.max_ref_videos,
             "max_ref_audios": caps.max_ref_audios,
             "audio_out": caps.audio_out,
+            "refs_with_frames": caps.refs_with_frames,
         },
         "seconds": list(spec.seconds),
         "aspects": list(spec.aspects),
@@ -884,6 +891,17 @@ def check_inputs(spec: ModelSpec, inputs: list[dict[str, Any]]) -> None:
                 if limit == 0
                 else f"{spec.label} 最多 {limit} 个{label}，现在有 {counts[role]} 个。",
             )
+    if (
+        spec.kind == "video"
+        and not caps.refs_with_frames
+        and counts["reference_image"]
+        and (counts["first_frame"] or counts["last_frame"])
+    ):
+        raise CatalogError(
+            "GEN_INPUT_UNSUPPORTED",
+            f"{spec.label} 的首尾帧和参考图不能同时用：要参考人物或物体的长相就全部"
+            "按参考图用（全能参考模式），要固定开头画面就只连一张图作首帧。",
+        )
     if counts["text"] > MAX_TEXT_INPUTS:
         raise CatalogError(
             "GEN_INPUT_UNSUPPORTED", f"上游文本最多 {MAX_TEXT_INPUTS} 段。"

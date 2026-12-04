@@ -184,6 +184,7 @@ def test_catalog_enables_muse_by_default_and_hides_channels(gen):
         "max_ref_videos": 0,
         "max_ref_audios": 0,
         "audio_out": True,
+        "refs_with_frames": True,
     }
     assert muse["seconds"] == [3, 4, 5, 6, 8, 10]  # 以旧通道清单为准
     assert models["Muse-30秒"]["seconds"] == [30]

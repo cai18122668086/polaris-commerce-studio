@@ -8,6 +8,7 @@ as "not yet" and only gives up at the deadline.
 from __future__ import annotations
 
 import base64
+import io
 import json
 import logging
 import re
@@ -21,6 +22,7 @@ from typing import Any
 from uuid import uuid4
 
 import httpx
+from PIL import Image
 
 from . import gen_catalog as registry
 from .config import Settings
@@ -162,7 +164,7 @@ def default_video_model() -> str:
 
 
 IMAGE_MODELS: tuple[tuple[str, str], ...] = (
-    ("gpt-image-2", "GPT Image 2（商品还原最稳）"),
+    ("gpt-image-2", "GPT Image 2（参考图还原最稳）"),
     ("gpt-image-2.5", "GPT Image 2.5"),
     ("nano-banana-2.1-adx3", "Nano Banana 2.1"),
     ("bytedance-seedream-v5.5-adx3", "Seedream 5.5"),
@@ -359,6 +361,10 @@ def parse_json(answer: str) -> dict[str, Any]:
 
 # ------------------------------------------------------------------ 分镜图
 
+# 生图（edits）一次带几张参考图：电商功能沿用 4 张；自由创作的图要全部用上
+# （页面最多 9 张），调用时传 limit
+EDIT_REFERENCES = 4
+
 
 def storyboard_image(
     settings: Settings,
@@ -368,6 +374,7 @@ def storyboard_image(
     model: str,
     *,
     timeout: float = 300,
+    limit: int = EDIT_REFERENCES,
 ) -> tuple[bytes, str | None]:
     """Image-to-image on the product photos so the product itself is kept.
 
@@ -379,7 +386,7 @@ def storyboard_image(
             "image[]" if len(references) > 1 else "image",
             (upload_name(p), p.read_bytes(), media_type(p)),
         )
-        for p in references[:4]
+        for p in references[:limit]
     ]
     upstream = HOSTED_IMAGE_MODELS.get(model, model)
     last = EcomVideoError("ECOM_VIDEO_IMAGE_UNAVAILABLE", "分镜图服务暂时不可用。")
@@ -551,8 +558,15 @@ def main_body(
     aspect: str,
     resolution: str,
     first: str | None,
+    refs: Sequence[str] = (),
 ) -> dict[str, Any]:
     """The main channel's /v1/videos body for one model.
+
+    ``refs``: reference images (URL or data URI, already chosen by the caller)
+    for the ``reference_image`` role. Where they go is the registry's
+    ``wire["reference_image"]``; ``metadata.content`` means one
+    ``{"type": "image_url", "role": "reference_image"}`` item each inside
+    ``metadata`` (the channel merges metadata into the upstream task body).
 
     Where the aspect and the first frame go differs per model and comes from
     the registry (``aspect_wire`` / ``frame_wire`` / ``send_resolution``), as
@@ -586,7 +600,64 @@ def main_body(
                 f"{entry.label} 不支持首帧图，请去掉图片或换一个模型。",
             )
         body[entry.frame_wire] = [first] if entry.frame_wire == "images" else first
+    if refs:
+        field = entry.wire.get("reference_image")
+        if not field or len(refs) > entry.caps.max_ref_images:
+            raise EcomVideoError(
+                "ECOM_VIDEO_INPUT_UNSUPPORTED",
+                f"{entry.label} 最多 {entry.caps.max_ref_images} 张参考图。"
+                if field
+                else f"{entry.label} 不支持参考图，请去掉后再试。",
+            )
+        if first is not None and not entry.caps.refs_with_frames:
+            raise EcomVideoError(
+                "ECOM_VIDEO_INPUT_UNSUPPORTED",
+                f"{entry.label} 的首帧和参考图不能同时用。",
+            )
+        if field == "metadata.content":
+            metadata = dict(body.get("metadata") or {})
+            metadata["content"] = [
+                {
+                    "type": "image_url",
+                    "image_url": {"url": ref},
+                    "role": "reference_image",
+                }
+                for ref in refs
+            ]
+            body["metadata"] = metadata
+        else:
+            body[field] = list(refs)
     return body
+
+
+def ref_value(entry: registry.ModelSpec, item: Ref) -> str:
+    """How one reference image travels: its public URL, or a data URI when the
+    registry says this model takes local pictures as references."""
+    path, link = item
+    how = entry.ref_reference or entry.reference
+    if link and how != "data":
+        return link
+    return reference_data_uri(path)
+
+
+REF_MAX_SIDE = 1600
+
+
+def reference_data_uri(path: Path) -> str:
+    """A reference picture as a JPEG data URI no larger than ``REF_MAX_SIDE``.
+
+    Phone photos and generated PNGs run to several MB; as base64 several of them
+    would make the request body huge. Pictures it cannot open go as they are.
+    """
+    try:
+        with Image.open(path) as image:
+            picture = image.convert("RGB")
+            picture.thumbnail((REF_MAX_SIDE, REF_MAX_SIDE))
+            buffer = io.BytesIO()
+            picture.save(buffer, "JPEG", quality=90)
+    except (OSError, Image.DecompressionBombError):
+        return media_data_uri(path)
+    return "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode()
 
 
 @dataclass(frozen=True)
@@ -665,7 +736,11 @@ def submit_clip(
     if settings.ecom_video_mock:
         return Submitted(f"{MOCK_PREFIX}{time.time():.3f}-{uuid4().hex[:10]}", length)
     base, key = video_gateway(settings, model)
-    pictures = [first_frame, last_frame, *reference_images]
+    pictures = [first_frame, last_frame]
+    if not entry.ref_reference:
+        pictures += list(reference_images)  # 参考图和首帧同一种传法
+    elif entry.ref_reference == "url":
+        pictures += [item for item in reference_images if not item[1]]
     if spec.reference == "url" and any(
         item is not None and not item[1] for item in pictures
     ):
@@ -703,9 +778,9 @@ def submit_clip(
             aspect=aspect,
             resolution=resolution,
             first=first,
+            refs=[ref_value(entry, item) for item in reference_images],
         )
         others["last_frame"] = [last_frame] if last_frame is not None else []
-        others["reference_image"] = reference_images
     for role, items in others.items():
         if not items:
             continue

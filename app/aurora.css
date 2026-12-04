@@ -461,3 +461,111 @@ html.theme-aurora .topbar .aurora-task-link { white-space: nowrap; }
   html.theme-aurora .topbar .topbar-right.topbar-right { gap: 8px; }
   html.theme-aurora .topbar .mobile-menu { flex: none; margin-left: 2px; border: 0; border-radius: 50%; background: #fff; }
 }
+
+/* ===== 任务中心抽屉 + 公告中心（2026-12-04 第三轮）：浮起的白色大圆角面板，浅灰分块代替分割线，按钮胶囊，图标面性 ===== */
+html.theme-aurora .drawer-overlay.drawer-overlay { background: rgb(20 22 28 / 32%); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.theme-aurora .task-drawer.task-drawer { top: 12px; right: 12px; width: min(420px, calc(100vw - 24px)); height: calc(100vh - 24px); height: calc(100dvh - 24px); overflow: hidden; border: 0; border-radius: 24px; background: #fff; box-shadow: 0 24px 64px -16px rgb(15 25 40 / 30%); transform: translateX(calc(100% + 24px)); }
+html.theme-aurora .task-drawer.task-drawer.open { transform: none; }
+html.theme-aurora .task-drawer .drawer-head { padding: 20px 20px 14px; border: 0; }
+html.theme-aurora .task-drawer .drawer-head p { margin: 0; color: #666b77; font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; }
+html.theme-aurora .task-drawer .drawer-head h2 { margin: 2px 0 0; color: #14161c; font-size: 20px; font-weight: 700; line-height: 1.4; }
+html.theme-aurora .task-drawer .drawer-head .icon-button { display: grid; width: 36px; height: 36px; place-items: center; border: 0; border-radius: 50%; background: #eceef2; color: #14161c; }
+html.theme-aurora .task-drawer .drawer-head .icon-button:hover { background: #e2e5ea; }
+html.theme-aurora .task-drawer .drawer-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 20px; padding: 0; border: 0; border-radius: 0; background: none; }
+html.theme-aurora .task-drawer .drawer-summary > div { position: relative; padding: 12px 14px; border: 0; border-radius: 16px; background: #f4f5f7; }
+html.theme-aurora .task-drawer .drawer-summary p { margin: 0; color: #555a66; font-size: 12px; }
+html.theme-aurora .task-drawer .drawer-summary strong { display: block; margin-top: 2px; color: #14161c; font-size: 22px; font-weight: 700; line-height: 1.3; }
+html.theme-aurora .task-drawer .drawer-summary strong.danger-text { color: #d93a3a; }
+html.theme-aurora .task-drawer .live-dot { position: absolute; top: 14px; right: 14px; left: auto; width: 8px; height: 8px; border-radius: 50%; background: #1fa565; box-shadow: 0 0 0 0 rgb(31 165 101 / 45%); animation: aurora-live 1.6s ease-out infinite; }
+@keyframes aurora-live { to { box-shadow: 0 0 0 8px rgb(31 165 101 / 0%); } }
+html.theme-aurora .task-drawer .drawer-list { flex: 1; min-height: 0; overflow: auto; padding: 12px 10px; }
+html.theme-aurora .task-drawer .drawer-job { margin: 0; padding: 10px; border: 0; border-radius: 16px; background: transparent; box-shadow: none; }
+html.theme-aurora .task-drawer .drawer-job:hover { background: #f4f5f7; }
+html.theme-aurora .task-drawer .drawer-job__body { display: block; min-width: 0; }
+html.theme-aurora .task-drawer .drawer-job__link { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 12px; color: #14161c; text-decoration: none; }
+html.theme-aurora .task-drawer .drawer-job__link .record-cover { position: relative; display: grid; width: 64px; height: 64px; margin: 0; overflow: hidden; place-items: center; border: 0; border-radius: 12px; background: #eceef2; color: #8a8f99; }
+html.theme-aurora .task-drawer .drawer-job__link .record-cover img { width: 100%; height: 100%; object-fit: cover; }
+html.theme-aurora .task-drawer .record-cover__empty { display: grid; justify-items: center; gap: 2px; padding: 0 4px; color: #8a8f99; font-size: 11px; line-height: 1.3; text-align: center; }
+html.theme-aurora .task-drawer .record-cover__empty--failed { color: #d93a3a; }
+html.theme-aurora .task-drawer .record-cover__count { position: absolute; right: 4px; bottom: 4px; padding: 0 6px; border-radius: 999px; background: rgb(0 0 0 / 62%); color: #fff; font-size: 11px; font-weight: 600; line-height: 18px; }
+html.theme-aurora .task-drawer .drawer-job__text { display: block; min-width: 0; }
+html.theme-aurora .task-drawer .drawer-job__top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0; }
+html.theme-aurora .task-drawer .drawer-job__top strong { display: -webkit-box; min-width: 0; overflow: hidden; color: #14161c; font-size: 14px; font-weight: 600; line-height: 1.5; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+html.theme-aurora .task-drawer .drawer-job__top small { flex: none; color: #8a8f99; font-size: 12px; }
+html.theme-aurora .task-drawer .drawer-job__text p { margin: 2px 0 0; overflow: hidden; color: #555a66; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+html.theme-aurora .task-drawer .mini-progress { height: 4px; margin: 10px 0 0 76px; overflow: hidden; border-radius: 999px; background: #eceef2; }
+html.theme-aurora .task-drawer .mini-progress i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #6fc7ee, #9a8cf2); }
+html.theme-aurora .task-drawer .drawer-job__meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin: 8px 0 0 76px; padding: 0; border: 0; color: #8a8f99; font-size: 12px; }
+html.theme-aurora .task-drawer .drawer-job__meta > span:not(.status-badge) + span:not(.status-badge)::before { margin-right: 8px; content: "·"; }
+html.theme-aurora .task-drawer .drawer-job__meta button { display: grid; width: 30px; height: 30px; margin-left: auto; place-items: center; border: 0; border-radius: 50%; background: #eceef2; color: #14161c; cursor: pointer; }
+html.theme-aurora .task-drawer .drawer-job__meta button + button { margin-left: 0; }
+html.theme-aurora .task-drawer .drawer-job__meta button:hover { background: #e2e5ea; }
+html.theme-aurora .task-drawer .api-state { display: grid; justify-items: center; gap: 10px; padding: 48px 20px; border: 0; background: none; color: #555a66; font-size: 14px; text-align: center; }
+html.theme-aurora .task-drawer .api-state p { display: grid; gap: 4px; margin: 0; }
+html.theme-aurora .task-drawer .api-state strong { color: #14161c; font-size: 16px; }
+html.theme-aurora .task-drawer .drawer-footer-link.drawer-footer-link { display: flex; height: 44px; flex: none; align-items: center; justify-content: center; gap: 4px; margin: 4px 20px 20px; border: 0; border-radius: 999px; background: #14161c; color: #fff; font-size: 14px; font-weight: 600; text-decoration: none; }
+html.theme-aurora .task-drawer .drawer-footer-link.drawer-footer-link:hover { background: #2b303c; }
+
+/* 状态标签：去掉描边，浅色底 + 同色系文字 */
+html.theme-aurora .status-badge.status-badge { display: inline-flex; height: 22px; align-items: center; gap: 4px; padding: 0 8px; border: 0; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 22px; white-space: nowrap; }
+html.theme-aurora .status-badge.status-success { background: #e6f5ed; color: #167a49; }
+html.theme-aurora .status-badge.status-warning { background: #fff1de; color: #a95a06; }
+html.theme-aurora .status-badge.status-danger { background: #fdeaea; color: #c62f2f; }
+html.theme-aurora .status-badge:is(.status-processing, .status-planning, .status-queued) { background: #e9eefb; color: #2f4f8f; }
+html.theme-aurora .status-badge.status-neutral { background: #eceef2; color: #555a66; }
+
+/* 公告中心：居中浮层，高度随内容，最高 720 */
+html.theme-aurora .announcement-center__overlay.announcement-center__overlay,
+html.theme-aurora .announcement-prompt__overlay.announcement-prompt__overlay { z-index: 300; padding: 24px; background: rgb(20 22 28 / 40%); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.theme-aurora .announcement-center__dialog.announcement-center__dialog { width: min(640px, calc(100vw - 32px)); height: auto; max-height: min(720px, calc(100vh - 48px)); border: 0; border-radius: 24px; background: #fff; box-shadow: 0 24px 64px -16px rgb(15 25 40 / 30%); }
+html.theme-aurora .announcement-center__header.announcement-center__header { align-items: center; padding: 24px 24px 12px; border: 0; background: none; color: #14161c; }
+html.theme-aurora .announcement-center__header h1 { margin: 0; color: #14161c; font-size: 20px; font-weight: 700; }
+html.theme-aurora .announcement-center__subtitle { margin: 2px 0 0; color: #666b77; font-size: 13px; }
+html.theme-aurora :is(.announcement-center__close, .announcement-prompt__close).announcement-center__close,
+html.theme-aurora .announcement-prompt__close.announcement-prompt__close { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border: 0; border-radius: 50%; background: #eceef2; color: #14161c; }
+html.theme-aurora :is(.announcement-center__close, .announcement-prompt__close):hover { background: #e2e5ea; }
+html.theme-aurora .announcement-center__tabs.announcement-center__tabs { display: flex; width: fit-content; max-width: calc(100% - 48px); gap: 0; margin: 0 24px; padding: 4px; overflow-x: auto; border-radius: 999px; background: #eceef2; scrollbar-width: none; }
+html.theme-aurora .announcement-center__tab.announcement-center__tab { display: inline-flex; min-height: 0; height: 32px; flex: none; align-items: center; gap: 6px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; box-shadow: none; color: #555a66; font-size: 14px; font-weight: 600; }
+html.theme-aurora .announcement-center__tab.announcement-center__tab:hover { background: transparent; color: #14161c; }
+html.theme-aurora .announcement-center__tab.announcement-center__tab.is-active { background: #fff; box-shadow: 0 1px 3px rgb(15 25 40 / 10%); color: #14161c; }
+html.theme-aurora .announcement-center__count { min-width: 18px; padding: 0 5px; border-radius: 999px; background: #e5484d; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+html.theme-aurora .announcement-center__scroll.announcement-center__scroll { flex: 1; min-height: 0; padding: 16px 24px 24px; background: #fff; }
+html.theme-aurora .announcement-center__article.announcement-center__article { padding: 16px 18px; border: 0; border-radius: 16px; background: #f4f5f7; box-shadow: none; }
+html.theme-aurora .announcement-center__article + .announcement-center__article { margin-top: 10px; }
+html.theme-aurora .announcement-center__article-topline { justify-content: flex-start; gap: 8px; }
+html.theme-aurora .announcement-center__article time { color: #8a8f99; font-size: 12px; }
+html.theme-aurora :is(.announcement-center__pinned, .announcement-prompt__pin) { display: inline-flex; align-items: center; gap: 4px; margin: 0; padding: 0 8px; border-radius: 999px; background: #14161c; color: #fff; font-size: 12px; font-weight: 600; line-height: 22px; }
+html.theme-aurora .announcement-prompt__pin { margin-bottom: 12px; }
+html.theme-aurora .announcement-center__article h2 { margin: 8px 0 6px; color: #14161c; font-size: 16px; font-weight: 700; line-height: 1.5; }
+html.theme-aurora :is(.announcement-center__summary, .announcement-center__content, .announcement-prompt__summary, .announcement-prompt__content) { color: #555a66; font-size: 14px; line-height: 1.75; }
+html.theme-aurora :is(.announcement-center__summary, .announcement-prompt__summary) { margin: 0 0 10px; color: #14161c; font-weight: 600; }
+html.theme-aurora :is(.announcement-center__image, .announcement-prompt__image) { margin: 0 0 12px; border: 0; border-radius: 12px; }
+html.theme-aurora .announcement-center__link.announcement-center__link { display: inline-flex; height: 34px; align-items: center; gap: 2px; margin-top: 12px; padding: 0 10px 0 14px; border-radius: 999px; background: #14161c; color: #fff; font-size: 13px; font-weight: 600; text-decoration: none; }
+html.theme-aurora .announcement-center__empty.announcement-center__empty { min-height: 260px; color: #666b77; }
+html.theme-aurora .announcement-center__empty-icon.announcement-center__empty-icon { width: 56px; height: 56px; margin-bottom: 12px; border: 0; background: #eceef2; color: #14161c; }
+html.theme-aurora .announcement-center__empty strong { color: #14161c; font-size: 16px; font-weight: 700; }
+html.theme-aurora .announcement-center__empty p { margin-top: 4px; font-size: 14px; }
+/* 重要公告弹窗：同一套浮层 */
+html.theme-aurora .announcement-prompt.announcement-prompt { width: min(560px, calc(100vw - 32px)); border: 0; border-radius: 24px; background: #fff; box-shadow: 0 24px 64px -16px rgb(15 25 40 / 30%); }
+html.theme-aurora .announcement-prompt__header.announcement-prompt__header { align-items: center; padding: 24px 24px 8px; border: 0; background: none; color: #14161c; }
+html.theme-aurora .announcement-prompt__icon.announcement-prompt__icon { width: 40px; height: 40px; border: 0; border-radius: 50%; background: #eceef2; color: #14161c; }
+html.theme-aurora .announcement-prompt__header > div:nth-child(2) > span { color: #666b77; font-size: 12px; font-weight: 600; letter-spacing: 0; }
+html.theme-aurora .announcement-prompt__header h2 { margin: 2px 0 0; color: #14161c; font-size: 18px; font-weight: 700; }
+html.theme-aurora .announcement-prompt__body { padding: 12px 24px 16px; color: #555a66; }
+html.theme-aurora .announcement-prompt__footer.announcement-prompt__footer { padding: 12px 24px 24px; border: 0; background: none; }
+html.theme-aurora .announcement-prompt__check { color: #555a66; font-size: 13px; }
+html.theme-aurora .announcement-prompt__check input { accent-color: #14161c; }
+@media (max-width: 720px) {
+  html.theme-aurora .announcement-center__overlay.announcement-center__overlay { align-items: end; padding: 8px; }
+  html.theme-aurora .announcement-center__dialog.announcement-center__dialog { width: 100%; max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); border-radius: 24px; }
+  html.theme-aurora .announcement-center__header.announcement-center__header { padding: 20px 20px 10px; }
+  html.theme-aurora .announcement-center__tabs.announcement-center__tabs { max-width: calc(100% - 40px); margin: 0 20px; }
+  html.theme-aurora .announcement-center__tab.announcement-center__tab { padding: 0 12px; font-size: 13px; }
+  html.theme-aurora .announcement-center__scroll.announcement-center__scroll { padding: 14px 20px 20px; }
+}
+@media (max-width: 640px) {
+  html.theme-aurora .task-drawer.task-drawer { top: auto; right: 8px; bottom: 8px; width: calc(100vw - 16px); height: min(88vh, calc(100dvh - 16px)); transform: translateY(calc(100% + 16px)); }
+  html.theme-aurora .task-drawer .drawer-summary { margin: 0 16px; }
+}
+@media (prefers-reduced-motion: reduce) { html.theme-aurora .task-drawer .live-dot { animation: none; } }
+html.theme-aurora .task-drawer .record-cover .record-cover__count { inset: auto 4px 4px auto; display: block; width: auto; height: 18px; min-width: 0; padding: 0 6px; border: 0; border-radius: 999px; background: rgb(0 0 0 / 62%); box-shadow: none; color: #fff; font-size: 11px; font-weight: 600; line-height: 18px; transform: none; -webkit-backdrop-filter: none; backdrop-filter: none; }

@@ -1,15 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  AtSign,
-  CalendarDays,
-  ChevronDown,
-  Megaphone,
-  Newspaper,
-  Pin,
-  X,
-} from "lucide-react";
+import { createPortal } from "react-dom";
+import { ChevronDown } from "lucide-react";
 
 import { AuroraIcon } from "./aurora/aurora-icon";
 import { usePublicAnnouncements } from "@/features/announcements/api/announcements";
@@ -17,9 +10,9 @@ import { errorMessage } from "@/lib/api/request";
 import { useBodyScrollLock } from "@/lib/hooks/use-body-scroll-lock";
 
 const tabs = [
-  { key: "notice", label: "公告通知", Icon: Megaphone },
-  { key: "commerce", label: "电商资讯", Icon: Newspaper },
-  { key: "related", label: "与我相关", Icon: AtSign },
+  { key: "notice", label: "公告通知", icon: "bell", empty: "暂无公告通知" },
+  { key: "commerce", label: "电商资讯", icon: "book", empty: "暂无电商资讯" },
+  { key: "related", label: "与我相关", icon: "user", empty: "暂无与你相关的内容" },
 ] as const;
 type AnnouncementTab = (typeof tabs)[number]["key"];
 
@@ -69,7 +62,7 @@ export function AnnouncementBanner() {
         <ChevronDown className="announcement-center__trigger-chevron" size={13} aria-hidden="true" />
       </button>
 
-      {open && (
+      {open && createPortal(
         <div
           className="announcement-center__overlay"
           role="presentation"
@@ -85,8 +78,8 @@ export function AnnouncementBanner() {
           >
             <header className="announcement-center__header">
               <div>
-                <span className="announcement-center__eyebrow">极光商绘</span>
                 <h1 id="announcement-center-title">公告中心</h1>
+                <p className="announcement-center__subtitle">平台公告、电商资讯和与你相关的消息</p>
               </div>
               <button
                 type="button"
@@ -94,12 +87,12 @@ export function AnnouncementBanner() {
                 onClick={() => setOpen(false)}
                 aria-label="关闭公告中心"
               >
-                <X size={19} aria-hidden="true" />
+                <AuroraIcon name="close" size={18} />
               </button>
             </header>
 
             <div className="announcement-center__tabs" role="tablist" aria-label="公告分类">
-              {tabs.map(({ key, label: tabLabel, Icon }) => (
+              {tabs.map(({ key, label: tabLabel }) => (
                 <button
                   key={key}
                   type="button"
@@ -108,8 +101,8 @@ export function AnnouncementBanner() {
                   className={`announcement-center__tab${activeTab === key ? " is-active" : ""}`}
                   onClick={() => setActiveTab(key)}
                 >
-                  <Icon size={15} aria-hidden="true" />
                   <span>{tabLabel}</span>
+                  {key === "notice" && items.length > 0 && <b className="announcement-center__count">{items.length}</b>}
                 </button>
               ))}
             </div>
@@ -121,8 +114,8 @@ export function AnnouncementBanner() {
                 items.map((item) => (
                   <article className="announcement-center__article" key={item.id}>
                     <div className="announcement-center__article-topline">
+                      {item.is_pinned && <span className="announcement-center__pinned">置顶</span>}
                       <time dateTime={item.published_at ?? undefined}>{formatPublishedAt(item.published_at)}</time>
-                      {item.is_pinned && <span className="announcement-center__pinned"><Pin size={12} />置顶</span>}
                     </div>
                     <h2>{item.title}</h2>
                     {item.summary && <p className="announcement-center__summary">{item.summary}</p>}
@@ -132,27 +125,24 @@ export function AnnouncementBanner() {
                     <div className="announcement-center__content">{item.content}</div>
                     {item.link_url && (
                       <a className="announcement-center__link" href={item.link_url} target="_blank" rel="noreferrer">
-                        查看相关页面
+                        查看详情<AuroraIcon name="right" size={16} />
                       </a>
                     )}
-                    <div className="announcement-center__meta" aria-label="公告信息">
-                      <span><Megaphone size={14} aria-hidden="true" />公告通知</span>
-                      <span className="announcement-center__meta-date"><CalendarDays size={14} aria-hidden="true" />{formatPublishedAt(item.published_at)}</span>
-                    </div>
                   </article>
                 ))
               ) : (
                 <div className="announcement-center__empty">
                   <span className="announcement-center__empty-icon" aria-hidden="true">
-                    {activeTab === "notice" ? <Megaphone size={22} /> : activeTab === "commerce" ? <Newspaper size={22} /> : <AtSign size={22} />}
+                    <AuroraIcon name={tabs.find(tab => tab.key === activeTab)!.icon} size={26} />
                   </span>
-                  <strong>{activeTab === "notice" ? "暂无公告通知" : activeTab === "commerce" ? "暂无电商资讯" : "暂无与你相关的内容"}</strong>
+                  <strong>{tabs.find(tab => tab.key === activeTab)!.empty}</strong>
                   <p>后续有新的内容时，会在这里展示。</p>
                 </div>
               )}
             </div>
           </section>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

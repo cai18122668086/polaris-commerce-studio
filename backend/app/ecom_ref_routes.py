@@ -246,7 +246,8 @@ def video_models() -> list[provider.VideoModel]:
     out = []
     for model in provider.enabled_video_models():
         spec = registry.for_upstream("video", model.id)
-        if spec is not None and spec.caps.first_frame:
+        # 「即将上线」的型号不能选
+        if spec is not None and spec.caps.first_frame and registry.is_available(spec):
             out.append(model)
     return out
 

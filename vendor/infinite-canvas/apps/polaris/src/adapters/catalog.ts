@@ -1,5 +1,5 @@
 /**
- * 模型清单来自生成底座 /catalog（合同 3），只取 enabled 的模型。
+ * 模型清单来自生成底座 /catalog（合同 3），只取 enabled 的模型；「即将上线」的排在同类后面，不会被当成默认。
  * 画布要求「渠道 → 分组 → 模型」三层结构，这里把整份清单包成一个固定渠道、一个固定分组；
  * 地址与密钥只是占位（真正的通道和密钥都在服务器），渠道不能在页面上修改。
  */
@@ -14,8 +14,11 @@ export type CatalogModel = {
     caps: { text_only: boolean; first_frame: boolean; last_frame: boolean; max_ref_images: number; max_ref_videos: number; max_ref_audios: number; audio_out: boolean; refs_with_frames?: boolean };
     seconds: number[]; aspects: string[]; resolutions: string[]; max_count?: number;
     credits: { base: number; per_second: number; per_item: number };
+    /** 上线状态：coming_soon = 列出来但不能选（灰掉写「即将上线」）；老后端没有这个字段 = 可用 */
+    availability?: "available" | "coming_soon"; availability_note?: string;
 };
 type CatalogResponse = { models: CatalogModel[] } | CatalogModel[];
+const comingSoon = (model: CatalogModel) => model.availability === "coming_soon";
 
 export const POLARIS_CHANNEL_ID = "polaris";
 export const POLARIS_GROUP_ID = "polaris";
@@ -26,6 +29,8 @@ let catalog: Promise<CatalogModel[]> | null = null;
 export function loadCatalog() {
     catalog ??= hostJson<CatalogResponse>(paths.catalog())
         .then((body) => (Array.isArray(body) ? body : body.models).filter((model) => model.enabled))
+        // 能用的在前：每类第一个就是默认模型，不能是「即将上线」的（sort 是稳定的，其余保持后端顺序）
+        .then((models) => [...models].sort((a, b) => Number(comingSoon(a)) - Number(comingSoon(b))))
         .then((models) => { setModelCaps(Object.fromEntries(models.map((model) => [model.id, toModelCaps(model)]))); return models; })
         .catch((error) => { catalog = null; throw error; });
     return catalog;
@@ -33,6 +38,13 @@ export function loadCatalog() {
 
 export async function catalogModel(id: string) {
     return (await loadCatalog()).find((model) => model.id === id);
+}
+
+/** 每类模型的默认（第一个能用的），值是画布里的「分组::模型 id」 */
+export async function fallbackModels(): Promise<Partial<Record<ModelCapability, string>>> {
+    const out: Partial<Record<ModelCapability, string>> = {};
+    for (const model of await loadCatalog()) if (!comingSoon(model)) out[model.kind] ??= `${POLARIS_GROUP_ID}::${model.id}`;
+    return out;
 }
 
 function channelsFrom(models: CatalogModel[]): ModelChannel[] {
@@ -63,6 +75,7 @@ function toModelCaps(model: CatalogModel): ModelCaps {
         maxRefImages: caps.max_ref_images, maxRefVideos: caps.max_ref_videos, maxRefAudios: caps.max_ref_audios,
         audioOut: caps.audio_out, seconds: model.seconds, aspects: model.aspects, resolutions: model.resolutions,
         refsWithFrames: caps.refs_with_frames ?? true,
+        comingSoon: comingSoon(model), comingSoonNote: model.availability_note || "",
     };
 }
 

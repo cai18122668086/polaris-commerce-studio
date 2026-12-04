@@ -7323,6 +7323,20 @@
             "title": "Aspects",
             "type": "array"
           },
+          "availability": {
+            "default": "available",
+            "enum": [
+              "available",
+              "coming_soon"
+            ],
+            "title": "Availability",
+            "type": "string"
+          },
+          "availability_note": {
+            "default": "",
+            "title": "Availability Note",
+            "type": "string"
+          },
           "caps": {
             "anyOf": [
               {

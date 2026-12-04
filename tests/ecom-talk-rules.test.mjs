@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   actionBlock, fitNotice, speakOnlyNote, TALK_TITLE_BARS, titleBarName, genderName, lineBlock, narrationName, QUOTE_NOTE, TALK_NARRATIONS, TALK_SILENT_NOTE, TALK_SILENT_SECONDS, talkSilent, pickFeature, quoteDetail, quoteLabel, rewriteBlock, scriptNotes, talkBusy, talkCopy, talkFailure, talkGroups, talkLength, talkMissing, TALK_GENDERS,
+  AI_CONTENT_NOTE, ctaName, lipNote, personFrom, personLabel, personNote, talkLengthLabel,
   redoConfirm, cardStatus, QUEUED_LABEL, QUEUED_NOTE, talkClipMuted, talkSecondsLabel, talkShotNote, talkShotQueue, talkShotStatus, talkSteps, talkView, talkWait, voiceName, MINUTE, ecomVoices, voiceCloneEntry, VOICE_LIBRARY_PATH,
 } from "../features/ecom-video/rules.ts";
 
@@ -233,7 +234,12 @@ test("口播带货：同一个创作框，只多一个出镜人物（女 / 男�
   assert.equal(koubo.genderLabel, "出镜人物");
   // 不加多余的选项：没有「配音：加 / 不加」
   assert.equal(koubo.narration, false);
-  assert.match(koubo.note, /虚构/);
+  // 虚构不虚构按有没有上传 / 选形象来说，不写死在说明里
+  assert.doesNotMatch(koubo.note, /虚构|25 秒/);
+  assert.deepEqual(koubo.refs, { product: "商品图", person: "出镜人物", scene: "场景" });
+  assert.equal(koubo.library, true);
+  assert.equal(koubo.aiNotice, true);
+  assert.equal(talkCopy("handheld").library, undefined);
   assert.equal(talkCopy("wear").genderLabel, "模特");
   assert.equal(talkMissing({ images: 0, name: "保温杯", points: "轻", feature: "koubo" }), "先上传商品图");
   assert.equal(talkMissing({ images: 1, name: "保温杯", points: "轻", feature: "koubo" }), "");
@@ -421,4 +427,32 @@ test("排在后面还没轮到的项目：项目页、镜头、步骤条、历�
   assert.notEqual(talkWait(going.produce, 0), QUEUED_NOTE);
   assert.equal(talkSteps(going).find(step => step.key === "voice").value, "配音中");
   assert.equal(cardStatus({ status: "generating", queued: false, final_status: "idle", plan_status: "planned", clips_ready: 0, shot_count: 4, mode: "talk" }).label, "生成中");
+});
+
+test("口播带货：时长带镜头数，出镜人物、下单引导、口型精修、AI 生成标注", () => {
+  const koubo = talkCopy("koubo");
+  const feature = { about_seconds: true };
+  assert.equal(talkLengthLabel(feature, 35, koubo.shotsBySeconds), "约 35 秒 · 7 镜");
+  assert.equal(talkLengthLabel(feature, 25, koubo.shotsBySeconds), "约 25 秒 · 4 镜");
+  assert.equal(talkLengthLabel({}, 30), talkSecondsLabel({}, 30));
+
+  const fiction = { kind: "fiction" };
+  const persona = { kind: "persona", id: "p1", name: "小林", voice: "v1" };
+  assert.equal(personLabel(fiction, "male", false), "虚构 · 男");
+  assert.equal(personLabel(persona, "female", false), "小林");
+  assert.equal(personLabel(persona, "female", true), "上传的照片");
+  assert.equal(personFrom(persona, false), "persona:p1");
+  assert.equal(personFrom(persona, true), "");
+  assert.equal(personFrom(fiction, false), "");
+  assert.match(personNote(persona), /固定形象「小林」/);
+  assert.equal(personNote(fiction), "");
+
+  assert.equal(ctaName("off"), "不带");
+  assert.equal(ctaName("on"), "带");
+  assert.match(lipNote({ credits: 120, shots: 4, minutes: 3 }), /4 个人物镜头，多 120 积分，多等约 3 分钟/);
+  assert.match(lipNote(null), /按实际精修的镜头另算积分/);
+  assert.equal(AI_CONTENT_NOTE, "发布时按平台规则标注 AI 生成内容");
+  const quote = { credits: 300, parts: { voice: 10, images: 70, videos: 100, lip: 120 } };
+  assert.match(quoteDetail(quote), /口型精修 120/);
+  assert.doesNotMatch(quoteDetail({ ...quote, parts: { ...quote.parts, lip: 0 } }), /口型精修/);
 });

@@ -2658,6 +2658,12 @@
       },
       "Body_create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post": {
         "properties": {
+          "cta": {
+            "default": "",
+            "maxLength": 8,
+            "title": "Cta",
+            "type": "string"
+          },
           "feature": {
             "default": "handheld",
             "maxLength": 24,
@@ -2679,6 +2685,12 @@
             "title": "Images",
             "type": "array"
           },
+          "lip": {
+            "default": "",
+            "maxLength": 8,
+            "title": "Lip",
+            "type": "string"
+          },
           "name": {
             "maxLength": 80,
             "title": "Name",
@@ -2688,6 +2700,12 @@
             "default": "",
             "maxLength": 8,
             "title": "Narration",
+            "type": "string"
+          },
+          "person_from": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Person From",
             "type": "string"
           },
           "points": {
@@ -6805,6 +6823,74 @@
         "title": "EcomTalkLineUpdate",
         "type": "object"
       },
+      "EcomTalkLipQuote": {
+        "additionalProperties": false,
+        "properties": {
+          "credits": {
+            "title": "Credits",
+            "type": "integer"
+          },
+          "minutes": {
+            "title": "Minutes",
+            "type": "integer"
+          },
+          "shots": {
+            "title": "Shots",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "credits",
+          "shots",
+          "minutes"
+        ],
+        "title": "EcomTalkLipQuote",
+        "type": "object"
+      },
+      "EcomTalkPersonSource": {
+        "additionalProperties": false,
+        "properties": {
+          "cover_url": {
+            "title": "Cover Url",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "avatar",
+              "persona"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "voice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voice"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "cover_url"
+        ],
+        "title": "EcomTalkPersonSource",
+        "type": "object"
+      },
       "EcomTalkProduce": {
         "additionalProperties": false,
         "properties": {
@@ -6901,6 +6987,16 @@
             "title": "Credits",
             "type": "integer"
           },
+          "lip": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EcomTalkLipQuote"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "parts": {
             "$ref": "#/components/schemas/EcomTalkQuoteParts"
           }
@@ -6917,6 +7013,11 @@
         "properties": {
           "images": {
             "title": "Images",
+            "type": "integer"
+          },
+          "lip": {
+            "default": 0,
+            "title": "Lip",
             "type": "integer"
           },
           "videos": {
@@ -7119,6 +7220,17 @@
       "EcomTalkSettingsUpdate": {
         "additionalProperties": false,
         "properties": {
+          "lip_refine": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lip Refine"
+          },
           "subtitles": {
             "anyOf": [
               {
@@ -32246,9 +32358,61 @@
         ]
       }
     },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/talk/person-sources": {
+      "get": {
+        "description": "创建页「出镜人物」能从形象库选的：我的形象、固定形象（公共数字人不列）。",
+        "operationId": "person_sources_api_v1_ecom_video_workspaces__workspace_id__talk_person_sources_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EcomTalkPersonSource"
+                  },
+                  "title": "Response Person Sources Api V1 Ecom Video Workspaces  Workspace Id  Talk Person Sources Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Person Sources",
+        "tags": [
+          "ecom-video"
+        ]
+      }
+    },
     "/api/v1/ecom-video/workspaces/{workspace_id}/talk/projects": {
       "post": {
-        "description": "建项目并开始写口播稿（不扣积分）。``feature`` 决定用哪套规则；``gender``\n（模特的性别，默认女）和 ``narration``（``on`` 加配音，默认；``off`` 不加）\n只有穿搭上身用，别的功能忽略它们；``title``（``on`` 加顶部标题条，默认；``off``\n不加）只有桌拍带货用。手持讲解已合进桌拍带货（catalog 里标 legacy，左栏不再出现），\n接口仍收 ``handheld``、不传 ``feature`` 也按它，留给旧客户端和旧测试。\n\n``roles``（只有登记了参考图规则的功能收；见 ``ecom_talk_refs``）：逗号分隔，\n和 ``images`` 一一对应，``product`` 商品图；穿搭上身另收 ``person`` 人物（模特）照\n、``scene`` 场景照，桌拍带货另收 ``package`` 包装照（各最多 1 张）。不传 = 全是\n商品图（和原来一样）。",
+        "description": "建项目并开始写口播稿（不扣积分）。``feature`` 决定用哪套规则；``gender``\n（模特的性别，默认女）和 ``narration``（``on`` 加配音，默认；``off`` 不加）\n只有穿搭上身用，别的功能忽略它们；``title``（``on`` 加顶部标题条，默认；``off``\n不加）只有桌拍带货用。手持讲解已合进桌拍带货（catalog 里标 legacy，左栏不再出现），\n接口仍收 ``handheld``、不传 ``feature`` 也按它，留给旧客户端和旧测试。\n\n``roles``（只有登记了参考图规则的功能收；见 ``ecom_talk_refs``）：逗号分隔，\n和 ``images`` 一一对应，``product`` 商品图；穿搭上身另收 ``person`` 人物（模特）照\n、``scene`` 场景照，桌拍带货另收 ``package`` 包装照（各最多 1 张）。不传 = 全是\n商品图（和原来一样）。口播带货收人物照、场景照。\n\n口播带货另收：``cta``（``on`` 带下单引导，默认不带）、``lip``（``on`` 打开口型\n精修，默认关）、``person_from``（出镜人物从形象库选：``avatar:<我的形象 id>`` 或\n``persona:<固定形象 id>``，封面照存成人物照；和上传的人物照只能二选一）。",
         "operationId": "create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post",
         "parameters": [
           {

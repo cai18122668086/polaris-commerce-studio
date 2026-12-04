@@ -106,6 +106,20 @@ class FeatureRules:
         ]
         | None
     ) = None
+    # ---- 「口型精修」（可选，用户开了才做；现在只有口播带货登记） ----
+    # 合成前把人物镜头的片段交给视频数字人按配音重画嘴部：(设置, 项目目录, 稿子,
+    # 各镜片段) → (每镜换用的片段或 None, 这次新做成几镜)
+    refine: (
+        Callable[
+            [Settings, Path, dict[str, Any], list[Path]],
+            tuple[list[Path | None], int],
+        ]
+        | None
+    ) = None
+    # 开精修多花多少：(稿子, 只算这几镜或 None=全部) → {"credits", "shots", "minutes"}
+    refine_quote: (
+        Callable[[dict[str, Any], list[int] | None], dict[str, int]] | None
+    ) = None
     # 自己的话术组合（桌拍：按 desk_scripts.json 的品类组权重抽）：
     # (话术库, 品类, 商品, 最近几条稿子, seed, 这一轮被否掉的组合) → 组合；
     # 和 (话术库, 组合, 最近几条稿子) → (【这一条的写法】, 引用的样本原句)。
@@ -224,7 +238,7 @@ KOUBO = FeatureRules(
     identify=lambda settings, library, product, images: scripts.identify(
         settings, library, product, images
     ),
-    known=_handheld_known,
+    known=koubo.known,
     pick_scene=koubo.pick_scene,
     general_combo=lambda _library: False,
     guides=lambda: scripts.GUIDES,
@@ -233,7 +247,7 @@ KOUBO = FeatureRules(
     user_text=koubo.user_text,
     problems=koubo.script_problems,
     extras=koubo.extras,
-    product_extras=lambda _script: {},
+    product_extras=koubo.product_extras,
     frame_prompt=koubo.frame_prompt,
     beat_prompt=koubo.beat_prompt,
     follow=lambda: koubo.FOLLOW,
@@ -248,6 +262,13 @@ KOUBO = FeatureRules(
         settings, directory, script, clips, voice
     ),
     shot_note=koubo.shot_note,
+    # 用户的人物照（或从「我的形象」「固定形象」里选的）、场景照（ecom_talk_refs）
+    look=lambda settings, found, refs: refs_kit.look(settings, found, refs),
+    frame_refs=koubo.frame_refs,
+    refine=lambda settings, directory, script, clips: koubo.refine(
+        settings, directory, script, clips
+    ),
+    refine_quote=koubo.lip_quote,
     ruler_rate=koubo.RULER_RATE,
     seconds=koubo.SECONDS,
     about=True,

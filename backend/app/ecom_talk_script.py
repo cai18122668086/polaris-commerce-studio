@@ -32,6 +32,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from . import ecom_library as library_data
+from . import ecom_talk_lines as lines_kit
 from . import ecom_video_provider as provider
 from . import gen_project_billing as project_billing
 from .config import Settings
@@ -1078,6 +1079,8 @@ def _assemble(
                     "text": str(line.get("text") or "").strip(),
                     "action": _trim(line.get("action")),
                     "tag": str(line.get("tag") or ""),
+                    # 共用的逐句字段（point / shows / op；有才带）
+                    **lines_kit.line_fields(line, shot),
                 }
             )
         shots.append(
@@ -1088,6 +1091,8 @@ def _assemble(
                 "where": "使用场景" if shot.get("where") == "使用场景" else "主场景",
                 "view": _trim(shot.get("view")),
                 "lines": indexes,
+                # 共用的逐镜字段（state / stage / op / role；有才带）
+                **lines_kit.shot_fields(shot),
             }
         )
     use_key = str(raw.get("use_scene_key") or "")

@@ -674,3 +674,8 @@ def test_suggested_ops_keep_generic_to_three_and_neighbours_apart():
         ]
     }
     assert desk.admit(only, POINTS)["mode"] == desk.SHORT
+
+
+def test_admission_prompt_steers_to_usage_ops():
+    text = desk.IDENTIFY_SYSTEM.format(table=desk._table())
+    assert "result（只拍用完的结果）每件商品随时都能用，这里不要选它" in text

@@ -4,13 +4,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ImagePlus, X } from "lucide-react";
 import type { EcomVideoApi } from "@/features/ecom-video/api";
 import { acceptImages } from "@/features/ecom-video/rules";
-import { applyGuesses, countRole, REF_ROLES, settleGuesses, type RefLabels, type RefPick, type RefRole } from "@/features/ecom-video/refs";
+import { applyGuesses, countRole, REF_ROLES, refRoles, settleGuesses, type RefLabels, type RefPick, type RefRole } from "@/features/ecom-video/refs";
 import styles from "./ecom-video.module.css";
 import own from "./ref-slots.module.css";
 
-/** 创建页的参考图状态：商品图 + 可选的人物照、场景照（各功能共用，见 features/ecom-video/refs.ts）。
-    放进商品位置的图会自动判断一次是商品、人物还是场景（不扣费），结果显示在图下面，用户可以改。 */
-export function useRefPicks(api: Pick<EcomVideoApi, "talkImageRoles">, maxImages: number) {
+/** 创建页的参考图状态：商品图 + 可选的人物照、场景照或包装照（各功能共用，见 features/ecom-video/refs.ts）。
+    放进商品位置的图会自动判断一次是商品、人物还是场景（不扣费），结果显示在图下面，用户可以改；
+    判断出来的位置这个功能不收（roles 里没有）时按商品图。 */
+export function useRefPicks(api: Pick<EcomVideoApi, "talkImageRoles">, maxImages: number, roles: readonly RefRole[] = REF_ROLES) {
   const [picks, setPicks] = useState<RefPick[]>([]);
   const [fileNote, setFileNote] = useState("");
   const serial = useRef(0);
@@ -27,7 +28,7 @@ export function useRefPicks(api: Pick<EcomVideoApi, "talkImageRoles">, maxImages
     if (slot !== "product") return;
     const keys = fresh.map(pick => pick.key);
     api.talkImageRoles(taken)
-      .then(roles => setPicks(current => applyGuesses(current, keys, roles)))
+      .then(guessed => setPicks(current => applyGuesses(current, keys, guessed, roles)))
       .catch(() => setPicks(current => settleGuesses(current, keys)));
   };
   const setRole = (key: string, role: RefRole) => setPicks(current => current.map(pick => pick.key === key ? { ...pick, role, how: "user" } : pick));
@@ -43,7 +44,7 @@ function useUrls(picks: RefPick[]) {
   return urls;
 }
 
-/** 三个位置：商品图（必填，可多张）、人物（可选）、场景（可选）。每张图下面可以改它是什么。 */
+/** 各个位置：商品图（必填，可多张），加上这个功能收的人物、场景或包装（可选，各一张）。每张图下面可以改它是什么。 */
 export function RefSlots({ state, labels, maxImages }: { state: RefPicksState; labels: RefLabels; maxImages: number }) {
   const urls = useUrls(state.picks);
   const group = (role: RefRole) => {
@@ -53,13 +54,13 @@ export function RefSlots({ state, labels, maxImages }: { state: RefPicksState; l
       <span className={own.label}>{labels[role]}{role === "product" ? <small>必填</small> : <small>可选</small>}</span>
       <div className={own.row}>
         {items.map(pick => <figure key={pick.key} className={styles.slot} data-pending={pick.how === "pending" || undefined}>
-          <img src={urls.get(pick.key)} alt={labels[pick.role]} />
+          <img src={urls.get(pick.key)} alt={labels[pick.role] ?? labels.product} />
           <select className={own.role} value={pick.role} disabled={pick.how === "pending"} aria-label="这张图是"
             title={pick.how === "pending" ? "正在识别" : pick.how === "auto" ? "自动识别的，不对可以改" : undefined}
             onChange={event => state.setRole(pick.key, event.target.value as RefRole)}>
-            {REF_ROLES.map(item => <option key={item} value={item}>{pick.how === "pending" ? "识别中" : labels[item]}</option>)}
+            {refRoles(labels).map(item => <option key={item} value={item}>{pick.how === "pending" ? "识别中" : labels[item]}</option>)}
           </select>
-          <button type="button" aria-label={`移除这张${labels[pick.role]}`} onClick={() => state.remove(pick.key)}><X size={11} /></button>
+          <button type="button" aria-label={`移除这张${labels[pick.role] ?? labels.product}`} onClick={() => state.remove(pick.key)}><X size={11} /></button>
         </figure>)}
         {items.length < limit && <label className={`${styles.slot} ${styles.slotAdd}`}>
           <ImagePlus size={18} /><span>{labels[role]}</span><small>{role === "product" ? `${items.length}/${maxImages}` : "选填"}</small>
@@ -69,6 +70,6 @@ export function RefSlots({ state, labels, maxImages }: { state: RefPicksState; l
       </div>
     </div>;
   };
-  return <div className={own.groups}>{(["product", "person", "scene"] as const).map(group)}</div>;
+  return <div className={own.groups}>{refRoles(labels).map(group)}</div>;
 }
 

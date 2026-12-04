@@ -8,23 +8,23 @@ import { ecomVideoApi, type EcomCatalog, type EcomProject, type EcomSummary } fr
 import { pickFeature } from "@/features/ecom-video/rules";
 import { CreateBox } from "./create-box";
 import { ProjectView } from "./project-view";
-import { CANVAS_ITEM, FREE_FEATURE, HANDHELD_FEATURE, SOON_FEATURES } from "./sections";
+import { CANVAS_ITEM, currentFeature, DESK_FEATURE, FREE_FEATURE, SOON_FEATURES } from "./sections";
 import { FunctionRail, HistoryPanel } from "./side-panels";
 import { TalkCreate } from "./talk-create";
 import { TalkView } from "./talk-view";
 import styles from "./ecom-video.module.css";
 
-/** 地址栏：?f=功能（handheld 手持讲解、free 自由创作；不写时默认手持讲解），?p=项目 id。 */
+/** 地址栏：?f=功能（desk 桌拍带货、free 自由创作；不写时默认桌拍带货；旧的 handheld / demo / unbox 也打开桌拍带货），?p=项目 id。 */
 function readLocation() {
   const query = new URLSearchParams(window.location.search);
-  return { feature: query.get("f") || HANDHELD_FEATURE, projectId: query.get("p") };
+  return { feature: currentFeature(query.get("f") || DESK_FEATURE), projectId: query.get("p") };
 }
 
-/** 项目是从哪个功能做出来的：返回创作框时回到那一项（旧的场景项目回到默认功能）。 */
+/** 项目是从哪个功能做出来的：返回创作框时回到那一项（旧的手持讲解项目、场景项目回到桌拍带货）。 */
 function featureOf(project: EcomProject) {
   if (project.mode === "single") return FREE_FEATURE;
-  if (project.mode === "talk") return project.feature || HANDHELD_FEATURE;
-  return HANDHELD_FEATURE;
+  if (project.mode === "talk") return currentFeature(project.feature || DESK_FEATURE);
+  return DESK_FEATURE;
 }
 
 export function EcomVideoStudio({ workspaceId }: { workspaceId: string }) {
@@ -78,9 +78,9 @@ export function EcomVideoStudio({ workspaceId }: { workspaceId: string }) {
   // 左栏：自由创作一直在；电商视频的功能认 catalog.features；「即将上线」的照常显示（不可点）
   const features = catalog?.features ?? [];
   const available = (id: string) => id === FREE_FEATURE || SOON_FEATURES.includes(id) || features.some(item => item.id === id && item.enabled);
-  // 地址栏要的功能没开（或是已收掉的旧场景）时回到手持讲解，手持讲解也没开时回到自由创作
+  // 地址栏要的功能没开（或是已收掉的旧场景）时回到桌拍带货，桌拍带货也没开时回到自由创作
   const currentId = pickFeature(SOON_FEATURES.includes(feature) ? null : feature, features);
-  const talkFeature = features.find(item => item.id === currentId && item.enabled);
+  const talkFeature = features.find(item => item.id === currentId && item.enabled && !item.legacy);
   const generating = items.filter(item => item.status === "generating" || item.status === "planning").length;
 
   return <main className={`${styles.page} ${styles.app}`}>

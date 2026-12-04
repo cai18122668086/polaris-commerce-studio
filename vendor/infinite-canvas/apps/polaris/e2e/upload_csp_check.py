@@ -78,8 +78,17 @@ def main():
             errors.clear()
             log("模板", title)
             page.goto(a.base + "/ecom-video/canvas", wait_until="networkidle", timeout=90000)
-            page.locator(f"text={title}").last.click()
-            page.get_by_text("使用此模板").click(timeout=15000)
+            # 列表加载完再点；确认弹出的是这个模板再「使用」（列表还在排版时偶尔会点到别的卡片）
+            page.wait_for_timeout(1000)
+            for _ in range(3):
+                page.locator(f"text={title}").last.click()
+                dialog = page.get_by_role("dialog")
+                try:
+                    dialog.get_by_text(title).first.wait_for(timeout=5000)
+                    break
+                except Exception:
+                    page.keyboard.press("Escape"); page.wait_for_timeout(800)
+            page.get_by_role("dialog").get_by_text("使用此模板").click(timeout=15000)
             frame = None
             for _ in range(60):
                 frame = next((f for f in page.frames if "/canvas-studio/" in f.url), None)

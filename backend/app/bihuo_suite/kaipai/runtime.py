@@ -2,17 +2,21 @@
 
 import hashlib
 import json
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from .fonts import resolve
 from .render import RECIPES, render, validate_plan
 
 
-def key(row):
+def key(row: dict[str, Any]) -> tuple[str | None, str | None]:
     return row.get("first_token_id"), row.get("last_token_id")
 
 
-def word_times(tokens, first, last, start, end):
+def word_times(
+    tokens: list[dict[str, Any]], first: int, last: int, start: float, end: float
+) -> list[dict[str, Any]]:
     return [
         {
             "text": token["text"],
@@ -23,7 +27,9 @@ def word_times(tokens, first, last, start, end):
     ]
 
 
-def relay_captions(cues, intro_end):
+def relay_captions(
+    cues: list[dict[str, Any]], intro_end: float
+) -> list[dict[str, Any]]:
     index = 0
     output = []
     while index < len(cues):
@@ -54,15 +60,15 @@ def relay_captions(cues, intro_end):
 
 
 def compile_request(
-    style,
-    resolved,
+    style: int,
+    resolved: dict[str, Any],
     *,
-    source_path,
-    fonts,
-    creative_options,
-    ffmpeg="ffmpeg",
-    size=(1080, 1920),
-):
+    source_path: str | Path,
+    fonts: dict[str, str],
+    creative_options: dict[str, Any],
+    ffmpeg: str = "ffmpeg",
+    size: Sequence[int] = (1080, 1920),
+) -> dict[str, Any]:
     if tuple(size) != (1080, 1920) or not Path(source_path).is_file():
         raise ValueError("The portrait templates require a prepared 1080 × 1920 source")
     if resolved.get("materials"):
@@ -84,17 +90,16 @@ def compile_request(
         if end > duration:
             end = min(end, duration)
         first, last = key(row)
-        cue = {"text": row["text"], "start": start, "end": end}
+        cue: dict[str, Any] = {"text": row["text"], "start": start, "end": end}
         chapter = next(
             (entry for entry in reversed(chapters) if entry["time"] <= start + 0.02),
             None,
         )
         if chapter:
             cue["chapter"] = chapter["text"]
-        if positions.get(first) is not None and positions.get(last) is not None:
-            cue["reveal"] = word_times(
-                tokens, positions[first], positions[last], start, end
-            )
+        start_index, end_index = positions.get(first), positions.get(last)
+        if start_index is not None and end_index is not None:
+            cue["reveal"] = word_times(tokens, start_index, end_index, start, end)
         priority = next(
             (
                 part["text"]
@@ -160,7 +165,7 @@ def compile_request(
     }
 
 
-def render_mp4(config, output_dir):
+def render_mp4(config: dict[str, Any], output_dir: str | Path) -> Path:
     if config["schema"] != "tengli.kaipai-portrait/1" or config["fonts"] != resolve(
         config["style"]
     ):

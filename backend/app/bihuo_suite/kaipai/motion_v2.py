@@ -1,8 +1,13 @@
 """Source-calibrated typography and phase rules for the eight candidate styles."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
 
 from PIL import Image, ImageDraw
+
+if TYPE_CHECKING:
+    from .render import Layers
 
 WHITE = "#fffdf4"
 BLACK = "#1d1615"
@@ -23,19 +28,19 @@ class Tone:
     solid_outline: bool = False
 
 
-def clamp(x):
+def clamp(x: float) -> float:
     return min(1, max(0, x))
 
 
-def out(x):
+def out(x: float) -> float:
     return 1 - (1 - clamp(x)) ** 3
 
 
-def mix(a, b, t):
+def mix(a: float, b: float, t: float) -> float:
     return a + (b - a) * clamp(t)
 
 
-def keys(time, points):
+def keys(time: float, points: Sequence[tuple[float, float]]) -> float:
     if time <= points[0][0]:
         return points[0][1]
     for (a, x), (b, y) in zip(points, points[1:], strict=False):
@@ -54,12 +59,18 @@ SPOT = Tone("#fffef4", "#211e1a", 1.5, 2.2, 0.42, 0.70)
 SPLIT = Tone("#fffdf0", "#232624", 1.12, 3.2, 0.80, 0.50, "#181613e7")
 
 
-def timing(cue, clock):
+def timing(cue: dict[str, Any], clock: float) -> tuple[float, float]:
     life = clock - cue["start"]
     return life, cue["end"] - cue["start"]
 
 
-def stroke(img, paint, points, fill, width=2):
+def stroke(
+    img: Image.Image,
+    paint: "Layers",
+    points: Sequence[tuple[float, float]],
+    fill: str | tuple[int, int, int, int],
+    width: float = 2,
+) -> None:
     ImageDraw.Draw(img).line(
         [(round(x * paint.w), round(y * paint.h)) for x, y in points],
         fill=fill,
@@ -68,7 +79,9 @@ def stroke(img, paint, points, fill, width=2):
     )
 
 
-def burst(img, paint, x, y, scale, opacity):
+def burst(
+    img: Image.Image, paint: "Layers", x: float, y: float, scale: float, opacity: float
+) -> None:
     if opacity < 0.25:
         return
     geometry = (
@@ -93,7 +106,9 @@ def burst(img, paint, x, y, scale, opacity):
         stroke(img, paint, points, "#e88524", 2)
 
 
-def label_marker(img, paint, text, x, y):
+def label_marker(
+    img: Image.Image, paint: "Layers", text: str, x: float, y: float
+) -> None:
     paint.badge(
         img,
         text,
@@ -123,7 +138,14 @@ def label_marker(img, paint, text, x, y):
         )
 
 
-def title(img, paint, style, plan, cue, clock):
+def title(
+    img: Image.Image,
+    paint: "Layers",
+    style: int,
+    plan: dict[str, Any],
+    cue: dict[str, Any],
+    clock: float,
+) -> None:
     heading = plan.get("title", [])
     top = heading[0] if heading else ""
     bottom = heading[1] if len(heading) > 1 else ""
@@ -452,7 +474,9 @@ def title(img, paint, style, plan, cue, clock):
             )
 
 
-def bilingual(img, paint, style, cue, clock):
+def bilingual(
+    img: Image.Image, paint: "Layers", style: int, cue: dict[str, Any], clock: float
+) -> None:
     life, length = timing(cue, clock)
     text = cue.get("first", cue["text"])
     second = cue.get("second", "")
@@ -550,7 +574,14 @@ def bilingual(img, paint, style, cue, clock):
     )
 
 
-def caption(img, paint, style, cue, clock, visual):
+def caption(
+    img: Image.Image,
+    paint: "Layers",
+    style: int,
+    cue: dict[str, Any],
+    clock: float,
+    visual: str,
+) -> None:
     if not cue or cue.get("hideCaption"):
         return
     life, duration = timing(cue, clock)
@@ -721,7 +752,7 @@ def caption(img, paint, style, cue, clock, visual):
         else:
             ink = INDUSTRIAL
         steps = cue.get("reveal")
-        visible = (
+        revealed_characters = (
             None
             if not steps
             else sum(len(w["text"]) for w in steps if clock >= w["start"])
@@ -735,7 +766,7 @@ def caption(img, paint, style, cue, clock, visual):
             anchor,
             0.670 if visual != "grid" else 0.661,
             align=align,
-            visible=visible,
+            visible=revealed_characters,
             max_width=0.85,
         )
         if second and second_life >= 0:
@@ -872,7 +903,7 @@ def caption(img, paint, style, cue, clock, visual):
             )
 
 
-def scene(style, cue, clock):
+def scene(style: int, cue: dict[str, Any], clock: float) -> str:
     if not cue:
         return "full"
     if "visual" in cue:

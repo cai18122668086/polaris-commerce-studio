@@ -465,7 +465,7 @@ const TALK_COPY: Record<string, TalkCopy> = {
     narration: false,
     refs: { product: "商品图", person: "出镜人物", scene: "场景" },
     library: true,
-    shotsBySeconds: { 35: 7, 25: 4 },
+    shotsBySeconds: { 35: 7, 18: 4 },
     aiNotice: true,
   },
 };
@@ -752,7 +752,7 @@ export const QUOTE_NOTE = "按实际用量结算，多扣的会退回";
    口播带货（真人出镜）：出镜人物来源、下单引导、口型精修（AI 生成标注见上面的 AI_CONTENT_NOTE）
    ====================================================================== */
 
-/** 创建页「时长」：带上镜头数（口播带货 35 秒 7 镜、25 秒 4 镜）。 */
+/** 创建页「时长」：带上镜头数（口播带货 35 秒 7 镜、约 18 秒 4 镜）。 */
 export const talkLengthLabel = (feature: { about_seconds?: boolean }, seconds: number, shots?: Record<number, number>) =>
   talkSecondsLabel(feature, seconds) + (shots?.[seconds] ? ` · ${shots[seconds]} 镜` : "");
 

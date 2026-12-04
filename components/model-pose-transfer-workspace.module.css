@@ -1039,6 +1039,7 @@
 @media (max-width: 620px){:global(.theme-aurora) .stickyBar{box-shadow:0 -6px 24px rgb(15 25 40 / 0.031)}}
 /* aurora:end */
 
+/* aurora-hand:start — 墨夜极光手调（app 层写不到的模块内样式），各主题生成器都不读、不改，原样保留 */
 /* aurora 手调（2026-12-04 工作台两栏）：卡片变成面板分段，上传区紧凑，姿势库三列 */
 :global(html.theme-aurora) :global(.aurora-tool-page) .safetyBadge, :global(html.theme-aurora) :global(.aurora-tool-page) .stepBar { display: none; }
 :global(html.theme-aurora) :global(.aurora-ws-panel) .panel { margin: 0; padding: 20px 20px 22px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
@@ -1079,3 +1080,4 @@
 :global(html.theme-aurora) :global(.aurora-ws-stage) .previewPanel { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 :global(html.theme-aurora) :global(.aurora-ws-stage) .posePreview > img { max-height: 560px; border-radius: 16px; background: #f4f5f7; }
 :global(html.theme-aurora) :global(.aurora-ws-stage) .panel { padding: 0; border: 0; background: transparent; box-shadow: none; }
+/* aurora-hand:end */

@@ -1342,6 +1342,7 @@
 @media (max-width: 760px){:global(.theme-aurora) .stickyBar{box-shadow:0 -6px 24px rgb(15 25 40 / 0.031)}}
 /* aurora:end */
 
+/* aurora-hand:start — 墨夜极光手调（app 层写不到的模块内样式），各主题生成器都不读、不改，原样保留 */
 /* aurora 手调（2026-12-04 工作台两栏）：放进 .aurora-ws-panel 后，卡片变成面板里的分段，上传区改紧凑 */
 :global(html.theme-aurora) :global(.aurora-ws-panel) .card { margin: 0; padding: 20px 20px 22px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 :global(html.theme-aurora) :global(.aurora-ws-panel) .card + .card { border-top: 1px solid #eceef2; }
@@ -1377,3 +1378,4 @@
 :global(html.theme-aurora) :global(.aurora-tool-page) .safetyBadge { display: none; }
 :global(html.theme-aurora) :global(.aurora-ws-panel) .card .instructionField textarea:focus { outline: 2px solid #14161c; outline-offset: 0; }
 :global(html.theme-aurora) .stickyBar:global(.aurora-ws-submit) .stickyActions > button.primaryAction, :global(html.theme-aurora) .stickyBar:global(.aurora-ws-submit) .stickyActions > button.secondaryAction { justify-self: stretch; width: 100%; max-width: none; }
+/* aurora-hand:end */

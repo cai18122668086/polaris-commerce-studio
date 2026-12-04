@@ -10,7 +10,9 @@ import { applyAssetEdits, assetLibraryEditsSchema, assetLibraryKey } from "@infi
 import { serializeCanvasDocument, serializeStandaloneWork, serializeStorageData, storedChatSyncRecord, storedWorkSyncRecord, StorageError } from "@infinite-canvas/shared/storage-data";
 import { appDatabase } from "@workbench/utils/indexed-db";
 import { reportStorageError } from "@workbench/services/storage/status";
+import { COMING_SOON, modelDisplayName, noteSwap, swapComingSoon } from "@workbench/lib/canvas/model-caps";
 import { HostApiError, hostFetch, paths, readApiError } from "../host";
+import { fallbackModels } from "./catalog";
 
 /** 后端返回的一条记录 */
 type CanvasRecord = { key: string; value: unknown; digest: string; updated_at: string; deleted_at: string | null };
@@ -204,6 +206,42 @@ function recordCollection(name: string, serialize: (key: string, value: unknown)
     return collection;
 }
 
+/* ---------- 即将上线的模型 ---------- */
+
+/**
+ * 读出来的画布里，节点选的模型现在「即将上线」：换成同类的默认模型，并按画布记下一句提示
+ * （用户打开这个画布时由外壳提示，见 layout.tsx；只是列出全部画布时不提示）。
+ * 只改读出来的这一份，节点下次保存时写回；目录读不到时原样返回（提交时后端照样会拒绝）。
+ */
+async function withOpenModels<T>(value: T): Promise<T> {
+    const document = value as CanvasDocument | null;
+    if (!document || !Array.isArray(document.nodes)) return value;
+    let fallback: Awaited<ReturnType<typeof fallbackModels>>;
+    try { fallback = await fallbackModels(); } catch { return value; }
+    const { nodes, swapped } = swapComingSoon(document.nodes, fallback);
+    if (!swapped.length) return value;
+    const targets = [...new Set(nodes.filter((node, index) => node !== document.nodes[index]).map((node) => modelDisplayName(node.metadata?.model ?? "")))];
+    const notice = `${swapped.join("、")} ${COMING_SOON}，暂不可用；画布里用到它的节点已换成 ${targets.join("、")}。`;
+    noteSwap(document.id, notice);
+    return { ...document, nodes } as T;
+}
+
+function projectCollection(collection: ReturnType<typeof recordCollection>): typeof collection {
+    return {
+        ...collection,
+        async getItem<T>(key: string) { return withOpenModels(await collection.getItem<T>(key)); },
+        async iterate<T, R>(iterator: (value: T, key: string, index: number) => R) {
+            const documents: [T, string][] = [];
+            await collection.iterate<T, void>((value, key) => { documents.push([value, key]); });
+            let index = 0;
+            for (const [value, key] of documents) {
+                const returned = iterator(await withOpenModels(value), key, ++index);
+                if (returned !== undefined) return returned;
+            }
+        },
+    };
+}
+
 /** 关闭的功能（插件、作品包导入）的存储：只在内存里，刷新即清空 */
 function memoryCollection(): StorageCollection {
     const items = new Map<string, unknown>();
@@ -220,7 +258,7 @@ function memoryCollection(): StorageCollection {
 }
 
 export function createPolarisStorage(): StorageAdapter {
-    const projects = recordCollection("projects", (_key, value) => serializeCanvasDocument(value as CanvasDocument));
+    const projects = projectCollection(recordCollection("projects", (_key, value) => serializeCanvasDocument(value as CanvasDocument)));
     const works = recordCollection("works", (key, value) => serializeStandaloneWork(key, value));
     const chats = recordCollection("chats", (_key, value) => structuredClone(value));
     const library = recordCollection("library", (_key, value) => structuredClone(value));

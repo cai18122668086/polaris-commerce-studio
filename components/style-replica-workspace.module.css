@@ -457,6 +457,7 @@
 :global(.theme-aurora) .retrySuiteButton{color:#ffffff;border-radius:999px}
 /* aurora:end */
 
+/* aurora-hand:start — 墨夜极光手调（app 层写不到的模块内样式），各主题生成器都不读、不改，原样保留 */
 /* aurora 手调（2026-12-04 工作台统一）：白面板 24 圆角、无描边，标题加粗放大，选中态墨黑 */
 :global(html.theme-aurora) .page { max-width: 1240px; padding: 0 0 40px; }
 :global(html.theme-aurora) .layout { grid-template-columns: 400px minmax(0, 1fr); gap: 16px; }
@@ -496,3 +497,4 @@
 :global(html.theme-aurora) .sourceSelected > button { background: #14161c; border-color: #14161c; }
 :global(html.theme-aurora) .sourceTabs .sourceTabActive { color: #14161c; border-color: #14161c; }
 @media (max-width: 900px) { :global(html.theme-aurora) .layout { grid-template-columns: 1fr; } :global(html.theme-aurora) .stageHeader h1 { font-size: 24px; } }
+/* aurora-hand:end */

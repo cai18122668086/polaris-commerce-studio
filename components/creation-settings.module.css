@@ -110,6 +110,7 @@
 @media(max-width:640px){:global(.theme-aurora) .heading>span{font-size:12px}}
 /* aurora:end */
 
+/* aurora-hand:start — 墨夜极光手调（app 层写不到的模块内样式），各主题生成器都不读、不改，原样保留 */
 /* aurora 手调（2026-12-04 工作台两栏）：窄面板里字段整行排，选项按内容宽度换行 */
 :global(html.theme-aurora) :global(.aurora-ws-panel) .section { margin-top: 4px; padding-top: 0; border: 0; }
 :global(html.theme-aurora) :global(.aurora-ws-panel) .heading { display: none; }
@@ -131,3 +132,4 @@
 :global(html.theme-aurora) :global(.aurora-ws-panel) .quantity { min-height: 44px; border: 0; border-radius: 999px; background: #f4f5f7; }
 
 :global(html.theme-aurora) :global(.aurora-ws-panel) .choices:not([data-variant]) .choice[data-selected], :global(html.theme-aurora) :global(.aurora-ws-panel) .choices[data-variant="segments"] .choice[data-selected] { background: #14161c; color: #fff; }
+/* aurora-hand:end */

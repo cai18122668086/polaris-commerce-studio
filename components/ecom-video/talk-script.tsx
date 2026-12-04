@@ -5,7 +5,7 @@ import { LoaderCircle } from "lucide-react";
 import { RefreshCw } from "@/components/aurora/filled-icons";
 import type { EcomProject, TalkLine, TalkQuote, TalkScript } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
-import { actionBlock, lineBlock, QUOTE_NOTE, quoteDetail, quoteLabel, rewriteBlock, scriptNotes, TALK_ACTION_MAX, TALK_LINE_MAX, TALK_REWRITE_LIMIT, talkGroups, talkLength } from "@/features/ecom-video/rules";
+import { actionBlock, lineBlock, QUOTE_NOTE, quoteDetail, quoteLabel, rewriteBlock, scriptNotes, speakOnlyNote, TALK_ACTION_MAX, TALK_LINE_MAX, TALK_REWRITE_LIMIT, talkGroups, talkLength } from "@/features/ecom-video/rules";
 import styles from "./ecom-video.module.css";
 
 const pad = (value: number) => String(value).padStart(2, "0");
@@ -73,6 +73,7 @@ export function ScriptPanel({ project, script, editable, onSaveLine, onSaveActio
   const groups = talkGroups(script.lines, project.shots);
   const length = talkLength(script);
   const notes = scriptNotes(script.warnings);  // 「不太适合这个功能」那一条在页面顶上单独显示
+  const speakOnly = speakOnlyNote(script);
   if (script.silent) return <section className={styles.group}>
     <h3>镜头设计<small>{groups.length} 个镜头 · 约 {script.target_seconds} 秒</small></h3>
     {editable && <p className={styles.talkLength}>不加配音，没有口播和字幕。每个镜头按下面的画面说明依次做动作，点文字可以改。</p>}
@@ -87,6 +88,9 @@ export function ScriptPanel({ project, script, editable, onSaveLine, onSaveActio
     <h3>口播稿<small>{script.chars} 字 · 预计 {length.seconds} 秒</small></h3>
     {editable && <p className={styles.talkLength}><span data-warn={length.over ? true : undefined}>{length.note}</span>。点句子可以改，画面跟着句子走。</p>}
     {editable && notes.length > 0 && <ul className={styles.notes}>{notes.map(item => <li key={item}>{item}</li>)}</ul>}
+    {/* 桌拍带货：准入时判定只能讲的卖点，确认前后都写明（降级成短版时也说一句） */}
+    {speakOnly && <ul className={styles.notes}><li>{speakOnly}</li></ul>}
+    {script.title_bar && (script.title?.length ?? 0) > 0 && <p className={styles.hint}>顶部标题条：{script.title?.join(" / ")}</p>}
     {groups.filter(group => group.lines.length > 0).map(group => <div key={group.index} className={styles.talkGroup}>
       <h4>镜头 {group.index + 1}{(group.kind || group.scale) && <span>{[group.kind, group.scale].filter(Boolean).join(" · ")}</span>}</h4>
       <ol className={styles.script}>{group.lines.map(line =>

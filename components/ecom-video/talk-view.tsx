@@ -5,11 +5,13 @@ import { ChevronDown, LoaderCircle } from "lucide-react";
 import { CircleAlert, Download, RefreshCw } from "@/components/aurora/filled-icons";
 import type { EcomCatalog, EcomProject, EcomVideoApi, TalkQuote } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
-import { QUEUED_LABEL, redoConfirm, fitNotice, quoteDetail, quoteLabel, shotFailed, shotWorking, talkBusy, talkClipMuted, talkFailure, talkGroups, talkShotNote, talkShotQueue, talkShotStatus, talkSilent, talkSteps, talkView, talkWait, voiceName, type TalkGroup, type TalkStepKey, type TalkView as TalkViewState } from "@/features/ecom-video/rules";
+import { QUEUED_LABEL, lipNote, redoConfirm, fitNotice, quoteDetail, quoteLabel, shotFailed, shotWorking, talkBusy, talkClipMuted, talkFailure, talkGroups, talkShotNote, talkShotQueue, talkShotStatus, talkSilent, talkSteps, talkCopy, talkView, talkWait, voiceName, type TalkGroup, type TalkStepKey, type TalkView as TalkViewState } from "@/features/ecom-video/rules";
 import { useWaitClock } from "@/features/ecom-video/wait-clock";
+import { AiNotice } from "./ai-notice";
 import { ConfirmDock, SceneGroup, ScriptPanel } from "./talk-script";
 import { useVoiceChoice } from "./voice-choice";
 import styles from "./ecom-video.module.css";
+import own from "./ref-slots.module.css";
 
 const pad = (value: number) => String(value).padStart(2, "0");
 const DOING: Record<TalkStepKey, string> = { voice: "正在配音", frames: "正在出首帧图", videos: "正在出视频", compose: "正在合成配音和字幕" };
@@ -87,7 +89,11 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
   // 镜头失败在那个镜头上重试；没有哪个镜头是失败的（比如生成中断）就整次接着做
   const shotToRetry = shots.some(item => !shotWorking(item) && shotFailed(item));
   const restart = view === "failed" && (failure?.step === "voice" || failure?.step === "produce" || (failure?.step !== "compose" && !shotToRetry));
-  const quoteKey = view === "confirm" || restart ? `${project.id}:${script?.chars ?? 0}:${script?.voice ?? ""}:${quoteTry}` : "";
+  // 口播带货：口型精修开关（默认关）。成片后也读一次报价，开关旁边写明开它多花多少、多等多久
+  const copy = talkCopy(project.feature);
+  const lipOn = project.settings?.lip_refine === true;
+  const lipShown = Boolean(copy.library) && !talkSilent(project);
+  const quoteKey = view === "confirm" || restart || (lipShown && view === "ready") ? `${project.id}:${script?.chars ?? 0}:${script?.voice ?? ""}:${lipOn}:${quoteTry}` : "";
   useEffect(() => {
     if (!quoteKey) return;
     let alive = true;
@@ -116,6 +122,7 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
   const groups = script ? talkGroups(script.lines, shots) : [];
   const name = String(project.product.name ?? "");
   const price = String(project.product.price ?? "");
+  const refName = (role: "person" | "scene" | "package") => copy.refs?.[role] ?? { person: "人物", scene: "场景", package: "包装" }[role];
 
   return <>
     <aside className={styles.rail}>
@@ -124,7 +131,11 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
           <h3>商品</h3>
           <div className={styles.thumbs}>{project.product_images.map((file, index) => <figure key={file}>
             <img src={api.file(project.id, file)} alt={`商品图 ${index + 1}`} />
-          </figure>)}</div>
+          </figure>)}
+          {/* 用户另外给的人物照、场景照、包装照（可选，refs.ts） */}
+          {([["person", project.person_images], ["scene", project.scene_images], ["package", project.package_images]] as const).flatMap(([role, files]) => (files ?? []).map(file => <figure key={file}>
+            <img src={api.file(project.id, file)} alt={refName(role)} /><figcaption className={own.thumbTag}>{refName(role)}</figcaption>
+          </figure>))}</div>
           {(name || price) && <p className={styles.readout}>{[name, price ? `价格 ${price}` : ""].filter(Boolean).join("\n")}</p>}
         </section>
         {script && view !== "script_failed" && <>
@@ -140,7 +151,15 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
               <button type="button" role="switch" aria-checked={script.subtitles} aria-label="字幕" aria-describedby={`talk-subtitles-${project.id}`} className={styles.switch}
                 disabled={!settable} onClick={() => run("subtitles", () => api.talkSettings(project.id, { subtitles: !script.subtitles }))}><span /></button>
             </div>
-            {view === "ready" && <p className={styles.hint}>换音色会重新配音并重新合成，按配音计一次积分，镜头视频不重出。开关字幕只重新合成，不扣积分。</p>}
+            {lipShown && <div className={styles.switchRow}>
+              <div><strong>口型精修</strong><p className={styles.hint} id={`talk-lip-${project.id}`}>{lipNote(quote?.lip)}</p></div>
+              <button type="button" role="switch" aria-checked={lipOn} aria-label="口型精修" aria-describedby={`talk-lip-${project.id}`} className={styles.switch}
+                disabled={!settable} onClick={() => {
+                  if (view === "ready" && !lipOn && !window.confirm(`打开口型精修？会把人物镜头的嘴型按配音重画并重新合成，${quote?.lip?.shots ? `多 ${quote.lip.credits} 积分、多等约 ${quote.lip.minutes} 分钟` : "按精修的镜头另算积分"}；没做成的镜头不收。`)) return;
+                  run("lip", () => api.talkSettings(project.id, { lip_refine: !lipOn }));
+                }}><span /></button>
+            </div>}
+            {view === "ready" && <p className={styles.hint}>换音色会重新配音并重新合成，按配音计一次积分，镜头视频不重出。开关字幕只重新合成，不扣积分。{lipShown ? "关掉口型精修也只重新合成，不扣积分。" : ""}</p>}
           </section>}
         </>}
       </div>
@@ -173,7 +192,8 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
         {script && project.final_file && (view === "ready" || view === "producing") && <div className={styles.talkFinal}>
           <div className={styles.mat}><video src={api.file(project.id, project.final_file)} controls playsInline preload="metadata" /></div>
           <div><strong>成片</strong>
-            <p>{view === "ready" ? (silent ? `约 ${script.target_seconds} 秒 · 不加配音，保留环境声` : `约 ${script.target_seconds} 秒 · 配音${script.subtitles ? "和字幕" : "，不带字幕"}`) : "正在更新。这是上一版，新的做好后自动换上。"}</p></div>
+            <p>{view === "ready" ? (silent ? `约 ${script.target_seconds} 秒 · 不加配音，保留环境声` : `约 ${script.target_seconds} 秒 · 配音${script.subtitles ? "和字幕" : "，不带字幕"}`) : "正在更新。这是上一版，新的做好后自动换上。"}</p>
+            {copy.aiNotice && <AiNotice />}</div>
         </div>}
         {script && view !== "writing" && view !== "script_failed" && <div className={styles.board}>
           {groups.map(group => <ShotCard key={group.index} group={group} project={project} api={api} view={view} locked={Boolean(pending)}
@@ -185,7 +205,7 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
         onRewrite={rewrite} onProduce={() => run("produce", () => api.talkProduce(project.id))} onQuoteRetry={() => setQuoteTry(value => value + 1)} />}
       {view === "producing" && <div className={styles.dock}>
         {error && <p role="alert" className={styles.error} title={error}>{error}</p>}
-        <span className={styles.dockNote}>{produce?.queued ? QUEUED_LABEL : <><LoaderCircle size={14} className={styles.spin} />{doing ? (silent && doing.key === "compose" ? "正在合成" : DOING[doing.key]) : "生成中"}，可以先离开</>}</span>
+        <span className={styles.dockNote}>{produce?.queued ? QUEUED_LABEL : <><LoaderCircle size={14} className={styles.spin} />{doing ? (silent && doing.key === "compose" ? "正在合成" : lipOn && lipShown && doing.key === "compose" ? "正在精修口型并合成，要多等几分钟" : DOING[doing.key]) : "生成中"}，可以先离开</>}</span>
       </div>}
       {view === "ready" && project.final_file && <div className={styles.dock}>
         {error && <p role="alert" className={styles.error} title={error}>{error}</p>}

@@ -7,6 +7,12 @@
 再带上第 1 镜的首帧保持同一个人；视频只给首帧；配音是画外音，人物不说话。
 
 ``ecom_talk_features`` 把这里的函数登记成 ``wear`` 的规则；编排、扣费、接口不在这里。
+
+用户可以另外给一张模特照、一张场景照（项目 ``files`` 里的 ``person_images`` /
+``scene_images``，都可选；通用部分在 ``ecom_talk_refs``）。给了模特照：画面里的人
+就是这位模特，不再写「虚构的普通人」；给了场景照：场景用它（看图模型先描述一遍），不再从场景池里选，也不能换场景。出首帧时
+每张参考图是什么在提示词最前面写清楚（``frame_refs``），模特和场景的原图每一镜都带上。
+都没给时和原来完全一样。
 """
 
 from __future__ import annotations
@@ -16,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from . import ecom_library as library_data
+from . import ecom_talk_refs as refs_kit
 from . import ecom_talk_script as scripts
 from . import ecom_video_provider as provider
 from .config import Settings
@@ -68,6 +75,11 @@ def layout(data: dict[str, Any]) -> tuple[tuple[str, ...], tuple[str, ...]]:
 
 def _gender(data: dict[str, Any]) -> str:
     return GENDERS.get(str(data.get("gender") or ""), GENDERS[DEFAULT_GENDER])
+
+
+# 用户给的人物（模特）照、场景照：通用的那套在 ``ecom_talk_refs``，这里只用它
+MODEL, SCENE = refs_kit.PERSON, refs_kit.SCENE
+_has = refs_kit.has
 
 
 NARRATION = {"": True, "on": True, "off": False}
@@ -124,14 +136,17 @@ def identify(
 
 
 def known(product: dict[str, Any]) -> dict[str, Any] | None:
-    """重写时不再花一次看图调用：品类和穿在哪上一次已经认过。"""
+    """重写时不再花一次看图调用：品类和穿在哪、模特和场景照上一次已经认过。"""
     if not product.get("category") or product.get("part") not in PARTS:
         return None
-    return {
+    found: dict[str, Any] = {
         "category": product["category"],
         "dense_text": False,
         "part": product["part"],
     }
+    if isinstance(product.get("seen"), dict) and product["seen"]:
+        found["seen"] = product["seen"]
+    return found
 
 
 # ------------------------------------------------------------------ 取场景
@@ -223,6 +238,9 @@ def pick_scene(
     再次用到时换下一个 ``variants``；``skip`` = 用户点了几次「换场景」。
     """
     del category  # 取景只看穿在哪，不看品类
+    uploaded = (found.get("seen") or {}).get(SCENE)
+    if uploaded:
+        return refs_kit.upload_scene(uploaded, pool=GROUP, source="wear-upload")
     if is_shoes(found):
         scenes, source = list(SHOE_SCENES), "内置（鞋）"
     else:
@@ -338,10 +356,24 @@ def _shot_plan(found: dict[str, Any]) -> str:
 
 
 def _person_rule(found: dict[str, Any]) -> str:
-    person = (
-        f"一位虚构的普通{_gender(found)}性，写清大概年龄（二十多岁到三十出头）、发型、身材。"
-        "长相普通自然；不要写成明星、网红或任何真实人物的样子，不要写名字。"
-    )
+    model = (found.get("seen") or {}).get(MODEL)
+    if model is not None:
+        described = str(model.get("person") or "")
+        person = (
+            "画面里的人就是用户上传照片里的这位模特本人。"
+            + (
+                f"照着这段写，大概年龄、发型、发色、身材都不改：{described}。"
+                if described
+                else f"写一句{_gender(found)}性的大概年龄、发型、身材。"
+            )
+            + "不要写名字，不要写身上原来穿的衣服。"
+        )
+    else:
+        person = (
+            f"一位虚构的普通{_gender(found)}性，写清大概年龄（二十多岁到三十出头）、"
+            "发型、身材。长相普通自然；不要写成明星、网红或任何真实人物的样子，"
+            "不要写名字。"
+        )
     if is_shoes(found):
         person += (
             "全片只拍到腿和脚，再写一句腿上的样子（裤脚或裙摆到哪、有没有露脚踝）。"  # noqa: E501
@@ -357,6 +389,35 @@ def _turn_rule(found: dict[str, Any]) -> str:
         "展示背面、脱下来、翻内里、拉开拉链看里面、换衣服。"
         "动作里不要出现「背面、背后、后背、转一圈」这些词。"
     )
+
+
+def _model_rule(found: dict[str, Any]) -> str:
+    """用户给了模特照：动作按真人模特试穿来设计（加在【人物和搭配】前面）。"""
+    if not _has(found, MODEL):
+        return ""
+    return (
+        "【真人模特】画面里的人是用户上传照片里的这位模特本人，不是虚构的人。动作按真人"
+        "模特试穿来设计：自然、放松、幅度小，不摆夸张造型，不做夸张表情；不改模特的发型"
+        "（不扎起、不剪短、不戴帽子），不遮脸。\n"
+    )
+
+
+_SCENE_RULE = (
+    "- scene：用户消息里的「主场景」，用你自己的话写成一句完整的画面描述：人站在哪、"
+    "身后看得到什么；用户消息里给的周围的东西保留两三件；不出现带可读文字的东西和别的人。\n"
+    "- light：沿用主场景的光线，写具体（例如「白天窗边的自然光」）。"
+)
+_UPLOAD_SCENE_RULE = (
+    "- scene：用户上传了拍摄地点的照片，「主场景」就是照片里的这个地方（用户消息里有"
+    "看过照片后的描述）。用你自己的话写成一句完整的画面描述：人站在哪、身后看得到什么；"
+    "只写照片里有的东西，不添大件东西，不换地方。照片里原有的招牌、门牌照原样保留，"
+    "不新加带字的东西，不写别的人。四个镜头都在这个地方拍，只换机位和景别。\n"
+    "- light：照片里的光线，写具体。"
+)
+
+
+def _scene_rule(found: dict[str, Any]) -> str:
+    return _UPLOAD_SCENE_RULE if _has(found, SCENE) else _SCENE_RULE
 
 
 SILENT_ACTIONS = 2  # 不配音时每镜写几条画面说明
@@ -375,13 +436,12 @@ def silent_system_prompt(found: dict[str, Any]) -> str:
 - 动作要简单、慢、幅度小，AI 视频模型才做得稳。
 - 视频模型只见过商品图上的这一面。{_turn_rule(found)}
 - 人不说话：动作里不要写说话、讲解、对镜头打招呼、对镜头比手势。
-【人物和搭配】
+{_model_rule(found)}【人物和搭配】
 - person：{_person_rule(found)}
 - outfit：除了这件商品以外身上还穿什么（和商品好搭的纯色基础款，没有任何文字和标志），写具体颜色和款式，全片不变。
 - hand：手的描述（和人物一致，指甲干净无美甲）。
 【场景】
-- scene：用户消息里的「主场景」，用你自己的话写成一句完整的画面描述：人站在哪、身后看得到什么；用户消息里给的周围的东西保留两三件；不出现带可读文字的东西和别的人。
-- light：沿用主场景的光线，写具体（例如「白天窗边的自然光」）。
+{_scene_rule(found)}
 只输出一个 JSON 对象，不要解释：
 {{"scene": "场景，一句话", "light": "光线", "person": "人物", "outfit": "搭配", "hand": "手", "product_word": "称呼这件商品的词（例如：开衫、小白鞋）", "shots": [{{"kind": "按上面的顺序", "scale": "按上面的顺序", "view": "镜头开始时的画面", "actions": ["第一个动作", "第二个动作"]}}]}}"""  # noqa: E501
 
@@ -414,13 +474,12 @@ def system_prompt(target: int, found: dict[str, Any]) -> str:
 - 口播讲到商品图上看不见的部位时，画面不去展示它，动作写成站好或整理一下看得见的部位。
 - 人不说话：动作里不要写说话、讲解、对镜头打招呼、对镜头比手势。
 - tag 从这些里选：{TAGS}
-【人物和搭配】
+{_model_rule(found)}【人物和搭配】
 - person：{person}
 - outfit：除了这件商品以外身上还穿什么（和商品好搭的纯色基础款，没有任何文字和标志），写具体颜色和款式，全片不变。
 - hand：手的描述（和人物一致，指甲干净无美甲）。
 【场景】
-- scene：用户消息里的「主场景」，用你自己的话写成一句完整的画面描述：人站在哪、身后看得到什么；用户消息里给的周围的东西保留两三件；不出现带可读文字的东西和别的人。
-- light：沿用主场景的光线，写具体（例如「白天窗边的自然光」）。
+{_scene_rule(found)}
 参考样本（如果有）是同品类的真实视频（自动转写，有错字）。只学它们的节奏和语气；样本里的句子一句都不能照抄，也不要只改几个字。
 只输出一个 JSON 对象，不要解释：
 {{"scene": "场景，一句话", "light": "光线", "person": "人物", "outfit": "搭配", "hand": "手", "product_word": "口播里用来称呼商品的那个词", "shots": [{{"kind": "按上面的顺序", "scale": "按上面的顺序", "view": "镜头开始时的画面", "lines": [{{"text": "口播原句", "action": "画面动作", "tag": "动作标签"}}]}}]}}"""  # noqa: E501
@@ -434,10 +493,15 @@ def user_text(
     brief: str,
     rows: list[dict[str, Any]],
 ) -> str:
-    extra = (
-        f"这件商品穿戴在：{found.get('part') or DEFAULT_PART}。"
-        f"模特：{_gender(found)}性。\n\n"
+    model = (
+        f"用户上传的真人模特（{_gender(found)}性）"
+        if _has(found, MODEL)
+        else f"{_gender(found)}性"
     )
+    extra = f"这件商品穿戴在：{found.get('part') or DEFAULT_PART}。模特：{model}。"
+    if _has(found, SCENE):
+        extra += "主场景来自用户上传的场景照（上面是看过照片后的描述），不要换地方。"
+    extra += "\n\n"
     if silent(found):
         # 不配音：话术写法和范例都用不上
         note = "这一条不加配音：只设计镜头和画面说明，不写口播。"
@@ -615,6 +679,9 @@ def extras(raw: dict[str, Any], found: dict[str, Any]) -> dict[str, Any]:
     }
     if part == OTHER_PART:
         data["fit_note"] = FIT_NOTE
+    # 用了用户的模特 / 场景照：出首帧、出视频的提示词按它写；看图的结果存起来，
+    # 重写时不再看
+    data.update(refs_kit.script_fields(found))
     if silent(found):
         # 不配音：没有字数，成片长度是四个镜头固定时长加起来
         data.update(
@@ -628,7 +695,10 @@ def extras(raw: dict[str, Any], found: dict[str, Any]) -> dict[str, Any]:
 
 
 def product_extras(script: dict[str, Any]) -> dict[str, Any]:
-    return {"part": script.get("part") or DEFAULT_PART}
+    data: dict[str, Any] = {"part": script.get("part") or DEFAULT_PART}
+    if script.get("seen"):
+        data["seen"] = script["seen"]
+    return data
 
 
 # ------------------------------------------------------------------ 首帧和视频提示词
@@ -638,7 +708,11 @@ STYLE = (
     "画质是手机直出的样子，皮肤有正常的纹理，不磨皮。"
 )
 NOTXT = "画面里不要出现任何文字、字幕、水印、贴纸、边框。"
+# 用了用户的场景照：照片里本来有的招牌照原样保留，只是不另加字
+NOTXT_SCENE = "不要加任何字幕、水印、贴纸、边框，不新添文字；场景照里本来就有的招牌、门牌照原样保留。"  # noqa: E501
 FICT = "人物是虚构的普通人，长相普通自然，不像任何明星或公众人物。"
+# 用了用户的模特照：人就是这位模特（替换掉 FICT）
+REAL = "人物就是模特照里的这个人：脸、五官、发型、发色、肤色和身材都和模特照一致，不换成别人。"  # noqa: E501
 KEEP = (
     "身上这件{w}必须就是参考图里的这一件：颜色、版型、长度、领口、纽扣的数量和位置、"
     "口袋、织法或花纹都和参考图完全一样，不改款式，不多出任何图案、文字和标志。"
@@ -695,7 +769,9 @@ def _word(script: dict[str, Any]) -> str:
 def _who(script: dict[str, Any], *, reference: bool) -> str:
     word = _word(script)
     part = script.get("part")
-    ref = "参考图里的" if reference else ""
+    # 参考图不止商品图时（还有模特、场景照）说清是商品图里的
+    many = _has(script, MODEL) or _has(script, SCENE)
+    ref = ("商品图里的" if many else "参考图里的") if reference else ""
     person, outfit = script.get("person") or "一位普通人", script.get("outfit") or ""
     with_outfit = f"，搭配{outfit}" if outfit else ""
     if part == SHOES:
@@ -723,15 +799,28 @@ def frame_prompt(script: dict[str, Any], index: int) -> str:
     around = scripts.PROPS.format(props="、".join(props)) if props and not close else ""
     face = shows_face(script, index)
     limit = "" if face else ("不出现脸和上半身。" if is_shoes(script) else "不拍到脸。")
+    real, scene = _has(script, MODEL), _has(script, SCENE)
+    where = f"地点就是场景照里的这个地方：{place}" if scene else f"地点：{place}"
     return (
-        f"{STYLE}地点：{place}。{around}光线：{script['light']}。"
+        f"{STYLE}{where}。{around}光线：{script['light']}。"
         f"{_framing(script, index)}{_who(script, reference=True)}。{limit}"
         f"画面：{spec['view']}。{first['action']}。"
         + (MOUTH if face else "")
         + _keep(script)
-        + (FICT if face else "")
-        + NOTXT
+        + ((REAL if real else FICT) if face else "")
+        + (NOTXT_SCENE if scene else NOTXT)
     )
+
+
+def frame_refs(
+    prompt: str,
+    products: list[Path],
+    refs: dict[str, list[Path]],
+    peer: Path | None,
+) -> tuple[str, list[Path]]:
+    """用了模特 / 场景照时首帧的参考图（``ecom_talk_refs.frame_refs``）：模特要换上
+    商品，不照搬模特照里的衣服。"""
+    return refs_kit.frame_refs(prompt, products, refs, peer, follow=FOLLOW)
 
 
 def beat_prompt(script: dict[str, Any], index: int, seconds: int) -> str:
@@ -773,6 +862,17 @@ def beat_prompt(script: dict[str, Any], index: int, seconds: int) -> str:
         f"{same}，不变款式，不多出任何图案和文字；"
         + ("" if shoes else "人物的脸、发型和身材从头到尾是同一个人；")
         + "身上的搭配从头到尾不变。"
-        "声音：没有人说话，没有旁白，没有画外音，没有任何人声，没有音乐；"
+        # 用了用户的模特 / 场景照：首帧里已经是这个人、这个地方，视频里不能换掉
+        + (
+            "人物就是首帧里的这个人，长相、发型和身材以首帧为准，不换人。"
+            if _has(script, MODEL) and not shoes
+            else ""
+        )
+        + (
+            "地点以首帧为准，背景、墙面、门窗和陈设不变，不换地方。"
+            if _has(script, SCENE)
+            else ""
+        )
+        + "声音：没有人说话，没有旁白，没有画外音，没有任何人声，没有音乐；"
         "只有很轻的环境声、衣料摩擦声和脚步声。不要字幕。"
     )

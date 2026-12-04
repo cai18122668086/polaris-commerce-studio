@@ -245,7 +245,9 @@ def ecom(tmp_path, monkeypatch):
 
     grids: list[str] = []
 
-    def storyboard_image(_settings, prompt, references, aspect, model, *, timeout=300):
+    def storyboard_image(
+        _settings, prompt, references, aspect, model, *, timeout=300, limit=4
+    ):
         grids.append(prompt)
         size = (1024, 1536) if aspect == "9:16" else (1536, 1024)
         return (_grid_png(*size) if "宫格" in prompt else _png(size=size)), None
@@ -366,7 +368,7 @@ def test_single_mode_on_a_hosted_frame_model_draws_the_first_frame_then_clips(
     assert len(grids) == 1 and "耳机放在海边礁石上" in grids[0]
     assert shot["image_status"] == "ready"
     assert shot["video_status"] == "running"  # 首帧出好自动排上视频
-    assert project["settings"]["auto_video"] is False
+    assert project["settings"]["auto_video_shots"] == []  # 自动出片只用一次
 
 
 def test_images_come_from_one_grid_and_single_redraw_still_works(ecom):
@@ -575,8 +577,10 @@ def test_clip_prompt_keeps_koubo_people_silent(ecom):
         prompt = pipeline.clip_prompt(row, shot)
         assert "人物不说话" in prompt and "不对口型" in prompt
         assert "无人声" not in prompt  # 非口播场景保留环境音
+        # 自由创作是通用的视频能力：不替用户加「人物不说话」之类的内容倾向
         row.mode = "single"
-        assert scenarios.SILENT_PEOPLE in pipeline.clip_prompt(row, shot)
+        assert scenarios.SILENT_PEOPLE not in pipeline.clip_prompt(row, shot)
+        assert pipeline.clip_prompt(row, shot).startswith(shot.video_prompt)
 
 
 def test_tail_frame_reports_a_missing_clip(tmp_path):

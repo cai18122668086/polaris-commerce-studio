@@ -25,6 +25,12 @@ export type ModelCaps = {
     aspects: string[];
     /** 形如 "720p" */
     resolutions: string[];
+    /** 首帧/尾帧能不能和参考图同一次一起用（如 Seedance 2.x 的参考图模式和首帧二选一）；不写 = 能 */
+    refsWithFrames?: boolean;
+    /** 即将上线：清单里照常显示、灰掉写「即将上线」，不能选、不能当默认（后端提交也会拒绝）；不写 = 可用 */
+    comingSoon?: boolean;
+    /** 即将上线时下面那一句说明 */
+    comingSoonNote?: string;
 };
 
 export type VideoMode = "frames" | "reference";
@@ -64,6 +70,55 @@ export function useModelCaps(value: string | undefined) {
 /** 下拉里显示登记表的名称（如「Muse」），没有登记的显示模型 id */
 export function modelDisplayName(value: string) {
     return getModelCaps(value)?.label || modelId(value);
+}
+
+// ---------------------------------------------------------------- 上线状态
+
+export const COMING_SOON = "即将上线";
+
+/** 这个模型「即将上线」：能看到，不能选 */
+export function isComingSoon(value: string | undefined) {
+    return Boolean(getModelCaps(value)?.comingSoon);
+}
+
+type ModelNode = { type: string; metadata?: { model?: string; status?: string; tasks?: readonly unknown[]; webVideoTask?: unknown } };
+
+/**
+ * 旧画布里节点选的模型现在「即将上线」：换成同类的默认模型（fallback 按模型类别给，值是画布里的「分组::模型 id」）。
+ * 正在生成的节点不动（任务已经提交了）。返回换过的节点和被换掉的模型名称（去重）。
+ */
+export function swapComingSoon<T extends ModelNode>(nodes: readonly T[], fallback: Partial<Record<ModelKind, string>>): { nodes: T[]; swapped: string[] } {
+    const swapped = new Set<string>();
+    const next = nodes.map((node) => {
+        const model = node.metadata?.model;
+        const caps = getModelCaps(model);
+        if (!model || !caps?.comingSoon) return node;
+        if (node.metadata?.status === "loading" || node.metadata?.tasks?.length || node.metadata?.webVideoTask) return node;
+        const target = fallback[caps.kind];
+        if (!target || target === model) return node;
+        swapped.add(caps.label);
+        return { ...node, metadata: { ...node.metadata, model: target } };
+    });
+    return { nodes: next, swapped: [...swapped] };
+}
+
+/**
+ * polaris: 换过模型的画布要提示的那一句，按画布记下；用户打开这个画布时才取出来提示，
+ * 每个画布一次会话只提示一次。读全部画布（列表、刚从模板新建）时只记不提示。
+ */
+const swapNotices = new Map<string, string>();
+const shownNotices = new Set<string>();
+
+export function noteSwap(projectId: string, notice: string) {
+    if (!shownNotices.has(projectId)) swapNotices.set(projectId, notice);
+}
+
+export function takeSwapNotice(projectId: string) {
+    const notice = swapNotices.get(projectId);
+    swapNotices.delete(projectId);
+    if (notice === undefined || shownNotices.has(projectId)) return undefined;
+    shownNotices.add(projectId);
+    return notice;
 }
 
 // ---------------------------------------------------------------- 取值
@@ -160,6 +215,10 @@ export function referenceProblems(caps: ModelCaps, mode: VideoMode, counts: Refe
             : mode === "frames" && caps.maxRefImages === 0
             ? `${label} 只用 ${frames} 张图作${caps.lastFrame ? "首帧和尾帧" : "首帧"}，现在连了 ${counts.images} 张`
             : over(label, "参考图", "张", caps.maxRefImages, refImages));
+    }
+    // polaris: 参考图和首尾帧二选一的模型，首尾帧模式里多连的图不能再当参考图
+    if (caps.refsWithFrames === false && mode === "frames" && refImages > 0 && refImages <= caps.maxRefImages) {
+        problems.push(`${label} 的参考图不能和首帧一起用：首帧模式只连 ${roles.length - refImages} 张图，或切到全能参考模式`);
     }
     if (counts.videos > caps.maxRefVideos) problems.push(over(label, "参考视频", "段", caps.maxRefVideos, counts.videos));
     if (counts.audios > caps.maxRefAudios) problems.push(over(label, "参考音频", "段", caps.maxRefAudios, counts.audios));

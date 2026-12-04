@@ -82,6 +82,8 @@ class Library:
     # 每个文件实际从哪来：dir = 数据目录，builtin = 仓库内置小表
     sources: dict[str, str]
     version: dict[str, Any]
+    # 数据目录（没有就是空串）：各功能自己的话术表（桌拍的 desk_scripts.json）也从这里找
+    directory: str = ""
 
     @property
     def patterns_version(self) -> str:
@@ -214,6 +216,7 @@ def _load(directory: str) -> Library:
         patterns=loaded["script_patterns.json"],
         sources=sources,
         version=version,
+        directory=str(root) if root is not None else "",
     )
 
 

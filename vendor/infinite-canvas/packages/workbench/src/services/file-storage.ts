@@ -64,7 +64,7 @@ export async function readMediaBlob(storageKey: string | undefined, url: string 
 
 function readVideoMeta(url: string, signal?: AbortSignal) {
     signal?.throwIfAborted();
-    return new Promise<{ width: number; height: number; durationMs?: number; poster?: Blob }>((resolve, reject) => {
+    return new Promise<{ width?: number; height?: number; durationMs?: number; poster?: Blob }>((resolve, reject) => {
         const video = document.createElement("video");
         const clear = () => {
             signal?.removeEventListener("abort", abort);
@@ -74,7 +74,8 @@ function readVideoMeta(url: string, signal?: AbortSignal) {
         };
         const abort = () => { clear(); reject(signal!.reason); };
         const done = (poster?: Blob) => {
-            const meta = { width: video.videoWidth || 1280, height: video.videoHeight || 720, durationMs: Number.isFinite(video.duration) ? Math.round(video.duration * 1000) : undefined };
+            // polaris：解不了码时不填尺寸（原来假装 1280×720，竖版结果被排成横框），调用方各有兜底
+            const meta = { width: video.videoWidth || undefined, height: video.videoHeight || undefined, durationMs: Number.isFinite(video.duration) ? Math.round(video.duration * 1000) : undefined };
             clear();
             resolve({ ...meta, poster });
         };

@@ -197,11 +197,13 @@ def test_a_frame_for_a_text_only_model_is_refused_not_dropped(monkeypatch, tmp_p
     assert "不支持首帧图" in error.value.message
 
 
-def test_seedance_with_an_uploaded_frame_fails_before_submit(make_gen):  # noqa: F811
+def test_seedance_with_an_uploaded_frame_fails_before_submit(make_gen, monkeypatch):  # noqa: F811
     """上传的图没有公网地址：提交前就失败并退回，不会带着一张没用的图去出片。"""
     from tests.test_gen_routes import account, drive, upload
 
     client, engine, root, workspace = make_gen("")
+    # 测的是通道行为：Seedance 先当成已上线（默认是即将上线）
+    monkeypatch.setattr(gen_catalog, "DEFAULT_COMING_SOON", frozenset())
     frame = upload(client, root)
     made = client.post(
         root + "/jobs",
@@ -248,10 +250,12 @@ def test_project_flow_sends_the_same_body(monkeypatch, tmp_path, model_id):
 # ------------------------------------------------------------------ 底座任务
 
 
-def test_text_only_job_runs_and_a_frame_is_a_400(make_gen):  # noqa: F811
+def test_text_only_job_runs_and_a_frame_is_a_400(make_gen, monkeypatch):  # noqa: F811
     from tests.test_gen_routes import account, drive, upload
 
     client, engine, root, workspace = make_gen("")
+    # 测的是通道行为：Seedance 先当成已上线（默认是即将上线）
+    monkeypatch.setattr(gen_catalog, "DEFAULT_COMING_SOON", frozenset())
     assert set(MAIN_OPEN) <= set(enabled_videos(client, root))
     made = client.post(
         root + "/jobs",
@@ -343,14 +347,20 @@ def test_free_creation_with_a_text_only_model_needs_no_image(ecom):  # noqa: F81
     assert with_image.status_code == 422
     assert with_image.json()["error"]["code"] == "ECOM_VIDEO_FRAME_UNSUPPORTED"
 
-    # 收首帧的型号仍然必须有图；分镜流程不管什么型号都要商品图
-    for form in (
-        {"mode": "single", "info": "x", "video_model": "muse-video"},
-        {"mode": "auto", "info": "x", "video_model": "MiniMax-H3"},
-    ):
-        missing = client.post(root + "/projects", data=form)
-        assert missing.status_code == 422
-        assert missing.json()["error"]["code"] == "ECOM_VIDEO_IMAGES_REQUIRED"
+    # 自由创作是通用的视频能力：能纯文字出片的型号（Muse 也能）不传图也行；
+    # 分镜流程（电商功能）不管什么型号都要商品图
+    text_muse = client.post(
+        root + "/projects",
+        data={"mode": "single", "info": "x", "video_model": "muse-video"},
+    )
+    assert text_muse.status_code == 200, text_muse.text
+    assert text_muse.json()["shots"][0]["image_file"] is None
+    missing = client.post(
+        root + "/projects",
+        data={"mode": "auto", "info": "x", "video_model": "MiniMax-H3"},
+    )
+    assert missing.status_code == 422
+    assert missing.json()["error"]["code"] == "ECOM_VIDEO_IMAGES_REQUIRED"
 
 
 def test_text_only_clip_prompt_does_not_mention_a_first_frame(ecom):  # noqa: F811

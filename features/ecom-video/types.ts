@@ -30,6 +30,26 @@ export type EcomVideoCaps = {
   max_ref_videos: number;
   max_ref_audios: number;
   audio_out: boolean;
+  /** 首帧/尾帧能不能和参考图同一次一起用；没有这个字段 = 能 */
+  refs_with_frames?: boolean;
+};
+
+/** 自由创作提交前的预览（POST /free/plan）：分几段、每段几秒、共多少秒、约多少积分。 */
+export type EcomFreePlan = {
+  segments: { index: number; start: number; end: number; seconds: number; action: string }[];
+  total_seconds: number;
+  wanted_seconds: number;
+  /** 所选模型一段最长几秒（登记表） */
+  max_clip: number;
+  /** timeline = 按提示词里的时间线拆；total = 按选的总时长均分；single = 一段 */
+  source: "timeline" | "total" | "single" | string;
+  /** text = 不用图；refs = 图作参考图直接给视频模型；frame = 每段先出一张首帧 */
+  inputs: "text" | "refs" | "frame" | string;
+  frames: number;
+  credits: number;
+  global_text?: string;
+  notes?: string[];
+  error?: string | null;
 };
 
 export type EcomVideoCredits = { base: number; per_second: number; per_item: number };
@@ -37,6 +57,8 @@ export type EcomVideoCredits = { base: number; per_second: number; per_item: num
 export type EcomVideoModel = Omit<Generated["EcomVideoModelOption"], "caps" | "credits"> & {
   /** 本机图片可直接作首帧（宫格分镜图、上一镜尾帧、上传的图） */
   local_frames?: boolean;
+  /** 上传的图能直接作参考图交给这个模型（登记表的参考图传法）；没有这个字段 = 不能 */
+  local_refs?: boolean;
   /** 登记表查不到的模型没有 caps，按只收首帧处理 */
   caps?: EcomVideoCaps | null;
   credits?: EcomVideoCredits | null;
@@ -122,6 +144,8 @@ export type EcomFeature = {
   about_seconds?: boolean;
   max_images: number;
   enabled: boolean;
+  /** 已合进别的功能的旧功能（手持讲解合进了桌拍带货）：旧项目照常打开，左栏不显示、不能新建 */
+  legacy?: boolean;
 };
 
 /** GET /catalog 的 voices[]：一个配音音色。 */
@@ -144,6 +168,12 @@ export type TalkLine = {
   tag: string;
   start?: number | null;
   end?: number | null;
+  /** 共用的逐句字段：这句讲的是哪条卖点（用户写的原文），不讲卖点为空 */
+  point?: string | null;
+  /** 画面怎么配合这句：插入特写 / 上手 / 效果 / 往镜头前送 / 拿着展示 / 只讲；旧稿子是空串 */
+  shows?: string;
+  /** 桌拍带货：这句期间手做的动作（动作可行性表的 key） */
+  op?: string;
 };
 
 export type TalkScene = { key: string; name: string; text: string; can_change: boolean };
@@ -170,6 +200,13 @@ export type TalkScript = {
   warnings: string[];
   /** 成片后个别镜头上的一句提示（按镜头顺序；没有就是空串）。例如口播带货里口型可能没对上的那一镜 */
   shot_notes?: string[];
+  /** 桌拍带货：standard 标准版 / short 短版（能演示的卖点不到 2 条时自动降级） */
+  mode?: string;
+  /** 桌拍带货：只能讲、画面里演示不了的卖点 */
+  speak_only?: string[];
+  /** 桌拍带货：顶部标题条的两行，和这条片子加不加标题条 */
+  title?: string[];
+  title_bar?: boolean;
   lines: TalkLine[];
   /** 「重写一版」「换场景」合计还能用几次（上限 10）；超限时接口返回 429 和中文提示 */
   rewrites_left: number;
@@ -193,10 +230,19 @@ export type TalkProduce = {
 };
 
 /** GET /projects/{id}/quote */
-export type TalkQuote = { credits: number; parts: { voice: number; images: number; videos: number } };
+export type TalkQuote = {
+  credits: number;
+  /** lip：口型精修（开着才有数） */
+  parts: { voice: number; images: number; videos: number; lip?: number };
+  /** 有口型精修选项的功能（口播带货）：打开它多花多少积分、精修几个人物镜头、大约多等几分钟 */
+  lip?: { credits: number; shots: number; minutes: number } | null;
+};
+
+/** GET /talk/person-sources：创建页「出镜人物」能从形象库选的（我的形象、固定形象；公共数字人不列） */
+export type TalkPersonSource = { kind: "avatar" | "persona"; id: string; name: string; cover_url: string; voice?: string | null };
 
 /** PATCH /projects/{id}/talk */
-export type TalkSettingsUpdate = { voice?: string; subtitles?: boolean };
+export type TalkSettingsUpdate = { voice?: string; subtitles?: boolean; lip_refine?: boolean };
 
 /** POST /projects/{id}/script */
 export type TalkScriptChange = "rewrite" | "scene";

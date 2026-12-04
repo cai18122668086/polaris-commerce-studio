@@ -1,4 +1,4 @@
-"""口播带货：功能规则、规格检查和提示词、首帧核对、换声音与对齐、共用的那条流程。"""
+"""口播带货：功能规则、规格检查和提示词、首帧核对、换声音与对齐、口型精修、共用的那条流程。"""
 
 import json
 import subprocess
@@ -11,36 +11,78 @@ from app import ecom_talk_dub as dubbing
 from app import ecom_talk_features as features
 from app import ecom_talk_flow as flow
 from app import ecom_talk_koubo as koubo
+from app import ecom_talk_lines as lines_kit
+from app import ecom_talk_people as people
+from app import ecom_talk_refs as refs_kit
 from app import ecom_talk_script as scripts
 from app import ecom_talk_usage as usage
 from app import ecom_video_provider as provider
+from app import gen_billing as billing
 from app.ecom_video_models import EcomVideoProjectRecord
 from app.ecom_video_provider import EcomVideoError
 from app.gen_voice import media_seconds
-from tests.test_ecom_talk_flow import get, produce, run_clips
-from tests.test_ecom_talk_script import create, filler, make_script, talk  # noqa: F401
+from tests.test_ecom_talk_flow import (
+    START,
+    all_holds,
+    clip_prices,
+    get,
+    live,
+    produce,
+    run_clips,
+    saved,
+)
+from tests.test_ecom_talk_script import (  # noqa: F401
+    _png,
+    create,
+    filler,
+    make_script,
+    talk,
+)
 from tests.test_ecom_video_scenarios import FFMPEG
+from tests.test_gen_project_billing import account
 
 needs_ffmpeg = pytest.mark.skipif(not FFMPEG, reason="needs ffmpeg")
 
-FOUND = {"category": "厨具餐具", "dense_text": False, "gender": "female", "target": 30}
+POINTS = "316 不锈钢内胆\n杯盖带提手"
+FOUND = {
+    "category": "厨具餐具",
+    "dense_text": False,
+    "gender": "female",
+    "target": 35,
+    "product": {"name": "MORI 保温杯", "info": POINTS},
+}
+# 标准版 7 镜：人物 2 句 × 14 字、插入 1 句 × 18 字、收尾 1 句 × 13 字，共 151 字
+STANDARD_CHARS = 151
+SHORT_CHARS = 92  # 短版 4 镜：人物 2 × 28 + 插入 2 × 18
 
 
-def koubo_script(seed: int = 1, **changes: Any) -> dict[str, Any]:
-    """模型写回来的一份口播带货稿：人物镜头 2 句 × 14 字，特写 2 句 × 16 字，共 120 字。
+def koubo_script(seed: int = 1, target: int = 35, **changes: Any) -> dict[str, Any]:
+    """模型写回来的一份口播带货稿（按 ``target`` 的镜头结构）。
 
-    kind / scale 故意乱写（按位置写回去，不靠模型抄对）。
+    kind / scale 故意乱写（按位置写回去，不靠模型抄对）。讲卖点的句子人物镜头写
+    「往镜头前送」，插入镜头的 shows 由镜头定。
     """
     shots = []
-    for position in range(4):
-        size = 14 if position % 2 == 0 else 16
+    slot = 0
+    for position, beat in enumerate(koubo.plan_of(target)[1]):
+        size = 14 if beat.kind == koubo.TALK and beat.lines == 2 else 18
+        if beat.kind == koubo.TALK and beat.lines == 1:
+            size = 13
         lines = []
-        for k in range(2):
-            slot = position * 2 + k
+        for _k in range(beat.lines):
             text = filler(seed, slot, size)
             if slot == 0:
                 text = "杯子" + text[2:]
-            lines.append({"text": text, "action": "手指点一下杯身", "tag": "亮相"})
+            talking = beat.kind == koubo.TALK
+            lines.append(
+                {
+                    "text": text,
+                    "action": "手指点一下杯身",
+                    "point": "杯盖带提手" if slot else None,
+                    "shows": koubo.SEND if talking else "随便",
+                }
+            )
+            slot += 1
         shots.append(
             {
                 "kind": "随便",
@@ -55,6 +97,10 @@ def koubo_script(seed: int = 1, **changes: Any) -> dict[str, Any]:
         "person": "二十七八岁的女生，黑色低马尾，穿米白色圆领卫衣",
         "hand": "年轻女性的手，米白色卫衣袖口，指甲干净",
         "product_word": "杯子",
+        "point_kinds": [
+            {"point": "316 不锈钢内胆", "kind": "参数"},
+            {"point": "杯盖带提手", "kind": "细节"},
+        ],
         "shots": shots,
     }
     script.update(changes)
@@ -65,6 +111,10 @@ def with_line(position: int, k: int, **changes: Any) -> dict[str, Any]:
     raw = koubo_script()
     raw["shots"][position]["lines"][k].update(changes)
     return raw
+
+
+def problems_of(raw: dict[str, Any], target: int = 35, **found: Any) -> list[str]:
+    return koubo.script_problems(raw, target, {**FOUND, **found})[1]
 
 
 class KouboWriter:
@@ -81,9 +131,13 @@ class KouboWriter:
         self.calls.append((system, text))
         if system == scripts.IDENTIFY_SYSTEM:
             return json.dumps({"category": "厨具餐具", "dense_text": False})
+        if system == refs_kit.LOOK_SYSTEM:
+            look = {"person": "短发女生，穿灰色卫衣", "face": "", "wear": "灰色卫衣"}
+            return json.dumps({"person": look, "scene": None}, ensure_ascii=False)
         self.count += 1
-        if "口播带货" in system:
-            return json.dumps(koubo_script(self.count))
+        if "真人出镜带货" in system:
+            target = 18 if "恰好 4 个镜头" in system else 35
+            return json.dumps(koubo_script(self.count, target))
         return json.dumps(make_script(self.count))
 
 
@@ -105,10 +159,10 @@ def stored(app, project_id):
         return dict(record.settings), dict(record.analysis["script"])
 
 
-def assembled() -> dict[str, Any]:
+def assembled(target: int = 35, **extra: Any) -> dict[str, Any]:
     """规格检查过了以后存下来的稿子的样子（提示词函数吃的是这个）。"""
-    raw = koubo_script()
-    koubo.normalize(raw)
+    raw = koubo_script(target=target)
+    koubo.normalize(raw, koubo.plan_of(target)[1])
     lines, shots = [], []
     for position, shot in enumerate(raw["shots"]):
         indexes = []
@@ -124,7 +178,49 @@ def assembled() -> dict[str, Any]:
         "light": raw["light"],
         "person": raw["person"],
         "hand": raw["hand"],
-        "chars": 120,
+        "chars": STANDARD_CHARS,
+        "lines": lines,
+        "shots": shots,
+        **extra,
+    }
+
+
+def old_script() -> dict[str, Any]:
+    """12-03 之前的旧稿子：4 镜（人物 / 特写交替，每镜 2 句），
+    没有 plan、point、shows。"""
+    lines, shots = [], []
+    for position, (kind, scale) in enumerate(
+        [
+            (koubo.TALK, "近景"),
+            (koubo.CLOSE, "特写"),
+            (koubo.TALK, "中景"),
+            (koubo.CLOSE, "特写"),
+        ]
+    ):
+        indexes = []
+        for k in range(2):
+            indexes.append(len(lines))
+            start = len(lines) * 3.0
+            lines.append(
+                {
+                    "index": len(lines),
+                    "text": filler(2, position * 2 + k, 14),
+                    "action": "手指点一下杯身",
+                    "tag": "亮相",
+                    "shot": position,
+                    "start": start,
+                    "end": start + 2.8,
+                }
+            )
+        shots.append({"kind": kind, "scale": scale, "view": "画面", "lines": indexes})
+    return {
+        "feature": "koubo",
+        "gender": "female",
+        "scene": {"text": "客厅沙发上"},
+        "light": "白天窗边的自然光",
+        "person": "二十七八岁的女生",
+        "hand": "年轻女性的手",
+        "chars": 112,
         "lines": lines,
         "shots": shots,
     }
@@ -140,11 +236,13 @@ def test_koubo_has_its_own_rules_and_the_last_two_are_still_coming():
     by_id = {item["id"]: item for item in flow.features()}
     assert by_id["koubo"]["enabled"] and by_id["koubo"]["title"] == "口播带货"
     assert by_id["koubo"]["summary"]
-    # 口播带货成片约 25 秒（人物镜头 8 秒档装不下更多字），页面写「约」
-    assert by_id["koubo"]["seconds"] == [25] and by_id["koubo"]["about_seconds"]
+    # 标准版约 35 秒（7 镜，默认），短版约 18 秒（4 镜，实测约 17 秒）；页面写「约」
+    assert by_id["koubo"]["seconds"] == [35, 18] and by_id["koubo"]["about_seconds"]
+    assert by_id["koubo"]["default_seconds"] == 35
     assert by_id["handheld"]["seconds"] == [30]
     assert not by_id["handheld"]["about_seconds"]
-    assert not any(by_id[key]["enabled"] for key in ("demo", "unbox"))
+    # 功能演示、开箱合进了桌拍带货，不再单列
+    assert "demo" not in by_id and "unbox" not in by_id
 
 
 def test_the_other_features_keep_the_plain_voice_and_frame_steps():
@@ -154,18 +252,32 @@ def test_the_other_features_keep_the_plain_voice_and_frame_steps():
         assert rules.voice_limit(script, 0, 7.7) == 7.7
         assert rules.voice_target(script, 30.0) == 30.0
         assert rules.frame_check is None and rules.dub is None
+        assert rules.refine is None and rules.refine_quote is None
         assert rules.ruler_rate == (5.0, 6.5)
     assert features.KOUBO.frame_check is not None and features.KOUBO.dub is not None
     assert features.KOUBO.first_follows_peer
+    # 口播带货收人物照、场景照（和穿搭上身同一套 ecom_talk_refs）
+    assert features.KOUBO.look is not None and features.KOUBO.frame_refs is not None
+    assert features.KOUBO.refine is not None
 
 
-def test_options_take_only_the_gender():
-    assert koubo.options() == {"gender": "female"}
-    assert koubo.options(gender="male", narration="off") == {"gender": "male"}
+def test_options_take_the_gender_the_cta_and_the_lip_switch():
+    off = {"gender": "female", "cta": False, "lip_refine": False}
+    assert koubo.options() == off
+    assert koubo.options(gender="male", narration="off", cta="on", lip="on") == {
+        "gender": "male",
+        "cta": True,
+        "lip_refine": True,
+    }
     with pytest.raises(ValueError, match="女或男"):
         koubo.options(gender="robot")
-    assert koubo.context({"gender": "male"}) == {"gender": "male"}
-    assert koubo.context({"gender": "x"}) == {"gender": "female"}
+    with pytest.raises(ValueError, match="下单引导"):
+        koubo.options(cta="maybe")
+    assert koubo.context({"gender": "male", "cta": True}) == {
+        "gender": "male",
+        "cta": True,
+    }
+    assert koubo.context({"gender": "x"}) == {"gender": "female", "cta": False}
 
 
 # ------------------------------------------------------------------ 规格检查
@@ -173,97 +285,230 @@ def test_options_take_only_the_gender():
 
 def test_a_good_script_passes_and_the_shot_design_is_fixed_by_position():
     raw = koubo_script()
-    total, problems = koubo.script_problems(raw, 30, FOUND)
-    assert (total, problems) == (120, [])
-    assert [shot["kind"] for shot in raw["shots"]] == list(koubo.KINDS)
-    assert [shot["scale"] for shot in raw["shots"]] == list(koubo.SCALES)
-    assert koubo.speaking({"shots": raw["shots"]}) == [True, False, True, False]
+    total, problems = koubo.script_problems(raw, 35, FOUND)
+    assert (total, problems) == (STANDARD_CHARS, [])
+    beats = koubo.STANDARD
+    assert [shot["kind"] for shot in raw["shots"]] == [beat.kind for beat in beats]
+    assert [shot["scale"] for shot in raw["shots"]] == [beat.scale for beat in beats]
+    assert koubo.speaking({"shots": raw["shots"]}) == [
+        True,
+        False,
+        True,
+        False,
+        True,
+        False,
+        True,
+    ]
+    # 插入镜头里句子的 shows 由镜头定（共用字段 ecom_talk_lines）
+    inserts = [raw["shots"][i]["lines"][0]["shows"] for i in (1, 3, 5)]
+    assert inserts == [lines_kit.INSERT, lines_kit.HANDS_ON, lines_kit.RESULT]
+    # 对得上的卖点改成用户写的原文
+    assert raw["shots"][0]["lines"][1]["point"] == "杯盖带提手"
+
+
+def test_the_short_version_has_four_shots_and_ends_on_an_insert():
+    raw = koubo_script(target=18)
+    total, problems = koubo.script_problems(raw, 18, {**FOUND, "target": 18})
+    assert (total, problems) == (SHORT_CHARS, [])
+    assert [shot["scale"] for shot in raw["shots"]] == ["近景", "特写", "中景", "效果"]
+    assert (
+        koubo.plan_of(18)[0] == "short"
+        and koubo.plan_of(25)[0] == "short"
+        and koubo.plan_of(35)[0] == "standard"
+    )
+    # 旧项目存的 30 秒按标准版写
+    assert koubo.plan_of(30)[0] == "standard"
+    assert koubo.chars_range(35) == (124, 175)
+    assert koubo.chars_range(18) == (76, 106)
+    wrong = koubo.script_problems(koubo_script(), 18, FOUND)[1]
+    assert any("必须恰好 4 个" in p for p in wrong)
 
 
 def test_the_person_may_not_read_letters_or_digits_but_the_voice_over_may():
-    bad = with_line(0, 1, text="这个MORI的杯子我用了有半年")
-    assert any("英文字母和数字" in p for p in koubo.script_problems(bad, 30, FOUND)[1])
+    bad = with_line(0, 1, text="这个MORI的杯子我用了有半")
+    assert any("英文字母和数字" in p for p in problems_of(bad))
     fine = with_line(1, 0, text="牌子是MORI内胆三一六不锈钢")
-    assert koubo.script_problems(fine, 30, FOUND)[1] == []
+    assert problems_of(fine) == []
 
 
-def test_the_person_says_two_short_lines():
+def test_the_person_says_short_lines():
     raw = koubo_script()
     raw["shots"][0]["lines"].append(dict(raw["shots"][0]["lines"][0]))
-    problems = koubo.script_problems(raw, 30, FOUND)[1]
-    assert any("人物口播，有 3 句" in p for p in problems)
+    assert any("镜头 1 有 3 句，必须 2 句" in p for p in problems_of(raw))
     long = with_line(2, 0, text=filler(3, 9, 20))
-    problems = koubo.script_problems(long, 30, FOUND)[1]
+    problems = problems_of(long)
     assert any("每句必须 10–16 字" in p for p in problems)
     assert any("镜头 3 是人物口播，口播 34 字" in p for p in problems)
+    insert = with_line(1, 0, text=filler(3, 9, 26))
+    assert any("镜头 2 是不出脸的镜头，必须 14–22 字" in p for p in problems_of(insert))
 
 
 @pytest.mark.parametrize(
     "action", ["把杯子往前送到镜头前", "把杯子举起来", "把杯子拿远一点"]
 )
-def test_a_close_up_may_not_move_the_product_away_from_the_lens(action):
-    problems = koubo.script_problems(with_line(1, 0, action=action), 30, FOUND)[1]
-    assert any("镜头 2 是手持特写，动作里" in p for p in problems)
+def test_an_insert_may_not_move_the_product_away_from_the_lens(action):
+    problems = problems_of(with_line(1, 0, action=action))
+    assert any("镜头 2 不出脸" in p for p in problems)
     # 人物镜头里往前送一下再收回是可以的
-    assert koubo.script_problems(with_line(0, 0, action=action), 30, FOUND)[1] == []
+    assert problems_of(with_line(0, 0, action=action)) == []
 
 
 @pytest.mark.parametrize("action", ["把杯子转一圈", "拧开杯盖", "翻过来看背面"])
-def test_turning_or_opening_the_product_is_sent_back(action):
+def test_hard_actions_are_sent_back(action):
     for position in (0, 1):
-        problems = koubo.script_problems(
-            with_line(position, 0, action=action), 30, FOUND
-        )[1]
-        assert any("转动、翻面或开盖" in p for p in problems)
+        problems = problems_of(with_line(position, 0, action=action))
+        assert any("做不好的动作" in p for p in problems)
+
+
+@pytest.mark.parametrize("action", ["把杯子放下再拿起", "换手握住杯身", "把杯子摆正"])
+def test_an_insert_keeps_one_grip(action):
+    problems = problems_of(with_line(3, 0, action=action))
+    assert any("镜头 4 不出脸" in p for p in problems)
+
+
+def test_selling_lines_mostly_show_what_they_say():
+    raw = koubo_script()
+    for shot in raw["shots"]:
+        for line in shot["lines"]:
+            if shot["kind"] != "随便" or line["shows"] == koubo.SEND:
+                line["shows"] = koubo.JUST_TALK
+    problems = problems_of(raw)
+    assert any("画面有配合的只占" in p and "至少 70%" in p for p in problems)
+    # 人物镜头里 shows 只能是这几种
+    odd = with_line(0, 1, shows=lines_kit.RESULT)
+    assert any("shows 只能是" in p for p in problems_of(odd))
+    assert koubo.shown_share([{"point": None}]) is None
+
+
+def test_a_function_point_needs_a_hands_on_or_result_shot():
+    raw = koubo_script(
+        point_kinds=[{"point": "杯盖带提手", "kind": "功能"}],
+    )
+    problems = problems_of(raw)
+    assert any("功能卖点" in p for p in problems)
+    # 种类认不出的按非功能处理，不拦
+    raw = koubo_script(point_kinds=[{"point": "杯盖带提手", "kind": "好用"}])
+    assert problems_of(raw) == []
+
+
+def test_cta_words_only_when_the_switch_is_on():
+    last = with_line(6, 0, text="喜欢的可以去下单试一下哦")
+    assert any("有下单引导" in p for p in problems_of(last))
+    assert problems_of(last, cta=True) == []
+    early = with_line(0, 1, text="点下面链接就能买到它呀")
+    assert any("有下单引导" in p for p in problems_of(early, cta=True))
 
 
 def test_person_and_total_chars_are_required():
-    problems = koubo.script_problems(koubo_script(person=" "), 30, FOUND)[1]
-    assert "缺少 person" in problems
+    assert "缺少 person" in problems_of(koubo_script(person=" "))
     short = koubo_script()
-    for position in (1, 3):
-        short["shots"][position]["lines"] = short["shots"][position]["lines"][:1]
-    problems = koubo.script_problems(short, 30, FOUND)[1]
-    assert any("总字数 88" in p for p in problems)
-    assert koubo.chars_range(30) == (103, 136)
+    for position in (1, 3, 5):
+        short["shots"][position]["lines"] = []
+    assert any("总字数 97" in p for p in problems_of(short))
+
+
+def test_extras_keep_the_plan_the_kinds_and_the_refs():
+    raw = koubo_script()
+    found = {**FOUND, "cta": True, "seen": {"person": {"person": "短发"}}}
+    koubo.script_problems(raw, 35, found)
+    data = koubo.extras(raw, found)
+    assert data["plan"] == "standard" and data["cta"] is True
+    assert (data["chars_min"], data["chars_max"]) == (124, 175)
+    assert data["point_kinds"] == {"316 不锈钢内胆": "参数", "杯盖带提手": "细节"}
+    assert data["refs"] == {"person": True, "scene": False}
+    assert data["shows_share"] == 1.0
+    assert koubo.product_extras(data) == {"seen": {"person": {"person": "短发"}}}
+    assert koubo.known({"category": "厨具餐具", "seen": data["seen"]}) == {
+        "category": "厨具餐具",
+        "dense_text": False,
+        "seen": data["seen"],
+    }
 
 
 # ------------------------------------------------------------------ 提示词
 
 
-def test_system_prompt_fixes_the_four_shots_and_follows_the_gender():
-    text = koubo.system_prompt(30, {"gender": "male"})
-    assert "口播带货" in text and "虚构的普通男性" in text
-    assert "103–136 字" in text and "不出现英文字母和阿拉伯数字" in text
-    assert "他对着镜头把这个镜头的话说出来" in text
-    assert "虚构的普通女性" in koubo.system_prompt(30, {})
+def test_system_prompt_fixes_the_seven_shots_and_follows_the_gender():
+    text = koubo.system_prompt(35, {"gender": "male"})
+    assert "真人出镜带货" in text and "虚构的普通男性" in text
+    assert "恰好 7 个镜头" in text and "124–175 字" in text
+    assert "不出现英文字母和阿拉伯数字" in text and "不为凑时长加字" in text
+    assert "不单独写成一句" in text  # 拍不出来的卖点不单独占一句
+    assert "point_kinds" in text and "不催单" in text
+    assert "恰好 4 个镜头" in koubo.system_prompt(18, {})
+    assert "虚构的普通女性" in koubo.system_prompt(35, {})
+    assert "最后一句可以自然地带一句下单引导" in koubo.system_prompt(35, {"cta": True})
+    real = koubo.system_prompt(35, {"seen": {"person": {"person": "短发"}}})
+    assert "用户上传了人物照" in real and "虚构" not in real
 
 
-def test_frame_prompts_put_the_product_first_and_keep_faces_out_of_close_ups():
+def test_frame_prompts_put_the_product_first_and_keep_faces_out_of_inserts():
     script = assembled()
     person = koubo.frame_prompt(script, 0)
-    assert "第一张参考图是商品图" in person and "正面正对镜头" in person
-    assert "至少占画面高度的三分之一" in person and "虚构的普通人" in person
-    assert "近景：人物胸口以上入镜" in person
+    assert "正面正对镜头" in person
+    assert "虚构的普通人" in person and "近景：人物胸口以上入镜" in person
     assert "中景：镜头退后一点" in koubo.frame_prompt(script, 2)
-    close = koubo.frame_prompt(script, 1)
-    assert "画面里没有人脸" in close and "第一张参考图是商品图" in close
-    assert "虚构的普通人" not in close
+    # 三个人物镜头拿法不同；收尾镜头和第一个一样
+    holds = [koubo.frame_prompt(script, i) for i in (0, 2, 4, 6)]
+    assert koubo.HOLDS[0] in holds[0] and koubo.HOLDS[1] in holds[1]
+    assert koubo.HOLDS[2] in holds[2] and koubo.HOLDS[0] in holds[3]
+    for index in (1, 3, 5):
+        insert = koubo.frame_prompt(script, index)
+        assert koubo.NO_FACE in insert and "第一人称视角" in insert
+        assert "虚构的普通人" not in insert
+    assert "低头看商品用起来的样子" in koubo.frame_prompt(script, 5)
     assert "同一个人" in koubo.FOLLOW and "同一双手" in koubo.FOLLOW
+    real = koubo.frame_prompt(assembled(refs={"person": True, "scene": True}), 0)
+    assert koubo.REAL in real and "场景照里的这个地方" in real
 
 
-def test_video_prompts_make_the_person_say_the_lines_and_the_close_up_silent():
+def test_video_prompts_make_the_person_say_the_lines_and_the_inserts_silent():
     script = assembled()
     lines = script["lines"]
     person = koubo.beat_prompt(script, 0, 8)
     assert f"「{lines[0]['text']}{lines[1]['text']}」" in person
     assert "每个字都照着念" in person and "说完就停" in person
     assert "0–4 秒：" in person and "4–8 秒：" in person
-    close = koubo.beat_prompt(script, 1, 6)
-    assert "不出现人脸和人的上半身" in close and "没有人说话" in close
-    assert lines[2]["text"] not in close
-    for text in (person, close):
+    assert koubo.SAME_PERSON in person
+    closing = koubo.beat_prompt(script, 6, 4)
+    assert "两句话之间" not in closing
+    for index in (1, 3, 5):
+        insert = koubo.beat_prompt(script, index, 4)
+        assert "不出现人脸和人的上半身" in insert and "没有人说话" in insert
+        assert "第一人称视角" in insert and scripts.HOLD in insert
+        assert koubo.SAME_BACKDROP in insert  # 背景和环境保持不变
+        assert lines[script["shots"][index]["lines"][0]]["text"] not in insert
+    for text in (person, insert):
         assert "不转动、不翻到背面" in text and "不要字幕" in text
+
+
+def test_old_four_shot_scripts_still_get_their_prompts():
+    script = old_script()
+    assert koubo.speaking(script) == [True, False, True, False]
+    assert "近景：人物胸口以上入镜" in koubo.frame_prompt(script, 0)
+    assert "景别是特写，第一人称视角" in koubo.frame_prompt(script, 1)
+    assert "真实口播视频" in koubo.beat_prompt(script, 2, 8)
+    assert "没有人说话" in koubo.beat_prompt(script, 3, 8)
+    assert koubo.lip_shots(script) == [0, 2]
+
+
+def test_inserts_do_not_take_the_person_photo(tmp_path):
+    products = [tmp_path / "product-1.png"]
+    refs = {"person": [tmp_path / "person-1.png"], "scene": [tmp_path / "scene-1.png"]}
+    script = assembled(refs={"person": True, "scene": True})
+    _, talking = koubo.frame_refs(koubo.frame_prompt(script, 0), products, refs, None)
+    assert [path.name for path in talking] == [
+        "product-1.png",
+        "person-1.png",
+        "scene-1.png",
+    ]
+    peer = tmp_path / "shot-0.png"
+    _, insert = koubo.frame_refs(koubo.frame_prompt(script, 1), products, refs, peer)
+    assert [path.name for path in insert] == [
+        "product-1.png",
+        "scene-1.png",
+        "shot-0.png",
+    ]
 
 
 # ------------------------------------------------------------------ 镜头秒数和配音
@@ -278,8 +523,20 @@ def test_a_talking_shot_is_given_more_time_than_its_voice():
         room = koubo.clip_need(script, index, 5.0)
         assert koubo.voice_limit(script, index, room) == pytest.approx(5.0)
     # 配音的目标总长按字数算，不去凑成片时长
-    assert koubo.voice_target(script, 30.0) == pytest.approx(120 / koubo.VOICE_RATE)
+    assert koubo.voice_target(script, 35.0) == pytest.approx(
+        STANDARD_CHARS / koubo.VOICE_RATE
+    )
     assert koubo.voice_target({}, 30.0) == 30.0
+
+
+def test_the_heard_speed_stays_between_0_9_and_1_15():
+    assert dubbing.TEMPO == (0.9, 1.15) and dubbing.RESPEAK_SPEED == (0.9, 1.15)
+    assert dubbing._tempo(1.3, [1.0]) == pytest.approx(1.15)
+    assert dubbing._tempo(0.7, [1.0]) == pytest.approx(0.9)
+    # 配音本身已经是 1.1 档：事后最多再快到 1.15 / 1.1
+    assert dubbing._tempo(1.2, [1.1]) == pytest.approx(1.15 / 1.1)
+    assert dubbing._tempo(1.0, [1.2]) == pytest.approx(1.15 / 1.2)
+    assert dubbing._tempo(1.05, [0.8, 1.3]) == 1.0  # 范围对不上：不变速
 
 
 # ------------------------------------------------------------------ 首帧核对
@@ -297,6 +554,7 @@ def test_same_product_wants_shape_text_front_and_size():
     assert koubo.same_product(SAME)
     assert koubo.same_product({**SAME, "color": "轻微偏差"})
     assert koubo.same_product({**SAME, "text": "商品本身没有文字"})
+    assert koubo.same_product({**SAME, "looks": "无法判断"})
     for change in (
         {"color": "明显不同"},
         {"shape": "轻微偏差"},
@@ -304,11 +562,12 @@ def test_same_product_wants_shape_text_front_and_size():
         {"text": "看不清"},
         {"front": False},
         {"size_ok": False},
+        {"looks": "有出入"},
     ):
         assert not koubo.same_product({**SAME, **change})
 
 
-def test_frame_check_compares_person_shots_and_looks_for_faces_in_close_ups(
+def test_frame_check_compares_person_shots_and_looks_for_faces_in_inserts(
     monkeypatch, tmp_path
 ):
     script = assembled()
@@ -328,21 +587,28 @@ def test_frame_check_compares_person_shots_and_looks_for_faces_in_close_ups(
     answers += [SAME, {**SAME, "shape": "明显不同", "note": "瓶身偏瘦长"}]
     assert koubo.frame_check(None, script, 0, products, frame) == ""
     assert koubo.frame_check(None, script, 2, products, frame) == "瓶身偏瘦长"
-    assert seen[0] == (koubo.SAME_SYSTEM, ["p1.png", "p2.png", "frame.png"])
+    assert seen[0][1] == ["p1.png", "p2.png", "frame.png"]
+    assert "looks" not in seen[0][0]
     close = {"face": False, "color": "一致", "shape": "轻微偏差", "text": "看不清"}
     answers += [{**close, "face": True, "note": "露出下巴"}, close]
     assert "出现了人脸" in koubo.frame_check(None, script, 1, products, frame)
     assert koubo.frame_check(None, script, 3, products, frame) == ""
     assert seen[-1] == (koubo.CLOSE_SYSTEM, ["p1.png", "p2.png", "frame.png"])
-    # 特写里的商品明显换了样子（小样里杯盖被画成了另一款）也要重出；轻微的放过
     answers.append({**close, "shape": "明显不同", "note": "杯盖变成了翻盖款"})
-    assert koubo.frame_check(None, script, 3, products, frame) == "杯盖变成了翻盖款"
+    assert koubo.frame_check(None, script, 5, products, frame) == "杯盖变成了翻盖款"
     assert koubo.close_product_off({**close, "text": "明显走样"})
-    assert koubo.close_product_off({**close, "color": "明显不同"})
     assert not koubo.close_product_off({**close, "text": "部分走样"})
     # 看图本身失败不拦出片
     answers.append(EcomVideoError("ECOM_VIDEO_CHAT_FAILED", "x"))
     assert koubo.frame_check(None, script, 0, products, frame) == ""
+    # 有人物照：一起带上，只比发型、发色和衣服
+    (tmp_path / "person-1.png").write_bytes(b"x")
+    real = assembled(refs={"person": True, "scene": False})
+    answers.append({**SAME, "looks": "有出入", "note": "头发变成了长卷发"})
+    assert koubo.frame_check(None, real, 0, products, frame) == "头发变成了长卷发"
+    system, images = seen[-1]
+    assert images == ["p1.png", "p2.png", "person-1.png", "frame.png"]
+    assert "只比发型、发色和衣服" in system and "不判断是不是同一个人" in system
 
 
 def _checked(tmp_path, verdicts, redraw=None):
@@ -414,6 +680,8 @@ def test_shot_notes_point_at_the_shots_the_user_may_want_to_redo():
     assert koubo.shot_note(mute, False) == koubo.MOUTH_NOTE
     assert koubo.shot_note(fine, True) == koubo.FRAME_NOTE
     assert koubo.shot_note(cut, True) == f"{koubo.MOUTH_NOTE}；{koubo.FRAME_NOTE}"
+    # 口型精修过的镜头嘴型是按配音画的：不提示口型
+    assert koubo.shot_note({**cut, "lip": True}, False) == ""
     close = {"kind": koubo.CLOSE, "sync": {"speaking": False}}
     assert koubo.shot_note(close, False) == ""
     assert "口型可能没对上" in koubo.MOUTH_NOTE and "重做" in koubo.MOUTH_NOTE
@@ -485,11 +753,12 @@ def test_a_line_that_needs_too_much_stretch_is_spoken_again_at_another_speed():
         asked.append((line, speed))
         return said(2.7, (0.1, 2.6), speed=speed)
 
-    # 第一句原声说了 2.5 秒，配音只有 1.8 秒：要放慢到 0.72，超出事后变速的范围
+    # 第一句原声说了 2.5 秒，配音只有 1.8 秒：要放慢到 0.72，超出事后变速的范围；
+    # 重配也只到 0.9 档（听起来的语速不出 0.9–1.15）
     heard = [(0.4, 2.9), (3.8, 5.8)]
     pieces, info = dubbing.plan_speaking([0, 1], [14, 14], voice, heard, 8.0, respeak)
-    assert asked == [(0, 0.75)]
-    assert info["speeds"] == [0.75, 1.0]
+    assert asked == [(0, 0.9)]
+    assert info["speeds"] == [0.9, 1.0]
     assert pieces[0].tempo == pytest.approx(1.0) and info["worst_off"] <= 0.05
 
 
@@ -642,19 +911,20 @@ def test_a_koubo_project_is_written_with_the_koubo_rules(spoken):
     body = get(client, root, response.json()["id"])
     assert body["mode"] == "talk" and body["feature"] == "koubo"
     assert body["scenario_title"] == "口播带货"
-    assert body["plan_status"] == "planned" and len(body["shots"]) == 4
-    assert [s["kind"] for s in body["shots"]] == list(koubo.KINDS)
-    assert [s["scale"] for s in body["shots"]] == list(koubo.SCALES)
+    assert body["plan_status"] == "planned" and len(body["shots"]) == 7
+    assert [s["kind"] for s in body["shots"]] == [b.kind for b in koubo.STANDARD]
+    assert [s["scale"] for s in body["shots"]] == [b.scale for b in koubo.STANDARD]
     assert body["script"]["scene"]["key"] == "koubo_sofa"
     assert body["script"]["warnings"] == []
     options, script = stored(app, body["id"])
     assert options["feature"] == "koubo" and options["gender"] == "male"
     assert "narration" not in options
     assert script["gender"] == "male" and script["person"]
-    assert (script["chars_min"], script["chars_max"]) == (103, 136)
+    assert (script["chars_min"], script["chars_max"]) == (124, 175)
+    assert script["plan"] == "standard" and script["target_seconds"] == 35
     system, text = writer.written()[0]
-    assert "口播带货" in system and "虚构的普通男性" in system
-    assert "出镜人物：男性。" in text
+    assert "真人出镜带货" in system and "虚构的普通男性" in system
+    assert "出镜人物：男性，虚构的普通人。" in text and "这一条不带下单引导" in text
     assert body["shots"][0]["image_prompt"] == koubo.frame_prompt(script, 0)
     again = client.post(
         root + f"/projects/{body['id']}/script", json={"change": "scene"}
@@ -682,8 +952,7 @@ def test_koubo_runs_the_same_flow_to_the_film(spoken, monkeypatch):
     assert started.status_code == 200, started.text
     going = started.json()
     assert going["produce"]["stage"] == "videos"
-    assert [s["image_status"] for s in going["shots"]] == ["ready"] * 4
-    assert [s["seconds"] for s in going["shots"]] == [8] * 4
+    assert [s["image_status"] for s in going["shots"]] == ["ready"] * 7
     assert not going["shots"][0]["image_prompt"].startswith(koubo.FOLLOW)
     for shot in going["shots"][1:]:
         assert shot["image_prompt"].startswith(koubo.FOLLOW)
@@ -691,7 +960,7 @@ def test_koubo_runs_the_same_flow_to_the_film(spoken, monkeypatch):
     for index, shot in enumerate(going["shots"]):
         lines = [script["lines"][i] for i in script["shots"][index]["lines"]]
         voice = sum(float(line["dur"]) for line in lines)
-        if index % 2 == 0:
+        if script["shots"][index]["kind"] == koubo.TALK:
             # 人物镜头：片段比配音长出一截，提示词里是让人把台词说出来
             assert shot["seconds"] >= voice * koubo.TALK_SLOWER
             assert "真实口播视频" in shot["video_prompt"]
@@ -706,11 +975,12 @@ def test_koubo_runs_the_same_flow_to_the_film(spoken, monkeypatch):
     assert len(writer.calls) == calls
     _options, script = stored(app, pid)
     # 每镜记下了配音是怎么排的；模拟片段里没有人声，人物镜头按画外音排并记一笔
-    assert [spec["sync"]["speaking"] for spec in script["shots"]] == [False] * 4
+    assert [spec["sync"]["speaking"] for spec in script["shots"]] == [False] * 7
     assert script["shots"][0]["sync"]["problem"] == "片段里没量到人声"
     assert "problem" not in script["shots"][1]["sync"]
     # 成片页在这两镜上给一句提示，别的镜头没有
-    assert done["script"]["shot_notes"] == [koubo.MOUTH_NOTE, "", koubo.MOUTH_NOTE, ""]
+    mouth = koubo.MOUTH_NOTE
+    assert done["script"]["shot_notes"] == [mouth, "", mouth, "", mouth, "", mouth]
     starts = [float(line["start"]) for line in script["lines"]]
     assert starts == sorted(starts) and starts[0] == 0
     ends = [float(line["end"]) for line in script["lines"]]
@@ -719,7 +989,7 @@ def test_koubo_runs_the_same_flow_to_the_film(spoken, monkeypatch):
     assert not list(directory.rglob("dubtmp-*"))  # 中间文件用完就删
     with app.state.session_factory() as session:
         ruler = session.get(EcomVideoProjectRecord, pid).analysis["ruler"]
-    assert ruler["total"] == 8 and ruler["program"]["shots"] == 4
+    assert ruler["program"]["shots"] == 7
     assert "语速 3.8–6.5 字每秒" in ruler["checks"]
     for name in ("至少两种景别且相邻不同", "3 秒内说出商品", "合成时没有补帧"):
         assert ruler["checks"][name], ruler["checks"]
@@ -743,7 +1013,7 @@ def test_the_film_uses_what_the_dub_step_returns(spoken, monkeypatch):
     done = get(client, root, pid)
     assert done["produce"]["stage"] == "ready", done["produce"]
     result = seen["result"]
-    assert len(seen["clips"]) == 4 and seen["voice"]
+    assert len(seen["clips"]) == 7 and seen["voice"]
     _options, script = stored(app, pid)
     assert [(line["start"], line["end"]) for line in script["lines"]] == [
         tuple(span) for span in result.lines
@@ -855,47 +1125,6 @@ def test_handheld_and_wear_never_reach_the_koubo_steps(talk, monkeypatch):  # no
 # ------------------------------------------------------------------ 打磨二轮
 
 
-@pytest.mark.parametrize("action", ["把杯子放下再拿起", "换手握住杯身", "把杯子摆正"])
-def test_a_close_up_keeps_one_grip(action):
-    problems = koubo.script_problems(with_line(1, 1, action=action), 30, FOUND)[1]
-    assert any("镜头 2 是手持特写" in p and "同一种握法" in p for p in problems)
-    assert "不要写放下、换手、松开重新抓、摆正这类动作" in koubo.system_prompt(
-        25, FOUND
-    )
-
-
-def test_the_close_up_video_prompt_holds_the_grip_to_the_last_frame():
-    script = assembled()
-    for line in script["lines"]:
-        line.update(start=0.0, end=3.0)
-    close = koubo.beat_prompt(script, 1, 8)
-    assert scripts.HOLD in close and scripts.KEEP_ON in close
-    assert scripts.HOLD not in koubo.beat_prompt(script, 0, 8)
-
-
-def test_koubo_is_about_25_seconds_and_the_char_range_does_not_move():
-    assert koubo.SECONDS == (25,) and features.KOUBO.seconds == (25,)
-    assert features.KOUBO.about and not features.HANDHELD.about
-    assert features.HANDHELD.seconds == features.WEAR.seconds == (30,)
-    # 旧项目存的目标是 30：字数范围一样（103–136），重写不会突然要更多字
-    assert koubo.chars_range(25) == koubo.chars_range(30) == (103, 136)
-    assert "成片约 25 秒" in koubo.system_prompt(25, FOUND)
-
-
-def test_a_koubo_project_defaults_to_25_seconds_and_refuses_30(spoken):
-    client, root, _app, _writer = spoken
-    made = create(client, root, feature="koubo")
-    assert made.status_code == 200, made.text
-    assert get(client, root, made.json()["id"])["script"]["target_seconds"] == 25
-    refused = create(client, root, feature="koubo", seconds="30")
-    assert refused.status_code == 422
-    assert refused.json()["error"]["message"] == "目前只支持 25 秒。"
-    # 手持讲解仍是 30 秒，不认 25
-    assert create(client, root, seconds="25").status_code == 422
-    plain = create(client, root).json()
-    assert get(client, root, plain["id"])["script"]["target_seconds"] == 30
-
-
 def test_a_respoken_line_is_logged_and_counted(tmp_path, monkeypatch, caplog):
     made = []
 
@@ -931,3 +1160,433 @@ def test_a_respoken_line_is_logged_and_counted(tmp_path, monkeypatch, caplog):
     assert len(made) == 1 and seen["first"] is not None and seen["again"] is not None
     assert usage.totals(tmp_path)["respoken_lines"] == 1
     assert sum("ecom talk respeak dir=" in r.getMessage() for r in caplog.records) == 1
+
+
+# ------------------------------------------------------------------ 第四期：两个版本
+
+
+def test_a_koubo_project_defaults_to_35_seconds_and_has_a_short_version(spoken):
+    client, root, app, _writer = spoken
+    made = create_koubo(client, root)
+    assert made.status_code == 200, made.text
+    body = get(client, root, made.json()["id"])
+    assert body["script"]["target_seconds"] == 35 and len(body["shots"]) == 7
+    short = get(client, root, create_koubo(client, root, seconds="18").json()["id"])
+    assert short["script"]["target_seconds"] == 18 and len(short["shots"]) == 4
+    assert stored(app, short["id"])[1]["plan"] == "short"
+    refused = create_koubo(client, root, seconds="30")
+    assert refused.status_code == 422
+    assert refused.json()["error"]["message"] == "目前只支持 35、18 秒。"
+    assert create_koubo(client, root, seconds="25").status_code == 422
+    # 手持讲解仍是 30 秒
+    assert create(client, root, seconds="25").status_code == 422
+
+
+def test_cta_and_lip_are_kept_off_unless_asked(spoken):
+    client, root, app, writer = spoken
+    pid = create_koubo(client, root).json()["id"]
+    options, _ = stored(app, pid)
+    assert options["cta"] is False and options["lip_refine"] is False
+    assert "不催单" in writer.written()[-1][0]
+    on = create_koubo(client, root, cta="on", lip="on").json()["id"]
+    options, _ = stored(app, on)
+    assert options["cta"] is True and options["lip_refine"] is True
+    assert "最后一句可以自然地带一句下单引导" in writer.written()[-1][0]
+    bad = create_koubo(client, root, cta="maybe")
+    assert bad.status_code == 422 and "下单引导" in bad.text
+
+
+@needs_ffmpeg
+def test_an_old_four_shot_project_still_runs_to_the_film(spoken, monkeypatch):
+    client, root, app, _ = spoken
+    pid = create_koubo(client, root, seconds="18").json()["id"]
+    with app.state.session_factory() as session:
+        record = session.get(EcomVideoProjectRecord, pid)
+        script = dict(record.analysis["script"])
+        old = old_script()
+        for key in ("plan", "point_kinds", "shows_share", "cta"):
+            script.pop(key, None)
+        script.update(
+            lines=old["lines"], shots=old["shots"], chars=112, target_seconds=30
+        )
+        record.analysis = {**record.analysis, "script": script}
+        options = dict(record.settings)
+        options.pop("cta", None)
+        options.pop("lip_refine", None)
+        record.settings = options
+        session.commit()
+    quote = client.get(root + f"/projects/{pid}/quote").json()
+    assert quote["parts"]["lip"] == 0 and quote["lip"]["shots"] == 2
+    assert produce(client, root, pid).status_code == 200
+    run_clips(app, monkeypatch, pid)
+    done = get(client, root, pid)
+    assert done["produce"]["stage"] == "ready", done["produce"]
+    assert len(done["script"]["shot_notes"]) == 4
+
+
+# ------------------------------------------------------------------ 口型精修
+
+
+def test_lip_refine_is_quoted_before_it_is_turned_on(spoken):
+    client, root, _app, _ = spoken
+    pid = create_koubo(client, root).json()["id"]
+    quote = client.get(root + f"/projects/{pid}/quote").json()
+    # 没开：不算进总额，只告诉页面开了要多少（4 个人物镜头 × 30 积分）
+    assert quote["parts"]["lip"] == 0
+    assert quote["lip"] == {"credits": 120, "shots": 4, "minutes": koubo.LIP_MINUTES}
+    assert quote["credits"] == sum(quote["parts"].values())
+    turned = client.patch(root + f"/projects/{pid}/talk", json={"lip_refine": True})
+    assert turned.status_code == 200, turned.text
+    quote = client.get(root + f"/projects/{pid}/quote").json()
+    assert quote["parts"]["lip"] == 120
+    assert quote["credits"] == sum(quote["parts"].values())
+    # 手持讲解没有这一项
+    plain = create(client, root).json()["id"]
+    assert client.get(root + f"/projects/{plain}/quote").json().get("lip") is None
+    refused = client.patch(root + f"/projects/{plain}/talk", json={"lip_refine": True})
+    assert refused.status_code == 422
+
+
+@needs_ffmpeg
+def test_lip_refine_charges_the_shots_it_made_and_reuses_them(spoken, monkeypatch):
+    client, root, app, _ = spoken
+    pid = create_koubo(client, root, lip="on").json()["id"]
+    quote = client.get(root + f"/projects/{pid}/quote").json()
+    assert quote["parts"]["lip"] == 120
+    assert produce(client, root, pid).status_code == 200
+    assert ("ecom_lip", "gen_video", "active", 120) in all_holds(app)
+    calls: list[int] = []
+    real = koubo.refine
+
+    def counted(settings, directory, script, clips, **kwargs):
+        files, made = real(settings, directory, script, clips, **kwargs)
+        calls.append(made)
+        return files, made
+
+    monkeypatch.setattr(koubo, "refine", counted)
+    run_clips(app, monkeypatch, pid)
+    done = get(client, root, pid)
+    assert done["produce"]["stage"] == "ready", done["produce"]
+    assert not live(app) and calls == [4]
+    # 模拟通道 4 镜都「做成」：按 4 镜扣，和报价一样
+    assert account(app, root) == (START - quote["credits"] + saved(app, pid, quote), 0)
+    _options, script = stored(app, pid)
+    refined = [bool(spec.get("lip")) for spec in script["shots"]]
+    assert refined == [True, False, True, False, True, False, True]
+    # 精修过的人物镜头不再提示口型
+    assert done["script"]["shot_notes"][0] == ""
+    directory = Path(app.state.settings.video_media_dir)
+    assert len(list(directory.rglob("lip-*.mp4"))) == 4
+    # 只关字幕：重新合成，精修结果直接用上一次的，不再扣
+    before = account(app, root)
+    off = client.patch(root + f"/projects/{pid}/talk", json={"subtitles": False})
+    assert off.status_code == 200, off.text
+    again = get(client, root, pid)
+    assert again["produce"]["stage"] == "ready", again["produce"]
+    assert account(app, root) == before and not live(app)
+    assert len(list(directory.rglob("lip-*.mp4"))) == 4
+    # 关掉精修：只重新合成，不扣
+    closed = client.patch(root + f"/projects/{pid}/talk", json={"lip_refine": False})
+    assert closed.status_code == 200, closed.text
+    assert account(app, root) == before
+    _options, script = stored(app, pid)
+    assert not any(spec.get("lip") for spec in script["shots"])
+
+
+@needs_ffmpeg
+def test_a_failed_refine_charges_nothing_and_keeps_the_clips(spoken, monkeypatch):
+    client, root, app, _ = spoken
+    pid = create_koubo(client, root, lip="on").json()["id"]
+    quote = client.get(root + f"/projects/{pid}/quote").json()
+
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("供应商挂了")
+
+    monkeypatch.setattr(koubo, "refine", broken)
+    assert produce(client, root, pid).status_code == 200
+    run_clips(app, monkeypatch, pid)
+    done = get(client, root, pid)
+    assert done["produce"]["stage"] == "ready", done["produce"]
+    assert not live(app)
+    lip = quote["parts"]["lip"]
+    assert account(app, root) == (
+        START - quote["credits"] + saved(app, pid, quote) + lip,
+        0,
+    )
+
+
+class FakeQuanyu:
+    """视频数字人的替身：登记形象、提交、查询、下载、删形象都记下来。"""
+
+    def __init__(self, states: dict[int, str]) -> None:
+        self.states = states  # 第几个提交的任务 → 最后的状态
+        self.calls: list[tuple[str, str]] = []
+        self.uploads: list[str] = []
+        self.models = 0
+        self.tasks = 0
+
+    def upload(self, path, mime, purpose):
+        assert Path(path).is_file()
+        self.uploads.append(purpose)
+        return f"https://files/{Path(path).name}"
+
+    def request(self, vendor, method, path, json=None):
+        assert vendor == "quanyu"
+        self.calls.append((method, path))
+        if path == "/api/digital_human/models":
+            self.models += 1
+            return {"model": {"id": 100 + self.models}}
+        if path == "/api/digital_human/submit":
+            self.tasks += 1
+            return {"task_id": f"t{self.tasks}"}
+        if path.startswith("/api/status/"):
+            number = int(path.rsplit("t", 1)[1])
+            return {"status": self.states.get(number, "processing")}
+        return {}
+
+    def download(self, url, target, vendor):
+        assert url.startswith(koubo.LIP_HOST) and vendor == "quanyu"
+        Path(target).write_bytes(b"lip")
+
+
+@needs_ffmpeg
+def test_refine_submits_each_talking_shot_and_cleans_up(tmp_path):
+    class Settings:
+        ecom_video_mock = False
+        video_editing_ffmpeg = FFMPEG
+
+    clips = []
+    for index in range(3):
+        clip = tmp_path / f"clip-{index}.mp4"
+        tone(clip, 2.0, (0.2, 1.5), video=True)
+        clips.append(clip)
+    for index in range(3):
+        tone(tmp_path / f"line-{index}.mp3", 1.0, (0.1, 0.9))
+    script = {
+        "lines": [{"audio": f"line-{index}.mp3"} for index in range(3)],
+        "shots": [
+            {"kind": koubo.TALK, "lines": [0]},
+            {"kind": koubo.CLOSE, "lines": [1]},
+            {"kind": koubo.TALK, "lines": [2]},
+        ],
+    }
+    vendor = FakeQuanyu({1: "completed", 2: "failed"})
+    files, made = koubo.refine(
+        Settings(),
+        tmp_path,
+        script,
+        clips,
+        vendor_of=lambda _s: vendor,
+        sleep=lambda _s: None,
+    )
+    assert made == 1 and files[1] is None and files[2] is None
+    assert files[0] is not None and files[0].read_bytes() == b"lip"
+    assert vendor.uploads == ["digital_human_model", "digital_human_audio"] * 2
+    deleted = [path for method, path in vendor.calls if method == "DELETE"]
+    assert deleted == ["/api/digital_human/models/101", "/api/digital_human/models/102"]
+    assert not list(tmp_path.glob("liptmp-*"))
+    # 片段和配音都没变：再来一次直接用上次的结果，不提交、不计数
+    again = FakeQuanyu({1: "failed"})
+    files, made = koubo.refine(
+        Settings(),
+        tmp_path,
+        script,
+        clips,
+        vendor_of=lambda _s: again,
+        sleep=lambda _s: None,
+    )
+    assert files[0] is not None and files[0].read_bytes() == b"lip"
+    # 第 3 镜上次失败了：只重交这一镜（这里也没做成），第 1 镜不再提交
+    assert made == 0 and again.models == again.tasks == 1
+
+
+# ------------------------------------------------------------------ 出镜人物从形象库选
+
+
+def test_person_sources_start_empty_and_bad_choices_are_refused(spoken):
+    client, root, _app, _ = spoken
+    listed = client.get(root + "/talk/person-sources")
+    assert listed.status_code == 200 and listed.json() == []
+    odd = create_koubo(client, root, person_from="someone")
+    assert odd.status_code == 422 and "出镜人物没有选对" in odd.text
+    gone = create_koubo(client, root, person_from="avatar:own-avatar-x")
+    assert gone.status_code == 404 and "没找到这个形象" in gone.text
+    public = create_koubo(client, root, person_from="avatar:quanyu-public-1")
+    assert public.status_code == 404
+    plain = create(client, root, person_from="persona:p1")
+    assert plain.status_code == 422 and "不能从形象库选" in plain.text
+
+
+def test_a_library_person_becomes_the_person_photo(spoken, monkeypatch, tmp_path):
+    client, root, app, writer = spoken
+    cover = tmp_path / "cover.png"
+    cover.write_bytes(_png())
+    asked: list[tuple[str, str]] = []
+
+    def cover_of(_session, _workspace, kind, key):
+        asked.append((kind, key))
+        return cover
+
+    monkeypatch.setattr(people, "cover_of", cover_of)
+    made = create_koubo(client, root, person_from="persona:p1")
+    assert made.status_code == 200, made.text
+    assert asked == [("persona", "p1")]
+    pid = made.json()["id"]
+    directory = Path(app.state.settings.video_media_dir) / "ecom-video" / pid
+    assert (directory / "person-1.png").read_bytes() == _png()
+    _options, script = stored(app, pid)
+    assert script["refs"] == {"person": True, "scene": False}
+    assert "用户上传了人物照" in writer.written()[-1][0]
+    # 和上传的人物照只能二选一
+    files = [
+        ("images", ("p.png", _png(), "image/png")),
+        ("images", ("q.png", _png(), "image/png")),
+    ]
+    data = {
+        "feature": "koubo",
+        "name": "MORI 保温杯",
+        "points": POINTS,
+        "roles": "product,person",
+        "person_from": "persona:p1",
+    }
+    both = client.post(root + "/talk/projects", data=data, files=files)
+    assert both.status_code == 422 and "两样只留一样" in both.text
+
+
+def test_people_parse_and_store(tmp_path):
+    assert people.parse("") is None
+    assert people.parse(" avatar:own-avatar-1 ") == ("avatar", "own-avatar-1")
+    assert people.parse("persona:p9") == ("persona", "p9")
+    cover = tmp_path / "c.JPG"
+    cover.write_bytes(b"x")
+    (tmp_path / "proj").mkdir()
+    assert people.store(cover, tmp_path / "proj") == "person-1.jpg"
+
+
+@needs_ffmpeg
+def test_redoing_a_talking_shot_holds_its_refine_again(spoken, monkeypatch):
+    client, root, app, _ = spoken
+    pid = create_koubo(client, root, lip="on").json()["id"]
+    assert produce(client, root, pid).status_code == 200
+    run_clips(app, monkeypatch, pid)
+    done = get(client, root, pid)
+    assert done["produce"]["stage"] == "ready", done["produce"]
+    directory = Path(app.state.settings.video_media_dir)
+    assert len(list(directory.rglob("lip-*.mp4"))) == 4
+    each = koubo.LIP_CREDITS
+    made: list[int] = []
+    real = koubo.refine
+
+    def counted(settings, folder, script, clips, **kwargs):
+        files, count = real(settings, folder, script, clips, **kwargs)
+        made.append(count)
+        return files, count
+
+    monkeypatch.setattr(koubo, "refine", counted)
+    # 重做第 3 镜（人物镜头）的视频：补扣这一镜的精修，合成时只重修这一镜
+    before, _ = account(app, root)
+    third = done["shots"][2]
+    redo = client.post(root + f"/projects/{pid}/shots/{third['id']}/video")
+    assert redo.status_code == 200, redo.text
+    assert ("ecom_lip", "gen_video", "active", each) in all_holds(app)
+    clip = clip_prices(app, pid)[2]
+    run_clips(app, monkeypatch, pid)
+    again = get(client, root, pid)
+    assert again["produce"]["stage"] == "ready", again["produce"]
+    assert made == [1] and not live(app)
+    assert account(app, root) == (before - clip - each, 0)
+    # 重做插入镜头（第 2 镜）：不是人物镜头，不扣精修，也不重修
+    before, _ = account(app, root)
+    second = again["shots"][1]
+    redo = client.post(root + f"/projects/{pid}/shots/{second['id']}/video")
+    assert redo.status_code == 200, redo.text
+    assert not [hold for hold in live(app) if hold[0] == "ecom_lip"]
+    run_clips(app, monkeypatch, pid)
+    assert get(client, root, pid)["produce"]["stage"] == "ready"
+    assert made == [1, 0]
+    clip = clip_prices(app, pid)[1]
+    assert account(app, root) == (before - clip, 0)
+
+
+@needs_ffmpeg
+def test_a_redone_frame_holds_the_refine_and_a_failed_one_refunds_it(
+    spoken, monkeypatch
+):
+    client, root, app, _ = spoken
+    pid = create_koubo(client, root, lip="on").json()["id"]
+    assert produce(client, root, pid).status_code == 200
+    run_clips(app, monkeypatch, pid)
+    done = get(client, root, pid)
+    assert done["produce"]["stage"] == "ready", done["produce"]
+
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("供应商挂了")
+
+    monkeypatch.setattr(koubo, "refine", broken)
+    first = done["shots"][0]
+    redo = client.post(root + f"/projects/{pid}/shots/{first['id']}/image")
+    assert redo.status_code == 200, redo.text
+    holds = [hold for hold in live(app) if hold[0] == "ecom_lip"]
+    assert holds == [("ecom_lip", "gen_video", "active", koubo.LIP_CREDITS)]
+    run_clips(app, monkeypatch, pid)
+    assert get(client, root, pid)["produce"]["stage"] == "ready"
+    # 精修失败：这一镜的精修全退，成片照常出
+    assert not live(app)
+    lip_rows = [hold for hold in all_holds(app) if hold[0] == "ecom_lip"]
+    assert lip_rows[-1][2] == billing.RELEASED
+
+
+def test_add_lip_merges_into_one_hold_and_never_passes_the_full_price(
+    spoken, monkeypatch
+):
+    client, root, app, _ = spoken
+    pid = create_koubo(client, root, lip="on").json()["id"]
+    with app.state.session_factory() as session:
+        project = session.get(EcomVideoProjectRecord, pid)
+        for position in (0, 2, 4, 6, 0, 2):
+            flow.add_lip(session, project, position)
+        flow.add_lip(session, project, 1)  # 插入镜头：不动
+        session.commit()
+        assert flow._lip_held(session, pid) == 4 * koubo.LIP_CREDITS
+    holds = [hold for hold in live(app) if hold[0] == "ecom_lip"]
+    assert holds == [("ecom_lip", "gen_video", "active", 4 * koubo.LIP_CREDITS)]
+
+
+@needs_ffmpeg
+def test_retrying_a_failed_shot_holds_every_talking_shot_not_refined_yet(
+    spoken, monkeypatch
+):
+    # dev 实测（12-04）：第一轮第 3 镜视频失败，精修预扣随出片失败全退；重试这一镜时
+    # 只补扣了这一镜，合成时第 1 镜也是第一次精修，结果少收了一镜
+    client, root, app, _ = spoken
+    pid = create_koubo(client, root, seconds="18", lip="on").json()["id"]
+    assert produce(client, root, pid).status_code == 200
+    run_clips(app, monkeypatch, pid, fail=(2,))
+    failed = get(client, root, pid)
+    assert failed["produce"]["stage"] == "failed", failed["produce"]
+    # 出片失败后精修预扣还挂着；挂久了兜底扫描会退掉（dev 上就是这样），这里直接退
+    with app.state.session_factory() as session:
+        flow.release_lip(session, pid)
+        session.commit()
+    assert not [hold for hold in live(app) if hold[0] == "ecom_lip"]
+    third = failed["shots"][2]
+    redo = client.post(root + f"/projects/{pid}/shots/{third['id']}/video")
+    assert redo.status_code == 200, redo.text
+    each = koubo.LIP_CREDITS
+    holds = [hold for hold in live(app) if hold[0] == "ecom_lip"]
+    assert holds == [("ecom_lip", "gen_video", "active", 2 * each)]
+    before, _ = account(app, root)
+    clip = clip_prices(app, pid)[2]
+    run_clips(app, monkeypatch, pid)
+    done = get(client, root, pid)
+    assert done["produce"]["stage"] == "ready", done["produce"]
+    assert not live(app)
+    # 两个人物镜头都精修了，两镜都收（加上这一镜的视频）
+    assert account(app, root) == (before - clip - 2 * each, 0)
+    _options, script = stored(app, pid)
+    assert [bool(spec.get("lip")) for spec in script["shots"]] == [
+        True,
+        False,
+        True,
+        False,
+    ]

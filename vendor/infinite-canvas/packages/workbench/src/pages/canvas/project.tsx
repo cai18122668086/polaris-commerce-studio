@@ -34,6 +34,7 @@ import { CanvasSession } from "@workbench/lib/canvas/canvas-session";
 import { canvasApply, canvasUndo, canvasRedo, canvasSelect, canvasViewport, canvasFocusNode, canvasDeleteNodes, canvasGroupNodes, canvasUngroupNodes, commands, nodePreviewImage, canvasImportMedia, canvasInsertAsset } from "@infinite-canvas/plugin-sdk/builtin";
 import type { CanvasAssetInput, CommandContext, PluginCommand } from "@infinite-canvas/plugin-sdk";
 import { executeCommand } from "@workbench/lib/plugins/commands";
+import { uploadSlotAt } from "@workbench/lib/canvas/upload-slot";
 import { registerChangedCanvasAssets } from "@workbench/lib/canvas/register-canvas-asset";
 import { builtinPlugin, pluginRegistry, workspaceBinding } from "@workbench/lib/plugins/registry";
 import { readImageBlob } from "@workbench/services/image-storage";
@@ -1064,7 +1065,9 @@ function InfiniteCanvasPage({ project, session }: { project: CanvasProject; sess
 
             const position = screenToCanvas(event.clientX, event.clientY);
             const before = session.getSnapshot().nodes;
-            void executeCommand(canvasImportMedia, { files, position }, commandOptions).then((snapshot) => {
+            // polaris：拖到空的上传位上就填进这个节点，不另起新节点
+            const nodeId = files.length === 1 && files[0].type.startsWith("image/") ? uploadSlotAt(before, position) : undefined;
+            void executeCommand(canvasImportMedia, { files, position, ...(nodeId ? { nodeId } : {}) }, commandOptions).then((snapshot) => {
                 if (!commandOptions.scope.signal.aborted) registerChangedCanvasAssets(before, snapshot.nodes);
             }).catch((error) => {
                 if (!commandOptions.scope.signal.aborted) toast.error(getPluginErrorMessage(error), workbenchMessageOptions.error);

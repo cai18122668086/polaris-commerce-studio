@@ -1546,6 +1546,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/free/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Free Creation Plan
+         * @description 提交前的预览：会分几段、每段几秒、共多少秒、大约多少积分（不扣费）。
+         */
+        post: operations["free_creation_plan_api_v1_ecom_video_workspaces__workspace_id__free_plan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ecom-video/workspaces/{workspace_id}/polish": {
         parameters: {
             query?: never;
@@ -2126,6 +2146,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/talk/image-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Image Roles
+         * @description 创建页（收人物照、场景照的功能）：看一眼放进来的图，每张是商品、人物还是
+         *     场景（不扣积分、不落库）。页面把结果显示出来，用户可以改；模拟通道下都按商品。
+         */
+        post: operations["image_roles_api_v1_ecom_video_workspaces__workspace_id__talk_image_roles_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/talk/person-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Person Sources
+         * @description 创建页「出镜人物」能从形象库选的：我的形象、固定形象（公共数字人不列）。
+         */
+        get: operations["person_sources_api_v1_ecom_video_workspaces__workspace_id__talk_person_sources_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ecom-video/workspaces/{workspace_id}/talk/projects": {
         parameters: {
             query?: never;
@@ -2139,7 +2200,18 @@ export interface paths {
          * Create Talk
          * @description 建项目并开始写口播稿（不扣积分）。``feature`` 决定用哪套规则；``gender``
          *     （模特的性别，默认女）和 ``narration``（``on`` 加配音，默认；``off`` 不加）
-         *     只有穿搭上身用，手持讲解忽略它们。
+         *     只有穿搭上身用，别的功能忽略它们；``title``（``on`` 加顶部标题条，默认；``off``
+         *     不加）只有桌拍带货用。手持讲解已合进桌拍带货（catalog 里标 legacy，左栏不再出现），
+         *     接口仍收 ``handheld``、不传 ``feature`` 也按它，留给旧客户端和旧测试。
+         *
+         *     ``roles``（只有登记了参考图规则的功能收；见 ``ecom_talk_refs``）：逗号分隔，
+         *     和 ``images`` 一一对应，``product`` 商品图；穿搭上身另收 ``person`` 人物（模特）照
+         *     、``scene`` 场景照，桌拍带货另收 ``package`` 包装照（各最多 1 张）。不传 = 全是
+         *     商品图（和原来一样）。口播带货收人物照、场景照。
+         *
+         *     口播带货另收：``cta``（``on`` 带下单引导，默认不带）、``lip``（``on`` 打开口型
+         *     精修，默认关）、``person_from``（出镜人物从形象库选：``avatar:<我的形象 id>`` 或
+         *     ``persona:<固定形象 id>``，封面照存成人物照；和上传的人物照只能二选一）。
          */
         post: operations["create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post"];
         delete?: never;
@@ -7198,6 +7270,11 @@ export interface components {
              */
             shot_seconds: number;
             /**
+             * Total Seconds
+             * @default 0
+             */
+            total_seconds: number;
+            /**
              * Video Model
              * @default
              */
@@ -7289,6 +7366,11 @@ export interface components {
         /** Body_create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post */
         Body_create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post: {
             /**
+             * Cta
+             * @default
+             */
+            cta: string;
+            /**
              * Feature
              * @default handheld
              */
@@ -7300,6 +7382,11 @@ export interface components {
             gender: string;
             /** Images */
             images: string[];
+            /**
+             * Lip
+             * @default
+             */
+            lip: string;
             /** Name */
             name: string;
             /**
@@ -7307,6 +7394,11 @@ export interface components {
              * @default
              */
             narration: string;
+            /**
+             * Person From
+             * @default
+             */
+            person_from: string;
             /** Points */
             points: string;
             /**
@@ -7315,15 +7407,30 @@ export interface components {
              */
             price: string;
             /**
+             * Roles
+             * @default
+             */
+            roles: string;
+            /**
              * Seconds
              * @default 0
              */
             seconds: number;
             /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
              * Voice
              * @default
              */
             voice: string;
+        };
+        /** Body_image_roles_api_v1_ecom_video_workspaces__workspace_id__talk_image_roles_post */
+        Body_image_roles_api_v1_ecom_video_workspaces__workspace_id__talk_image_roles_post: {
+            /** Images */
+            images: string[];
         };
         /** Body_upload_asset_api_v1_gen_workspaces__workspace_id__assets_post */
         Body_upload_asset_api_v1_gen_workspaces__workspace_id__assets_post: {
@@ -8738,6 +8845,84 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** EcomFreePlanRequest */
+        EcomFreePlanRequest: {
+            /**
+             * First Frame
+             * @default upload
+             * @enum {string}
+             */
+            first_frame: "upload" | "generate";
+            /**
+             * Images
+             * @default 0
+             */
+            images: number;
+            /**
+             * Info
+             * @default
+             */
+            info: string;
+            /**
+             * Total Seconds
+             * @default 0
+             */
+            total_seconds: number;
+            /**
+             * Video Model
+             * @default
+             */
+            video_model: string;
+        };
+        /** EcomFreePlanResponse */
+        EcomFreePlanResponse: {
+            /** Credits */
+            credits: number;
+            /** Error */
+            error?: string | null;
+            /** Frames */
+            frames: number;
+            /**
+             * Global Text
+             * @default
+             */
+            global_text: string;
+            /** Inputs */
+            inputs: string;
+            /** Max Clip */
+            max_clip: number;
+            /**
+             * Notes
+             * @default []
+             */
+            notes: string[];
+            /** Segments */
+            segments: components["schemas"]["EcomFreeSegment"][];
+            /** Source */
+            source: string;
+            /** Total Seconds */
+            total_seconds: number;
+            /** Wanted Seconds */
+            wanted_seconds: number;
+        };
+        /** EcomFreeSegment */
+        EcomFreeSegment: {
+            /** Action */
+            action: string;
+            /** End */
+            end: number;
+            /** Index */
+            index: number;
+            /** Seconds */
+            seconds: number;
+            /** Start */
+            start: number;
+        };
+        /** EcomTalkImageRoles */
+        EcomTalkImageRoles: {
+            /** Roles */
+            roles: ("product" | "person" | "scene" | "package")[];
+        };
         /** EcomTalkLine */
         EcomTalkLine: {
             /** Action */
@@ -8746,8 +8931,20 @@ export interface components {
             end?: number | null;
             /** Index */
             index: number;
+            /**
+             * Op
+             * @default
+             */
+            op: string;
+            /** Point */
+            point?: string | null;
             /** Shot */
             shot: number;
+            /**
+             * Shows
+             * @default
+             */
+            shows: string;
             /** Start */
             start?: number | null;
             /** Tag */
@@ -8761,6 +8958,31 @@ export interface components {
             action?: string | null;
             /** Text */
             text?: string | null;
+        };
+        /** EcomTalkLipQuote */
+        EcomTalkLipQuote: {
+            /** Credits */
+            credits: number;
+            /** Minutes */
+            minutes: number;
+            /** Shots */
+            shots: number;
+        };
+        /** EcomTalkPersonSource */
+        EcomTalkPersonSource: {
+            /** Cover Url */
+            cover_url: string;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "avatar" | "persona";
+            /** Name */
+            name: string;
+            /** Voice */
+            voice?: string | null;
         };
         /** EcomTalkProduce */
         EcomTalkProduce: {
@@ -8790,12 +9012,18 @@ export interface components {
         EcomTalkQuote: {
             /** Credits */
             credits: number;
+            lip?: components["schemas"]["EcomTalkLipQuote"] | null;
             parts: components["schemas"]["EcomTalkQuoteParts"];
         };
         /** EcomTalkQuoteParts */
         EcomTalkQuoteParts: {
             /** Images */
             images: number;
+            /**
+             * Lip
+             * @default 0
+             */
+            lip: number;
             /** Videos */
             videos: number;
             /** Voice */
@@ -8830,6 +9058,11 @@ export interface components {
             light: string;
             /** Lines */
             lines: components["schemas"]["EcomTalkLine"][];
+            /**
+             * Mode
+             * @default
+             */
+            mode: string;
             /** Product Word */
             product_word: string;
             /**
@@ -8848,10 +9081,25 @@ export interface components {
              * @default false
              */
             silent: boolean;
+            /**
+             * Speak Only
+             * @default []
+             */
+            speak_only: string[];
             /** Subtitles */
             subtitles: boolean;
             /** Target Seconds */
             target_seconds: number;
+            /**
+             * Title
+             * @default []
+             */
+            title: string[];
+            /**
+             * Title Bar
+             * @default false
+             */
+            title_bar: boolean;
             /** Use Scene */
             use_scene: string;
             /** Voice */
@@ -8872,6 +9120,8 @@ export interface components {
         };
         /** EcomTalkSettingsUpdate */
         EcomTalkSettingsUpdate: {
+            /** Lip Refine */
+            lip_refine?: boolean | null;
             /** Subtitles */
             subtitles?: boolean | null;
             /** Voice */
@@ -8940,6 +9190,11 @@ export interface components {
             enabled: boolean;
             /** Id */
             id: string;
+            /**
+             * Legacy
+             * @default false
+             */
+            legacy: boolean;
             /** Max Images */
             max_images: number;
             /**
@@ -8991,6 +9246,11 @@ export interface components {
              */
             max_ref_videos: number;
             /**
+             * Refs With Frames
+             * @default true
+             */
+            refs_with_frames: boolean;
+            /**
              * Text Only
              * @default true
              */
@@ -9021,6 +9281,17 @@ export interface components {
              * @default []
              */
             aspects: string[];
+            /**
+             * Availability
+             * @default available
+             * @enum {string}
+             */
+            availability: "available" | "coming_soon";
+            /**
+             * Availability Note
+             * @default
+             */
+            availability_note: string;
             caps?: components["schemas"]["EcomVideoModelCaps"] | null;
             credits?: components["schemas"]["EcomVideoModelCredits"] | null;
             /** Id */
@@ -9032,6 +9303,11 @@ export interface components {
              * @default false
              */
             local_frames: boolean;
+            /**
+             * Local Refs
+             * @default false
+             */
+            local_refs: boolean;
             /**
              * Note
              * @default
@@ -9107,6 +9383,16 @@ export interface components {
              * @default []
              */
             notes: string[];
+            /**
+             * Package Images
+             * @default []
+             */
+            package_images: string[];
+            /**
+             * Person Images
+             * @default []
+             */
+            person_images: string[];
             /** Plan Error */
             plan_error: string | null;
             /** Plan Status */
@@ -9127,6 +9413,11 @@ export interface components {
              * @default
              */
             scenario_title: string;
+            /**
+             * Scene Images
+             * @default []
+             */
+            scene_images: string[];
             script?: components["schemas"]["EcomTalkScript"] | null;
             /** Settings */
             settings: {
@@ -18039,6 +18330,41 @@ export interface operations {
             };
         };
     };
+    free_creation_plan_api_v1_ecom_video_workspaces__workspace_id__free_plan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EcomFreePlanRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EcomFreePlanResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     polish_api_v1_ecom_video_workspaces__workspace_id__polish_post: {
         parameters: {
             query?: never;
@@ -19304,6 +19630,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RefProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    image_roles_api_v1_ecom_video_workspaces__workspace_id__talk_image_roles_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_image_roles_api_v1_ecom_video_workspaces__workspace_id__talk_image_roles_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EcomTalkImageRoles"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    person_sources_api_v1_ecom_video_workspaces__workspace_id__talk_person_sources_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EcomTalkPersonSource"][];
                 };
             };
             /** @description Validation Error */

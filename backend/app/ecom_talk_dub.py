@@ -38,9 +38,11 @@ MIN_SPEECH = 0.08  # 比这短的有声不算
 STRAY = (0.35, 0.4)  # 末尾不到 0.35 秒、且和前面隔 0.4 秒以上的声音是杂音，不算说话
 SENTENCE_PAUSE = 0.3  # 两句之间的停顿至少这么长
 SENTENCE_OFF = 0.2  # 分句处「停顿前有声时间占比」和「第一句字数占比」最多差这么多
-TEMPO = (0.9, 1.15)  # 配音事后变速的范围（atempo）
+# 听起来的语速（配音语速档 × 事后变速）只在这个范围里，再快再慢听得出来
+# （12-03 总控定；原来重配语速档放到 0.75–1.5）
+TEMPO = (0.9, 1.15)
 RESPEAK = (0.96, 1.06)  # 需要的变速在这个范围内就不重配
-RESPEAK_SPEED = (0.75, 1.5)  # 重配时语速档的范围
+RESPEAK_SPEED = TEMPO  # 重配时语速档的范围
 PAIR_RATIO = (0.6, 1.6)  # 配音的一段和它对上的那段人声，长度比在这个范围内才算对得上
 JOIN = 0.04  # 并段时两段配音之间留的空
 GAP = 0.15  # 句间空隙（秒）
@@ -277,6 +279,18 @@ def _clamp(value: float, low: float, high: float) -> float:
     return max(low, min(high, value))
 
 
+def _tempo(value: float, speeds: list[float]) -> float:
+    """事后变速 ``value`` 收进范围：乘上这几句配音的语速档，听起来仍在
+    ``TEMPO`` 里。"""
+    low = max(TEMPO[0] / speed for speed in speeds if speed > 0) if speeds else TEMPO[0]
+    high = (
+        min(TEMPO[1] / speed for speed in speeds if speed > 0) if speeds else TEMPO[1]
+    )
+    if low > high:  # 几句的语速档差得太多：不变速
+        return 1.0
+    return _clamp(value, low, high)
+
+
 def _span(spoken: Spoken) -> float:
     return spoken.segments[-1][1] - spoken.segments[0][0]
 
@@ -336,7 +350,7 @@ def plan_speaking(
                 start, stop = group[other[0]][0], group[other[-1]][1]
                 length = sum(ours[i][1] - ours[i][0] for i in mine)
                 length += JOIN * (len(mine) - 1)
-                tempo = _clamp(length / (stop - start), *TEMPO)
+                tempo = _tempo(length / (stop - start), [source.speed])
                 at = start
                 for index in mine:
                     a, b = ours[index]
@@ -363,7 +377,9 @@ def plan_speaking(
                     + GAP
                     for a, b in zip(unit, unit[1:], strict=False)
                 )
-                tempo = _clamp(length / (end - begin), *TEMPO)
+                tempo = _tempo(
+                    length / (end - begin), [spoken[line].speed for line in unit]
+                )
             at = begin
             for line in unit:
                 source = spoken[line]

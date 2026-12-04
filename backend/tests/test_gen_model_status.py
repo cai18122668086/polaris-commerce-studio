@@ -8,12 +8,13 @@ from pathlib import Path
 import pytest
 from sqlalchemy import func, select
 
+from app import ecom_canvas_routes, gen_catalog
 from app import ecom_video_provider as legacy
-from app import gen_catalog
 from app.ecom_video_models import EcomVideoShotRecord
 from app.main import create_app
 from app.models import CreditReservationRecord
 from tests.test_auth_external import FakeExternalAuthBackend, verified_identity
+from tests.test_ecom_canvas_routes import canvas  # noqa: F401
 from tests.test_ecom_video_scenarios import _create, _png, ecom  # noqa: F401
 from tests.test_gen_models_config import default_models, make_gen  # noqa: F401
 from tests.test_gen_routes import account, drive, external_settings, video_body
@@ -271,3 +272,69 @@ def test_project_flow_refuses_coming_soon_without_holding(ecom, tmp_path):  # no
     )
     assert switched.status_code == 200, switched.text
     assert switched.json()["shots"][0]["video_model"] == "muse-video"
+
+
+# ------------------------------------------------------------ 画布模板
+
+
+def test_templates_swap_coming_soon_models_when_served(canvas, monkeypatch, tmp_path):  # noqa: F811
+    client, _, _, root = canvas
+    node = lambda node_id, kind, model=None: {  # noqa: E731
+        "id": node_id,
+        "type": kind,
+        "metadata": {"status": "idle", **({"model": model} if model else {})},
+    }
+    template = {
+        "id": "tpl-test",
+        "document": {
+            "nodes": [
+                node("a", "video", "polaris::seedance-2.0-mini"),
+                node("b", "video", "seedance-2.5"),
+                node("c", "video", "polaris::muse-video"),
+                node("d", "image", "polaris::gpt-image-2"),
+                node("e", "video"),
+                node("f", "video", "polaris::not-in-table"),
+                {"id": "g", "type": "text"},
+            ],
+            "connections": [],
+        },
+    }
+    monkeypatch.setattr(
+        ecom_canvas_routes, "_templates", lambda: {"tpl-test": template}
+    )
+
+    def models():
+        served = client.get(f"{root}/templates/tpl-test").json()
+        return [(n.get("metadata") or {}).get("model") for n in served["nodes"]]
+
+    assert models() == [
+        "polaris::muse-video",
+        "muse-video",
+        "polaris::muse-video",
+        "polaris::gpt-image-2",
+        None,
+        "polaris::not-in-table",
+        None,
+    ]
+    # 模板文件本身不改：恢复可用后照原样下发
+    assert template["document"]["nodes"][0]["metadata"]["model"].endswith("mini")
+    gen_catalog.configure_status(tmp_path)
+    write_status(tmp_path, {"seedance-2.0-mini": "available"})
+    assert models()[:2] == ["polaris::seedance-2.0-mini", "muse-video"]
+
+
+def test_real_templates_never_hand_out_a_coming_soon_model(canvas):  # noqa: F811
+    client, _, _, root = canvas
+    for item in client.get(f"{root}/templates").json():
+        document = client.get(f"{root}/templates/{item['id']}").json()
+        for node in document["nodes"]:
+            value = (node.get("metadata") or {}).get("model") or ""
+            spec = gen_catalog.MODEL_IDS.get(value.rpartition("::")[2])
+            assert spec is None or gen_catalog.is_available(spec), (item["id"], value)
+
+
+def test_default_for_each_kind_skips_coming_soon():
+    assert gen_catalog.default_for("video").id == "muse-video"
+    assert gen_catalog.default_for("image").kind == "image"
+    gen_catalog.configure("seedance-2.0,seedance-2.5")
+    assert gen_catalog.default_for("video") is None

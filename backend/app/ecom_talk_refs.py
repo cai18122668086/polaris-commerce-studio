@@ -30,9 +30,11 @@ from .config import Settings
 from .ecom_video_provider import EcomVideoError
 
 PRODUCT, PERSON, SCENE = "product", "person", "scene"
-ROLES = (PRODUCT, PERSON, SCENE)
+# 包装照：桌拍带货收（用户上传了包装实拍照才从开箱开始），见 ``ecom_talk_desk``
+PACKAGE = "package"
+ROLES = (PRODUCT, PERSON, SCENE, PACKAGE)
 # 用户另外给的参考图存在项目 ``files`` 的这些键里
-REF_FILES = {PERSON: "person_images", SCENE: "scene_images"}
+REF_FILES = {PERSON: "person_images", SCENE: "scene_images", PACKAGE: "package_images"}
 MAX_REFS = 4  # 生图一次最多带 4 张参考图（``provider.storyboard_image``）
 GENDERS = ("female", "male")
 

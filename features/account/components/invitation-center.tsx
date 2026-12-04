@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight } from "@/components/aurora/filled-icons";
 import { Check, ChevronLeft, ChevronRight, Copy, Gift, UsersRound } from "@/components/aurora/filled-icons";
 import { useInvitationCenter, type InvitationFilter } from "@/features/billing/api/growth-center";
 import styles from "./invitation-center.module.css";

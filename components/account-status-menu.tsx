@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
+import { ArrowUpRight } from "@/components/aurora/filled-icons";
 import { Crown, Images, RefreshCw, UserRound } from "@/components/aurora/filled-icons";
 import { AuroraIcon } from "./aurora/aurora-icon";
 import { useWorkspace } from "@/features/workspaces/api/workspaces";

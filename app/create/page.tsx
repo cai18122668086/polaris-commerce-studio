@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowUpRight, Lightbulb, PackageCheck } from "lucide-react";
+import { Lightbulb, PackageCheck } from "lucide-react";
+import { ArrowUpRight } from "@/components/aurora/filled-icons";
 import { ArrowLeft, ArrowRight, Check, Globe2, Grid2X2, ImagePlus, Layers3, ShoppingBag, Sparkles } from "@/components/aurora/filled-icons";
 import { AppShell } from "@/components/app-shell";
 import { CreationBrief } from "@/components/creation-brief";

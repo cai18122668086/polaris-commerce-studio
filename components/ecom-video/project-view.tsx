@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUpRight, LoaderCircle, Waypoints } from "lucide-react";
+import { LoaderCircle, Waypoints } from "lucide-react";
+import { ArrowUpRight } from "@/components/aurora/filled-icons";
 import { CircleAlert, Clapperboard, Copy, Download, Plus, RefreshCw, Trash2, Wand2, X } from "@/components/aurora/filled-icons";
 import { projectBusy, type EcomCatalog, type EcomProject, type EcomShot, type EcomVideoApi, type PolishKind } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";

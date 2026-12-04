@@ -19,7 +19,9 @@ import {
   type ReactNode,
 } from "react";
 import Link from "next/link";
-import { ArrowUpRight, ChevronDown, LayoutDashboard, Settings2, ShieldCheck, Zap, type LucideIcon } from "lucide-react";
+import { ChevronDown, ShieldCheck, Zap, type LucideIcon } from "lucide-react";
+import { ArrowUpRight } from "@/components/aurora/filled-icons";
+import { LayoutDashboard, Settings2 } from "@/components/aurora/filled-icons";
 import { ArrowDownToLine, ArrowRight, Bell, Check, ChevronRight, CircleHelp, Clock3, Coins, Crown, FileText, FolderOpen, Image as ImageIcon, Layers3, Menu, Plus, Search, RefreshCw, Sparkles, X } from "@/components/aurora/filled-icons";
 import { AppShell } from "@/components/app-shell";
 import { AccountPanel } from "@/features/auth/components/account-panel";

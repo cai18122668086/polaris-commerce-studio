@@ -37,6 +37,8 @@ export const FILLED_ICON_MAP = {
   AlertCircle: "alert", CircleAlert: "alert", AlertTriangle: "alert", TriangleAlert: "alert", FileWarning: "alert",
   Flame: "fire", Film: "film", Video: "video", FileVideo: "video", Clapperboard: "clapper",
   PencilLine: "edit", Pencil: "edit", FilePenLine: "edit", SquarePen: "edit", Grid2X2: "grid", LayoutGrid: "grid",
+  LayoutDashboard: "grid", Settings2: "filter", Settings: "filter",
+  ArrowUpRight: "right", CloudUpload: "upload", List: "list", TimerReset: "time",
   CircleHelp: "help", HelpCircle: "help", Gift: "gift", SlidersHorizontal: "filter", Filter: "filter",
   ShoppingBag: "bag", Mic: "mic", Layers3: "layers", Layers: "layers", Info: "info", Globe2: "global", Globe: "global",
   FolderOpen: "folder", Folder: "folder", Eye: "eye", Coins: "coin", Wallet: "wallet", Star: "star", ScanLine: "scan",
@@ -144,3 +146,10 @@ export const ZoomIn = make("zoom", "ZoomIn");
 export const MoreHorizontal = make("more", "MoreHorizontal");
 export const Ellipsis = make("more", "Ellipsis");
 export const QrCode = make("qr", "QrCode");
+export const LayoutDashboard = make("grid", "LayoutDashboard");
+export const Settings2 = make("filter", "Settings2");
+export const Settings = make("filter", "Settings");
+export const ArrowUpRight = make("right", "ArrowUpRight");
+export const CloudUpload = make("upload", "CloudUpload");
+export const List = make("list", "List");
+export const TimerReset = make("time", "TimerReset");

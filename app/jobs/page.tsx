@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowUpRight, Ban, List, LoaderCircle, TimerReset } from "lucide-react";
+import { Ban, LoaderCircle } from "lucide-react";
+import { ArrowUpRight, List, TimerReset } from "@/components/aurora/filled-icons";
 import { CheckCircle2, Clock3, FileWarning, LayoutGrid, RotateCcw, Search, Sparkles } from "@/components/aurora/filled-icons";
 
 import { AppShell } from "@/components/app-shell";

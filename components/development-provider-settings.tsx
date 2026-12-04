@@ -1,6 +1,7 @@
 "use client";
 
-import { EyeOff, KeyRound, LoaderCircle, Settings2 } from "lucide-react";
+import { EyeOff, KeyRound, LoaderCircle } from "lucide-react";
+import { Settings2 } from "@/components/aurora/filled-icons";
 import { Eye, X } from "@/components/aurora/filled-icons";
 import { FormEvent, useState } from "react";
 

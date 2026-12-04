@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight } from "@/components/aurora/filled-icons";
 import { ArrowRight, Globe2, ShoppingBag } from "@/components/aurora/filled-icons";
 import { COMMERCE_ENTRIES } from "@/lib/commerce-entrypoints";
 import styles from "./commerce-entry-groups.module.css";

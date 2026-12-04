@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight } from "@/components/aurora/filled-icons";
 import { X } from "@/components/aurora/filled-icons";
 import Link from "next/link";
 import { usePathname } from "next/navigation";

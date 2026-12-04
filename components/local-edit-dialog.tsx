@@ -2,7 +2,8 @@
 
 import { TaskWorkspaceLink } from "./task-workspace-link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUpRight, LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
+import { ArrowUpRight } from "@/components/aurora/filled-icons";
 import { Sparkles, X } from "@/components/aurora/filled-icons";
 import { useAsset, useAssetAccessUrl, useUploadAsset } from "@/features/assets/api/assets";
 import { useCreateJob, useJob } from "@/features/jobs/api/jobs";

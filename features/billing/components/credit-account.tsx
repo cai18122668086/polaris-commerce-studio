@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { CreditPurchasePanel } from "./credit-purchase";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight } from "@/components/aurora/filled-icons";
 import { Coins, RefreshCw } from "@/components/aurora/filled-icons";
 import { useCreditAccount, useCreditLedger } from "../api/credits";
 import { useWorkspace } from "@/features/workspaces/api/workspaces";

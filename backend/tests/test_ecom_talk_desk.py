@@ -1,0 +1,520 @@
+"""桌拍带货：准入、分镜表、写稿规格（含共用的逐句检查）、开箱头、标题条，以及
+和别的功能同一条流程走到成片。"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from app import ecom_talk_desk as desk
+from app import ecom_talk_features as features
+from app import ecom_talk_flow as flow
+from app import ecom_talk_refs as refs_kit
+from app import ecom_talk_script as scripts
+from app import ecom_video_provider as provider
+from app import gen_compose
+from app.ecom_video_models import EcomVideoProjectRecord
+from tests.test_ecom_talk_flow import get, produce, run_clips
+from tests.test_ecom_talk_script import create, filler, talk  # noqa: F401
+from tests.test_ecom_video_scenarios import FFMPEG, _png
+
+needs_ffmpeg = pytest.mark.skipif(not FFMPEG, reason="needs ffmpeg")
+
+POINTS = (
+    "格子大小不一，笔、胶带、便利贴都能分开放",
+    "格子够深，笔放进去不会倒",
+    "底部有防滑垫",
+)
+PRODUCT = {"name": "奶油白桌面分格收纳盒", "info": "\n".join(POINTS), "price": ""}
+
+ADMIT_RAW = {
+    "category": "家居日用",
+    "dense_text": False,
+    "ops": [
+        {
+            "point": POINTS[0],
+            "op": "put_in",
+            "state": "收纳盒里已经放了一半的笔和胶带",
+            "action": "把最后一支笔放进格子",
+        },
+        {
+            "point": "格子够深",
+            "op": "result",
+            "state": "笔都竖着插在深格里",
+            "action": "手指轻点笔帽",
+        },
+        {"point": POINTS[2], "op": "flip", "state": "", "action": "翻过来看底"},
+    ],
+    "cant": [],
+    "fixed_parts": ["隔板"],
+}
+
+# 标准版 8 镜 / 短版 6 镜：(景别, op, stage, shows, 卖点下标)
+STANDARD = (
+    ("近景", "hold", 0, "拿着展示", None),
+    ("特写", "detail", 0, "插入特写", None),
+    ("近景", "put_in", 1, "上手", 0),
+    ("特写", "result", 2, "效果", 0),
+    ("近景", "put_in", 2, "上手", 1),
+    ("俯拍", "result", 2, "效果", 1),
+    ("中景", "point", 2, "只讲", 2),
+    ("近景", "result", 2, "效果", None),
+)
+# 短版只用每件商品都能用的动作（没有准入动作时也能过）
+SHORT = (
+    ("近景", "hold", 0, "拿着展示", None),
+    ("特写", "result", 2, "效果", 0),
+    ("近景", "detail", 2, "插入特写", None),
+    ("特写", "result", 2, "效果", 1),
+    ("中景", "point", 2, "拿着展示", None),
+    ("近景", "result", 2, "效果", None),
+)
+UNBOX = (
+    ("近景", "hold", 0, "拿着展示", None),
+    ("特写", "open_box", 0, "上手", None),
+    *STANDARD[2:],
+)
+
+
+def desk_script(rows=STANDARD, seed: int = 1, **changes: Any) -> dict[str, Any]:
+    """模型写回来的一份桌拍稿：每镜 2 句 × 12 字（标准版 192 字、短版 144 字）。"""
+    shots = []
+    for position, (scale, op, stage, shows, point) in enumerate(rows):
+        lines = []
+        for k in range(2):
+            slot = position * 2 + k
+            text = filler(seed, slot, 12)
+            if slot == 0:
+                text = "收纳盒" + text[3:]
+            lines.append(
+                {
+                    "text": text,
+                    "action": "手指轻点格子边缘",
+                    "shows": shows if k == 0 else "拿着展示",
+                    "point": POINTS[point] if point is not None and k == 0 else None,
+                }
+            )
+        shots.append(
+            {
+                "scale": scale,
+                "op": op,
+                "state": f"第 {position + 1} 镜的桌面状态",
+                "stage": stage,
+                "view": f"第 {position + 1} 镜的画面",
+                "lines": lines,
+            }
+        )
+    raw = {
+        "title": ["桌面收纳盒", "笔和胶带分开放"],
+        "point_kinds": [
+            {"point": POINTS[0], "kind": "功能"},
+            {"point": POINTS[1], "kind": "功能"},
+            {"point": POINTS[2], "kind": "细节"},
+        ],
+        "product_word": "收纳盒",
+        "scene": "浅木色书桌，旁边有台灯和笔记本",
+        "light": "白天窗边的自然光",
+        "hand": "年轻女性的双手，浅色短美甲",
+        "shots": shots,
+    }
+    raw.update(changes)
+    return raw
+
+
+def found(mode: str = desk.STANDARD, unbox: bool = False) -> dict[str, Any]:
+    admitted = desk.admit(ADMIT_RAW, POINTS)
+    admitted["mode"] = mode
+    return {"product": PRODUCT, "admit": admitted, "unbox": unbox}
+
+
+# ------------------------------------------------------------------ 准入
+
+
+def test_admission_keeps_table_ops_and_lists_what_can_only_be_said():
+    admitted = desk.admit(ADMIT_RAW, POINTS)
+    assert [(item["point"], item["op"]) for item in admitted["ops"]] == [
+        (POINTS[0], "put_in"),
+        (POINTS[1], "result"),  # 只写了一半的卖点对回原文
+    ]
+    # 表外动作（翻面）的卖点只能讲
+    assert [item["point"] for item in admitted["cant"]] == [POINTS[2]]
+    assert admitted["mode"] == desk.STANDARD
+    assert admitted["fixed_parts"] == ["隔板"]
+
+
+def test_fewer_than_two_shown_points_drop_to_the_short_version():
+    raw = {"ops": [{"point": POINTS[0], "op": "hold"}], "cant": []}
+    admitted = desk.admit(raw, POINTS)
+    assert admitted["mode"] == desk.SHORT  # 通用动作不算能演示
+    assert {item["point"] for item in admitted["cant"]} == {POINTS[1], POINTS[2]}
+    assert desk.admit({}, POINTS)["mode"] == desk.SHORT
+    short = found(desk.SHORT)
+    assert desk.target_of(short) == desk.SHORT_SECONDS
+    assert len(desk.plan(short)) == 6 and len(desk.plan(found())) == 8
+
+
+# ------------------------------------------------------------------ 写稿规格
+
+
+@pytest.mark.parametrize(
+    ("rows", "mode"), [(STANDARD, desk.STANDARD), (SHORT, desk.SHORT)]
+)
+def test_good_scripts_pass(rows, mode):
+    raw = desk_script(rows)
+    chars, problems = desk.script_problems(raw, 35, found(mode))
+    assert problems == []
+    assert chars == 24 * len(rows)
+    # 每镜写回分镜表里的用途，每句带上这镜的 op
+    assert raw["shots"][2]["role"] == desk.PLANS[mode][2][2]
+    assert all(line["op"] == rows[2][1] for line in raw["shots"][2]["lines"])
+
+
+def test_state_going_back_and_an_unfinished_ending_are_sent_back():
+    raw = desk_script()
+    raw["shots"][6]["stage"] = 0  # 收纳盒又画成空的（护手霜第 4 镜那种倒退）
+    problems = desk.script_problems(raw, 35, found())[1]
+    assert any("退回去" in item for item in problems)
+    assert any("镜头 7 是结尾" in item for item in problems)
+
+
+def test_generic_ops_are_capped_and_neighbours_differ():
+    raw = desk_script()
+    raw["shots"][3]["op"] = "pinch"
+    raw["shots"][5]["op"] = "point"
+    problems = desk.script_problems(raw, 35, found())[1]
+    assert any("通用动作用了 5 镜" in item for item in problems)
+    raw = desk_script()
+    raw["shots"][1]["scale"] = "近景"
+    raw["shots"][1]["op"] = "hold"
+    problems = desk.script_problems(raw, 35, found())[1]
+    assert "镜头 1 和镜头 2 景别相同" in problems
+    assert any("同一个动作 hold" in item for item in problems)
+
+
+def test_function_points_come_from_point_kinds():
+    raw = desk_script()
+    raw["shots"][2]["lines"][0]["shows"] = "拿着展示"  # 功能卖点没在演示
+    assert any("功能卖点" in p for p in desk.script_problems(raw, 35, found())[1])
+    # 模型把它标成了「参数」：不再按功能卖点拦
+    raw = desk_script(point_kinds=[{"point": POINTS[0], "kind": "参数"}])
+    raw["shots"][2]["lines"][0]["shows"] = "拿着展示"
+    assert not any("功能卖点" in p for p in desk.script_problems(raw, 35, found())[1])
+
+
+def test_lay_out_lines_do_not_count_things():
+    raw = desk_script()
+    raw["shots"][6]["op"] = "lay_out"
+    raw["shots"][6]["lines"][0]["text"] = "一共有十二个格子随便放的"
+    admitted = found()
+    admitted["admit"]["ops"].append(
+        {"point": POINTS[2], "op": "lay_out", "state": "", "action": ""}
+    )
+    problems = desk.script_problems(raw, 35, admitted)[1]
+    assert any("不要报具体数量" in item for item in problems)
+
+
+def test_price_title_and_shot_count():
+    raw = desk_script(title=["这个桌面收纳盒真的太好用", "好"])
+    raw["shots"] = raw["shots"][:7]
+    raw["shots"][1]["lines"][0]["text"] = "价格也不贵真的划算哦"
+    problems = desk.script_problems(raw, 35, found())[1]
+    assert "镜头数是 7，必须恰好 8 个" in problems
+    assert any("title 要两行" in item for item in problems)
+    assert "镜头 2 提到了价格，用户没给价格" in problems
+
+
+def test_prompt_asks_for_point_kinds_at_the_top_level():
+    text = desk.system_prompt(35, found())
+    kinds = '{"point": "卖点原文", "kind": "功能|体验|细节|参数|场景|价格"}'
+    assert f'"point_kinds": [{kinds}]' in text
+    assert "恰好 8 个镜头" in text
+    assert "恰好 6 个镜头" in desk.system_prompt(25, found(desk.SHORT))
+
+
+def test_extras_store_mode_speak_only_title_and_kinds():
+    raw = desk_script()
+    extra = desk.extras(raw, found())
+    assert extra["feature"] == desk.FEATURE
+    assert extra["mode"] == desk.STANDARD
+    assert extra["speak_only"] == [POINTS[2]]
+    assert extra["title"] == ["桌面收纳盒", "笔和胶带分开放"]
+    assert extra["point_kinds"] == {
+        POINTS[0]: "功能",
+        POINTS[1]: "功能",
+        POINTS[2]: "细节",
+    }
+    assert extra["target_seconds"] == 35
+    assert desk.extras(raw, found(desk.SHORT))["target_seconds"] == 25
+
+
+def test_title_bar_setting():
+    assert desk.options() == {"title_bar": True}
+    assert desk.options(title="off") == {"title_bar": False}
+    with pytest.raises(ValueError):
+        desk.options(title="maybe")
+    script = {"title": ["桌面收纳盒", "笔和胶带分开放"]}
+    assert desk.title_rows(script, {"title_bar": True}) == script["title"]
+    assert desk.title_rows(script, {"title_bar": False}) == []
+    assert desk.title_rows({}, {}) == []
+    # 别的功能没有标题条
+    assert features.HANDHELD.title_rows(script, {}) == []
+
+
+# ------------------------------------------------------------------ 开箱头
+
+
+def test_package_photo_makes_the_first_two_shots_an_unboxing():
+    rows = desk.plan(found(unbox=True))
+    assert [row.get("op") for row in rows[:2]] == ["hold", desk.OPEN_BOX]
+    raw = desk_script(UNBOX)
+    raw["shots"][1]["op"] = "detail"  # 模型乱写：按分镜表改回开箱
+    raw["shots"][1]["state"] = ""
+    problems = desk.script_problems(raw, 35, found(unbox=True))[1]
+    assert problems == []
+    assert raw["shots"][1]["op"] == desk.OPEN_BOX
+    assert raw["shots"][1]["state"] == desk.UNBOX_HEAD[1][5]
+
+
+def _stored(raw: dict[str, Any], unbox: bool) -> dict[str, Any]:
+    """存进项目的稿子（_assemble 之后的样子，够首帧和出视频用的那几项）。"""
+    lines: list[dict[str, Any]] = []
+    shots: list[dict[str, Any]] = []
+    for shot in raw["shots"]:
+        indexes = []
+        for line in shot["lines"]:
+            indexes.append(len(lines))
+            at = 2.0 * len(lines)
+            lines.append(
+                {
+                    "text": line["text"],
+                    "action": line["action"],
+                    "start": at,
+                    "end": at + 2.0,
+                }
+            )
+        shots.append(
+            {
+                "scale": shot["scale"],
+                "lines": indexes,
+                "view": shot["view"],
+                "op": shot["op"],
+                "state": shot["state"],
+                "stage": shot["stage"],
+            }
+        )
+    return {
+        "lines": lines,
+        "shots": shots,
+        "scene": {"text": "书桌"},
+        "light": "自然光",
+        "hand": "一双手",
+        "unbox": unbox,
+        "admit": {"fixed_parts": ["隔板"]},
+    }
+
+
+def test_frames_keep_the_state_moving_forward_and_the_unbox_cut():
+    script = _stored(desk_script(UNBOX), unbox=True)
+    closed = desk.frame_prompt(script, 0)
+    opened = desk.frame_prompt(script, 1)
+    later = desk.frame_prompt(script, 3)
+    assert desk.PACKAGE_CLOSED in closed and desk.PACKAGE_OPEN not in closed
+    assert desk.PACKAGE_OPEN in opened
+    assert "前一个镜头里已经是" in later and "不能变回空的" in later
+    assert "盒子始终合着" in desk.beat_prompt(script, 0, 5)
+    assert "隔板" in desk.beat_prompt(script, 3, 5)
+    # 合着的那一镜只带包装照；打开的那一镜带商品图 + 包装照 + 第 1 镜
+    products = [Path("p1.png"), Path("p2.png")]
+    refs = {refs_kit.PACKAGE: [Path("box.png")]}
+    _, first = desk.frame_refs(closed, products, refs, None)
+    assert first == [Path("box.png")]
+    text, second = desk.frame_refs(desk.FOLLOW + opened, products, refs, Path("f0.png"))
+    assert second == [*products, Path("box.png"), Path("f0.png")]
+    assert text.startswith(refs_kit.REFS_HEAD) and "第 3 张是包装照" in text
+    _, third = desk.frame_refs(desk.FOLLOW + later, products, refs, Path("f0.png"))
+    assert third == [*products, Path("f0.png")]
+
+
+def test_close_ups_and_the_ending_are_checked_against_the_product():
+    script = _stored(desk_script(UNBOX), unbox=True)
+    checked = [i for i in range(8) if desk.checks_frame(script, i)]
+    assert checked == [1, 3, 6, 7]  # 特写 + 最后两镜；合着的包装不核对
+
+
+# ------------------------------------------------------------------ 整条流程
+
+
+class DeskWriter:
+    """文字模型的替身：桌拍的认品类 + 准入、写稿。"""
+
+    def __init__(self, admit: dict[str, Any] | None = None) -> None:
+        self.calls: list[tuple[str, str]] = []
+        self.admit = admit or ADMIT_RAW
+        self.count = 0
+
+    def __call__(self, _settings, system, text, images=None, *, timeout=240):
+        self.calls.append((system, text))
+        if system == desk.IDENTIFY_SYSTEM.format(table=desk._table()):
+            return json.dumps(self.admit)
+        if system == scripts.IDENTIFY_SYSTEM:
+            return json.dumps({"category": "厨具餐具", "dense_text": False})
+        self.count += 1
+        if "桌拍带货" in system:
+            rows = SHORT if "恰好 6 个镜头" in system else STANDARD
+            if "op 固定用 open_box" in text:
+                rows = UNBOX
+            return json.dumps(desk_script(rows, self.count))
+        from tests.test_ecom_talk_script import make_script
+
+        return json.dumps(make_script(self.count))
+
+
+@pytest.fixture
+def desked(talk, monkeypatch):  # noqa: F811
+    client, root, app, _ = talk
+    writer = DeskWriter()
+    monkeypatch.setattr(provider, "chat", writer)
+    return client, root, app, writer
+
+
+def create_desk(client, root, *, package: bool = False, **form):
+    data = {
+        "feature": "desk",
+        "name": PRODUCT["name"],
+        "points": PRODUCT["info"],
+        **form,
+    }
+    if not package:
+        return create(client, root, **data)
+    files = [
+        ("images", ("p.png", _png(), "image/png")),
+        ("images", ("box.png", _png(), "image/png")),
+    ]
+    data["roles"] = "product,package"
+    return client.post(root + "/talk/projects", data=data, files=files)
+
+
+def test_catalog_has_desk_first_and_handheld_only_for_old_projects():
+    by_id = {item["id"]: item for item in flow.features()}
+    assert [item["id"] for item in flow.features()][:3] == ["desk", "koubo", "wear"]
+    assert by_id["desk"]["title"] == "桌拍带货" and by_id["desk"]["enabled"]
+    assert by_id["desk"]["seconds"] == [35]
+    assert by_id["handheld"]["legacy"] is True and not by_id["desk"]["legacy"]
+    assert "demo" not in by_id and "unbox" not in by_id
+    assert features.get("desk") is features.DESK
+    assert features.DESK.ref_roles == (refs_kit.PACKAGE,)
+
+
+def test_a_desk_script_shows_its_mode_points_and_title(desked):
+    client, root, app, writer = desked
+    made = create_desk(client, root)
+    assert made.status_code == 200, made.text
+    body = get(client, root, made.json()["id"])
+    script = body["script"]
+    assert script["mode"] == "standard"
+    assert script["speak_only"] == [POINTS[2]]
+    assert script["title"] == ["桌面收纳盒", "笔和胶带分开放"] and script["title_bar"]
+    assert len(body["shots"]) == 8
+    third = [line for line in script["lines"] if line["shot"] == 2][0]
+    assert (third["point"], third["shows"], third["op"]) == (
+        POINTS[0],
+        "上手",
+        "put_in",
+    )
+    with app.state.session_factory() as session:
+        record = session.get(EcomVideoProjectRecord, body["id"])
+        stored = record.analysis["script"]
+        assert [shot["stage"] for shot in stored["shots"]] == [0, 0, 1, 2, 2, 2, 2, 2]
+        assert record.product["desk_admit"]["mode"] == "standard"
+        assert record.settings["title_bar"] is True
+    # 重写不再看图：准入结果存在商品上
+    looked = sum(1 for system, _ in writer.calls if "桌拍带货」短视频做准备" in system)
+    assert (
+        client.post(
+            root + f"/projects/{body['id']}/script", json={"change": "rewrite"}
+        ).status_code
+        == 200
+    )
+    assert (
+        sum(1 for system, _ in writer.calls if "桌拍带货」短视频做准备" in system)
+        == looked
+    )
+
+
+def test_a_product_with_little_to_show_gets_the_short_version(talk, monkeypatch):  # noqa: F811
+    client, root, *_ = talk
+    monkeypatch.setattr(
+        provider, "chat", DeskWriter({"category": "家居日用", "ops": [], "cant": []})
+    )
+    body = get(client, root, create_desk(client, root, title="off").json()["id"])
+    assert body["script"]["mode"] == "short"
+    assert body["script"]["speak_only"] == list(POINTS)
+    assert body["script"]["title_bar"] is False
+    assert len(body["shots"]) == 6
+
+
+def test_package_photo_is_only_taken_by_desk(desked):
+    client, root, *_ = desked
+    made = create_desk(client, root, package=True)
+    assert made.status_code == 200, made.text
+    body = get(client, root, made.json()["id"])
+    assert len(body["product_images"]) == 1 and len(body["package_images"]) == 1
+    assert body["script"]["lines"][2]["op"] == "open_box"
+    wear = client.post(
+        root + "/talk/projects",
+        data={
+            "feature": "wear",
+            "name": "开衫",
+            "points": "软",
+            "roles": "product,package",
+        },
+        files=[
+            ("images", ("p.png", _png(), "image/png")),
+            ("images", ("b.png", _png(), "image/png")),
+        ],
+    )
+    assert wear.status_code == 422
+    bad = create_desk(client, root, roles="product,person")
+    assert bad.status_code == 422
+    assert create_desk(client, root, title="maybe").status_code == 422
+
+
+@needs_ffmpeg
+def test_desk_runs_the_same_flow_to_the_film_with_a_title_bar(desked, monkeypatch):
+    client, root, app, _ = desked
+    pid = create_desk(client, root).json()["id"]
+    titles: list[Any] = []
+    real = gen_compose.compose_talk
+
+    def spy(*args, **kwargs):
+        titles.append(kwargs.get("title"))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(gen_compose, "compose_talk", spy)
+    started = produce(client, root, pid)
+    assert started.status_code == 200, started.text
+    going = started.json()
+    assert [s["image_status"] for s in going["shots"]] == ["ready"] * 8
+    for shot in going["shots"][1:]:
+        assert shot["image_prompt"].startswith(desk.FOLLOW)
+    for shot in going["shots"]:
+        assert "不出现人脸" in shot["video_prompt"]
+    run_clips(app, monkeypatch, pid)
+    done = get(client, root, pid)
+    assert done["produce"]["stage"] == "ready" and done["final_file"]
+    assert titles and titles[-1] == ["桌面收纳盒", "笔和胶带分开放"]
+    with app.state.session_factory() as session:
+        ruler = session.get(EcomVideoProjectRecord, pid).analysis["ruler"]
+    assert ruler["program"]["shots"] == 8
+    assert ruler["checks"]["镜头数 2–8"]
+
+
+def test_title_bar_png_fits_the_picture(tmp_path):
+    width, height = gen_compose.render_title(
+        ["桌面收纳盒", "笔和胶带分开放一眼就找到"], 720, tmp_path / "t.png"
+    )
+    assert (tmp_path / "t.png").exists()
+    assert 0 < width <= 720 and 0 < height < 1280 * 0.25

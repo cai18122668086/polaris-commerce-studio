@@ -141,3 +141,17 @@ def test_stored_fields() -> None:
         "op": "put_in",
     }
     assert lines.line_fields({"text": "旧稿子"}, {}) == {}
+
+
+def test_point_kinds() -> None:
+    raw = {
+        "points": [
+            {"point": "格子大小不一", "kind": "功能"},
+            {"point": POINTS[1], "kind": "体验"},
+            {"point": "不存在的卖点", "kind": "功能"},
+            {"point": POINTS[1], "kind": "乱写"},
+        ]
+    }
+    assert lines.point_kinds(raw, POINTS) == {POINTS[0]: "功能", POINTS[1]: "体验"}
+    assert lines.function_points(raw, POINTS) == frozenset({POINTS[0]})
+    assert lines.function_points({}, POINTS) == frozenset()

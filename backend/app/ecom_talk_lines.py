@@ -36,6 +36,11 @@ DEMO = frozenset({INSERT, HANDS_ON, RESULT})
 # 讲功能、效果的卖点必须是这两种
 FUNCTION_SHOWS = frozenset({HANDS_ON, RESULT})
 
+# 每条卖点的类型：写稿时让模型标在 ``points[].kind``；只有「功能」算功能卖点
+# （必须上手或效果），判断不出来的按非功能处理
+POINT_KINDS = ("功能", "体验", "细节", "参数", "场景", "价格")
+FUNCTION_KIND = "功能"
+
 # 每镜首帧的状态走到哪一步：0 原样（还没用、盒子空着、东西没摆）、1 用到一半、
 # 2 用完（结果已经出来：放满了、摆好了、冲好了、推开了）。只能往前走
 STAGES = {0: "原样", 1: "一半", 2: "完成"}
@@ -99,6 +104,29 @@ def match_point(value: Any, points: tuple[str, ...]) -> str | None:
         return text
     hits = [point for point in points if text in point or point in text]
     return min(hits, key=len) if hits else None
+
+
+def point_kinds(raw: dict[str, Any], points: tuple[str, ...]) -> dict[str, str]:
+    """模型给每条卖点标的类型（``raw["points"] = [{"point", "kind"}]``）→
+    {卖点原文: 类型}。对不上卖点的、类型不在 ``POINT_KINDS`` 里的不要。"""
+    kinds: dict[str, str] = {}
+    for item in raw.get("points") or []:
+        if not isinstance(item, dict):
+            continue
+        point = match_point(item.get("point"), points)
+        kind = str(item.get("kind") or "").strip()
+        if point is not None and kind in POINT_KINDS:
+            kinds.setdefault(point, kind)
+    return kinds
+
+
+def function_points(raw: dict[str, Any], points: tuple[str, ...]) -> frozenset[str]:
+    """标成「功能」的卖点（给 ``LineRules.function_points``）。"""
+    return frozenset(
+        point
+        for point, kind in point_kinds(raw, points).items()
+        if kind == FUNCTION_KIND
+    )
 
 
 def check(raw: dict[str, Any], rules: LineRules) -> list[str]:

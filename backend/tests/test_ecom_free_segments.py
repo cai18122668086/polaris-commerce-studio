@@ -353,3 +353,29 @@ def test_failed_segment_is_refunded_and_the_film_is_composed_when_all_are_ready(
             )
         ).all()
         assert {s.video_status for s in shots} == {"ready"}
+
+
+def test_full_image_queue_is_waited_out_and_never_blamed_on_the_prompt(
+    monkeypatch, tmp_path
+):
+    """出图通道 queue_full：等一会儿重发；一直满就说通道忙，不让用户改描述。"""
+    import httpx
+
+    picture = tmp_path / "a.png"
+    picture.write_bytes(_png())
+    full = httpx.Response(488, json={"error": {"code": "queue_full"}})
+    done = httpx.Response(200, json={"data": [{"b64_json": "aGk="}]})
+    answers = [full, full, done]
+    waits: list[float] = []
+    monkeypatch.setattr(provider, "gateway", lambda _s: ("http://x", "k"))
+    monkeypatch.setattr(provider.time, "sleep", waits.append)
+    monkeypatch.setattr(provider.httpx, "post", lambda *a, **k: answers.pop(0))
+    raw, _ = provider.storyboard_image(None, "p", [picture], "9:16", "gpt-image-2")
+    assert raw == b"hi" and waits == [15.0, 30.0]
+    answers[:] = [full] * (provider.IMAGE_FULL_RETRIES + 1)
+    with pytest.raises(provider.EcomVideoError) as caught:
+        provider.storyboard_image(None, "p", [picture], "9:16", "gpt-image-2")
+    # 和桌拍首帧同一个错误码（首帧那一层会隔一会儿再发）和同一句提示
+    assert caught.value.code == "ECOM_VIDEO_IMAGE_UNAVAILABLE"
+    assert caught.value.message == provider.IMAGE_BUSY_MESSAGE
+    assert "描述" not in caught.value.message

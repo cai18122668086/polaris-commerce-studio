@@ -10,10 +10,13 @@
   哪几条只能讲。
 - 标准版 35 秒 8 镜、每镜一个动作；短版 25 秒 6 镜。用户上传了包装照时，前两镜
   换成「合着的包装 → 打开的盒子」两张首帧硬切（不拍拆的过程）。
-- 写稿规则（共用的 ``ecom_talk_lines.check``）：通用动作合计最多 3 镜、相邻两镜
-  不同动作、结尾两镜是完成后的状态、状态只能往前走、多件摆开不报数量。
-- 首帧按镜头顺序一张一张出，每张都拿上一个已经出好的首帧对齐（不是固定拿第 1 镜：
-  盒子打开、袋子撕开这类变化要一路带下去），提示词里也写上一镜的状态，不准画回去。
+- 写稿规则（共用的 ``ecom_talk_lines.check``）：手只是拿着、指、按、摸的镜头
+  （通用动作和多件摆开）合计最多 2 镜（开头亮相、结尾推荐），其余镜头是使用过程的
+  中间状态或使用结果；相邻两镜不同动作（过程的一步一步、不同的结果画面除外）；结尾
+  两镜是完成后的状态、状态只能往前走、多件摆开不报数量。
+- 首帧只在状态变化的镜头串行：每镜拿前面最近一个「状态变了」的镜头的首帧对齐、
+  等它出好；状态不变的几镜一起出（``frame_anchor``）。盒子打开、袋子撕开这类变化
+  一路带下去，提示词里也写上一镜的状态，不准画回去。
 - 特写和结尾两镜出图后核对一次：商品像不像、有没有脸、这一镜的「关键状态」
   （写稿时每镜一句，只说商品本身）对不对。道具、手、盒子开合不算不通过。没过最多
   重出 1 次（12-04 实测重出第 2 次 6 次只过 1 次）。
@@ -51,9 +54,10 @@ SECONDS = (35,)
 SHORT_SECONDS = 25
 CHARS = {STANDARD: (175, 205), SHORT: (125, 150)}
 SHOT_CHARS = (18, 30)
-SCALES = ("近景", "特写", "中景", "俯拍")
+# 12-04 去掉俯拍：图片模型不听「正俯拍」，写明了也画成 45 度
+SCALES = ("近景", "特写", "中景")
 GENERIC = frozenset({"hold", "point", "detail", "pinch"})
-GENERIC_MAX = 3
+GENERIC_MAX = 2  # 手只是拿着、指、按、摸的镜头：开头亮相 1 镜、结尾推荐 1 镜
 DONE_TAIL = 2
 TITLE_MAX = 9
 CHECK_MAX = 20  # 每镜「关键状态」（核对用）最多几个字
@@ -77,7 +81,8 @@ FEASIBLE: dict[str, tuple[str, str, str]] = {
     "result": (
         "B",
         "展示用完的结果",
-        "首帧画成用完后的样子（冲好在杯里、放好在格里），视频里只有很小的动作（勺子轻搅、手指轻点）",
+        "首帧画成用完后的样子（冲好在杯里、放好在格里、冷热两杯并排），视频里的小动作是用的动作"
+        "（勺子轻搅、手握着杯子），不是手指去点",
     ),  # noqa: E501
     "take_out": ("B", "取出摆好", "首帧商品已经在盒外桌上或手里；视频里手扶稳或轻放"),
     "squeeze_spread": ("B", "挤出推开", "首帧手背上已有一小团，视频里手指慢慢推开"),
@@ -92,8 +97,9 @@ FEASIBLE: dict[str, tuple[str, str, str]] = {
     "steps": (
         "B",
         "过程中的一步",
-        "冲泡、调配这类要几步才用好的：首帧画成其中一步刚做完的样子（小袋已撕开放在空杯旁、"
-        "粉已在杯底、水加了一半），视频里手只扶稳或轻放；一步一镜，按顺序往前走",
+        "冲泡、调配这类要几步才用好的：首帧画成其中一步刚做完的样子"
+        "（小袋已撕开放在空杯旁 → 粉已在杯底 → 水加了一半），视频里手只扶稳或轻放；"
+        "一步一镜，按顺序往前走",
     ),
     "draw_line": ("B", "书写绘画", "首帧纸上已有线条，笔尖再画一道；不写可读的字"),
     "worn": ("B", "戴好的状态", "首帧已经戴好，手指轻碰"),
@@ -102,6 +108,8 @@ FEASIBLE: dict[str, tuple[str, str, str]] = {
 }
 OPEN_BOX = "open_box"  # 只在开箱头里用（用户上传了包装照）
 ALWAYS = GENERIC | {"result"}  # 每件商品都能用的动作
+TOUCH = GENERIC | {"lay_out"}  # 手只是拿着、指、按、摸商品或包装的镜头，合计算上限
+SAME_OK = frozenset({"steps", "result"})  # 相邻可以同动作：过程的下一步、另一个结果画面
 NO_COUNT = frozenset({"lay_out"})
 
 # 分镜表（手册第 5 节）：(景别, 秒数, 这一镜做什么, shows 怎么用)
@@ -111,8 +119,8 @@ PLANS: dict[str, tuple[tuple[str, float, str, str], ...]] = {
         ("特写", 4, "卖点细节", "插入特写"),
         ("近景", 5, "上手1", "上手"),
         ("特写", 4, "结果1", "效果"),
-        ("近景", 5, "上手2 或 卖点2", "上手"),
-        ("俯拍", 4, "结果2 或 细节2", "效果 或 插入特写"),
+        ("中景", 5, "上手2 或 卖点2", "上手"),
+        ("近景", 4, "结果2", "效果"),
         (
             "中景",
             4,
@@ -360,10 +368,11 @@ def combo_brief(
 IDENTIFY_SYSTEM = """你在给一条「桌拍带货」短视频做准备。桌拍带货：不露脸，两只手在家里的桌面上把商品用给人看，画外音讲。画面由 AI 视频模型从一张首帧图生成。
 它做得稳的只有很少几类动作；为了完成做不了的动作，它会改掉商品结构（例如把固定件画成能折叠的），或者凭空变出东西。所以只允许用下面这张表里的动作（A 档能稳定做；B 档要把「中间状态」直接画进首帧，视频里只做一个很小的连续动作）：
 {table}
-表外的动作一律不能用：转动或翻面、拿起提起、撕开或掀开的过程、倒水或液体流动、喷雾、起泡、冒热气、折叠伸缩拆部件、前后对比、屏幕内容。
+表外的动作一律不能用：转动或翻面、拿起提起、撕开或掀开的过程、倒水或液体流动、喷雾、起泡、冒热气、折叠伸缩拆部件、同一件东西用前用后的对比、屏幕内容。
+两种用法的结果并排摆着（冷水冲的一杯、热水冲的一杯都已冲好）不是前后对比，用 result 能拍。
 要做三件事：
 1. 品类：从给出的品类里选最接近的一个，都不合适写「其他」。dense_text：商品或包装正面是不是印满了字（成分表、多行宣传语、密集小字）。
-2. 给每条卖点找最合适的一个动作来演示（op 只能从表里选），写清首帧里画成什么状态、视频里手做什么小动作。优先选能拍出使用过程的 B 档动作（装入收纳、挤出推开、涂抹试色、冲泡加工、取出摆好、多件摆开、书写……；冲泡、调配这类要几步才用好的商品，至少一条卖点用 steps 把过程拍出来），其次 A 档；result（只拍用完的结果）每件商品随时都能用，这里不要选它，hold、point、detail、pinch 也尽量不选。香味、口感、耐用、安全这类画面演示不了的，或者表里没有合适动作的，放进 cant。
+2. 给每条卖点找最合适的一个动作来演示（op 只能从表里选），写清首帧里画成什么状态、视频里手做什么小动作。优先选能拍出使用过程的 B 档动作（装入收纳、挤出推开、涂抹试色、冲泡加工、取出摆好、多件摆开、书写……；冲泡、调配这类要几步才用好的商品，至少一条卖点用 steps 把过程拍出来），其次 A 档。result（只拍用完的结果）只给「结果本身就是卖点、而且画得出来」的那条用（例如冷热两杯并排都冲开、格子都装满），不要拿它去凑别的卖点；hold、point、detail、pinch、lay_out 这种手只是拿着、指、摸的尽量不选。有画面价值的卖点（并排、对比两种用法、用完的效果）优先排成镜头，不要放进 cant；只有香味、口感、耐用、安全这类画面真的演示不了的，或者表里没有合适动作的，才放进 cant。
    state 只写商品和最多一件必要的道具，不写手指的位置和姿势；不写商品图上看不出来的材质或工艺（例如「冻干」「磨砂」「真皮」），写看得见的样子。
 3. fixed_parts：商品上固定、不能动的部位（视频里不能被画成能动的）。
 4. structure：商品图上数得清的结构，一句话，数清楚（例如「5 个格子，左右两端的格子更宽」「软管，翻盖在下面」「一个外盒，里面是独立小袋」）。只写一件商品本身，不报包装里有几袋几个；说不出来写空串。
@@ -513,45 +522,30 @@ def plan(found: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def suggested_ops(found: dict[str, Any]) -> list[str]:
-    """每镜建议用的 op：通用动作只放 3 镜（亮相 hold、细节 detail、再一个 point），
-    其余是准入动作和 result 交替，保证相邻不同、结尾两镜是完成状态能用的动作。
-    开箱头的两镜用分镜表里固定的 op。
+    """每镜建议用的 op。手只是拿着、指、摸的只放 2 镜：开头亮相 hold、结尾推荐 point；
+    中间都是使用过程（准入动作、steps）和结果（result）交替。开箱头的两镜用分镜表里
+    固定的 op。
 
-    准入里有 steps（要几步才用好的，如冲泡）时，标准版把过程排在前面两镜（第 2、4
-    镜，一步一镜往前走），后面再用别的演示动作和 result。"""
+    准入里有 steps（要几步才用好的，如冲泡）时，标准版第 2–4 镜是过程的三步
+    （粉在杯底 → 水加一半 → 冲好），接着是 1 镜别的演示动作和两个结果画面。"""
     admitted: list[str] = []
     for item in (found.get("admit") or {}).get("ops") or []:
         op = str(item["op"])
         if op not in ALWAYS and op not in admitted:
             admitted.append(op)
-    others = [op for op in admitted if op != "steps"]
+    others = [op for op in admitted if op not in ("steps", "lay_out")]
+    # lay_out 也是手指点着摆开的包装，算「摸表面」，不排进中间
+    first = others[0] if others else "result"
+    second = others[1] if len(others) > 1 else first
     if mode_of(found) == STANDARD and "steps" in admitted:
-        last = others[0] if others else None
-        ops = (
-            ["hold", "steps", "detail", "steps", last, "point", "result", last]
-            if last
-            else [
-                "hold",
-                "steps",
-                "detail",
-                "steps",
-                "result",
-                "point",
-                "steps",
-                "result",
-            ]
-        )
+        # 别的演示动作只排 1 镜（12-04 柠茶 tea4：take_out 排了两镜，画出来都是手按着
+        # 小袋）；空出来的给另一个结果画面（杯子特写、冷热两杯并排）
+        use = others[0] if others else "result"
+        ops = ["hold", "steps", "steps", "steps", use, "result", "result", "point"]
+    elif mode_of(found) == SHORT:
+        ops = ["hold", first, "result", second, "result", "point"]
     else:
-        first = admitted[0] if admitted else "result"
-        second = admitted[1] if len(admitted) > 1 else first
-        if mode_of(found) == SHORT:
-            ops = (
-                ["hold", "detail", first, "result", "point", second]
-                if admitted
-                else ["hold", "result", "detail", "result", "point", "result"]
-            )
-        else:
-            ops = ["hold", "detail", first, "result", second, "point", "result", first]
+        ops = ["hold", first, "result", second, "result", first, "result", "point"]
     for position, row in enumerate(plan(found)):
         if row.get("op"):
             ops[position] = str(row["op"])
@@ -595,10 +589,10 @@ def system_prompt(target: int, found: dict[str, Any]) -> str:
 - 【只能讲的卖点】照样可以讲，shows 写「只讲」，画面配别的镜头的动作。
 - 口语、第一人称，不要广告腔、排比。参考样本只学节奏和语气，一句都不能照抄。
 【画面】
-- 每镜的 op 只能从【可用动作】里选；hold（拿着不转）、point（手指点）、detail（特写局部，手指轻碰）、pinch（捏一下）是通用动作，全片合计最多 {GENERIC_MAX} 镜，其余镜头要做跟卖点对应的动作，或者 result（拍用完后的结果）。相邻两镜不用同一个 op。
+- 每镜的 op 只能从【可用动作】里选。hold（拿着不转）、point（手指点）、detail（特写局部，手指轻碰）、pinch（捏一下）、lay_out（多件摆开、手指点一件）都是手只是拿着、指、按、摸商品或包装，全片合计最多 {GENERIC_MAX} 镜：开头亮相 1 镜、结尾推荐 1 镜。其余镜头必须是使用过程的中间状态（steps 和准入动作）或使用结果（result：杯子特写、冷热两杯并排、格子装满……），result 镜头的手是在用（勺子轻搅、手握着杯子），不是手指去点。相邻两镜不用同一个 op；steps（过程的下一步）和 result（另一个结果画面）可以接着用。
 - state 写这一镜首帧里商品和周围的样子（中间状态直接画好，比如「手背上已有一小团乳霜」「收纳盒里已经放了一半」），视频里不发生结构和物质的变化。state 只写商品和最多一件必要的道具，不写手指的位置和姿势、勺子放在哪这类细节；不写商品图上看不出来的材质或工艺（「冻干」「磨砂」），写看得见的样子。
 - check 写这一镜商品本身的关键状态，一句话不超过 {CHECK_MAX} 个字，只说商品和它用到哪一步（例如「软管已经放进包里」「杯里的茶已经冲好」「笔插在格子里」）；不写手、道具、包装盒开没开。出图后只按这一句核对状态。
-- op 是 steps（过程中的一步）的镜头：一步一镜，按用的顺序往前走（例如先「小袋撕开放在空杯旁」，再「粉在杯底、水加了一半」），口播不说正在撕、正在倒，说这一步的感受或卖点。
+- op 是 steps（过程中的一步）的镜头：一步一镜，按用的顺序往前走，每一步的 state 都不一样（例如冲泡：「小袋撕开放在空杯旁」→「粉已在杯底」→「水加了一半，粉还没全化」），口播不说正在撕、正在倒，说这一步的感受或卖点。
 - stage 写这一镜的状态走到哪一步：0 原样（还没用、盒子空着、东西没摆开）、1 用到一半、2 用完（结果已经出来：放满了、摆好了、冲好了、推开了）。状态只能往前走：前一镜已经放进去、推开、冲好的，后面的镜头不能变回空的或原样。最后 {DONE_TAIL} 镜必须是 2。
 - 多件摆开（lay_out）的镜头，口播不报具体件数（画面里数不准）。
 - action 写这句话期间手做的一个小动作，慢、幅度小；不写拿起、举起、转动、翻面、撕开、倒、喷、折叠、写字、对比这类动作。
@@ -609,7 +603,7 @@ def system_prompt(target: int, found: dict[str, Any]) -> str:
 - 再写一个顶部标题条 title：两行，每行不超过 {TITLE_MAX} 个字，第一行是商品品类词，第二行是一句最打动人的卖点；不写价格。
 只输出一个 JSON 对象，不要解释：
 {{"title": ["第一行", "第二行"], "point_kinds": [{{"point": "卖点原文", "kind": "功能|体验|细节|参数|场景|价格"}}], "product_word": "口播里称呼商品的词", "scene": "主场景一句话（桌面的材质颜色、周围两三件日常小物、可以有点乱）", "light": "光线", "hand": "手的描述（例如：年轻女性的双手，浅色短美甲，不戴首饰）",
- "shots": [{{"scale": "近景|特写|中景|俯拍", "op": "动作 key", "state": "首帧状态", "check": "商品本身的关键状态", "stage": 0, "view": "镜头开始时的画面，不超过 40 字", "lines": [{{"text": "口播原句", "action": "画面动作，不超过 20 字", "shows": "…", "point": "卖点原文或 null"}}]}}]}}"""  # noqa: E501
+ "shots": [{{"scale": "近景|特写|中景", "op": "动作 key", "state": "首帧状态", "check": "商品本身的关键状态", "stage": 0, "view": "镜头开始时的画面，不超过 40 字", "lines": [{{"text": "口播原句", "action": "画面动作，不超过 20 字", "shows": "…", "point": "卖点原文或 null"}}]}}]}}"""  # noqa: E501
 
 
 def _scene_text(pick: dict[str, Any]) -> str:
@@ -706,10 +700,11 @@ def line_rules(found: dict[str, Any], raw: dict[str, Any]) -> rules_kit.LineRule
         function_points=rules_kit.function_points(raw, points),
         need_op=True,
         ops=frozenset(ops | ALWAYS | set(forced.values())),
-        generic_ops=GENERIC,
+        generic_ops=TOUCH,
         generic_max=GENERIC_MAX,
         forced_ops=forced,
-        no_repeat_op=True,
+        # 相邻同动作桌拍自己查（过程的一步一步、不同的结果画面可以接着用）
+        no_repeat_op=False,
         progress=True,
         done_tail=DONE_TAIL,
         no_count_ops=NO_COUNT,
@@ -755,6 +750,17 @@ def script_problems(
         previous = shots[number - 2] if number > 1 else None
         if isinstance(previous, dict) and scale == previous.get("scale"):
             problems.append(f"镜头 {number - 1} 和镜头 {number} 景别相同")
+        op = shot.get("op")
+        if (
+            isinstance(previous, dict)
+            and op
+            and op == previous.get("op")
+            and op not in SAME_OK
+        ):
+            problems.append(
+                f"镜头 {number - 1} 和镜头 {number} 用了同一个动作 {op}，"
+                "相邻两镜换一个动作"
+            )
         if len(_DEIXIS.findall(said)) > 1:
             problems.append(f"镜头 {number} 的「你看 / 像这样」超过一句")
         check = str(shot.get("check") or "").strip()
@@ -857,7 +863,7 @@ SCALE_TEXT = {
 PACKAGE_CLOSED = "包装盒合着，看不到里面，画面里不出现商品本身。"
 PACKAGE_OPEN = "盒子就是包装照里的这一个，盒盖已经掀开放在旁边；盒里只有这件商品和衬垫，没有说明书、赠品和别的东西。"  # noqa: E501
 FOLLOW = (
-    "最后一张参考图是同一条视频的上一个镜头，用来对齐：同一双手、同一张桌面、"
+    "最后一张参考图是同一条视频前面的一个镜头，用来对齐：同一双手、同一张桌面、"
     "同一种光线，以及已经做完的事（盒子开着、袋子撕开、东西放好的，这一镜还是这样）。"
     "现在是另一个镜头，机位、景别都换了，不要画成和它一样的构图。"
 )
@@ -901,6 +907,34 @@ def frame_prompt(script: dict[str, Any], index: int) -> str:
     return f"{STYLE}{body}{KEEP}{NOTXT}"
 
 
+def frame_anchor(script: dict[str, Any], index: int) -> int | None:
+    """这一镜的首帧拿哪一镜的首帧对齐，也要等那一镜出好（第 1 镜返回 None）：
+    前面最近一个「状态变了」的镜头（stage 比前一镜往前走了，或者是开箱打开的那一镜）。
+
+    状态不变的几镜拿同一张对齐、一起出；只在状态变化处串行。例如 stage 为
+    0、1、1、2、2、2、2、2 时：第 2 镜等第 1 镜，第 3、4 镜等第 2 镜，
+    第 5–8 镜等第 4 镜。
+    """
+    if index <= 0:
+        return None
+    shots = script.get("shots") or []
+
+    def changed(position: int) -> bool:
+        if position == 0:
+            return True
+        here, before = shots[position], shots[position - 1]
+        return (
+            int(here.get("stage") or 0) != int(before.get("stage") or 0)
+            or here.get("op") == OPEN_BOX
+        )
+
+    return (
+        max(position for position in range(min(index, len(shots))) if changed(position))
+        if shots
+        else 0
+    )
+
+
 def frame_refs(
     prompt: str,
     products: list[Path],
@@ -939,7 +973,7 @@ def frame_refs(
             number += 1
         if tail:
             parts.append(
-                f"第 {number} 张是同一条视频的上一个镜头：用来对齐同一双手、"
+                f"第 {number} 张是同一条视频前面的一个镜头：用来对齐同一双手、"
                 "同一张桌面、同一种光线和已经做完的事（盒子开着、东西放好的，这一镜还是这样）；"
                 "现在是另一个镜头，机位、景别都换了"
             )

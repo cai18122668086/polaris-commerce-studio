@@ -59,13 +59,15 @@ ADMIT_RAW = {
 }
 
 # 标准版 8 镜 / 短版 6 镜：(景别, op, stage, shows, 卖点下标)
+# 手只是拿着、指的镜头只有开头 hold 和一镜 point；其余是过程（put_in）和结果，
+# 两个不同的结果画面可以挨着
 STANDARD = (
     ("近景", "hold", 0, "拿着展示", None),
-    ("特写", "detail", 0, "插入特写", None),
-    ("近景", "put_in", 1, "上手", 0),
-    ("特写", "result", 2, "效果", 0),
-    ("近景", "put_in", 2, "上手", 1),
-    ("俯拍", "result", 2, "效果", 1),
+    ("特写", "put_in", 1, "上手", 0),
+    ("近景", "result", 2, "效果", 0),
+    ("特写", "put_in", 2, "上手", 1),
+    ("中景", "result", 2, "效果", 1),
+    ("近景", "result", 2, "效果", None),
     ("中景", "point", 2, "只讲", 2),
     ("近景", "result", 2, "效果", None),
 )
@@ -73,10 +75,10 @@ STANDARD = (
 SHORT = (
     ("近景", "hold", 0, "拿着展示", None),
     ("特写", "result", 2, "效果", 0),
-    ("近景", "detail", 2, "插入特写", None),
-    ("特写", "result", 2, "效果", 1),
-    ("中景", "point", 2, "拿着展示", None),
     ("近景", "result", 2, "效果", None),
+    ("特写", "result", 2, "效果", 1),
+    ("中景", "result", 2, "效果", None),
+    ("近景", "point", 2, "拿着展示", None),
 )
 UNBOX = (
     ("近景", "hold", 0, "拿着展示", None),
@@ -192,7 +194,7 @@ def test_generic_ops_are_capped_and_neighbours_differ():
     raw["shots"][3]["op"] = "pinch"
     raw["shots"][5]["op"] = "point"
     problems = desk.script_problems(raw, 35, found())[1]
-    assert any("通用动作用了 5 镜" in item for item in problems)
+    assert any("通用动作用了 4 镜" in item for item in problems)
     raw = desk_script()
     raw["shots"][1]["scale"] = "近景"
     raw["shots"][1]["op"] = "hold"
@@ -426,8 +428,8 @@ def test_a_desk_script_shows_its_mode_points_and_title(desked):
     assert script["speak_only"] == [POINTS[2]]
     assert script["title"] == ["桌面收纳盒", "笔和胶带分开放"] and script["title_bar"]
     assert len(body["shots"]) == 8
-    third = [line for line in script["lines"] if line["shot"] == 2][0]
-    assert (third["point"], third["shows"], third["op"]) == (
+    second = [line for line in script["lines"] if line["shot"] == 1][0]
+    assert (second["point"], second["shows"], second["op"]) == (
         POINTS[0],
         "上手",
         "put_in",
@@ -435,7 +437,7 @@ def test_a_desk_script_shows_its_mode_points_and_title(desked):
     with app.state.session_factory() as session:
         record = session.get(EcomVideoProjectRecord, body["id"])
         stored = record.analysis["script"]
-        assert [shot["stage"] for shot in stored["shots"]] == [0, 0, 1, 2, 2, 2, 2, 2]
+        assert [shot["stage"] for shot in stored["shots"]] == [0, 1, 2, 2, 2, 2, 2, 2]
         assert record.product["desk_admit"]["mode"] == "standard"
         assert record.settings["title_bar"] is True
     # 重写不再看图：准入结果存在商品上
@@ -660,17 +662,21 @@ def test_package_photos_are_recognised(monkeypatch):
     assert "package" in refs_kit.CLASSIFY_SYSTEM
 
 
-def test_suggested_ops_keep_generic_to_three_and_neighbours_apart():
+def _touch_and_neighbours_ok(ops: list[str]) -> None:
+    assert sum(op in desk.TOUCH for op in ops) <= desk.GENERIC_MAX == 2
+    assert all(a != b or a in desk.SAME_OK for a, b in zip(ops, ops[1:], strict=False))
+
+
+def test_suggested_ops_touch_twice_at_most_and_neighbours_apart():
     for mode in (desk.STANDARD, desk.SHORT):
         for unbox in (False, True):
             ops = desk.suggested_ops(found(mode, unbox))
             assert len(ops) == len(desk.plan(found(mode, unbox)))
-            assert sum(op in desk.GENERIC for op in ops) <= desk.GENERIC_MAX
-            assert all(a != b for a, b in zip(ops, ops[1:], strict=False))
-            assert ops[-1] not in desk.GENERIC
+            _touch_and_neighbours_ok(ops)
+            assert ops[0] == "hold" and ops[-1] == "point"  # 开头亮相、结尾推荐
     bare = {"product": PRODUCT, "admit": desk.admit({}, POINTS), "unbox": False}
     ops = desk.suggested_ops(bare)
-    assert ops == ["hold", "result", "detail", "result", "point", "result"]
+    assert ops == ["hold", "result", "result", "result", "result", "point"]
     assert "op 用 put_in" in desk.user_text(
         PRODUCT, "家居日用收纳", found(), {"name": "书桌", "scene": "书桌"}, "", []
     )
@@ -684,9 +690,26 @@ def test_suggested_ops_keep_generic_to_three_and_neighbours_apart():
     assert desk.admit(only, POINTS)["mode"] == desk.SHORT
 
 
+def test_touching_more_than_twice_is_sent_back():
+    raw = desk_script()
+    raw["shots"][4]["op"] = "lay_out"  # 摆开、手指点着包装：也算摸表面
+    problems = desk.script_problems(raw, 35, found())[1]
+    assert any("用了 3 镜" in item and "最多 2 镜" in item for item in problems)
+    # 两个不同的结果画面、过程的下一步可以挨着；别的动作不行
+    raw = desk_script()
+    raw["shots"][2]["op"] = "put_in"
+    problems = desk.script_problems(raw, 35, found())[1]
+    assert any("同一个动作 put_in" in item for item in problems)
+    assert not any("同一个动作 result" in item for item in problems)
+
+
 def test_admission_prompt_steers_to_usage_ops():
     text = desk.IDENTIFY_SYSTEM.format(table=desk._table())
-    assert "result（只拍用完的结果）每件商品随时都能用，这里不要选它" in text
+    assert (
+        "result（只拍用完的结果）只给「结果本身就是卖点、而且画得出来」的那条用" in text
+    )
+    # 冷热两杯并排不是前后对比，不要挤进只能讲
+    assert "冷水冲的一杯、热水冲的一杯都已冲好" in text and "不要放进 cant" in text
 
 
 # ------------------------------------------------------------ 降重出率（12-04 第二轮）
@@ -765,16 +788,20 @@ def test_desk_redraws_a_frame_at_most_once(tmp_path):
     assert flow.unsure_mark(tmp_path / name).read_text(encoding="utf-8") == "二"
     # 别的功能不变
     assert features.KOUBO.frame_redos == flow.FRAME_REDOS == 2
-    assert not features.KOUBO.frames_in_order and features.DESK.frames_in_order
+    assert features.KOUBO.frame_anchor is None and features.DESK.frame_anchor
 
 
-def test_frames_count_the_structure_and_overhead_means_straight_down():
+def test_no_overhead_shots_and_frames_count_the_structure():
+    # 俯拍去掉了：图片模型不听「正俯拍」
+    assert "俯拍" not in desk.SCALES
+    for rows in desk.PLANS.values():
+        assert all(row[0] != "俯拍" for row in rows)
+    assert "俯拍" not in desk.system_prompt(35, found())
     script = _stored(desk_script(), unbox=False)
-    overhead = desk.frame_prompt(script, 5)  # 第 6 镜是俯拍
-    assert "不是 45 度斜拍" in overhead and "镜头垂直朝下" in overhead
-    assert "商品的结构照商品图数清楚：5 个格子，两端的更宽" in overhead
-    assert "垂直朝下" in desk.beat_prompt(script, 5, 4)
-    assert "上一个镜头" in desk.FOLLOW and "第一个镜头" not in desk.FOLLOW
+    assert "商品的结构照商品图数清楚：5 个格子，两端的更宽" in desk.frame_prompt(
+        script, 5
+    )
+    assert "前面的一个镜头" in desk.FOLLOW and "第一个镜头" not in desk.FOLLOW
 
 
 def test_admission_keeps_the_structure_and_offers_steps():
@@ -796,17 +823,20 @@ def test_steps_put_the_brewing_process_up_front():
     admitted = desk.admit(raw, tea_points)
     assert admitted["mode"] == desk.STANDARD
     tea = {"product": {"name": "茶", "info": "\n".join(tea_points)}, "admit": admitted}
+    # 撕开 → 粉在杯底 → 水加一半，接着搅拌、杯子、两杯，最后推荐
     ops = desk.suggested_ops(tea)
     assert ops == [
         "hold",
         "steps",
-        "detail",
+        "steps",
         "steps",
         "stir",
-        "point",
         "result",
-        "stir",
+        "result",
+        "point",
     ]
+    # 别的演示动作只排 1 镜（tea4 两镜 take_out 都画成手按着小袋）
+    assert ops.count("stir") == 1
     only = {
         "ops": [
             {"point": tea_points[0], "op": "steps"},
@@ -816,16 +846,14 @@ def test_steps_put_the_brewing_process_up_front():
     lone = {"product": tea["product"], "admit": desk.admit(only, tea_points)}
     lone["admit"]["mode"] = desk.STANDARD
     for row in (ops, desk.suggested_ops(lone)):
-        assert sum(op in desk.GENERIC for op in row) <= desk.GENERIC_MAX
-        assert all(a != b for a, b in zip(row, row[1:], strict=False))
-        assert row[-1] not in desk.GENERIC
+        _touch_and_neighbours_ok(row)
     # 两条卖点选了同一个动作：第二个演示动作用下一个不同的
-    # （12-04 柠檬茶 stir 用了 3 镜）
+    # （12-04 柠檬茶 stir 用了 3 镜）；lay_out 是手指点着包装，不排进中间
     twice = desk.admit(
         {
             "ops": [
                 {"point": POINTS[0], "op": "put_in"},
-                {"point": POINTS[1], "op": "put_in"},
+                {"point": POINTS[1], "op": "lay_out"},
                 {"point": POINTS[2], "op": "take_out"},
             ]
         },
@@ -834,14 +862,16 @@ def test_steps_put_the_brewing_process_up_front():
     ops = desk.suggested_ops({"product": PRODUCT, "admit": twice})
     assert ops == [
         "hold",
-        "detail",
         "put_in",
         "result",
         "take_out",
-        "point",
         "result",
         "put_in",
+        "result",
+        "point",
     ]
+    prompt = desk.system_prompt(35, found())
+    assert "「粉已在杯底」→「水加了一半" in prompt and "最多 2 镜" in prompt
 
 
 def _frames_by_hand(app, monkeypatch, queue):
@@ -865,20 +895,60 @@ def _frames_by_hand(app, monkeypatch, queue):
 
 
 @needs_ffmpeg
-def test_desk_frames_go_in_order_and_follow_the_previous_frame(desked, monkeypatch):
+def test_desk_frames_wait_only_where_the_state_changes(desked, monkeypatch):
     client, root, app, _ = desked
     pid = create_desk(client, root).json()["id"]
     queue: list[tuple[Any, tuple[Any, ...]]] = []
     monkeypatch.setattr(flow, "submit", lambda job, *args: queue.append((job, args)))
     assert produce(client, root, pid).status_code == 200
     seen, most = _frames_by_hand(app, monkeypatch, queue)
-    assert most == 1  # 同一时间只有一张首帧在出
+    # stage 0、1、2、2、2、2、2、2：第 2 镜等第 1 镜，第 3 镜等第 2 镜，
+    # 第 4–8 镜都等第 3 镜，然后一起出
+    assert most == 5
     shots = get(client, root, pid)["shots"]
     assert [s["image_status"] for s in shots] == ["ready"] * 8
     assert seen[0] == ["product-1.png"]
-    for position in range(1, 8):
-        # 商品图 + 上一镜的首帧（不再固定是第 1 镜）
-        assert seen[position] == ["product-1.png", shots[position - 1]["image_file"]]
+    anchors = {1: 0, 2: 1, 3: 2, 4: 2, 5: 2, 6: 2, 7: 2}
+    for position, anchor in anchors.items():
+        assert seen[position] == ["product-1.png", shots[anchor]["image_file"]]
+
+
+def test_frame_anchor_is_the_latest_shot_where_the_state_changed():
+    def script(stages, ops=None):
+        ops = ops or ["result"] * len(stages)
+        return {
+            "shots": [
+                {"stage": stage, "op": op}
+                for stage, op in zip(stages, ops, strict=True)
+            ]
+        }
+
+    tea = script([0, 1, 1, 2, 2, 2, 2, 2])
+    assert [desk.frame_anchor(tea, i) for i in range(8)] == [
+        None,
+        0,
+        1,
+        1,
+        3,
+        3,
+        3,
+        3,
+    ]
+    # 开箱：打开的那一镜 stage 没变，也算状态变了
+    unbox = script(
+        [0, 0, 1, 1, 1, 2, 2, 2],
+        [
+            "hold",
+            "open_box",
+            "squeeze_spread",
+            "result",
+            "put_in",
+            "point",
+            "result",
+            "result",
+        ],
+    )
+    assert [desk.frame_anchor(unbox, i) for i in range(1, 8)] == [0, 1, 2, 2, 2, 5, 5]
 
 
 QUEUE_FULL = Answer(

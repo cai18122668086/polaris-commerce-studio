@@ -483,7 +483,7 @@ def _one_image(
     headers = {"Authorization": f"Bearer {key}"}
     size = image_size(spec, aspect)
     last = EcomVideoError("GEN_IMAGE_UNAVAILABLE", "生图服务暂时不可用，请稍后重试。")
-    busy = rejected = reviewed = 0
+    busy = rejected = reviewed = full = 0
     while busy < 3:
         try:
             if references:
@@ -531,6 +531,13 @@ def _one_image(
             busy += 1
             time.sleep(3 * busy)
             continue
+        if response.status_code >= 400 and legacy.channel_full(response.text):
+            # 通道排队满：和描述无关，等一会儿再发；一直满就说通道忙
+            full += 1
+            if full <= legacy.IMAGE_FULL_RETRIES:
+                time.sleep(legacy.IMAGE_FULL_WAIT * full)
+                continue
+            raise EcomVideoError("GEN_IMAGE_BUSY", legacy.IMAGE_BUSY_MESSAGE)
         if response.status_code >= 400:
             logger.warning(
                 "gen image rejected model=%s status=%s attempt=%s body=%s",

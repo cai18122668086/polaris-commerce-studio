@@ -42,8 +42,9 @@ UPLOAD_SCENE = "upload"
 UPLOAD_SCENE_NAME = "你上传的场景"
 
 CLASSIFY_SYSTEM = """你在帮电商卖家整理上传的图片。图片按顺序编号，判断每一张是哪一种，只输出一个 JSON 对象，不要解释：
-{"roles": ["product|person|scene", ...]}（一张图一个，顺序和图片一致）
-- product：要卖的商品本身：平铺图、白底图、挂拍图、包装图、细节图；也包括商品详情页那种模特穿着或拿着展示商品、重点在商品的图（脸被裁掉或很小）。
+{"roles": ["product|person|scene|package", ...]}（一张图一个，顺序和图片一致）
+- product：要卖的商品本身：平铺图、白底图、挂拍图、细节图、电商主图（包括印着商品的包装正面白底图）；也包括商品详情页那种模特穿着或拿着展示商品、重点在商品的图（脸被裁掉或很小）。
+- package：还没拆开的包装盒、包装袋的实拍照（放在桌上、拿在手里，看得出是拍的实物外包装，不是电商主图），用来拍开箱。
 - person：一个人的照片，重点是这个人（全身照、半身照、生活照），用来当视频里出镜的人。
 - scene：一个地方的照片（房间、店面、街道、门口等），画面里没有人或人不是主体，用来当拍摄地点。
 拿不准时写 product。"""  # noqa: E501
@@ -66,8 +67,9 @@ def refs_of(files: dict[str, Any] | None, directory: Path) -> dict[str, list[Pat
 
 
 def classify_images(settings: Settings, images: list[Path]) -> list[str]:
-    """每张图是商品（product）、人物（person）还是场景（scene）。一次看图调用；
-    认不出来、服务不可用都按 product。"""
+    """每张图是商品（product）、人物（person）、场景（scene）还是包装实拍
+    （package）。一次看图调用；认不出来、服务不可用都按 product。功能不收的
+    角色由页面按商品图处理（桌拍只收包装，穿搭和口播只收人物、场景）。"""
     if not images:
         return []
     text = f"一共 {len(images)} 张图，按附图顺序判断。"

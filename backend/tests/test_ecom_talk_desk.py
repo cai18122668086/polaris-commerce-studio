@@ -18,7 +18,7 @@ from app import ecom_video_provider as provider
 from app import gen_compose
 from app.ecom_video_models import EcomVideoProjectRecord
 from tests.test_ecom_talk_flow import get, produce, run_clips
-from tests.test_ecom_talk_script import create, filler, talk  # noqa: F401
+from tests.test_ecom_talk_script import builtin, create, filler, talk  # noqa: F401
 from tests.test_ecom_video_scenarios import FFMPEG, _png
 
 needs_ffmpeg = pytest.mark.skipif(not FFMPEG, reason="needs ffmpeg")
@@ -518,3 +518,135 @@ def test_title_bar_png_fits_the_picture(tmp_path):
     )
     assert (tmp_path / "t.png").exists()
     assert 0 < width <= 720 and 0 < height < 1280 * 0.25
+
+
+# ------------------------------------------------------------- 话术组合（防太统一）
+
+
+def test_combo_follows_the_group_weights_and_skips_price_and_cta():
+    library = builtin()
+    templates = desk.table(library)["templates"]
+    assert desk.group_of(templates, "饮料冲调") == "吃喝冲泡"
+    assert desk.group_of(templates, "家居日用收纳") == "日用工具"
+    assert desk.group_of(templates, "宠物") == ""
+    endings = [
+        desk.choose_combo(library, "饮料冲调", PRODUCT, [], f"s{i}", [])["ending"]
+        for i in range(200)
+    ]
+    # 吃喝冲泡这一组 68% 的结尾是劝试或冲
+    assert endings.count("劝试或冲") > 100
+    combos = [
+        desk.choose_combo(library, "家居日用收纳", PRODUCT, [], f"s{i}", [])
+        for i in range(200)
+    ]
+    keys = {c["opening"] for c in combos} | {c["ending"] for c in combos}
+    assert not keys & {"价格福利", "价格收尾", desk.CTA}  # 没给价格、不带下单引导
+    assert len({c["opening"] for c in combos}) >= 5  # 不是永远同一种开头
+    assert all(len(c["selling"]) == 2 for c in combos)
+    priced = {**PRODUCT, "price": "29.9 元"}
+    assert any(
+        desk.choose_combo(library, "饮料冲调", priced, [], f"s{i}", [])["opening"]
+        == "价格福利"
+        for i in range(200)
+    )
+    same = desk.choose_combo(library, "饮料冲调", PRODUCT, [], "x", [])
+    assert same == desk.choose_combo(library, "饮料冲调", PRODUCT, [], "x", [])
+
+
+def test_recent_desk_scripts_are_down_weighted_and_rejected_combos_change():
+    library = builtin()
+    last = {"opening": "直接介绍商品", "ending": "劝试或冲", "selling": ["细节"]}
+    recent = [{"combo": last}] * 5
+    picks = [
+        desk.choose_combo(library, "家居日用收纳", PRODUCT, recent, f"s{i}", [])
+        for i in range(200)
+    ]
+    # 开头不和上一条相同；用了 5 次的结尾几乎抽不到
+    assert all(c["opening"] != "直接介绍商品" for c in picks)
+    assert sum(c["ending"] == "劝试或冲" for c in picks) < 10
+    first = desk.choose_combo(library, "家居日用收纳", PRODUCT, [], "x", [])
+    second = desk.choose_combo(library, "家居日用收纳", PRODUCT, [], "x", [first])
+    assert second["opening"] != first["opening"]
+    assert second["ending"] != first["ending"]
+
+
+def test_brief_gives_shapes_not_sample_lines_and_lists_recent_firsts():
+    library = builtin()
+    combo = {
+        "group": "日用工具",
+        "opening": "悬念反差",
+        "ending": "总结感受",
+        "selling": ["细节", "使用场景"],
+    }
+    recent = [{"lines": [{"text": "这个收纳盒我先说结论"}, {"text": "反正我挺满意"}]}]
+    brief, quoted = desk.combo_brief(library, combo, recent)
+    assert brief.startswith("【这一条的写法】")
+    assert "开头：悬念反差" in brief and "看着很普通的{品类词}" in brief
+    assert "「细节」「使用场景」" in brief
+    assert "「这个收纳盒我先说结论」" in brief and "「反正我挺满意」" in brief
+    assert quoted == []
+
+
+def test_full_table_in_the_library_dir_wins(tmp_path):
+    full = json.loads(desk.BUILTIN_TABLE.read_text("utf-8"))
+    full["version"] = "desk-full"
+    (tmp_path / desk.TABLE).write_text(json.dumps(full, ensure_ascii=False), "utf-8")
+    assert desk._read_table(str(tmp_path))["version"] == "desk-full"
+    assert desk._read_table("")["version"] == "desk-v1"
+    (tmp_path / desk.TABLE).write_text("坏了", "utf-8")
+    desk._read_table.cache_clear()
+    assert desk._read_table(str(tmp_path))["version"] == "desk-v1"
+
+
+def test_a_desk_script_uses_the_desk_combo_and_the_next_one_differs(desked):
+    client, root, app, writer = desked
+    ids = [create_desk(client, root).json()["id"] for _ in range(2)]
+    with app.state.session_factory() as session:
+        combos = [
+            session.get(EcomVideoProjectRecord, pid).analysis["script"]["combo"]
+            for pid in ids
+        ]
+    assert combos[0]["group"] == "" or combos[0]["group"] in {
+        "抹涂试色",
+        "吃喝冲泡",
+        "电器数码",
+        "日用工具",
+        "穿戴配饰",
+    }
+    assert combos[1]["opening"] != combos[0]["opening"]
+    written = [
+        text
+        for system, text in writer.calls
+        if system.startswith("你在给一条「桌拍带货」短视频写口播稿")
+    ]
+    assert written and "【这一条的写法】" in written[-1]
+    assert "最近几条桌拍的第一句是" in written[-1]
+
+
+def test_too_similar_desk_scripts_are_rewritten_with_another_combo(talk, monkeypatch):  # noqa: F811
+    client, root, app, _ = talk
+    writer = DeskWriter()
+    same = writer.__call__
+
+    def always_the_same(settings, system, text, images=None, *, timeout=240):
+        answer = same(settings, system, text, images, timeout=timeout)
+        if "桌拍带货" in system and "写口播稿" in system:
+            writer.count = 0  # 每次都写同一份
+        return answer
+
+    monkeypatch.setattr(provider, "chat", always_the_same)
+    create_desk(client, root)
+    pid = create_desk(client, root).json()["id"]
+    with app.state.session_factory() as session:
+        script = session.get(EcomVideoProjectRecord, pid).analysis["script"]
+    assert script["similarity"]["too_similar"]
+    assert script["similarity"]["rounds"] == scripts.SIMILAR_ROUNDS
+
+
+def test_package_photos_are_recognised(monkeypatch):
+    monkeypatch.setattr(
+        provider, "chat", lambda *a, **k: json.dumps({"roles": ["product", "package"]})
+    )
+    roles = refs_kit.classify_images(None, [Path("a.png"), Path("b.png")])  # type: ignore[arg-type]
+    assert roles == ["product", "package"]
+    assert "package" in refs_kit.CLASSIFY_SYSTEM

@@ -20,6 +20,12 @@ from app.ecom_video_models import EcomVideoProjectRecord
 from tests.test_ecom_talk_flow import get, produce, run_clips
 from tests.test_ecom_talk_script import builtin, create, filler, talk  # noqa: F401
 from tests.test_ecom_video_scenarios import FFMPEG, _png
+from tests.test_gen_round6 import (  # noqa: F401
+    GOOD_IMAGE,
+    Answer,
+    no_sleep,
+    storyboard,
+)
 
 needs_ffmpeg = pytest.mark.skipif(not FFMPEG, reason="needs ffmpeg")
 
@@ -102,6 +108,7 @@ def desk_script(rows=STANDARD, seed: int = 1, **changes: Any) -> dict[str, Any]:
                 "scale": scale,
                 "op": op,
                 "state": f"第 {position + 1} 镜的桌面状态",
+                "check": f"第 {position + 1} 镜商品的关键状态",
                 "stage": stage,
                 "view": f"第 {position + 1} 镜的画面",
                 "lines": lines,
@@ -302,6 +309,7 @@ def _stored(raw: dict[str, Any], unbox: bool) -> dict[str, Any]:
                 "view": shot["view"],
                 "op": shot["op"],
                 "state": shot["state"],
+                "check": shot.get("check"),
                 "stage": shot["stage"],
             }
         )
@@ -312,7 +320,7 @@ def _stored(raw: dict[str, Any], unbox: bool) -> dict[str, Any]:
         "light": "自然光",
         "hand": "一双手",
         "unbox": unbox,
-        "admit": {"fixed_parts": ["隔板"]},
+        "admit": {"fixed_parts": ["隔板"], "structure": "5 个格子，两端的更宽"},
     }
 
 
@@ -679,3 +687,220 @@ def test_suggested_ops_keep_generic_to_three_and_neighbours_apart():
 def test_admission_prompt_steers_to_usage_ops():
     text = desk.IDENTIFY_SYSTEM.format(table=desk._table())
     assert "result（只拍用完的结果）每件商品随时都能用，这里不要选它" in text
+
+
+# ------------------------------------------------------------ 降重出率（12-04 第二轮）
+
+
+def test_each_shot_needs_a_short_product_only_check():
+    total, problems = desk.script_problems(desk_script(), 35, found())
+    assert not problems, problems
+    raw = desk_script()
+    raw["shots"][3]["check"] = ""
+    raw["shots"][5]["check"] = "盒" * (desk.CHECK_MAX + 1)
+    _, problems = desk.script_problems(raw, 35, found())
+    assert [p for p in problems if "check" in p] == [
+        f"镜头 4 的 check 要写，只说商品本身的关键状态，不超过 {desk.CHECK_MAX} 个字",
+        f"镜头 6 的 check 要写，只说商品本身的关键状态，不超过 {desk.CHECK_MAX} 个字",
+    ]
+    # 开箱头两镜的 check 是固定的
+    unboxed = desk_script(UNBOX)
+    for shot in unboxed["shots"][:2]:
+        del shot["check"]
+    _, problems = desk.script_problems(unboxed, 35, found(unbox=True))
+    assert not problems, problems
+    assert [s["check"] for s in unboxed["shots"][:2]] == list(desk.UNBOX_CHECK)
+    prompt = desk.system_prompt(35, found())
+    assert '"check": "商品本身的关键状态"' in prompt
+    assert "不写手指的位置和姿势" in prompt and "冻干" in prompt
+
+
+def test_the_check_only_asks_about_the_key_state_and_the_counted_structure(
+    monkeypatch, tmp_path
+):
+    script = _stored(desk_script(), unbox=False)
+    asked: list[tuple[str, str]] = []
+
+    def look(_settings, system, text, _images):
+        asked.append((system, text))
+        return json.dumps({"face": False, "state_ok": True, "note": "无"})
+
+    monkeypatch.setattr(provider, "chat", look)
+    frame = tmp_path / "f.png"
+    assert desk.frame_check(None, script, 7, [Path("p.png")], frame) == ""  # type: ignore[arg-type]
+    system, text = asked[0]
+    assert text.startswith("这一镜商品的关键状态：第 8 镜商品的关键状态。")
+    assert "商品的结构：5 个格子，两端的更宽" in text
+    assert "第 8 镜的桌面状态" not in text  # 整段 state 不给核对员
+    assert "包装盒开没开" in system and "不算 state_ok 的理由" in system
+    # 12-04 之前的稿子没有 check：退回整段 state
+    del script["shots"][7]["check"]
+    desk.frame_check(None, script, 7, [Path("p.png")], frame)  # type: ignore[arg-type]
+    assert asked[-1][1].startswith("这一镜商品的关键状态：第 8 镜的桌面状态。")
+
+
+def test_desk_redraws_a_frame_at_most_once(tmp_path):
+    (tmp_path / "first.png").write_bytes(b"0")
+    drawn: list[str] = []
+
+    def draw(fix):
+        drawn.append(fix)
+        return b"again", None
+
+    verdicts = ["一", "二", "三"]
+    name, _ = flow.checked_frame(
+        None,  # type: ignore[arg-type]
+        lambda *_args: verdicts.pop(0),
+        script={},
+        position=0,
+        products=[],
+        directory=tmp_path,
+        name="first.png",
+        hosted=None,
+        redraw=draw,
+        stem="shot-x",
+        redos=features.DESK.frame_redos,
+    )
+    assert features.DESK.frame_redos == desk.FRAME_REDOS == 1 and len(drawn) == 1
+    assert flow.unsure_mark(tmp_path / name).read_text(encoding="utf-8") == "二"
+    # 别的功能不变
+    assert features.KOUBO.frame_redos == flow.FRAME_REDOS == 2
+    assert not features.KOUBO.frames_in_order and features.DESK.frames_in_order
+
+
+def test_frames_count_the_structure_and_overhead_means_straight_down():
+    script = _stored(desk_script(), unbox=False)
+    overhead = desk.frame_prompt(script, 5)  # 第 6 镜是俯拍
+    assert "不是 45 度斜拍" in overhead and "镜头垂直朝下" in overhead
+    assert "商品的结构照商品图数清楚：5 个格子，两端的更宽" in overhead
+    assert "垂直朝下" in desk.beat_prompt(script, 5, 4)
+    assert "上一个镜头" in desk.FOLLOW and "第一个镜头" not in desk.FOLLOW
+
+
+def test_admission_keeps_the_structure_and_offers_steps():
+    raw = {**ADMIT_RAW, "structure": "5 个格子，两端的更宽"}
+    assert desk.admit(raw, POINTS)["structure"] == "5 个格子，两端的更宽"
+    assert desk.admit(ADMIT_RAW, POINTS)["structure"] == ""
+    text = desk.IDENTIFY_SYSTEM.format(table=desk._table())
+    assert "steps" in text and "structure" in text and "不写手指的位置和姿势" in text
+
+
+def test_steps_put_the_brewing_process_up_front():
+    tea_points = ("一袋冲一杯", "冷水热水都能冲")
+    raw = {
+        "ops": [
+            {"point": tea_points[0], "op": "steps", "state": "小袋撕开放在空杯旁"},
+            {"point": tea_points[1], "op": "stir", "state": "两杯都冲好了"},
+        ]
+    }
+    admitted = desk.admit(raw, tea_points)
+    assert admitted["mode"] == desk.STANDARD
+    tea = {"product": {"name": "茶", "info": "\n".join(tea_points)}, "admit": admitted}
+    ops = desk.suggested_ops(tea)
+    assert ops == [
+        "hold",
+        "steps",
+        "detail",
+        "steps",
+        "stir",
+        "point",
+        "result",
+        "stir",
+    ]
+    only = {
+        "ops": [
+            {"point": tea_points[0], "op": "steps"},
+            {"point": tea_points[1], "op": "result"},
+        ]
+    }
+    lone = {"product": tea["product"], "admit": desk.admit(only, tea_points)}
+    lone["admit"]["mode"] = desk.STANDARD
+    for row in (ops, desk.suggested_ops(lone)):
+        assert sum(op in desk.GENERIC for op in row) <= desk.GENERIC_MAX
+        assert all(a != b for a, b in zip(row, row[1:], strict=False))
+        assert row[-1] not in desk.GENERIC
+    # 两条卖点选了同一个动作：第二个演示动作用下一个不同的
+    # （12-04 柠檬茶 stir 用了 3 镜）
+    twice = desk.admit(
+        {
+            "ops": [
+                {"point": POINTS[0], "op": "put_in"},
+                {"point": POINTS[1], "op": "put_in"},
+                {"point": POINTS[2], "op": "take_out"},
+            ]
+        },
+        POINTS,
+    )
+    ops = desk.suggested_ops({"product": PRODUCT, "admit": twice})
+    assert ops == [
+        "hold",
+        "detail",
+        "put_in",
+        "result",
+        "take_out",
+        "point",
+        "result",
+        "put_in",
+    ]
+
+
+def _frames_by_hand(app, monkeypatch, queue):
+    """一个一个跑排队的任务；首帧不走模拟，记下每次带的参考图。"""
+    seen: dict[int, list[str]] = {}
+
+    def draw(_settings, _directory, position, _why, prompt, references, aspect, _model):
+        seen[position] = [path.name for path in references]
+        return flow._mock_frame(None, aspect, prompt), None
+
+    monkeypatch.setattr(flow, "draw_frame", draw)
+    most = 0
+    while queue:
+        most = max(most, sum(1 for job, _ in queue if job is flow.run_frame))
+        job, args = queue.pop(0)
+        real = job is flow.run_frame
+        monkeypatch.setattr(app.state.settings, "ecom_video_mock", not real)
+        job(*args)
+    monkeypatch.setattr(app.state.settings, "ecom_video_mock", True)
+    return seen, most
+
+
+@needs_ffmpeg
+def test_desk_frames_go_in_order_and_follow_the_previous_frame(desked, monkeypatch):
+    client, root, app, _ = desked
+    pid = create_desk(client, root).json()["id"]
+    queue: list[tuple[Any, tuple[Any, ...]]] = []
+    monkeypatch.setattr(flow, "submit", lambda job, *args: queue.append((job, args)))
+    assert produce(client, root, pid).status_code == 200
+    seen, most = _frames_by_hand(app, monkeypatch, queue)
+    assert most == 1  # 同一时间只有一张首帧在出
+    shots = get(client, root, pid)["shots"]
+    assert [s["image_status"] for s in shots] == ["ready"] * 8
+    assert seen[0] == ["product-1.png"]
+    for position in range(1, 8):
+        # 商品图 + 上一镜的首帧（不再固定是第 1 镜）
+        assert seen[position] == ["product-1.png", shots[position - 1]["image_file"]]
+
+
+QUEUE_FULL = Answer(
+    488,
+    text='{"error":{"message":"queue_full","type":"invalid_request_error",'
+    '"param":"","code":"queue_full"}}',
+)
+
+
+def test_a_full_image_queue_says_busy_instead_of_asking_for_a_new_prompt(
+    monkeypatch,
+    tmp_path,
+    no_sleep,  # noqa: F811
+):
+    channel, run = storyboard(monkeypatch, tmp_path, QUEUE_FULL, GOOD_IMAGE)
+    assert run() == (b"img", "https://cdn/frame.png")
+    assert len(channel.calls) == 2
+    channel, run = storyboard(monkeypatch, tmp_path, QUEUE_FULL)
+    with pytest.raises(provider.EcomVideoError) as caught:
+        run()
+    assert caught.value.code == "ECOM_VIDEO_IMAGE_UNAVAILABLE"
+    assert caught.value.message == "图片服务繁忙，请稍后再试。"
+    assert "画面描述" not in caught.value.message
+    # 首帧那一层把它当成「服务不可用」，隔一会儿原样再发一次
+    assert caught.value.code in flow.FRAME_RETRY_CODES

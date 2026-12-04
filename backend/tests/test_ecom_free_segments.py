@@ -375,5 +375,7 @@ def test_full_image_queue_is_waited_out_and_never_blamed_on_the_prompt(
     answers[:] = [full] * (provider.IMAGE_FULL_RETRIES + 1)
     with pytest.raises(provider.EcomVideoError) as caught:
         provider.storyboard_image(None, "p", [picture], "9:16", "gpt-image-2")
-    assert caught.value.code == "ECOM_VIDEO_IMAGE_BUSY"
+    # 和桌拍首帧同一个错误码（首帧那一层会隔一会儿再发）和同一句提示
+    assert caught.value.code == "ECOM_VIDEO_IMAGE_UNAVAILABLE"
+    assert caught.value.message == provider.IMAGE_BUSY_MESSAGE
     assert "描述" not in caught.value.message

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { videoModeName, effectiveVideoMode, isComingSoon, nearestAspect, nearestResolution, nearestSeconds, referenceProblems, referenceSummary, setModelCaps, swapComingSoon, videoImageRoles, videoModes, type ModelCaps } from "../src/lib/canvas/model-caps";
+import { videoModeName, effectiveVideoMode, isComingSoon, nearestAspect, nearestResolution, nearestSeconds, referenceProblems, referenceSummary, noteSwap, setModelCaps, swapComingSoon, takeSwapNotice, videoImageRoles, videoModes, type ModelCaps } from "../src/lib/canvas/model-caps";
 
 const base: ModelCaps = { label: "", note: "", kind: "video", textOnly: true, firstFrame: false, lastFrame: false, maxRefImages: 0, maxRefVideos: 0, maxRefAudios: 0, audioOut: true, seconds: [], aspects: [], resolutions: [] };
 // 只有首帧（如现在的 Muse）
@@ -98,4 +98,15 @@ test("即将上线：能力表标了的模型不能选；旧节点换成同类�
     // 没有同类的默认模型可换：不动
     assert.deepEqual(swapComingSoon(nodes, {}).swapped, []);
     setModelCaps({});
+});
+
+test("即将上线的提示：按画布记下，打开这个画布时才取，一次会话一个画布只提示一次", () => {
+    assert.equal(takeSwapNotice("new-from-template"), undefined, "从模板新建的画布没有记过，不提示");
+    noteSwap("old", "Seedance 2.0 Mini 即将上线");
+    noteSwap("other", "Seedance 2.5 即将上线");
+    assert.equal(takeSwapNotice("old"), "Seedance 2.0 Mini 即将上线");
+    assert.equal(takeSwapNotice("old"), undefined);
+    noteSwap("old", "Seedance 2.0 Mini 即将上线"); // 之后再读一遍（没保存过）也不再提示
+    assert.equal(takeSwapNotice("old"), undefined);
+    assert.equal(takeSwapNotice("other"), "Seedance 2.5 即将上线", "别的画布各自提示");
 });

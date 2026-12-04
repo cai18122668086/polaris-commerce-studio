@@ -416,17 +416,21 @@ def storyboard_image(
             busy += 1
             time.sleep(3 * busy)
             continue
-        if channel_full(response.text):
-            # 出图通道排队满了（12-04 正式站 c07f169b、dev 都碰到）：和内容无关，
-            # 等一会儿再发；仍然满就明说是通道忙，别让用户去改描述
+        if response.status_code >= 400 and channel_full(response.text):
+            # 通道排队满（488 queue_full）：是忙，不是拒绝（12-04 正式站 c07f169b、
+            # 桌拍实测、dev 都碰到）。隔 15/30/45/60 秒原样再发（在后台任务里等，
+            # 一张图最多多等 150 秒）；仍然满就提示稍后再试，不让用户去改画面描述
             full += 1
             logger.warning(
-                "ecom video image channel full model=%s attempt=%s", upstream, full
+                "ecom video image busy model=%s status=%s attempt=%s",
+                upstream,
+                response.status_code,
+                full,
             )
             if full <= IMAGE_FULL_RETRIES:
                 time.sleep(IMAGE_FULL_WAIT * full)
                 continue
-            raise EcomVideoError("ECOM_VIDEO_IMAGE_BUSY", IMAGE_FULL_MESSAGE)
+            raise EcomVideoError("ECOM_VIDEO_IMAGE_UNAVAILABLE", IMAGE_BUSY_MESSAGE)
         if response.status_code >= 400:
             logger.warning(
                 "ecom video image rejected model=%s status=%s attempt=%s body=%s",
@@ -469,6 +473,8 @@ def storyboard_image(
 # 预扣里，不另扣积分
 IMAGE_REJECT_RETRIES = 2
 IMAGE_REJECT_WAIT = 8.0
+IMAGE_QUEUE_FULL = "queue_full"  # 通道回复里的排队满标记（488）
+IMAGE_BUSY_MESSAGE = "图片服务繁忙，请稍后再试。"
 _FINAL_REJECTIONS = (
     "moderation",
     "content_policy",
@@ -481,15 +487,15 @@ _FINAL_REJECTIONS = (
 )
 
 
-# 出图通道排队满（返回体里 code=queue_full）：不是被拒，隔 15、30、45、60 秒再发
+# 出图通道排队满（返回体里 code=queue_full）：不是被拒，隔 15、30、45、60 秒再发；
+# 提示文案分镜图、桌拍首帧、画布生图三处共用 IMAGE_BUSY_MESSAGE
 IMAGE_FULL_RETRIES = 4
 IMAGE_FULL_WAIT = 15.0
-IMAGE_FULL_MESSAGE = "出图的通道正排满，这张图没出来；过一两分钟再点重新出图。"
 
 
 def channel_full(text: str) -> bool:
     """The image channel says its queue is full (retrying later helps)."""
-    return "queue_full" in text
+    return IMAGE_QUEUE_FULL in text
 
 
 def rejection_is_final(text: str) -> bool:

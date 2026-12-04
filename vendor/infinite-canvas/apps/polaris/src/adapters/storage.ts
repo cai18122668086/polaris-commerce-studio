@@ -10,7 +10,7 @@ import { applyAssetEdits, assetLibraryEditsSchema, assetLibraryKey } from "@infi
 import { serializeCanvasDocument, serializeStandaloneWork, serializeStorageData, storedChatSyncRecord, storedWorkSyncRecord, StorageError } from "@infinite-canvas/shared/storage-data";
 import { appDatabase } from "@workbench/utils/indexed-db";
 import { reportStorageError } from "@workbench/services/storage/status";
-import { COMING_SOON, modelDisplayName, swapComingSoon } from "@workbench/lib/canvas/model-caps";
+import { COMING_SOON, modelDisplayName, noteSwap, swapComingSoon } from "@workbench/lib/canvas/model-caps";
 import { HostApiError, hostFetch, paths, readApiError } from "../host";
 import { fallbackModels } from "./catalog";
 
@@ -208,9 +208,9 @@ function recordCollection(name: string, serialize: (key: string, value: unknown)
 
 /* ---------- 即将上线的模型 ---------- */
 
-const swapNotices = new Set<string>();
 /**
- * 读出来的画布里，节点选的模型现在「即将上线」：换成同类的默认模型并提示一句（同一句一次会话只提示一次）。
+ * 读出来的画布里，节点选的模型现在「即将上线」：换成同类的默认模型，并按画布记下一句提示
+ * （用户打开这个画布时由外壳提示，见 layout.tsx；只是列出全部画布时不提示）。
  * 只改读出来的这一份，节点下次保存时写回；目录读不到时原样返回（提交时后端照样会拒绝）。
  */
 async function withOpenModels<T>(value: T): Promise<T> {
@@ -222,7 +222,7 @@ async function withOpenModels<T>(value: T): Promise<T> {
     if (!swapped.length) return value;
     const targets = [...new Set(nodes.filter((node, index) => node !== document.nodes[index]).map((node) => modelDisplayName(node.metadata?.model ?? "")))];
     const notice = `${swapped.join("、")} ${COMING_SOON}，暂不可用；画布里用到它的节点已换成 ${targets.join("、")}。`;
-    if (!swapNotices.has(notice)) { swapNotices.add(notice); toast.info(notice, { duration: 8000 }); }
+    noteSwap(document.id, notice);
     return { ...document, nodes } as T;
 }
 

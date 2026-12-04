@@ -2167,6 +2167,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/talk/person-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Person Sources
+         * @description 创建页「出镜人物」能从形象库选的：我的形象、固定形象（公共数字人不列）。
+         */
+        get: operations["person_sources_api_v1_ecom_video_workspaces__workspace_id__talk_person_sources_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ecom-video/workspaces/{workspace_id}/talk/projects": {
         parameters: {
             query?: never;
@@ -2185,6 +2205,10 @@ export interface paths {
          *     ``roles``（只有登记了参考图规则的功能收，现在是穿搭上身；见 ``ecom_talk_refs``）：
          *     逗号分隔，和 ``images`` 一一对应，``product`` 商品图、``person`` 人物（模特）照
          *     （最多 1 张）、``scene`` 场景照（最多 1 张）。不传 = 全是商品图（和原来一样）。
+         *
+         *     口播带货另收：``cta``（``on`` 带下单引导，默认不带）、``lip``（``on`` 打开口型
+         *     精修，默认关）、``person_from``（出镜人物从形象库选：``avatar:<我的形象 id>`` 或
+         *     ``persona:<固定形象 id>``，封面照存成人物照；和上传的人物照只能二选一）。
          */
         post: operations["create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post"];
         delete?: never;
@@ -7339,6 +7363,11 @@ export interface components {
         /** Body_create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post */
         Body_create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post: {
             /**
+             * Cta
+             * @default
+             */
+            cta: string;
+            /**
              * Feature
              * @default handheld
              */
@@ -7350,6 +7379,11 @@ export interface components {
             gender: string;
             /** Images */
             images: string[];
+            /**
+             * Lip
+             * @default
+             */
+            lip: string;
             /** Name */
             name: string;
             /**
@@ -7357,6 +7391,11 @@ export interface components {
              * @default
              */
             narration: string;
+            /**
+             * Person From
+             * @default
+             */
+            person_from: string;
             /** Points */
             points: string;
             /**
@@ -8900,6 +8939,31 @@ export interface components {
             /** Text */
             text?: string | null;
         };
+        /** EcomTalkLipQuote */
+        EcomTalkLipQuote: {
+            /** Credits */
+            credits: number;
+            /** Minutes */
+            minutes: number;
+            /** Shots */
+            shots: number;
+        };
+        /** EcomTalkPersonSource */
+        EcomTalkPersonSource: {
+            /** Cover Url */
+            cover_url: string;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "avatar" | "persona";
+            /** Name */
+            name: string;
+            /** Voice */
+            voice?: string | null;
+        };
         /** EcomTalkProduce */
         EcomTalkProduce: {
             /** Error */
@@ -8928,12 +8992,18 @@ export interface components {
         EcomTalkQuote: {
             /** Credits */
             credits: number;
+            lip?: components["schemas"]["EcomTalkLipQuote"] | null;
             parts: components["schemas"]["EcomTalkQuoteParts"];
         };
         /** EcomTalkQuoteParts */
         EcomTalkQuoteParts: {
             /** Images */
             images: number;
+            /**
+             * Lip
+             * @default 0
+             */
+            lip: number;
             /** Videos */
             videos: number;
             /** Voice */
@@ -9010,6 +9080,8 @@ export interface components {
         };
         /** EcomTalkSettingsUpdate */
         EcomTalkSettingsUpdate: {
+            /** Lip Refine */
+            lip_refine?: boolean | null;
             /** Subtitles */
             subtitles?: boolean | null;
             /** Voice */
@@ -19532,6 +19604,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EcomTalkImageRoles"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    person_sources_api_v1_ecom_video_workspaces__workspace_id__talk_person_sources_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EcomTalkPersonSource"][];
                 };
             };
             /** @description Validation Error */

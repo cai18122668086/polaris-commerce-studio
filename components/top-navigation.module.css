@@ -45,8 +45,9 @@
 /* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
 :global(.theme-aurora) .taskNotice:global(.task-trigger) > i{color:#d4d7db;background:rgb(255 255 255 / 0.12)}
 :global(.theme-aurora) .header .videoEntry{color:#14161c}
-:global(.theme-aurora) .videoEntry > span{background:#ebecee;color:#14161c}
+:global(.theme-aurora) .videoEntry > span{background:#ebecee;color:#14161c;font-size:12px}
 :global(.theme-aurora) .accountMenuPanel{border:1px solid #e8e9eb;background:#ffffff;box-shadow:0 14px 40px rgb(15 25 40 / 0.141);color:#14161c;border-radius:20px}
+:global(.theme-aurora) .accountMenuPanel > a,:global(.theme-aurora) .accountMenuPanel > button{font-size:14px}
 :global(.theme-aurora) .accountMenuPanel > a:hover,:global(.theme-aurora) .accountMenuPanel > button:hover{background:#eeeff1}
-:global(.theme-aurora) .accountMenuPanel small{color:#696f7b}
+:global(.theme-aurora) .accountMenuPanel small{color:#696f7b;font-size:12px}
 /* aurora:end */

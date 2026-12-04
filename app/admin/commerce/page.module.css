@@ -149,41 +149,46 @@
 
 /* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
 :global(.theme-aurora) .page{color:#24262a}
-:global(.theme-aurora) .eyebrow{color:#14161c}
-:global(.theme-aurora) .header p,:global(.theme-aurora) .muted{color:#777d8b}
+:global(.theme-aurora) .eyebrow{color:#14161c;font-size:12px}
+:global(.theme-aurora) .header p,:global(.theme-aurora) .muted{color:#777d8b;font-size:14px}
 :global(.theme-aurora) .button,:global(.theme-aurora) .primary,:global(.theme-aurora) .danger{border:1px solid #e7e8eb;background:#ffffff;color:#14161c}
 :global(.theme-aurora) .primary{background:#14161c;border-color:#14161c;color:#ffffff}
 :global(.theme-aurora) .danger{color:#a84d47;background:#f1f2f3;border-color:#dbdce0}
 :global(.theme-aurora) .button:focus-visible,:global(.theme-aurora) .primary:focus-visible,:global(.theme-aurora) .danger:focus-visible,:global(.theme-aurora) .tab:focus-visible{outline:3px solid #14161c}
 :global(.theme-aurora) .metric{border:1px solid #e9eaec;background:#ffffff;border-radius:20px}
 :global(.theme-aurora) .metric small{color:#848a96}
-:global(.theme-aurora) .metric em{color:#818794}
-:global(.theme-aurora) .workspace{background:#ebecee;border:1px solid #d5d7db;border-radius:20px}
+:global(.theme-aurora) .metric em{color:#818794;font-size:12px}
+:global(.theme-aurora) .workspace{background:#ebecee;border:1px solid #d5d7db;border-radius:20px;font-size:14px}
 :global(.theme-aurora) .panel{border:1px solid #e9eaec;background:#ffffff;border-radius:20px}
 :global(.theme-aurora) .tabs{border-bottom:1px solid #ebecee}
-:global(.theme-aurora) .tab{color:#7d8390}
+:global(.theme-aurora) .tab{color:#7d8390;font-size:14px}
 :global(.theme-aurora) .active{color:#14161c;border-bottom-color:#14161c}
-:global(.theme-aurora) .toolbar input,:global(.theme-aurora) .toolbar select,:global(.theme-aurora) .form input,:global(.theme-aurora) .form textarea,:global(.theme-aurora) .form select{border:1px solid #dadcdf;color:#393c43;background:#ffffff;border-radius:20px}
-:global(.theme-aurora) .table th{background:#f2f2f4;color:#808693;border-block:1px solid #ecedef}
+:global(.theme-aurora) .toolbar input,:global(.theme-aurora) .toolbar select,:global(.theme-aurora) .form input,:global(.theme-aurora) .form textarea,:global(.theme-aurora) .form select{border:1px solid #dadcdf;color:#393c43;background:#ffffff;border-radius:20px;font-size:14px}
+:global(.theme-aurora) .table th{background:#f2f2f4;color:#808693;border-block:1px solid #ecedef;font-size:12px}
 :global(.theme-aurora) .table td{border-bottom:1px solid #edeef0;color:#4e525b}
 :global(.theme-aurora) .table tbody tr:hover{background:#f3f4f5}
 :global(.theme-aurora) .table td strong{color:#373b41}
-:global(.theme-aurora) .table td small{color:#9196a1}
-:global(.theme-aurora) .badge{color:#676d79;background:#ecedef;border-radius:999px}
+:global(.theme-aurora) .table td small{color:#9196a1;font-size:12px}
+:global(.theme-aurora) .badge{color:#676d79;background:#ecedef;border-radius:999px;font-size:12px}
 :global(.theme-aurora) .good{color:#39785b;background:#eff0f1}
 :global(.theme-aurora) .warn{color:#a9703e;background:#eff0f2}
 :global(.theme-aurora) .bad{color:#a45c5e;background:#edeef0}
-:global(.theme-aurora) .empty{color:#9096a1}
+:global(.theme-aurora) .empty{color:#9096a1;font-size:14px}
 :global(.theme-aurora) .pagination{color:#868c98}
-:global(.theme-aurora) .message,:global(.theme-aurora) .error{border:1px solid #e9eaec;background:#f1f2f3;color:#4c7657;border-radius:20px}
+:global(.theme-aurora) .message,:global(.theme-aurora) .error{border:1px solid #e9eaec;background:#f1f2f3;color:#4c7657;border-radius:20px;font-size:14px}
 :global(.theme-aurora) .error{color:#9d5b52;border-color:#dcdee1;background:#f1f2f3}
 :global(.theme-aurora) .dialog{border:1px solid #dee0e3;color:#383b42;box-shadow:0 25px 100px rgb(15 25 40 / 0.2)}
 :global(.theme-aurora) .dialog::backdrop{background:rgb(28 29 32 / 0.4)}
 :global(.theme-aurora) .dialogHeader{border-bottom:1px solid #ebecee}
-:global(.theme-aurora) .dialogHeader p{color:#888d99}
+:global(.theme-aurora) .dialogHeader h2{font-size:20px}
+:global(.theme-aurora) .dialogHeader p{color:#888d99;font-size:12px}
 :global(.theme-aurora) .details{background:#f1f1f3;border-radius:20px}
-:global(.theme-aurora) .details dt{color:#8a909b}
+:global(.theme-aurora) .details dt{color:#8a909b;font-size:12px}
+:global(.theme-aurora) .details dd{font-size:14px}
 :global(.theme-aurora) .form{border-top:1px solid #ebecee}
+:global(.theme-aurora) .form h3{font-size:16px}
 :global(.theme-aurora) .form label{color:#707784}
 :global(.theme-aurora) .form p{color:#8b919c}
+:global(.theme-aurora) .mono{font-size:12px}
+@media (max-width: 480px){:global(.theme-aurora) .metric strong{font-size:20px}}
 /* aurora:end */

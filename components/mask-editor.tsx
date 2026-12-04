@@ -1,12 +1,7 @@
 "use client";
 
-import {
-  Brush,
-  Eraser,
-  RotateCcw,
-  Square,
-  Trash2,
-} from "lucide-react";
+import { Square } from "lucide-react";
+import { Brush, Eraser, RotateCcw, Trash2 } from "@/components/aurora/filled-icons";
 import {
   forwardRef,
   useEffect,

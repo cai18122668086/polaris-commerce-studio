@@ -996,25 +996,45 @@
 :global(.theme-aurora) .workspacePage{--studio-orange:#222428;--studio-orange-dark:#222428;--studio-orange-soft:#edeef0}
 :global(.theme-aurora) .safetyBadge{background:#ffffff}
 :global(.theme-aurora) .stepBar{background:#ffffff}
+:global(.theme-aurora) .stepBar i{font-size:12px}
 :global(.theme-aurora) .stepBar span[data-active] i{color:#ffffff}
 :global(.theme-aurora) .panel,:global(.theme-aurora) .previewPanel{background:#ffffff}
+:global(.theme-aurora) .sectionHeading > div > span{font-size:12px}
+:global(.theme-aurora) .sectionHeading h2,:global(.theme-aurora) .previewHeading h2{font-size:20px}
+:global(.theme-aurora) .sectionHeading > strong{font-size:12px}
 :global(.theme-aurora) .uploadIcon{background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .uploadCopy p,:global(.theme-aurora) .uploadCopy small{font-size:12px}
 :global(.theme-aurora) .uploadActions button,:global(.theme-aurora) .modeTabs button,:global(.theme-aurora) .catalogToolbar button{background:#ffffff}
+:global(.theme-aurora) .uploadActions button{font-size:12px}
 :global(.theme-aurora) .assetPreview,:global(.theme-aurora) .assetPreviewEmpty{background:linear-gradient(45deg, rgb(0 0 0 / 0.02) 25%, transparent 25%) 0 0 / 18px 18px,
     linear-gradient(45deg, transparent 75%, rgb(0 0 0 / 0.02) 75%) 0 0 / 18px 18px,
     #ffffff}
 :global(.theme-aurora) .assetPreview > img{background:#ffffff}
+:global(.theme-aurora) .assetPreviewEmpty{font-size:12px}
+:global(.theme-aurora) .assetCaption span{font-size:12px}
 :global(.theme-aurora) .modeTabs button[data-active]{background:#ffffff}
+:global(.theme-aurora) .catalogToolbar button{font-size:12px}
 :global(.theme-aurora) .catalogToolbar button[data-active]{color:#ffffff}
 :global(.theme-aurora) .catalogToolbar button[data-active] span{color:rgb(255 255 255 / 0.65)}
+:global(.theme-aurora) .catalogToolbar p{font-size:12px}
 :global(.theme-aurora) .poseCard{background:#ffffff;border-radius:20px}
 :global(.theme-aurora) .poseImageFrame i{border:2px solid #ffffff;color:#ffffff}
+:global(.theme-aurora) .instruction{font-size:14px}
+:global(.theme-aurora) .textareaMeta{font-size:12px}
+:global(.theme-aurora) .previewHeading h2{font-size:16px}
 :global(.theme-aurora) .posePreview > img{background:#ffffff}
+:global(.theme-aurora) .posePreview span{font-size:12px}
+:global(.theme-aurora) .previewEmpty strong{font-size:14px}
+:global(.theme-aurora) .previewEmpty p{font-size:12px}
 :global(.theme-aurora) .progressTrack i{background:linear-gradient(90deg, var(--studio-orange, var(--violet-600)), #14161c)}
+:global(.theme-aurora) .progressPanel p{font-size:12px}
 :global(.theme-aurora) .stickyBar{background:rgb(255 255 255 / 0.94);box-shadow:0 -6px 24px rgb(15 25 40 / 0.031)}
+:global(.theme-aurora) .stickyContext small{font-size:12px}
+:global(.theme-aurora) .stickyActions > p{font-size:12px}
 :global(.theme-aurora) .primaryAction{color:#ffffff;border-radius:999px}
 :global(.theme-aurora) .primaryAction:disabled{border-color:#d8dade}
 :global(.theme-aurora) .secondaryAction{background:#ffffff;border-radius:999px}
 @media (max-width: 820px){:global(.theme-aurora) .stickyBar{box-shadow:0 -6px 24px rgb(15 25 40 / 0.031)}}
+@media (max-width: 620px){:global(.theme-aurora) .stepBar span{font-size:12px}}
 @media (max-width: 620px){:global(.theme-aurora) .stickyBar{box-shadow:0 -6px 24px rgb(15 25 40 / 0.031)}}
 /* aurora:end */

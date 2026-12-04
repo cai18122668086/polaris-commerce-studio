@@ -1,6 +1,7 @@
 "use client";
 
-import { FileWarning, LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
+import { FileWarning } from "@/components/aurora/filled-icons";
 import type { ReactNode } from "react";
 import { JobAssetPreview } from "@/components/job-asset-preview";
 import { AppShell } from "@/components/app-shell";

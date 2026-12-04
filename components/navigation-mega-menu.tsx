@@ -3,7 +3,8 @@
 import { PrimaryNavigationLink } from "./primary-navigation-link";
 
 import Link from "next/link";
-import { ChevronDown, Flame, Grid2X2, Sparkles } from "lucide-react";
+import { ChevronDown } from "lucide-react";
+import { Flame, Grid2X2, Sparkles } from "@/components/aurora/filled-icons";
 import { useState } from "react";
 import { HOT_FEATURE_IDS } from "@/lib/feature-priorities";
 import { FEATURE_THUMBNAILS } from "@/lib/creation-entrypoints";

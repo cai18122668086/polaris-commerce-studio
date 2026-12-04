@@ -3,7 +3,8 @@ import { WECHAT_SUPPORT_URL } from "@/lib/customer-support";
 import { TaskWorkspaceLink } from "@/components/task-workspace-link";
 
 import { useRef, useState } from "react";
-import { ArrowUpRight, Check, ClipboardList, LoaderCircle, MessageCircle, Send } from "lucide-react";
+import { ArrowUpRight, ClipboardList, LoaderCircle, MessageCircle, Send } from "lucide-react";
+import { Check } from "@/components/aurora/filled-icons";
 import { useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";

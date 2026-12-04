@@ -12,11 +12,8 @@ import Link from "next/link";
 
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  AlertCircle, ArrowRight, Check, CheckCircle2, CircleDollarSign, Clock3,
-  FileCheck2, Globe2, GripVertical, ImagePlus, Info, Languages, LoaderCircle,
-  RotateCcw, ShieldCheck, Sparkles, Store, Upload, X,
-} from "lucide-react";
+import { CircleDollarSign, FileCheck2, GripVertical, Languages, LoaderCircle, ShieldCheck } from "lucide-react";
+import { AlertCircle, ArrowRight, Check, CheckCircle2, Clock3, Globe2, ImagePlus, Info, RotateCcw, Sparkles, Store, Upload, X } from "@/components/aurora/filled-icons";
 
 import { ImageDropZone } from "@/components/image-drop-zone";
 import { assetHandoffKey } from "@/lib/assets/creation-handoff";

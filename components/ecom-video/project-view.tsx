@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUpRight, CircleAlert, Clapperboard, Copy, Download, LoaderCircle, Plus, RefreshCw, Trash2, Wand2, Waypoints, X } from "lucide-react";
+import { ArrowUpRight, LoaderCircle, Waypoints } from "lucide-react";
+import { CircleAlert, Clapperboard, Copy, Download, Plus, RefreshCw, Trash2, Wand2, X } from "@/components/aurora/filled-icons";
 import { projectBusy, type EcomCatalog, type EcomProject, type EcomShot, type EcomVideoApi, type PolishKind } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
 import { busyNote, chainReady, chainedShot, frameless, modelBlock, modelLine, optionsWithCurrent, projectProgress, shotError, shotFailed, shotWorking, singleStatus, stageLabel, waitKind } from "@/features/ecom-video/rules";

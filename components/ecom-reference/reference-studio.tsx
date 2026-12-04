@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, History, LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
+import { ArrowLeft, History } from "@/components/aurora/filled-icons";
 import { analysisBusy, failureText, referenceApi } from "@/features/ecom-reference/api";
 import type { RefAnalysis, RefAnalysisSummary, RefCatalog, RefProject, RefProjectSummary } from "@/features/ecom-reference/types";
 import { AnalysisView } from "./analysis-view";

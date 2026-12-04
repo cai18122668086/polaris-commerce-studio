@@ -77,7 +77,7 @@ td small { margin-top: 5px; color: #85899a; }
 :global(.theme-aurora) .primary{color:#ffffff;background:#14161c}
 :global(.theme-aurora) .secondary,:global(.theme-aurora) .action{color:#14161c;border:1px solid #e0e2e5;background:#ffffff}
 :global(.theme-aurora) .form{background:#f1f2f3;border-radius:20px}
-:global(.theme-aurora) .form label{color:#656b77}
+:global(.theme-aurora) .form label{color:#656b77;font-size:14px}
 :global(.theme-aurora) .form input,:global(.theme-aurora) .form select{border:1px solid #e0e1e4;background:#ffffff;border-radius:14px}
 :global(.theme-aurora) th,:global(.theme-aurora) td{border-bottom:1px solid #eeeff0}
 :global(.theme-aurora) th{color:#848a96}

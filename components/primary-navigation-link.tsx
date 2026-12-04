@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { Flame } from "lucide-react";
+import { Flame } from "@/components/aurora/filled-icons";
 import { useId, type CSSProperties } from "react";
 import styles from "./primary-navigation-link.module.css";
 

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Check, LoaderCircle } from "lucide-react";
+import { ArrowUpRight, LoaderCircle } from "lucide-react";
+import { Check } from "@/components/aurora/filled-icons";
 import { AuroraIcon } from "./aurora/aurora-icon";
 import { useRouter } from "next/navigation";
 import { useWorkspace } from "@/features/workspaces/api/workspaces";

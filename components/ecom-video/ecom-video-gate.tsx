@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useLayoutEffect, type ReactNode } from "react";
-import { ArrowRight, LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
+import { ArrowRight } from "@/components/aurora/filled-icons";
 import { useVideoStudioGrantState } from "@/features/video-studio/access";
 import { useWorkspace } from "@/features/workspaces/api/workspaces";
 import { useEcomModule } from "@/features/ecom-video/modules";

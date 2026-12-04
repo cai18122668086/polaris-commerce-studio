@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ImagePlus, LoaderCircle, X } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
+import { ImagePlus, X } from "@/components/aurora/filled-icons";
 import { failureText, readDuration, type ReferenceApi } from "@/features/ecom-reference/api";
 import type { AudioChoice, RefAnalysisSummary, RefCatalog, RemakeKind, Slot } from "@/features/ecom-reference/types";
 import { Consent, Options, Pill, useObjectUrls, VideoSlot } from "./controls";

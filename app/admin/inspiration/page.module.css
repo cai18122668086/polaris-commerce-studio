@@ -36,10 +36,25 @@
 
 /* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
 :global(.theme-aurora) .page{background:#f2f2f4}
+:global(.theme-aurora) .header p{font-size:14px}
+:global(.theme-aurora) .eyebrow{font-size:12px}
+:global(.theme-aurora) .primary,:global(.theme-aurora) .publish,:global(.theme-aurora) .secondary,:global(.theme-aurora) .archive{font-size:14px}
 :global(.theme-aurora) .primary,:global(.theme-aurora) .publish{color:#ffffff;box-shadow:0 4px 12px rgb(15 25 40 / 0.169)}
 :global(.theme-aurora) .secondary{background:#ffffff}
 :global(.theme-aurora) .sidebar,:global(.theme-aurora) .editor{border:1px solid #eaebed;background:#ffffff;box-shadow:0 10px 30px rgb(15 25 40 / 0.035);border-radius:20px}
+:global(.theme-aurora) .sidebarHead small{font-size:12px}
+:global(.theme-aurora) .listItem strong{font-size:14px}
+:global(.theme-aurora) .listItem small{font-size:12px}
 :global(.theme-aurora) .dot_draft{background:#e6a632}
-:global(.theme-aurora) .formGrid input,:global(.theme-aurora) .formGrid select,:global(.theme-aurora) .formGrid textarea{background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .editorHead h2{font-size:20px}
+:global(.theme-aurora) .statusBadge{font-size:12px}
+:global(.theme-aurora) .formGrid input,:global(.theme-aurora) .formGrid select,:global(.theme-aurora) .formGrid textarea{background:#ffffff;border-radius:20px;font-size:14px}
+:global(.theme-aurora) .sectionTitle h3{font-size:16px}
+:global(.theme-aurora) .sectionTitle small{font-size:12px}
+:global(.theme-aurora) .sectionTitle>span{font-size:12px}
 :global(.theme-aurora) .uploadCard{border:1px dashed #d0d2d7;background:#f4f4f5;border-radius:20px}
+:global(.theme-aurora) .uploadCard small{font-size:12px}
+:global(.theme-aurora) .assetChips span{font-size:12px}
+:global(.theme-aurora) .loading h1{font-size:20px}
+:global(.theme-aurora) .loading p{font-size:14px}
 /* aurora:end */

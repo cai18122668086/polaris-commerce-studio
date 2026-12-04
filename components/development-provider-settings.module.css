@@ -52,11 +52,11 @@
 :global(.theme-aurora) .backdrop{background:rgb(26 27 30 / 0.722)}
 :global(.theme-aurora) .dialog{border:1px solid #d8dade;background:#f3f4f5;box-shadow:0 30px 90px rgb(15 25 40 / 0.333)}
 :global(.theme-aurora) .dialog header{border-bottom:1px solid #dfe0e3}
-:global(.theme-aurora) .dialog header span{color:#14161c}
+:global(.theme-aurora) .dialog header span{color:#14161c;font-size:12px}
 :global(.theme-aurora) .dialog h2{color:#26292d}
-:global(.theme-aurora) .dialog header p{color:#6b717e}
+:global(.theme-aurora) .dialog header p{color:#6b717e;font-size:14px}
 :global(.theme-aurora) .dialog header button{border:1px solid #d5d7db;background:#ffffff}
-:global(.theme-aurora) .dialog label{color:#4c5059}
+:global(.theme-aurora) .dialog label{color:#4c5059;font-size:14px}
 :global(.theme-aurora) .dialog input{border:1px solid #ced0d5;background:#ffffff;color:#292b30;border-radius:20px}
 :global(.theme-aurora) .dialog input:focus{border-color:#14161c;box-shadow:0 0 0 3px rgb(15 25 40 / 0.094)}
 :global(.theme-aurora) .secret{border:1px solid #ced0d5;background:#ffffff;border-radius:20px}

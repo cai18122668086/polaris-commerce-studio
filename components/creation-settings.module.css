@@ -94,10 +94,18 @@
 /* plaster:end */
 
 /* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .heading>span{font-size:12px}
+:global(.theme-aurora) .hint{font-size:12px}
 :global(.theme-aurora) .choice{background:#ffffff;border-radius:14px}
 :global(.theme-aurora) .choice[data-selected]{border-color:#cdcfd4;background:#f2f2f4}
 :global(.theme-aurora) .check{color:#14161c}
-:global(.theme-aurora) .recommendation{background:#ffffff}
+:global(.theme-aurora) .recommendation{background:#ffffff;font-size:12px}
+:global(.theme-aurora) .description{font-size:12px}
+:global(.theme-aurora) .price{font-size:20px}
+:global(.theme-aurora) .price small{font-size:12px}
 :global(.theme-aurora) .quantity{background:#ffffff;border-radius:14px}
 :global(.theme-aurora) .quantity>button:disabled{color:#bbbec5;background:#f2f3f4}
+:global(.theme-aurora) .quantity>label{font-size:12px}
+:global(.theme-aurora) .quantity[data-compact] input{font-size:14px}
+@media(max-width:640px){:global(.theme-aurora) .heading>span{font-size:12px}}
 /* aurora:end */

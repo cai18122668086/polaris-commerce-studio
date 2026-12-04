@@ -1,5 +1,6 @@
 import { DisplayImage } from "./display-image";
-import { ArrowRight, MousePointer2 } from "lucide-react";
+import { MousePointer2 } from "lucide-react";
+import { ArrowRight } from "@/components/aurora/filled-icons";
 import { getFeatureCaseArt } from "@/lib/feature-case-art";
 import styles from "./feature-case-art.module.css";
 

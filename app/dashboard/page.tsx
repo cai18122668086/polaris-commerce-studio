@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Clock3, ImagePlus, LoaderCircle, Sparkles } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
+import { ArrowRight, Clock3, ImagePlus, Sparkles } from "@/components/aurora/filled-icons";
 
 import { AppShell } from "@/components/app-shell";
 import { ProgressRing } from "@/components/progress-ring";

@@ -229,44 +229,65 @@
 
 /* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
 :global(.theme-aurora) .page{color:var(--accent-text-on-light, #2a2d32)}
+:global(.theme-aurora) .breadcrumb{font-size:12px}
 :global(.theme-aurora) .breadcrumb a:hover{color:#14161c}
 :global(.theme-aurora) .breadcrumb > span:nth-child(2){color:#babdc4}
 :global(.theme-aurora) .hero{border:1px solid #e7e9eb;background:linear-gradient(115deg, #ebecee, #f0f0f2 60%, #eff0f1);border-radius:20px}
+:global(.theme-aurora) .heroCopy p{font-size:14px}
 :global(.theme-aurora) .heroArt img{border:5px solid #ffffff;box-shadow:0 5px 18px rgb(15 25 40 / 0.125)}
-:global(.theme-aurora) .heroArt > span{border:1px solid #d2d4d8;background:#eff0f2;color:#3a3d44}
+:global(.theme-aurora) .heroArt > span{border:1px solid #d2d4d8;background:#eff0f2;color:#3a3d44;font-size:12px}
 :global(.theme-aurora) .markets{border:1px solid #eaebed;background:#f1f1f3;border-radius:20px}
+:global(.theme-aurora) .markets a{font-size:14px}
 :global(.theme-aurora) .markets a:hover{color:#14161c;background:#ebecee}
 :global(.theme-aurora) .markets a[aria-current="page"]{color:#2f3237;background:#eff0f2}
+:global(.theme-aurora) .selectionHeading h2{font-size:20px}
+:global(.theme-aurora) .selectionHeading > span{font-size:12px}
 :global(.theme-aurora) .card{border:1px solid #e1e2e5;background:#ffffff;border-radius:20px}
 :global(.theme-aurora) .card:hover{border-color:#b8bbc2;box-shadow:0 9px 24px rgb(15 25 40 / 0.071)}
 :global(.theme-aurora) .cardVisual{background:linear-gradient(115deg, #edeeef, #e8e9eb)}
 :global(.theme-aurora) .card[data-tone="lime"] .cardVisual{background:linear-gradient(115deg, #f1f1f3, #ecedef)}
-:global(.theme-aurora) .visualCopy strong{color:#454951}
-:global(.theme-aurora) .visualCopy p{color:#676d79}
+:global(.theme-aurora) .visualCopy strong{color:#454951;font-size:20px}
+:global(.theme-aurora) .visualCopy p{color:#676d79;font-size:12px}
 :global(.theme-aurora) .card[data-tone="lime"] .visualCopy strong{color:#525760}
 :global(.theme-aurora) .card[data-tone="lime"] .visualCopy p{color:#6a707c}
 :global(.theme-aurora) .cardVisual img{border:5px solid #ffffff;box-shadow:0 5px 14px rgb(15 25 40 / 0.094)}
-:global(.theme-aurora) .cardVisual > span{border:1px solid rgb(255 255 255 / 0.69);background:rgb(238 239 241 / 0.937);color:#14161c}
+:global(.theme-aurora) .cardVisual > span{border:1px solid rgb(255 255 255 / 0.69);background:rgb(238 239 241 / 0.937);color:#14161c;font-size:12px}
 :global(.theme-aurora) .card[data-tone="lime"] .cardVisual > span{background:rgb(240 241 242 / 0.937);color:#14161c}
-:global(.theme-aurora) .cardVisual > small{color:#676d79}
-:global(.theme-aurora) .cardBody h3{color:#2a2d32}
+:global(.theme-aurora) .cardVisual > small{color:#676d79;font-size:12px}
+:global(.theme-aurora) .cardBody h3{color:#2a2d32;font-size:20px}
 :global(.theme-aurora) .output{color:#7b818e}
+:global(.theme-aurora) .output small{font-size:12px}
 :global(.theme-aurora) .output strong{color:#4a4f57}
 :global(.theme-aurora) .cardAction{border-top:1px solid #ebecee;color:#14161c}
 :global(.theme-aurora) .cardAction > span{color:#3b3e45;background:#eeeff1}
 :global(.theme-aurora) .card:hover .cardAction > span,:global(.theme-aurora) .card:focus-visible .cardAction > span{background:#edeef0}
+:global(.theme-aurora) .notes p{font-size:12px}
 :global(.theme-aurora) .notes p > svg{color:#7c828f}
 :global(.theme-aurora) .notes a{color:#14161c}
 :global(.theme-aurora) .assetNotice{border:1px solid #e8e9eb;background:#f2f3f4;color:#5b606b;border-radius:20px}
 :global(.theme-aurora) .assetNotice a{color:#5b606b}
 :global(.theme-aurora) .empty{border:1px dashed #d7d9dd;background:#f2f3f4;color:#14161c;border-radius:20px}
-:global(.theme-aurora) .empty h3{color:#14161c}
+:global(.theme-aurora) .empty h3{color:#14161c;font-size:20px}
 :global(.theme-aurora) .empty a{color:#2f3237;background:#eff0f2;border-radius:14px}
 :global(.theme-aurora) .alternatives{border-top:1px solid #ebecee}
+:global(.theme-aurora) .alternatives > span{font-size:12px}
 :global(.theme-aurora) .alternatives a{border:1px solid #e9eaec;background:#f3f4f5;border-radius:20px}
 :global(.theme-aurora) .alternatives a:hover{border-color:#c3c6cc;background:#f0f1f3}
 :global(.theme-aurora) .alternativeIcon{background:#ebecee;color:#14161c;border-radius:20px}
 :global(.theme-aurora) .alternatives a:nth-child(2) .alternativeIcon{color:#14161c;background:#eeeff0}
+:global(.theme-aurora) .alternatives small{font-size:12px}
 :global(.theme-aurora) .alternatives a > svg{color:#9499a4}
 :global(.theme-aurora) .page a:focus-visible{outline:2px solid #14161c}
+@media (max-width: 640px){:global(.theme-aurora) .breadcrumb{font-size:12px}}
+@media (max-width: 640px){:global(.theme-aurora) .heroCopy > span{font-size:12px}}
+@media (max-width: 640px){:global(.theme-aurora) .heroCopy p{font-size:12px}}
+@media (max-width: 640px){:global(.theme-aurora) .marketLabel{font-size:12px}}
+@media (max-width: 640px){:global(.theme-aurora) .markets a{font-size:12px}}
+@media (max-width: 640px){:global(.theme-aurora) .selectionHeading h2{font-size:20px}}
+@media (max-width: 640px){:global(.theme-aurora) .selectionHeading p{font-size:12px}}
+@media (max-width: 640px){:global(.theme-aurora) .selectionHeading > span{font-size:12px}}
+@media (max-width: 640px){:global(.theme-aurora) .visualCopy strong{font-size:20px}}
+@media (max-width: 640px){:global(.theme-aurora) .visualCopy p{font-size:12px}}
+@media (max-width: 640px){:global(.theme-aurora) .cardBody h3{font-size:20px}}
+@media (max-width: 640px){:global(.theme-aurora) .notes p{font-size:12px}}
 /* aurora:end */

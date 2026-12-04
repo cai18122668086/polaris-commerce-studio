@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { BellRing, Check, Pin, X } from "lucide-react";
+import { Pin } from "lucide-react";
+import { BellRing, Check, X } from "@/components/aurora/filled-icons";
 
 import { usePublicAnnouncements } from "@/features/announcements/api/announcements";
 import { useBodyScrollLock } from "@/lib/hooks/use-body-scroll-lock";

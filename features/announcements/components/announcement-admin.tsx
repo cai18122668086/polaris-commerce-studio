@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Archive, Bell, Check, Eye, FilePlus2, ImagePlus, Loader2, Megaphone, Pencil, Pin, Plus, RefreshCw, Send, Trash2 } from "lucide-react";
+import { Archive, FilePlus2, Loader2, Pin, Send } from "lucide-react";
+import { Bell, Check, Eye, ImagePlus, Megaphone, Pencil, Plus, RefreshCw, Trash2 } from "@/components/aurora/filled-icons";
 
 import {
   useAdminAnnouncements,

@@ -3,7 +3,8 @@
 import { DisplayImage } from "./display-image";
 
 import Link from "next/link";
-import { ArrowDown, ArrowRight, ArrowUpRight, Check, MoveUpRight, Sparkles } from "lucide-react";
+import { ArrowDown, ArrowUpRight, MoveUpRight } from "lucide-react";
+import { ArrowRight, Check, Sparkles } from "@/components/aurora/filled-icons";
 import { useEffect, useRef, useState } from "react";
 import { BrandMark } from "./brand-mark";
 import { HOME_FEATURE_VISUALS } from "@/lib/home-feature-visuals";

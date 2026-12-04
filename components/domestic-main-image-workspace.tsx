@@ -8,7 +8,8 @@ import { ProductFactsGuidance } from "@/components/product-facts-guidance";
 
 import { CreditCostHint } from "@/features/billing/components/credit-account";
 
-import { AlertTriangle, ArrowRight, ImagePlus, LoaderCircle, ShieldCheck, Sparkles, X } from "lucide-react";
+import { LoaderCircle, ShieldCheck } from "lucide-react";
+import { AlertTriangle, ArrowRight, ImagePlus, Sparkles, X } from "@/components/aurora/filled-icons";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 

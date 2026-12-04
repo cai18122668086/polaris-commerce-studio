@@ -38,12 +38,12 @@
 
 /* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
 :global(.theme-aurora) .fieldset legend{color:#222428}
-:global(.theme-aurora) .hint{color:#707784}
+:global(.theme-aurora) .hint{color:#707784;font-size:14px}
 :global(.theme-aurora) .option{border:1px solid #e8e9ec;background:#ffffff;border-radius:20px}
 :global(.theme-aurora) .option[data-selected="true"]{border-color:#14161c;background:#f0f1f3}
 :global(.theme-aurora) .option:focus-within{outline:2px solid #14161c}
 :global(.theme-aurora) .option input{accent-color:#14161c}
 :global(.theme-aurora) .icon{color:#14161c}
 :global(.theme-aurora) .option strong{color:#26282d}
-:global(.theme-aurora) .option small{color:#686e7a}
+:global(.theme-aurora) .option small{color:#686e7a;font-size:14px}
 /* aurora:end */

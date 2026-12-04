@@ -19,34 +19,8 @@ import {
   type ReactNode,
 } from "react";
 import Link from "next/link";
-import {
-  ArrowDownToLine,
-  ArrowRight,
-  ArrowUpRight,
-  Bell,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  CircleHelp,
-  Clock3,
-  Coins,
-  Crown,
-  FileText,
-  FolderOpen,
-  Image as ImageIcon,
-  Layers3,
-  LayoutDashboard,
-  Menu,
-  Plus,
-  Search,
-  RefreshCw,
-  Settings2,
-  ShieldCheck,
-  Sparkles,
-  X,
-  Zap,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowUpRight, ChevronDown, LayoutDashboard, Settings2, ShieldCheck, Zap, type LucideIcon } from "lucide-react";
+import { ArrowDownToLine, ArrowRight, Bell, Check, ChevronRight, CircleHelp, Clock3, Coins, Crown, FileText, FolderOpen, Image as ImageIcon, Layers3, Menu, Plus, Search, RefreshCw, Sparkles, X } from "@/components/aurora/filled-icons";
 import { AppShell } from "@/components/app-shell";
 import { AccountPanel } from "@/features/auth/components/account-panel";
 import { authUserLabel, useCurrentAuthUser } from "@/features/auth/api/me";

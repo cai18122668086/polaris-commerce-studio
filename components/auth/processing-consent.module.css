@@ -9,5 +9,6 @@
 /* plaster:end */
 
 /* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .choices label{font-size:14px}
 :global(.theme-aurora) .panel{background:#ffffff;border-radius:20px}
 /* aurora:end */

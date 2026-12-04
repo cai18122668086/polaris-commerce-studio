@@ -1282,24 +1282,60 @@
 :global(.theme-aurora) .workspacePage{--studio-orange:#1e2024;--studio-orange-dark:#000000;--studio-orange-soft:#efeff1}
 :global(.theme-aurora) .safetyBadge{background:#ffffff}
 :global(.theme-aurora) .stepBar{background:#ffffff}
+:global(.theme-aurora) .stepBar i{font-size:12px}
 :global(.theme-aurora) .stepBar span[data-active]{background:#eff0f2;color:#1e2024}
 :global(.theme-aurora) .card,:global(.theme-aurora) .summaryCard,:global(.theme-aurora) .guardrailCard,:global(.theme-aurora) .resultSection,:global(.theme-aurora) .resultEmpty{background:#ffffff}
+:global(.theme-aurora) .sectionHeading > div > span{font-size:12px}
+:global(.theme-aurora) .sectionHeading h2{font-size:20px}
+:global(.theme-aurora) .sectionHeading > strong{font-size:12px}
 :global(.theme-aurora) .uploadIcon{background:#ffffff;border-radius:20px}
-:global(.theme-aurora) .uploadActions > button{background:#ffffff;border-radius:999px}
+:global(.theme-aurora) .uploadCopy strong{font-size:14px}
+:global(.theme-aurora) .uploadCopy span{font-size:12px}
+:global(.theme-aurora) .uploadCopy p,:global(.theme-aurora) .uploadCopy small{font-size:12px}
+:global(.theme-aurora) .uploadActions > button{background:#ffffff;border-radius:999px;font-size:12px}
+:global(.theme-aurora) .assetPickerHeading p{font-size:12px}
+:global(.theme-aurora) .assetPickerHeading > span{font-size:12px}
 :global(.theme-aurora) .libraryAsset{background:#ffffff;border-radius:20px}
 :global(.theme-aurora) .libraryAssetPreview i{color:#ffffff;border-radius:14px}
+:global(.theme-aurora) .libraryAssetCopy strong{font-size:12px}
+:global(.theme-aurora) .libraryAssetCopy small{font-size:12px}
+:global(.theme-aurora) .libraryState{font-size:12px}
 :global(.theme-aurora) .libraryDialogBackdrop{background:rgb(22 24 26 / 0.56)}
 :global(.theme-aurora) .libraryDialog{border:1px solid rgb(255 255 255 / 0.68);background:#ffffff;box-shadow:0 24px 80px rgb(15 25 40 / 0.28);border-radius:20px}
+:global(.theme-aurora) .libraryDialogHeader h2{font-size:20px}
+:global(.theme-aurora) .libraryDialogHeader p{font-size:12px}
 :global(.theme-aurora) .libraryDialogBody .assetPickerHeading{background:#ffffff}
+:global(.theme-aurora) .libraryDialogFooter > span{font-size:12px}
 :global(.theme-aurora) .libraryDialogFooter button{background:#ffffff;border-radius:999px}
 :global(.theme-aurora) .libraryDialogFooter button[data-primary]{color:#ffffff}
 :global(.theme-aurora) .formGrid select,:global(.theme-aurora) .colorField input,:global(.theme-aurora) .instructionField textarea{background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .formGrid small,:global(.theme-aurora) .colorField small,:global(.theme-aurora) .instructionField small{font-size:12px}
+:global(.theme-aurora) .colorField > span i{font-size:12px}
+:global(.theme-aurora) .progressRow strong{font-size:14px}
+:global(.theme-aurora) .progressRow span{font-size:12px}
+:global(.theme-aurora) .progressRow em{font-size:20px}
 :global(.theme-aurora) .progressTrack i{background:linear-gradient(90deg, var(--studio-orange, var(--violet-600)), #14161c)}
+:global(.theme-aurora) .itemGrid span{font-size:12px}
 :global(.theme-aurora) .planReview article{background:#ffffff}
+:global(.theme-aurora) .planReview article > i{font-size:12px}
+:global(.theme-aurora) .planRowHeading strong{font-size:12px}
+:global(.theme-aurora) .planRowHeading span{font-size:12px}
+:global(.theme-aurora) .planReview p{font-size:12px}
+:global(.theme-aurora) .planConfirmation p{font-size:12px}
 :global(.theme-aurora) .businessQuality{border:1px solid var(--amber-200, #f3d28b);background:var(--amber-50, #f2f3f4);border-radius:20px}
 :global(.theme-aurora) .businessQuality[data-status="failed"]{border-color:var(--red-200, #fecaca);background:var(--red-50, #f0f1f2)}
 :global(.theme-aurora) .businessQuality[data-status="passed"]{border-color:var(--green-200, #bbf7d0);background:var(--green-50, #f2f3f4)}
+:global(.theme-aurora) .businessQuality p{font-size:12px}
+:global(.theme-aurora) .resultEmpty strong{font-size:14px}
+:global(.theme-aurora) .resultEmpty p{font-size:12px}
+:global(.theme-aurora) .summaryCard > p{font-size:12px}
+:global(.theme-aurora) .summaryCard h2{font-size:20px}
+:global(.theme-aurora) .summaryCard > small{font-size:12px}
+:global(.theme-aurora) .summaryCard dl > div{font-size:12px}
+:global(.theme-aurora) .guardrailCard > p,:global(.theme-aurora) .guardrailCard li{font-size:12px}
 :global(.theme-aurora) .stickyBar{background:rgb(255 255 255 / 0.94);box-shadow:0 -6px 24px rgb(15 25 40 / 0.031)}
+:global(.theme-aurora) .stickyBar p small{font-size:12px}
+:global(.theme-aurora) .stickyActions > p{font-size:12px}
 :global(.theme-aurora) .primaryAction{color:#ffffff;border-radius:999px}
 :global(.theme-aurora) .primaryAction:disabled{border-color:#d8dade}
 :global(.theme-aurora) .secondaryAction{background:#ffffff;border-radius:999px}

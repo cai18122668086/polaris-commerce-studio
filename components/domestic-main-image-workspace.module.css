@@ -307,39 +307,43 @@
 :global(.theme-aurora) .rail i{border:1px solid #acb0b8}
 :global(.theme-aurora) .rail span[data-active] i{color:#ffffff}
 :global(.theme-aurora) .card,:global(.theme-aurora) .side>div{border:1px solid #d3d5da;background:#f4f5f6;box-shadow:0 10px 35px rgb(15 25 40 / 0.039);border-radius:20px}
-:global(.theme-aurora) .heading p{color:#6b717e}
+:global(.theme-aurora) .heading>span{font-size:12px}
+:global(.theme-aurora) .heading h2{font-size:20px}
+:global(.theme-aurora) .heading p{color:#6b717e;font-size:14px}
 :global(.theme-aurora) .dropZone{border:1.5px dashed #c1c4ca;background:linear-gradient(135deg,#f1f2f3,#f4f5f6);border-radius:20px}
 :global(.theme-aurora) .dropZone[data-dragging]{background:#eeeff0;box-shadow:0 0 0 4px rgb(15 25 40 / 0.078),0 14px 30px rgb(15 25 40 / 0.071)}
 :global(.theme-aurora) .dropIcon{background:#eeeff0;border-radius:20px}
-:global(.theme-aurora) .dropAction small{color:#747b88}
-:global(.theme-aurora) .dropAction em{color:#875342;background:#eeeff0}
+:global(.theme-aurora) .dropAction small{color:#747b88;font-size:12px}
+:global(.theme-aurora) .dropAction em{color:#875342;background:#eeeff0;font-size:12px}
 :global(.theme-aurora) .uploads figure{border:1px solid #d3d5da;background:#eff0f1;border-radius:20px}
+:global(.theme-aurora) .uploads figcaption{font-size:12px}
 :global(.theme-aurora) .uploads figure button{color:#ffffff;background:rgb(33 34 38 / 0.8)}
 :global(.theme-aurora) .form label small{color:#8d939e}
 :global(.theme-aurora) .form input,:global(.theme-aurora) .form textarea{border:1px solid #cfd1d6;background:#f2f3f4;border-radius:20px}
 :global(.theme-aurora) .form input:focus,:global(.theme-aurora) .form textarea:focus{outline:2px solid rgb(20 22 28 / 0.15)}
 :global(.theme-aurora) .shadowToggle{border:1px solid #e7c5b8;background:#f2f3f4;color:#704438;border-radius:999px}
-:global(.theme-aurora) .shadowToggle small{color:#926f63}
-:global(.theme-aurora) .empty{border:1px dashed #ced0d5;color:#7e8491;background:#f1f2f3;border-radius:20px}
+:global(.theme-aurora) .shadowToggle small{color:#926f63;font-size:12px}
+:global(.theme-aurora) .empty{border:1px dashed #ced0d5;color:#7e8491;background:#f1f2f3;border-radius:20px;font-size:14px}
 :global(.theme-aurora) .identityLock{border:1px solid #d0d2d7;background:#f0f1f2;border-radius:20px}
 :global(.theme-aurora) .identityLock>span{color:#9a5f4d}
+:global(.theme-aurora) .identityLock h3{font-size:16px}
 :global(.theme-aurora) .identityLock>p{color:#626873}
 :global(.theme-aurora) .identityLock>div{border-top:1px dashed #d2d4d9}
-:global(.theme-aurora) .identityLock strong{color:#8c5d4e}
-:global(.theme-aurora) .identityLock div p{color:#585d67}
+:global(.theme-aurora) .identityLock strong{color:#8c5d4e;font-size:12px}
+:global(.theme-aurora) .identityLock div p{color:#585d67;font-size:12px}
 :global(.theme-aurora) .campaignWorld{border:1px solid #34373d;color:#edeef0;background:linear-gradient(135deg,#212226,#35393f);border-radius:20px}
 :global(.theme-aurora) .worldTitle span{color:#14161c}
 :global(.theme-aurora) .campaignWorld dl div{border:1px solid rgb(255 255 255 / 0.086);background:rgb(255 255 255 / 0.031);border-radius:20px}
-:global(.theme-aurora) .campaignWorld dt{color:#f0ad99}
-:global(.theme-aurora) .campaignWorld dd{color:#d2d5d9}
-:global(.theme-aurora) .contractLegend span{color:#6d737f;background:#eaebed}
+:global(.theme-aurora) .campaignWorld dt{color:#f0ad99;font-size:12px}
+:global(.theme-aurora) .campaignWorld dd{color:#d2d5d9;font-size:12px}
+:global(.theme-aurora) .contractLegend span{color:#6d737f;background:#eaebed;font-size:12px}
 :global(.theme-aurora) .plan article{border:1px solid #d9dbdf;background:#f3f3f5;border-radius:20px}
-:global(.theme-aurora) .plan article span{color:#7b828f}
+:global(.theme-aurora) .plan article span{color:#7b828f;font-size:12px}
 :global(.theme-aurora) .plan article p{color:#686e7a}
-:global(.theme-aurora) .plan article em{background:#eaebed;color:#676d79}
+:global(.theme-aurora) .plan article em{background:#eaebed;color:#676d79;font-size:12px}
 :global(.theme-aurora) .plan dl{border-top:1px dashed #d2d4d9}
-:global(.theme-aurora) .plan dt{color:#9a5f4d}
-:global(.theme-aurora) .plan dd{color:#585d67}
+:global(.theme-aurora) .plan dt{color:#9a5f4d;font-size:12px}
+:global(.theme-aurora) .plan dd{color:#585d67;font-size:12px}
 :global(.theme-aurora) .side>div{color:#eeeff1}
 :global(.theme-aurora) .side>div>span{color:#14161c}
 :global(.theme-aurora) .side li{color:#d5d7db}
@@ -353,8 +357,10 @@
 :global(.theme-aurora) .generationProgress span[data-status="running"]{border-color:#eca994;background:#f0f1f2}
 :global(.theme-aurora) .generationProgress span[data-status="succeeded"]{border-color:#cfd2d6;background:#f2f3f4}
 :global(.theme-aurora) .mockWarning{border:1px solid #e5b28d;background:#f2f2f4;color:#7b451d;border-radius:20px}
+:global(.theme-aurora) .mockWarning p{font-size:14px}
 :global(.theme-aurora) .generationFailure{border:1px solid #e5a08f;color:#782d1e;background:linear-gradient(135deg,#eeeff0,#f2f3f4);border-radius:20px}
 :global(.theme-aurora) .generationFailure>svg{color:#14161c}
+:global(.theme-aurora) .generationFailure p{font-size:14px}
 :global(.theme-aurora) .generationFailure small{color:#986456}
 :global(.theme-aurora) .generationProgress span[data-status="failed"]{border-color:#e4a291;background:#f0f0f2}
 :global(.theme-aurora) .generationProgress span[data-status="skipped"]{background:#eff0f1;color:#828895}
@@ -396,6 +402,10 @@
 :global(.theme-aurora) .generationProgress span[data-status="running"]{border-color:#14161c;background:#f0f1f2}
 :global(.theme-aurora) .side{border:1px solid #e0e1e5;background:rgb(255 255 255 / 0.949);box-shadow:0 8px 30px rgb(15 25 40 / 0.071);border-radius:20px}
 :global(.theme-aurora) .side .note{color:#5a5f69}
+@media(max-width:640px){:global(.theme-aurora) .side .note{font-size:12px}}
 :global(.theme-aurora) .dropAction small{color:var(--accent-text-muted,#646a75)}
+@media(max-width:640px){:global(.theme-aurora) .dropAction strong{font-size:14px}}
 :global(.theme-aurora) .speedNote{color:#6b717e}
+:global(.theme-aurora) .heading .libraryButton{font-size:12px}
+@media(max-width:640px){:global(.theme-aurora) .heading .libraryButton{font-size:12px}}
 /* aurora:end */

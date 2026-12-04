@@ -185,7 +185,10 @@ test("upload inputs match the backend image contract and recover from file-level
   assert.match(uploadContract, /"image\/jpeg",\s*"image\/png",\s*"image\/webp"/);
   const dropZone = await utf8("components/image-drop-zone.tsx");
   assert.match(dropZone, /accept=\{IMAGE_UPLOAD_ACCEPT\}/);
-  for (const source of [assets, detail, commerce, localEdit, product]) assert.match(source, /<ImageDropZone/);
+  // 2026-12-04 墨夜极光：单图工作台的上传格收进共用的 AssetTiles（components/aurora/tool/tool-ui.tsx），里面仍是 ImageDropZone。
+  const toolUi = await utf8("components/aurora/tool/tool-ui.tsx");
+  for (const source of [assets, detail, commerce, localEdit, toolUi]) assert.match(source, /<ImageDropZone/);
+  assert.match(product, /<AssetTiles/);
   for (const source of [assets, detail, localEdit, commerce, product, dropZone]) assert.doesNotMatch(source, /accept="image\/\*"/);
   assert.match(dropZone, /event\.currentTarget\.value = ""/);
   assert.match(assets, /await upload\.mutateAsync\(\{ file \}\)/);

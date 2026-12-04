@@ -87,16 +87,17 @@
 :global(.theme-aurora) .menu button:hover,:global(.theme-aurora) .menu button:focus-visible{background:#f0f1f2}
 :global(.theme-aurora) .menu .selected{background:#f0f0f2;color:#2b2e33}
 :global(.theme-aurora) .selected svg{color:var(--violet-600,#14161c)}
-:global(.theme-aurora) .trigger{border-color:#e7e9eb;background:#f3f4f5;color:#33363c;border-radius:20px}
+:global(.theme-aurora) .trigger{border-color:#e7e9eb;background:#f3f4f5;color:#33363c;border-radius:20px;font-size:14px}
 :global(.theme-aurora) .trigger:hover:not(:disabled){border-color:#c0c3c9;background:#f2f3f4}
 :global(.theme-aurora) .trigger:focus-visible,:global(.theme-aurora) .open{border-color:#14161c;box-shadow:0 0 0 3px #ffffff}
 :global(.theme-aurora) .menu{border-color:#e7e9eb;box-shadow:0 15px 40px rgb(15 25 40 / 0.125)}
+:global(.theme-aurora) .menu button{font-size:14px}
 :global(.theme-aurora) .menu button:hover,:global(.theme-aurora) .menu button:focus-visible{background:#edeef0}
 :global(.theme-aurora) .menu .selected{color:#222428;background:#eff0f2}
 :global(.theme-aurora) .selected svg{color:#282a2f}
 :global(.theme-aurora) .search{border:1px solid #e9eaec;color:#8c929d;background:#f1f1f3;border-radius:14px}
 :global(.theme-aurora) .search input{color:#2f3237}
-:global(.theme-aurora) .empty{color:#878d99}
+:global(.theme-aurora) .empty{color:#878d99;font-size:12px}
 :global(.theme-aurora) .menu[data-layout="grid"] button{background:#f2f3f4}
 :global(.theme-aurora) .menu[data-layout="grid"] button.selected{background:#eff0f2}
 :global(.theme-aurora) .trigger.trigger[data-size="compact"]{background:#ffffff;border-radius:14px}

@@ -80,12 +80,25 @@
 
 /* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
 :global(.theme-aurora) .trigger{background:#ffffff;border-radius:14px}
+:global(.theme-aurora) .identity,:global(.theme-aurora) .balance{font-size:12px}
+:global(.theme-aurora) .balance>span{font-size:12px}
 :global(.theme-aurora) .panel{background:#ffffff;box-shadow:0 16px 50px rgb(15 25 40 / 0.078);border-radius:20px}
 :global(.theme-aurora) .memberCard{border-bottom:1px solid #e9eaec}
 :global(.theme-aurora) .memberIcon{background:rgb(255 255 255 / 0.702);border:1px solid rgb(255 255 255 / 0.851);border-radius:20px}
-:global(.theme-aurora) .status{color:#585e68;background:rgb(241 242 243 / 0.761)}
+:global(.theme-aurora) .heading strong{font-size:16px}
+:global(.theme-aurora) .heading small{font-size:12px}
+:global(.theme-aurora) .status{color:#585e68;background:rgb(241 242 243 / 0.761);font-size:12px}
+:global(.theme-aurora) .validity{font-size:12px}
+:global(.theme-aurora) .wallet dt{font-size:12px}
 :global(.theme-aurora) .wallet>div+div{border-left:1px solid #ebecee}
-:global(.theme-aurora) .primaryActions a{background:#ffffff;border-radius:14px}
+:global(.theme-aurora) .wallet>div+div dd{font-size:20px}
+:global(.theme-aurora) .primaryActions a{background:#ffffff;border-radius:14px;font-size:12px}
+:global(.theme-aurora) .entitlements{font-size:12px}
+:global(.theme-aurora) .entitlements p{font-size:12px}
 :global(.theme-aurora) .shortcuts{border-top:1px solid #ebecee}
+:global(.theme-aurora) .shortcuts a{font-size:12px}
 :global(.theme-aurora) .footer{border-top:1px solid #ebecee;background:#f2f3f4}
+:global(.theme-aurora) .footer a{font-size:12px}
+:global(.theme-aurora) .retry{font-size:12px}
+@media(max-width:960px){:global(.theme-aurora) .balance b{font-size:12px}}
 /* aurora:end */

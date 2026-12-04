@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, LoaderCircle, Plus, Trash2, X } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, X } from "@/components/aurora/filled-icons";
 import { errorMessage } from "@/lib/api/request";
 import { canvasApi, canvasCoverUrl, canvasRoute, canvasTemplateCoverUrl, type CanvasProjectSummary, type CanvasTemplate } from "@/features/canvas/api";
 import styles from "./canvas.module.css";

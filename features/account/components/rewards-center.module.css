@@ -116,34 +116,34 @@
 
 /* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
 :global(.theme-aurora) .card{border:1px solid #e1e2e5;background:#ffffff;box-shadow:0 4px 20px rgb(15 25 40 / 0.016);border-radius:20px}
-:global(.theme-aurora) .card h2{color:#27292e}
+:global(.theme-aurora) .card h2{color:#27292e;font-size:20px}
 :global(.theme-aurora) .icon{background:#ecedef;color:#14161c;border-radius:20px}
 :global(.theme-aurora) .amount{color:#14161c}
 :global(.theme-aurora) .amount>span{color:#6b717d}
 :global(.theme-aurora) .card .description{color:#6a707c}
-:global(.theme-aurora) .statistics{color:#6a707c}
+:global(.theme-aurora) .statistics{color:#6a707c;font-size:14px}
 :global(.theme-aurora) .statistics b{color:#474b53}
 :global(.theme-aurora) .invitation{background:linear-gradient(135deg,#f3f4f5,#eff0f1)}
 :global(.theme-aurora) .invitation .icon{background:#e8e9eb}
-:global(.theme-aurora) .root .action{border:1px solid #2e3136;background:#2e3136;color:#ffffff;border-radius:20px}
+:global(.theme-aurora) .root .action{border:1px solid #2e3136;background:#2e3136;color:#ffffff;border-radius:20px;font-size:16px}
 :global(.theme-aurora) .root .action:hover:not(:disabled){background:#14161c;box-shadow:0 4px 12px rgb(15 25 40 / 0.102)}
 :global(.theme-aurora) .root .action:focus-visible{outline:3px solid #14161c}
 :global(.theme-aurora) .root .action[data-claimed]{background:#edeeef;color:#7b828f;border-color:#eaebed}
-:global(.theme-aurora) .footnote{color:#6a707c}
+:global(.theme-aurora) .footnote{color:#6a707c;font-size:14px}
 :global(.theme-aurora) .footnote summary{color:#717885}
 :global(.theme-aurora) .footnote details div{border:1px solid #e0e2e5;background:#ffffff;box-shadow:0 10px 30px rgb(15 25 40 / 0.071);color:#696f7c;border-radius:20px}
 :global(.theme-aurora) .root .feedback{color:#14161c}
-:global(.theme-aurora) .adjustment{color:#717784}
-:global(.theme-aurora) .copyFallback{color:#717784}
+:global(.theme-aurora) .adjustment{color:#717784;font-size:14px}
+:global(.theme-aurora) .copyFallback{color:#717784;font-size:14px}
 :global(.theme-aurora) .copyFallback input{border:1px solid #d5d7db;background:#ffffff;color:#14161c;border-radius:14px}
 :global(.theme-aurora) .history{border-top:1px solid #e9eaec}
 :global(.theme-aurora) .history h2{color:#3f424a}
-:global(.theme-aurora) .history header a{color:#7b818e}
+:global(.theme-aurora) .history header a{color:#7b818e;font-size:14px}
 :global(.theme-aurora) .history li{border-bottom:1px solid #ecedef}
 :global(.theme-aurora) .eventIcon{background:#eeeff0;color:#14161c;border-radius:20px}
 :global(.theme-aurora) .history li strong{color:#50555e}
-:global(.theme-aurora) .history li div small{color:#6c727f}
-:global(.theme-aurora) .history li>b{color:#14161c}
+:global(.theme-aurora) .history li div small{color:#6c727f;font-size:14px}
+:global(.theme-aurora) .history li>b{color:#14161c;font-size:16px}
 :global(.theme-aurora) .history li>b small{color:#9399a3}
 :global(.theme-aurora) .skeleton{background:#edeef0;border-radius:20px}
 /* aurora:end */

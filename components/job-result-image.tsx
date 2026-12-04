@@ -1,6 +1,7 @@
 "use client";
 
-import { Download, ExternalLink, LoaderCircle, PencilLine } from "lucide-react";
+import { ExternalLink, LoaderCircle } from "lucide-react";
+import { Download, PencilLine } from "@/components/aurora/filled-icons";
 import { usePreviewVisibility } from "@/features/assets/hooks/use-preview-visibility";
 import { useState } from "react";
 import {

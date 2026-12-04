@@ -109,11 +109,28 @@
 
 /* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
 :global(.theme-aurora) .page,:global(.theme-aurora) .editor{--ink:#191a1d;--muted:#636874;--faint:#999ea8;--line:rgb(27 28 31 / 0.1);--line-2:rgb(27 28 31 / 0.18);--panel:#ffffff;--soft:#efeff1;--bg:#f0f0f2;--stage:#e9eaec;--warn:#a4391f}
+:global(.theme-aurora) .linkButton{font-size:14px}
+:global(.theme-aurora) .inkButton{font-size:14px}
 :global(.theme-aurora) .page .primary,:global(.theme-aurora) .page .inkButton,:global(.theme-aurora) .editor .inkButton{color:#ffffff}
 :global(.theme-aurora) .page .primary:hover,:global(.theme-aurora) .page .inkButton:hover,:global(.theme-aurora) .editor .inkButton:hover{background:#2f3238}
-:global(.theme-aurora) .newCard{border:1px dashed rgb(27 28 31 / 0.26)}
+:global(.theme-aurora) .hint{font-size:14px}
+:global(.theme-aurora) .error{font-size:14px}
+:global(.theme-aurora) .sectionHead p{font-size:14px}
+:global(.theme-aurora) .errorRow{font-size:14px}
+:global(.theme-aurora) .newCard{border:1px dashed rgb(27 28 31 / 0.26);font-size:14px}
+:global(.theme-aurora) .coverEmpty{font-size:14px}
+:global(.theme-aurora) .cardMeta span{font-size:14px}
 :global(.theme-aurora) .page .cardAction{background:rgb(255 255 255 / 0.92)}
+:global(.theme-aurora) .confirm{font-size:14px}
+:global(.theme-aurora) .page .dangerText{font-size:14px}
+:global(.theme-aurora) .page .filters button{font-size:14px}
+:global(.theme-aurora) .templateCard strong{font-size:16px}
+:global(.theme-aurora) .templateCard p{font-size:14px}
 :global(.theme-aurora) .overlay{background:rgb(25 26 29 / 0.28)}
 :global(.theme-aurora) .dialog{box-shadow:0 1px 2px rgb(15 25 40 / 0.06), 0 30px 70px -24px rgb(15 25 40 / 0.3);border-radius:20px}
-:global(.theme-aurora) .rechargeBar{background:#f0f1f2}
+:global(.theme-aurora) .dialog h3{font-size:20px}
+:global(.theme-aurora) .dialog > p:not(.hint){font-size:14px}
+:global(.theme-aurora) .editorTitle{font-size:14px}
+:global(.theme-aurora) .editorCredits{font-size:14px}
+:global(.theme-aurora) .rechargeBar{background:#f0f1f2;font-size:14px}
 /* aurora:end */

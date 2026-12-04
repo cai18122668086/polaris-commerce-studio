@@ -43,19 +43,22 @@
 
 /* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
 :global(.theme-aurora) .root .trigger{border:1px solid #ccced3;background:#ecedef;color:#14161c;box-shadow:inset 0 1px 0 #ffffff,0 2px 8px rgb(15 25 40 / 0.039);border-radius:20px}
-:global(.theme-aurora) .trigger b{background:#14161c;color:#ffffff}
+:global(.theme-aurora) .trigger b{background:#14161c;color:#ffffff;font-size:12px}
 :global(.theme-aurora) .root .trigger:hover{background:#dfe0e4}
 :global(.theme-aurora) .root .trigger[data-claimed]{background:#eff0f2;color:#757c89;border-color:#dcdee1}
 :global(.theme-aurora) .panel{border:1px solid #dee0e3;background:linear-gradient(145deg,#ffffff,#f0f1f2);box-shadow:0 16px 48px rgb(15 25 40 / 0.149);color:#292c30;border-radius:20px}
 :global(.theme-aurora) .intro>span{background:#e8eaec;color:#14161c;border-radius:20px}
 :global(.theme-aurora) .intro small{color:#777e8b}
-:global(.theme-aurora) .amount{color:#14161c}
-:global(.theme-aurora) .amount span{color:#777e8b}
-:global(.theme-aurora) .panel .claim{background:#14161c;color:#ffffff;border-radius:20px}
+:global(.theme-aurora) .amount{color:#14161c;font-size:20px}
+:global(.theme-aurora) .amount span{color:#777e8b;font-size:14px}
+:global(.theme-aurora) .panel .claim{background:#14161c;color:#ffffff;border-radius:20px;font-size:16px}
 :global(.theme-aurora) .panel .claim:disabled{background:#e8e9eb;color:#7a808d}
 :global(.theme-aurora) .footer{color:#777e8b}
 :global(.theme-aurora) .footer a{color:#14161c}
-:global(.theme-aurora) .error{color:#a44d66}
-:global(.theme-aurora) .panel .retry{color:#14161c}
+:global(.theme-aurora) .error{color:#a44d66;font-size:14px}
+:global(.theme-aurora) .panel .retry{color:#14161c;font-size:14px}
 :global(.theme-aurora) .trigger:focus-visible,:global(.theme-aurora) .claim:focus-visible{outline:3px solid #14161c}
+@media(max-width:640px){:global(.theme-aurora) .root .trigger{font-size:14px}}
+@media(max-width:640px){:global(.theme-aurora) .trigger b{font-size:12px}}
+@media(max-width:640px){:global(.theme-aurora) .trigger b{font-size:12px}}
 /* aurora:end */

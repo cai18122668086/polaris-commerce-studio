@@ -1,6 +1,7 @@
 import { DisplayImage } from "./display-image";
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, Grid2X2, ImagePlus, PackageCheck } from "lucide-react";
+import { ArrowUpRight, PackageCheck } from "lucide-react";
+import { ArrowRight, Grid2X2, ImagePlus } from "@/components/aurora/filled-icons";
 import { PRIMARY_CREATION_ENTRIES } from "@/lib/creation-entrypoints";
 import { FEATURE_REGISTRY } from "@/lib/feature-registry";
 

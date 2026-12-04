@@ -1,5 +1,5 @@
 import { DisplayImage } from "./display-image";
-import { ArrowRight, Sparkles } from "lucide-react";
+import { ArrowRight, Sparkles } from "@/components/aurora/filled-icons";
 import { WORKSPACE_REPLICA_EXAMPLES } from "@/lib/workspace-replica-examples";
 
 export function WorkspaceVisualPreview({ method = "exact" }: { method?: "exact" | "style" }) {

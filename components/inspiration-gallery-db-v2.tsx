@@ -20,7 +20,8 @@ import { loginHref } from "@/lib/auth/return-to";
 import { usePreviewVisibility } from "@/features/assets/hooks/use-preview-visibility";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, Copy, ImagePlus, Layers3, Loader2, Sparkles, X } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import { ChevronRight, Copy, ImagePlus, Layers3, Sparkles, X } from "@/components/aurora/filled-icons";
 import { getAssetAccessUrl, useAssetAccessUrl, useAssets, useUploadAsset } from "@/features/assets/api/assets";
 import { useCreateJob, useJob } from "@/features/jobs/api/jobs";
 import { useWorkspace } from "@/features/workspaces/api/workspaces";

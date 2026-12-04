@@ -25,3 +25,9 @@ export const FEATURE_BRAND_IMAGES: Readonly<Record<string, string>> = {
   "creative-image": brandImage("t-creative"),
   inspiration: brandImage("n-fashion"),
 };
+
+/** 左右对比构图（左半原图、右半成品）的工具图；其余是成品展示图，不能标「原图 / 成品」。 */
+export const COMPARISON_FEATURE_IDS: ReadonlySet<string> = new Set([
+  "change-background", "change-scene", "white-background", "model-image", "try-on",
+  "one-click-replica", "reference-remix", "local-edit",
+]);

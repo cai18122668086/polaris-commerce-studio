@@ -96,11 +96,11 @@
 :global(.theme-aurora) .downloadError{color:#b42318}
 :global(.theme-aurora) .resultDimensions{color:#777e8b}
 :global(.theme-aurora) .archiveAction button{border:1px solid #14161c;color:#ffffff;background:#14161c;border-radius:999px}
-:global(.theme-aurora) .archiveAction p{color:#b42318}
+:global(.theme-aurora) .archiveAction p{color:#b42318;font-size:14px}
 :global(.theme-aurora) .comparisonStage{background:#eff0f2;border-radius:999px}
 :global(.theme-aurora) .comparisonLabel{color:#ffffff;background:rgb(17 18 20 / 0.68);border-radius:14px}
 :global(.theme-aurora) .divider{background:#ffffff;box-shadow:0 0 0 1px rgb(15 25 40 / 0.2)}
 :global(.theme-aurora) .comparisonControls input{accent-color:#14161c}
 :global(.theme-aurora) .editedTag{color:#8a5a12;background:rgb(214 150 40 / 0.14)}
-:global(.theme-aurora) :global(.detail-free-edit-note){color:var(--text-muted, #656b77)}
+:global(.theme-aurora) :global(.detail-free-edit-note){color:var(--text-muted, #656b77);font-size:14px}
 /* aurora:end */

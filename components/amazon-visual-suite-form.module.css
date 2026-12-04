@@ -237,7 +237,7 @@
 /* plaster:end */
 
 /* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
-:global(.theme-aurora) .simpleField input,:global(.theme-aurora) .simpleField textarea{background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .simpleField input,:global(.theme-aurora) .simpleField textarea{background:#ffffff;border-radius:20px;font-size:14px}
 :global(.theme-aurora) .advancedSection{background:#ffffff;border-radius:20px}
 :global(.theme-aurora) .advancedSection[open]{background:linear-gradient(180deg, var(--ink-50), #ffffff 88px)}
 :global(.theme-aurora) .advancedSection > summary::after{background:#ffffff;border-radius:14px}

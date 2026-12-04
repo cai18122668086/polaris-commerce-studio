@@ -1,4 +1,4 @@
-import { Star } from "lucide-react";
+import { Star } from "@/components/aurora/filled-icons";
 
 import styles from "./generation-recommendation.module.css";
 

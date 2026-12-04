@@ -6,21 +6,8 @@ import { ProductFactsGuidance } from "@/components/product-facts-guidance";
 import { CreditCostHint } from "@/features/billing/components/credit-account";
 
 import { useMutation } from "@tanstack/react-query";
-import {
-  ArrowRight,
-  Check,
-  CheckCircle2,
-  Clock3,
-  Image as ImageIcon,
-  Images,
-  Info,
-  LoaderCircle,
-  RefreshCcw,
-  ShieldCheck,
-  Sparkles,
-  Upload,
-  UserRound,
-} from "lucide-react";
+import { LoaderCircle, ShieldCheck } from "lucide-react";
+import { ArrowRight, Check, CheckCircle2, Clock3, Image as ImageIcon, Images, Info, RefreshCcw, Sparkles, Upload, UserRound } from "@/components/aurora/filled-icons";
 import { useMemo, useRef, useState } from "react";
 
 import { ImageDropZone } from "@/components/image-drop-zone";

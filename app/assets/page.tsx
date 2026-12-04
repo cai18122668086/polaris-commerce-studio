@@ -4,20 +4,8 @@ import { usePreviewVisibility } from "@/features/assets/hooks/use-preview-visibi
 
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  ArrowUpRight,
-  Check,
-  CloudUpload,
-  FileWarning,
-  FolderOpen,
-  Image as ImageIcon,
-  LayoutGrid,
-  LoaderCircle,
-  Paintbrush2,
-  Search,
-  Sparkles,
-  Upload,
-} from "lucide-react";
+import { ArrowUpRight, CloudUpload, LoaderCircle } from "lucide-react";
+import { Check, FileWarning, FolderOpen, Image as ImageIcon, LayoutGrid, Paintbrush2, Search, Sparkles, Upload } from "@/components/aurora/filled-icons";
 
 import { ImageDropZone } from "@/components/image-drop-zone";
 import dropStyles from "@/components/image-drop-zone.module.css";

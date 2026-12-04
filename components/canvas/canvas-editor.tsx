@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, X } from "lucide-react";
+import { ArrowLeft, X } from "@/components/aurora/filled-icons";
 import { useCreditAccount } from "@/features/billing/api/credits";
 import { CANVAS_LIST_ROUTE, canvasRoute, canvasStudioUrl, type CanvasHostMessage, type CanvasTarget } from "@/features/canvas/api";
 import styles from "./canvas.module.css";

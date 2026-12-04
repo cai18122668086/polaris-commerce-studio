@@ -72,6 +72,45 @@ def shape(prelude, body):
 
 
 gen.conv = conv
+
+# 字号收进 DESIGN.md 的字阶（2026-12-04 内页重做）：旧样式里大量 9–11px、13px、15px 等零碎字号，
+# 统一成 12 / 14 / 16 / 20（≤24px 的才动；更大的标题和数字由各页面手调）。每条带字号的规则都输出，不论有没有颜色。
+FONT_SIZE = re.compile(r'^\s*font-size\s*:\s*([\d.]+)(px|rem)\s*(!important)?\s*$', re.I)
+
+
+def type_scale(px):
+    if px <= 0 or px > 24:
+        return None
+    if px <= 12.4:
+        return 12
+    if px <= 14.6:
+        return 14
+    if px <= 17.4:
+        return 16
+    return 20
+
+
+def sizes(body):
+    out = []
+    for d in gen.split_top(body, ';'):
+        m = FONT_SIZE.match(d)
+        if not m:
+            continue
+        px = float(m.group(1)) * (16 if m.group(2).lower() == 'rem' else 1)
+        to = type_scale(px)
+        if to is not None and abs(to - px) > 0.01:
+            out.append('font-size:%dpx%s' % (to, ' !important' if m.group(3) else ''))
+    return out
+
+
+_decls = gen.decls
+
+
+def decls(body, prelude=''):
+    out = _decls(body, prelude)
+    return out + sizes(body) if prelude else out
+
+gen.decls = decls
 gen.shape = shape
 gen.weight = lambda body: []
 gen.OWN_DARK_DIRS = ('/components/video-studio/',)

@@ -1,6 +1,7 @@
 "use client";
 
-import { FileWarning, Image as ImageIcon, LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
+import { FileWarning, Image as ImageIcon } from "@/components/aurora/filled-icons";
 import type { RefObject } from "react";
 import { useAsset, useAssetAccessUrl } from "@/features/assets/api/assets";
 import { usePreviewVisibility } from "@/features/assets/hooks/use-preview-visibility";

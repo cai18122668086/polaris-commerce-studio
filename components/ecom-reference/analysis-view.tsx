@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertCircle, ArrowUpRight, Copy, LoaderCircle, PanelsTopLeft, RefreshCw } from "lucide-react";
+import { ArrowUpRight, LoaderCircle, PanelsTopLeft } from "lucide-react";
+import { AlertCircle, Copy, RefreshCw } from "@/components/aurora/filled-icons";
 import { analysisBusy, clock, CREATE_WITH_DRAFT, failureText, STAGE_LABEL, stashDraft, type ReferenceApi } from "@/features/ecom-reference/api";
 import type { RefAnalysis } from "@/features/ecom-reference/types";
 import styles from "./ecom-reference.module.css";

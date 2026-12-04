@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { ArrowUpRight, Check, Clock3, Gift, MessageCircle, X } from "lucide-react";
+import { ArrowUpRight, MessageCircle } from "lucide-react";
+import { Check, Clock3, Gift, X } from "@/components/aurora/filled-icons";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBodyScrollLock } from "@/lib/hooks/use-body-scroll-lock";

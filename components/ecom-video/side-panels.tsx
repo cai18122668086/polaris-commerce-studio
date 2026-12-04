@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { LoaderCircle, RefreshCw, Trash2, X } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
+import { RefreshCw, Trash2, X } from "@/components/aurora/filled-icons";
 import type { EcomSummary, EcomVideoApi } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
 import { cardStatus } from "@/features/ecom-video/rules";

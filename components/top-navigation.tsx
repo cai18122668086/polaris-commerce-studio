@@ -10,10 +10,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
-import {
-  ChevronDown,
-  Menu,
-} from "lucide-react";
+import { ChevronDown } from "lucide-react";
+import { Menu } from "@/components/aurora/filled-icons";
 import { AuroraIcon } from "./aurora/aurora-icon";
 import { WELCOME_CREDITS } from "@/lib/pricing-catalog";
 import { useCreationSummary } from "@/features/jobs/api/creation-summary";

@@ -9,19 +9,8 @@ import { ProductFactsGuidance } from "@/components/product-facts-guidance";
 
 import { CreditCostHint } from "@/features/billing/components/credit-account";
 
-import {
-  ArrowRight,
-  CheckCircle2,
-  Clock3,
-  ImagePlus,
-  Images,
-  Info,
-  LoaderCircle,
-  RefreshCcw,
-  ShieldCheck,
-  Sparkles,
-  Upload,
-} from "lucide-react";
+import { LoaderCircle, ShieldCheck } from "lucide-react";
+import { ArrowRight, CheckCircle2, Clock3, ImagePlus, Images, Info, RefreshCcw, Sparkles, Upload } from "@/components/aurora/filled-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ImageDropZone } from "@/components/image-drop-zone";

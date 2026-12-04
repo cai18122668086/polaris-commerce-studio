@@ -420,44 +420,98 @@ a.fnItem:hover { background: var(--soft); }
 
 /* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
 :global(.theme-aurora) .page{--ink:#191a1d;--muted:#636874;--faint:#999ea8;--line:rgb(27 28 31 / 0.1);--panel:#ffffff;--soft:#efeff1;--bg:#f0f0f2;--stage:#e9eaec;--warn:#a4391f}
+:global(.theme-aurora) .linkButton{font-size:14px}
 :global(.theme-aurora) .page .primary{color:#ffffff}
 :global(.theme-aurora) .page .primary:hover:not(:disabled){background:#2f3238}
+:global(.theme-aurora) .error{font-size:14px}
+:global(.theme-aurora) .group h3{font-size:14px}
 :global(.theme-aurora) .thumbs figure button{background:rgb(25 26 29 / 0.7);color:#ffffff}
+:global(.theme-aurora) .row > span,:global(.theme-aurora) .stack > span,:global(.theme-aurora) .pair span{font-size:14px}
+:global(.theme-aurora) .segment button{font-size:14px}
 :global(.theme-aurora) .segment button[aria-pressed="true"]{box-shadow:0 1px 2px rgb(15 25 40 / 0.1)}
+:global(.theme-aurora) .fixed{font-size:14px}
 :global(.theme-aurora) .refVideo{background:#101113;border-radius:20px}
+:global(.theme-aurora) .readout{font-size:14px}
+:global(.theme-aurora) .group > .secondary{font-size:14px}
 :global(.theme-aurora) .canvasBar{background:rgb(240 240 242 / 0.82)}
+:global(.theme-aurora) .canvasTitle h1{font-size:16px}
+:global(.theme-aurora) .canvasTitle span{font-size:14px}
+:global(.theme-aurora) .progress{font-size:14px}
+:global(.theme-aurora) .zoom{font-size:14px}
 :global(.theme-aurora) .mat{box-shadow:0 1px 1px rgb(15 25 40 / 0.05), 0 10px 28px rgb(15 25 40 / 0.07);border-radius:20px}
 :global(.theme-aurora) .tile:hover .mat{box-shadow:0 1px 1px rgb(15 25 40 / 0.06), 0 16px 36px rgb(15 25 40 / 0.11)}
 :global(.theme-aurora) .tile[data-selected] .mat{box-shadow:0 0 0 1.5px var(--ink), 0 16px 36px rgb(15 25 40 / 0.12)}
 :global(.theme-aurora) .mat video{background:#101113}
 :global(.theme-aurora) .blank b{color:rgb(27 28 31 / 0.22)}
 :global(.theme-aurora) .veil{background:rgb(240 240 242 / 0.78);border-radius:20px}
+:global(.theme-aurora) .tileMeta b{font-size:14px}
+:global(.theme-aurora) .tileMeta span,:global(.theme-aurora) .tileMeta a{font-size:14px}
 :global(.theme-aurora) .finalTile{border-left:1px solid rgb(27 28 31 / 0.16)}
-:global(.theme-aurora) .page .addTile{border:1px dashed rgb(27 28 31 / 0.26)}
+:global(.theme-aurora) .page .addTile{border:1px dashed rgb(27 28 31 / 0.26);font-size:14px}
 :global(.theme-aurora) .notice{box-shadow:0 10px 28px rgb(15 25 40 / 0.07);border-radius:20px}
+:global(.theme-aurora) .notice p{font-size:14px}
 :global(.theme-aurora) .inspector{box-shadow:0 1px 1px rgb(15 25 40 / 0.06), 0 22px 60px rgb(15 25 40 / 0.16)}
+:global(.theme-aurora) .inspector > header b{font-size:20px}
+:global(.theme-aurora) .page .inspector > header input{font-size:16px}
+:global(.theme-aurora) .refBlock p{font-size:14px}
+:global(.theme-aurora) .prompt label{font-size:14px}
+:global(.theme-aurora) .inspector > footer .primary,:global(.theme-aurora) .inspector > footer .secondary{font-size:14px}
+:global(.theme-aurora) .templateRow .secondary{font-size:14px}
+:global(.theme-aurora) .notes{font-size:14px}
 :global(.theme-aurora) .dock{background:rgb(25 26 29 / 0.94);color:#ffffff;box-shadow:0 14px 40px rgb(15 25 40 / 0.26)}
-:global(.theme-aurora) .dock button{color:rgb(255 255 255 / 0.86)}
+:global(.theme-aurora) .dock button{color:rgb(255 255 255 / 0.86);font-size:14px}
 :global(.theme-aurora) .dock button:hover:not(:disabled){background:rgb(255 255 255 / 0.1);color:#ffffff}
 :global(.theme-aurora) .page .dock .dockPrimary{background:#ffffff}
 :global(.theme-aurora) .page .dock .dockPrimary:hover:not(:disabled){background:#ebecee}
 :global(.theme-aurora) .dock .error{color:#ffb9a3}
+:global(.theme-aurora) .hub > p{font-size:16px}
+:global(.theme-aurora) .hubCard small{font-size:14px}
+:global(.theme-aurora) .functions h2{font-size:14px}
+:global(.theme-aurora) .fnItem strong em{font-size:12px}
+:global(.theme-aurora) .page .createHead .structure{font-size:14px}
+:global(.theme-aurora) .page .createHead .aside{font-size:14px}
 :global(.theme-aurora) .box{box-shadow:0 1px 1px rgb(15 25 40 / 0.04), 0 14px 40px rgb(15 25 40 / 0.06)}
 :global(.theme-aurora) .box:focus-within{border-color:rgb(27 28 31 / 0.22)}
-:global(.theme-aurora) .slot figcaption{color:#ffffff;background:rgb(25 26 29 / 0.62);border-radius:14px}
+:global(.theme-aurora) .slotNote{font-size:14px}
+:global(.theme-aurora) .slot figcaption{color:#ffffff;background:rgb(25 26 29 / 0.62);border-radius:14px;font-size:12px}
 :global(.theme-aurora) .page .slot > button{background:rgb(25 26 29 / 0.66);color:#ffffff}
 :global(.theme-aurora) .slotAdd{border-color:rgb(27 28 31 / 0.24)}
+:global(.theme-aurora) .slotAdd small{font-size:12px}
+:global(.theme-aurora) .consent{font-size:14px}
+:global(.theme-aurora) .page .describe textarea{font-size:16px}
+:global(.theme-aurora) .page .pill{font-size:14px}
 :global(.theme-aurora) .page .pill:hover,:global(.theme-aurora) .page .pill[aria-expanded="true"]{border-color:rgb(27 28 31 / 0.3)}
 :global(.theme-aurora) .popover{box-shadow:0 18px 48px rgb(15 25 40 / 0.14);border-radius:20px}
+:global(.theme-aurora) .page .options button{font-size:14px}
+:global(.theme-aurora) .options small{font-size:12px}
+:global(.theme-aurora) .page .ghost{font-size:14px}
+:global(.theme-aurora) .page .boxNote{font-size:14px}
+:global(.theme-aurora) .history h2{font-size:14px}
+:global(.theme-aurora) .page .historyEmpty{font-size:14px}
+:global(.theme-aurora) .cardText strong{font-size:14px}
+:global(.theme-aurora) .chainMark{font-size:12px}
+:global(.theme-aurora) .switchRow strong{font-size:14px}
 :global(.theme-aurora) .page .switch{background:rgb(27 28 31 / 0.18)}
 :global(.theme-aurora) .switch span{background:#ffffff;box-shadow:0 1px 2px rgb(15 25 40 / 0.2)}
+:global(.theme-aurora) .chainNote{font-size:14px}
+:global(.theme-aurora) .script{font-size:14px}
+:global(.theme-aurora) .page .canvasButton{font-size:14px}
 :global(.theme-aurora) .floatError{box-shadow:0 10px 28px rgb(15 25 40 / 0.12);border-radius:20px}
 @media (max-width: 1100px){:global(.theme-aurora) .history{box-shadow:-18px 0 48px rgb(15 25 40 / 0.12)}}
 @media (max-width: 1100px){:global(.theme-aurora) .scrim{background:rgb(25 26 29 / 0.18)}}
 :global(.theme-aurora) .failStrip{background:rgb(255 255 255 / 0.94)}
+:global(.theme-aurora) .talkFields label > span{font-size:14px}
+:global(.theme-aurora) .page .talkFields input,:global(.theme-aurora) .page .talkFields textarea{font-size:16px}
 :global(.theme-aurora) .page .voicePick:hover:not(:disabled){border-color:rgb(27 28 31 / 0.3)}
+:global(.theme-aurora) .talkScene .linkButton{font-size:14px}
+:global(.theme-aurora) .page .talkLength{font-size:14px}
+:global(.theme-aurora) .page .talkLine textarea{font-size:14px}
+:global(.theme-aurora) .page .talkTip{font-size:14px}
+:global(.theme-aurora) .talkFinal strong{font-size:16px}
+:global(.theme-aurora) .talkFinal p{font-size:14px}
 :global(.theme-aurora) .talkTile:hover .mat{box-shadow:0 1px 1px rgb(15 25 40 / 0.05), 0 10px 28px rgb(15 25 40 / 0.07)}
-:global(.theme-aurora) .dockNote{color:rgb(255 255 255 / 0.72)}
-:global(.theme-aurora) .page .dock a.dockPrimary{background:#ffffff}
+:global(.theme-aurora) .page .talkActs button{font-size:14px}
+:global(.theme-aurora) .dockNote{color:rgb(255 255 255 / 0.72);font-size:14px}
+:global(.theme-aurora) .page .dock a.dockPrimary{background:#ffffff;font-size:14px}
 :global(.theme-aurora) .page .dock a.dockPrimary:hover{background:#ebecee}
 /* aurora:end */

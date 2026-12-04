@@ -1,6 +1,7 @@
 "use client";
 
-import { ChevronDown, ChevronUp, Pause, Play } from "lucide-react";
+import { ChevronDown, ChevronUp, Pause } from "lucide-react";
+import { Play } from "@/components/aurora/filled-icons";
 import {
   type FocusEvent,
   type TouchEvent,

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore } from "react";
-import { Coins, X } from "lucide-react";
+import { Coins, X } from "@/components/aurora/filled-icons";
 import { creditShortfallSnapshot, dismissCreditShortfall, noCreditShortfall, subscribeCreditShortfall } from "@/lib/billing/insufficient-credits";
 
 /** Global 402 follow-up: the inline error says what happened, this gives the way out. */

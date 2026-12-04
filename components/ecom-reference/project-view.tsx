@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, ArrowRight, Download, ImageIcon, LoaderCircle, PanelsTopLeft, RefreshCw, Video } from "lucide-react";
+import { LoaderCircle, PanelsTopLeft } from "lucide-react";
+import { AlertCircle, ArrowRight, Download, ImageIcon, RefreshCw, Video } from "@/components/aurora/filled-icons";
 import { clock, failureText, projectBusy, STAGE_LABEL, type ReferenceApi } from "@/features/ecom-reference/api";
 import type { AudioChoice, EcomProject, EcomShot, RefMapItem, RefProject, RefShot } from "@/features/ecom-reference/types";
 import { AUDIO_TEXT } from "./features";

@@ -1,7 +1,8 @@
 "use client";
 
 import { useId, useState, type ReactNode } from "react";
-import { ChevronDown, SlidersHorizontal } from "lucide-react";
+import { ChevronDown } from "lucide-react";
+import { SlidersHorizontal } from "@/components/aurora/filled-icons";
 
 /** Keep optional inputs mounted so collapsing a group never clears a draft. */
 export function FormDisclosure({ title, summary, children, defaultOpen = false }: {

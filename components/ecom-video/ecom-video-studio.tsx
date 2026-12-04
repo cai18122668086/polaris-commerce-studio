@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, History, LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
+import { ArrowLeft, History } from "@/components/aurora/filled-icons";
 import { failureText } from "@/features/ecom-video/errors";
 import { ecomVideoApi, type EcomCatalog, type EcomProject, type EcomSummary } from "@/features/ecom-video/api";
 import { pickFeature } from "@/features/ecom-video/rules";

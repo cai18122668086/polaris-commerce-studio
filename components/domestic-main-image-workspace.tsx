@@ -37,6 +37,8 @@ import { allowsJobAction } from "@/lib/jobs/actions";
 import { mainImageRecoveryMode } from "@/lib/jobs/main-image-recovery";
 import { selectJobResultAssets } from "@/lib/jobs/results";
 import styles from "./domestic-main-image-workspace.module.css";
+import { AuroraIcon } from "@/components/aurora/aurora-icon";
+import { brandImage, FEATURE_BRAND_IMAGES } from "@/lib/brand-images";
 
 type AuroraShadowMode = "off" | "contract_first_rebuild_v1" | "execution_semantics_v1";
 type Source = { asset: Asset; previewUrl: string; fileKey: string };
@@ -382,7 +384,7 @@ export function DomesticMainImageWorkspace() {
 
   return (
     <AppShell flush>
-      <div className={styles.page}>
+      <div className={`${styles.page} aurora-tool-page`}>
         <WorkspaceHeader
           eyebrow="极光商绘 · 国内电商主图"
           title="主图套图"
@@ -398,8 +400,8 @@ export function DomesticMainImageWorkspace() {
           ))}
         </div>
 
-        <div className={styles.grid}>
-          <main>
+        <div className="aurora-ws">
+          <aside className="aurora-ws-panel" aria-label="生成设置">
             <section className={styles.card}>
               <div className={styles.heading}><span>01</span><div><h2>上传商品原图</h2><p>清晰展示外观与细节，多角度图片有助于保持商品一致。</p></div>{!jobId && <button type="button" className={styles.libraryButton} disabled={busy} onClick={() => setLibraryOpen(true)}><ImagePlus size={14} />素材库</button>}</div>
               {jobId ? <div className={styles.uploads}>{restoredAssetIds.map((assetId, index) => <RestoredSource key={assetId} workspaceId={workspace?.id} assetId={assetId} index={index} />)}</div> : <>
@@ -446,8 +448,34 @@ export function DomesticMainImageWorkspace() {
               </FormDisclosure>
               {runtime.data?.environment === "development" && <details className="creation-dev-options"><summary>本地开发选项</summary><label className={styles.full}><span>本地生成预览</span><span className={styles.shadowToggle}><select disabled={Boolean(jobId)} value={activeShadowMode} onChange={(event) => setShadowMode(event.target.value as AuroraShadowMode)}><option value="off">关闭</option><option value="contract_first_rebuild_v1">contract-first v1</option><option value="execution_semantics_v1">execution semantics v1</option></select><span><strong>Shadow 构图模式</strong><small>仅本地开发提交使用；execution semantics v1 会强制页面空间层级和反复骨架约束。</small></span></span></label></details>}
             </section>
-
-            {!automaticPlan && <section className={styles.card}>
+            <div className={`${styles.side} aurora-ws-submit`}>
+              <details className="creation-dev-options"><summary>六图创作说明</summary><p>固定六张，不增不减；每页最多自动修复一次。</p></details>
+              {runtime.data?.environment === "development" && <details className="creation-dev-options"><summary>开发服务设置</summary><DevelopmentProviderSettings /></details>}
+              {handoff.error && <p className={styles.error} role="alert">{errorMessage(handoff.error)}</p>}
+              {missingList.length > 0 && !allowsJobAction(job.data?.allowed_actions ?? [], "retry") && <section className={styles.card} aria-label="补齐缺页">
+                <div className={styles.heading}><span>05</span><div><h2>{redoJobId ? (redoDone ? "缺页已补齐" : "正在补齐缺页") : "补齐缺页"}</h2><p>以下页面在这一单里没有交付{redoJobId ? "" : "，可以只重做这几页；已交付的页不会重做"}。</p></div></div>
+                <ul>{missingList.map(page => <li key={page.page_index}>第 {page.page_number} 页 · {page.page_name}：{page.reason}{page.recover_from_local_result ? "（已找到结果，直接恢复，不重新生成）" : ""}</li>)}</ul>
+                {!redoJobId && <p className={styles.note}>{missingPages.data?.charge_rule} 每页 {missingPages.data?.credits_per_page} 积分，最多 {missingPages.data?.max_credits} 积分。</p>}
+                {redoJobId
+                  ? <div><p className={styles.note}>{redoDone ? "这几页已经补齐，完整的六张在新任务里。" : "这几页正在新任务里补齐，请稍候。"}</p><button className={styles.primary} onClick={() => router.replace(`/workspace/domestic-main-image?jobId=${encodeURIComponent(redoJobId)}`)}>{redoDone ? "查看补齐后的六张" : "查看补齐进度"}<ArrowRight size={17} /></button></div>
+                  : !redoConfirming
+                  ? <button className={styles.primary} disabled={busy || redoMissing.isPending} onClick={() => setRedoConfirming(true)}>补齐这 {missingList.length} 页</button>
+                  : <div><button className={styles.primary} disabled={redoMissing.isPending} onClick={() => void redoMissingPages()}>{redoMissing.isPending ? <LoaderCircle className="spin" size={17} /> : null}确认补齐（第 {missingList.map(page => page.page_number).join("、")} 页）</button> <button disabled={redoMissing.isPending} onClick={() => setRedoConfirming(false)}>取消</button></div>}
+              </section>}
+              {localError || createJob.error || confirmPlan.error || finalizeJob.error || retryJob.error ? <p className={styles.error}>{localError ?? errorMessage(createJob.error ?? confirmPlan.error ?? finalizeJob.error ?? retryJob.error)}</p> : null}
+              {!jobId && <CreditCostHint jobType="domestic_main_image" count={6} variant={fastMode ? "fast" : undefined} />}
+              {!jobId ? <button className={styles.primary} disabled={!canCreate || busy} onClick={() => void createPlan()}>{busy ? <LoaderCircle className="spin" size={17} /> : <Sparkles size={17} />}生成主图六件套<ArrowRight size={17} /></button> : job.data && !automaticPlan && allowsJobAction(job.data.allowed_actions, "finalize") ? <button className={styles.primary} disabled={finalizeJob.isPending} onClick={() => finalizeJob.mutate({ jobId: job.data!.id, allowedActions: job.data!.allowed_actions, approvalText: "我已审阅六张成图，确认整组结果并批准按 Aurora Skill 完成交付。" })}>{finalizeJob.isPending ? <LoaderCircle className="spin" size={17} /> : <ShieldCheck size={17} />}确认整组并完成交付<ArrowRight size={17} /></button> : job.data && recoveryMode && !hasCompleteSet && providerReady ? <button className={styles.primary} disabled={retryJob.isPending} onClick={() => void retryFailedPages()}>{retryJob.isPending ? <LoaderCircle className="spin" size={17} /> : <Sparkles size={17} />}{recoveryMode === "replan" ? "重新规划并生成" : "按原方案重新生成"}<ArrowRight size={17} /></button> : !automaticPlan && job.data?.plan && allowsJobAction(job.data.allowed_actions, "confirm_plan") && providerReady ? <button className={styles.primary} disabled={confirmPlan.isPending} onClick={() => confirmPlan.mutate({ jobId: job.data!.id, revision: job.data!.plan!.revision, allowedActions: job.data!.allowed_actions, approvalText: fastMode ? "我确认当前快速六图规划，授权独立生成并直接交付，成图未经独立 AI 复审。" : "我确认当前六图规划，并授权按 Aurora Skill 逐张生成、审图及执行每页至多一次自动修复。" })}>{confirmPlan.isPending ? <LoaderCircle className="spin" size={17} /> : <ShieldCheck size={17} />}确认方案并开始<ArrowRight size={17} /></button> : job.data && workspace && !recoveryMode && canRegenerateSet(job.data) ? <JobRegenerateSet compact workspaceId={workspace.id} job={job.data} onCreated={(id) => router.replace(`/workspace/domestic-main-image?jobId=${encodeURIComponent(id)}`)} /> : <button className={styles.primary} disabled><LoaderCircle className={job.data && ["queued", "planning", "processing"].includes(job.data.status) ? "spin" : ""} size={17} />{terminalIncomplete ? "任务已终止" : automaticPlan && job.data?.status === "awaiting_final_review" ? "正在整理交付" : job.data?.status === "completed" && hasCompleteSet ? "整组已完成" : job.data?.status === "completed" ? "未生成真实图片" : workflow.mode === "mock" && job.data?.status === "awaiting_confirmation" ? "真实生成服务未启用" : "任务处理中"}</button>}
+              <small className={styles.note}>{providerReady ? !sources.length ? "请先上传或选择商品原图。" : !productName.trim() ? "请填写商品名称。" : !category.trim() ? "请填写商品类目。" : !sellingPoints.trim() ? "请填写真实卖点与商品资料，帮助规划整套图片。" : "已准备好，图片完成后可逐张查看与下载。" : "图片生成服务暂未启用，当前仅可预览方案。"}</small>
+            </div>
+          </aside>
+          <main className="aurora-ws-stage" aria-label="生成结果">
+            {!jobId && (
+              <>
+                <div className="aurora-ws-empty"><span><AuroraIcon name="image" size={24} /></span><strong>上传商品图，一次出 1 张首图 + 5 张轮播</strong><p>按淘宝、天猫、京东的主图规范自动排好，整组风格统一。</p></div>
+                <section className="aurora-ws-example" aria-label="效果示例"><h3>效果示例<small>用这个工具做出来的整组主图</small></h3><img src={FEATURE_BRAND_IMAGES["domestic-main-image"] ?? brandImage("hp-main-set")} alt="主图套图效果示例" loading="lazy" decoding="async" width={1200} height={800} /></section>
+              </>
+            )}
+            {!automaticPlan && Boolean(jobId) && <section className={styles.card}>
               <div className={styles.heading}><span>03</span><div><h2>六图方案确认</h2><p>确认后锁定商品身份、事实边界和整套视觉世界。</p></div>{job.data && <StatusBadge status={job.data.status} />}</div>
               {!plan.length ? <div className={styles.empty}>创建任务后，会先分析商品并锁定身份，再编译 1 张搜索主图与 5 张轮播图的完整方案。</div> : <>
                 <div className={styles.identityLock}>
@@ -489,26 +517,6 @@ export function DomesticMainImageWorkspace() {
 
             {results.length > 0 && <section className={styles.card}><div className={styles.heading}><span>05</span><div><h2>六图交付</h2><p>{job.data?.status === "awaiting_final_review" ? "整组审计已完成，请逐张检查后确认交付。" : "单张可查看与下载，全部完成后可下载整套文件。"}</p></div></div><div className={styles.results}>{results.map((asset) => <JobResultImage key={asset.asset_id} workspaceId={workspace?.id} assetId={asset.asset_id} alt={`国内电商主图 ${asset.ordinal + 1}`} label={roleNames[plan.find((page) => page.page_index === asset.ordinal)?.page_role ?? ""] ?? `图 ${asset.ordinal + 1}`} />)}</div>{job.data?.status === "completed" && hasCompleteSet && <JobDeliverablesDownload workspaceId={workspace?.id} jobId={job.data.id} />}</section>}
           </main>
-
-          <aside className={styles.side}>
-            <details className="creation-dev-options"><summary>六图创作说明</summary><p>固定六张，不增不减；每页最多自动修复一次。</p></details>
-            {runtime.data?.environment === "development" && <details className="creation-dev-options"><summary>开发服务设置</summary><DevelopmentProviderSettings /></details>}
-            {handoff.error && <p className={styles.error} role="alert">{errorMessage(handoff.error)}</p>}
-            {missingList.length > 0 && !allowsJobAction(job.data?.allowed_actions ?? [], "retry") && <section className={styles.card} aria-label="补齐缺页">
-              <div className={styles.heading}><span>05</span><div><h2>{redoJobId ? (redoDone ? "缺页已补齐" : "正在补齐缺页") : "补齐缺页"}</h2><p>以下页面在这一单里没有交付{redoJobId ? "" : "，可以只重做这几页；已交付的页不会重做"}。</p></div></div>
-              <ul>{missingList.map(page => <li key={page.page_index}>第 {page.page_number} 页 · {page.page_name}：{page.reason}{page.recover_from_local_result ? "（已找到结果，直接恢复，不重新生成）" : ""}</li>)}</ul>
-              {!redoJobId && <p className={styles.note}>{missingPages.data?.charge_rule} 每页 {missingPages.data?.credits_per_page} 积分，最多 {missingPages.data?.max_credits} 积分。</p>}
-              {redoJobId
-                ? <div><p className={styles.note}>{redoDone ? "这几页已经补齐，完整的六张在新任务里。" : "这几页正在新任务里补齐，请稍候。"}</p><button className={styles.primary} onClick={() => router.replace(`/workspace/domestic-main-image?jobId=${encodeURIComponent(redoJobId)}`)}>{redoDone ? "查看补齐后的六张" : "查看补齐进度"}<ArrowRight size={17} /></button></div>
-                : !redoConfirming
-                ? <button className={styles.primary} disabled={busy || redoMissing.isPending} onClick={() => setRedoConfirming(true)}>补齐这 {missingList.length} 页</button>
-                : <div><button className={styles.primary} disabled={redoMissing.isPending} onClick={() => void redoMissingPages()}>{redoMissing.isPending ? <LoaderCircle className="spin" size={17} /> : null}确认补齐（第 {missingList.map(page => page.page_number).join("、")} 页）</button> <button disabled={redoMissing.isPending} onClick={() => setRedoConfirming(false)}>取消</button></div>}
-            </section>}
-            {localError || createJob.error || confirmPlan.error || finalizeJob.error || retryJob.error ? <p className={styles.error}>{localError ?? errorMessage(createJob.error ?? confirmPlan.error ?? finalizeJob.error ?? retryJob.error)}</p> : null}
-            {!jobId && <CreditCostHint jobType="domestic_main_image" count={6} variant={fastMode ? "fast" : undefined} />}
-            {!jobId ? <button className={styles.primary} disabled={!canCreate || busy} onClick={() => void createPlan()}>{busy ? <LoaderCircle className="spin" size={17} /> : <Sparkles size={17} />}生成主图六件套<ArrowRight size={17} /></button> : job.data && !automaticPlan && allowsJobAction(job.data.allowed_actions, "finalize") ? <button className={styles.primary} disabled={finalizeJob.isPending} onClick={() => finalizeJob.mutate({ jobId: job.data!.id, allowedActions: job.data!.allowed_actions, approvalText: "我已审阅六张成图，确认整组结果并批准按 Aurora Skill 完成交付。" })}>{finalizeJob.isPending ? <LoaderCircle className="spin" size={17} /> : <ShieldCheck size={17} />}确认整组并完成交付<ArrowRight size={17} /></button> : job.data && recoveryMode && !hasCompleteSet && providerReady ? <button className={styles.primary} disabled={retryJob.isPending} onClick={() => void retryFailedPages()}>{retryJob.isPending ? <LoaderCircle className="spin" size={17} /> : <Sparkles size={17} />}{recoveryMode === "replan" ? "重新规划并生成" : "按原方案重新生成"}<ArrowRight size={17} /></button> : !automaticPlan && job.data?.plan && allowsJobAction(job.data.allowed_actions, "confirm_plan") && providerReady ? <button className={styles.primary} disabled={confirmPlan.isPending} onClick={() => confirmPlan.mutate({ jobId: job.data!.id, revision: job.data!.plan!.revision, allowedActions: job.data!.allowed_actions, approvalText: fastMode ? "我确认当前快速六图规划，授权独立生成并直接交付，成图未经独立 AI 复审。" : "我确认当前六图规划，并授权按 Aurora Skill 逐张生成、审图及执行每页至多一次自动修复。" })}>{confirmPlan.isPending ? <LoaderCircle className="spin" size={17} /> : <ShieldCheck size={17} />}确认方案并开始<ArrowRight size={17} /></button> : job.data && workspace && !recoveryMode && canRegenerateSet(job.data) ? <JobRegenerateSet compact workspaceId={workspace.id} job={job.data} onCreated={(id) => router.replace(`/workspace/domestic-main-image?jobId=${encodeURIComponent(id)}`)} /> : <button className={styles.primary} disabled><LoaderCircle className={job.data && ["queued", "planning", "processing"].includes(job.data.status) ? "spin" : ""} size={17} />{terminalIncomplete ? "任务已终止" : automaticPlan && job.data?.status === "awaiting_final_review" ? "正在整理交付" : job.data?.status === "completed" && hasCompleteSet ? "整组已完成" : job.data?.status === "completed" ? "未生成真实图片" : workflow.mode === "mock" && job.data?.status === "awaiting_confirmation" ? "真实生成服务未启用" : "任务处理中"}</button>}
-            <small className={styles.note}>{providerReady ? !sources.length ? "请先上传或选择商品原图。" : !productName.trim() ? "请填写商品名称。" : !category.trim() ? "请填写商品类目。" : !sellingPoints.trim() ? "请填写真实卖点与商品资料，帮助规划整套图片。" : "已准备好，图片完成后可逐张查看与下载。" : "图片生成服务暂未启用，当前仅可预览方案。"}</small>
-          </aside>
         </div>
       </div>
     {libraryOpen && <AssetLibraryDialog workspaceId={workspace?.id} title="选择商品原图" description="复用同一商品的清晰素材，最多 8 张。" selectedIds={sources.map(source => source.asset.id)} maxItems={8} onClose={() => setLibraryOpen(false)} onConfirm={(ids, assets) => { setSources(ids.map(id => sources.find(source => source.asset.id === id) ?? { asset: assets.find(asset => asset.id === id)!, previewUrl: "", fileKey: id }).filter(source => Boolean(source.asset))); setLibraryOpen(false); }} />}

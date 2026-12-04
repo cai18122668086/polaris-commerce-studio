@@ -1038,3 +1038,44 @@
 @media (max-width: 620px){:global(.theme-aurora) .stepBar span{font-size:12px}}
 @media (max-width: 620px){:global(.theme-aurora) .stickyBar{box-shadow:0 -6px 24px rgb(15 25 40 / 0.031)}}
 /* aurora:end */
+
+/* aurora 手调（2026-12-04 工作台两栏）：卡片变成面板分段，上传区紧凑，姿势库三列 */
+:global(html.theme-aurora) :global(.aurora-tool-page) .safetyBadge, :global(html.theme-aurora) :global(.aurora-tool-page) .stepBar { display: none; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .panel { margin: 0; padding: 20px 20px 22px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .panel + .panel { border-top: 1px solid #eceef2; }
+:global(html.theme-aurora) :global(.aurora-ws) .sectionHeading { align-items: flex-start; margin: 0 0 14px; padding: 0; border: 0; }
+:global(html.theme-aurora) :global(.aurora-ws) .sectionHeading > div > span { display: none; }
+:global(html.theme-aurora) :global(.aurora-ws) .sectionHeading h2 { font-size: 16px; font-weight: 700; }
+:global(html.theme-aurora) :global(.aurora-ws) .sectionHeading p { margin-top: 2px; color: #8a8f99; font-size: 12px; }
+:global(html.theme-aurora) :global(.aurora-ws) .sectionHeading > strong { flex: none; padding: 3px 10px; border: 0; border-radius: 999px; background: #f4f5f7; color: #555a66; font-size: 12px; font-weight: 600; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .sourceGrid, :global(html.theme-aurora) :global(.aurora-ws-panel) .customPoseArea { grid-template-columns: 1fr; gap: 10px; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .uploadControl { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 4px 12px; min-height: 0; padding: 14px; border: 1.5px dashed #d9dce2; border-radius: 16px; background: #f4f5f7; text-align: left; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .uploadIcon { grid-row: span 2; width: 44px; height: 44px; margin: 0; border-radius: 14px; background: #fff; color: #14161c; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .uploadCopy { justify-items: start; text-align: left; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .uploadCopy strong { font-size: 14px; font-weight: 700; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .uploadCopy p, :global(html.theme-aurora) :global(.aurora-ws-panel) .uploadCopy small { font-size: 12px; color: #8a8f99; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .uploadActions { grid-column: 1 / -1; display: flex; gap: 8px; margin-top: 8px; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .uploadActions button { flex: 1 1 0; min-width: 0; min-height: 36px; border: 0; border-radius: 999px; background: #fff; white-space: nowrap; font-size: 14px; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .uploadControl > :last-child:not(.uploadActions):not(.uploadIcon):not(.uploadCopy) { grid-column: 1 / -1; color: #8a8f99; font-size: 12px; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .assetPreviewEmpty { display: none; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .assetPreview { max-height: 220px; border: 0; border-radius: 16px; background: #f4f5f7; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .catalogToolbar { flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .catalogToolbar > p { color: #8a8f99; font-size: 12px; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .poseGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-height: 520px; overflow: auto; padding: 2px; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .poseCard { padding: 0; border: 2px solid transparent; border-radius: 14px; background: #f4f5f7; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .poseCard[data-selected] { border-color: #14161c; box-shadow: none; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .poseImageFrame { border-radius: 12px; background: #f4f5f7; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .poseImageFrame i { background: #14161c; color: #fff; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .panel .instruction { min-height: 96px; margin-top: 8px; border-radius: 14px; font-size: 14px; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .textareaMeta { color: #8a8f99; font-size: 12px; }
+:global(html.theme-aurora) .stickyBar:global(.aurora-ws-submit) { display: grid; gap: 10px; }
+:global(html.theme-aurora) .stickyBar:global(.aurora-ws-submit) .stickyContext > span, :global(html.theme-aurora) .stickyBar:global(.aurora-ws-submit) .stickyContext strong { display: none; }
+:global(html.theme-aurora) .stickyBar:global(.aurora-ws-submit) .stickyContext p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 0; }
+:global(html.theme-aurora) .stickyBar:global(.aurora-ws-submit) .stickyContext small { color: #555a66; font-size: 12px; }
+:global(html.theme-aurora) .stickyBar:global(.aurora-ws-submit) .stickyActions { display: grid; width: 100%; gap: 8px; }
+:global(html.theme-aurora) .stickyBar:global(.aurora-ws-submit) .stickyActions > p { display: flex; align-items: center; gap: 6px; margin: 0; color: #8a8f99; font-size: 12px; }
+:global(html.theme-aurora) .stickyBar:global(.aurora-ws-submit) .stickyActions > p[role="alert"] { color: #c2410c; }
+:global(html.theme-aurora) .stickyBar:global(.aurora-ws-submit) .stickyActions > button { width: 100%; min-height: 48px; justify-content: center; border-radius: 999px; font-size: 16px; font-weight: 700; }
+:global(html.theme-aurora) :global(.aurora-ws-stage) .previewPanel { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+:global(html.theme-aurora) :global(.aurora-ws-stage) .posePreview > img { max-height: 560px; border-radius: 16px; background: #f4f5f7; }
+:global(html.theme-aurora) :global(.aurora-ws-stage) .panel { padding: 0; border: 0; background: transparent; box-shadow: none; }

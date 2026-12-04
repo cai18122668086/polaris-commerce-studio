@@ -590,3 +590,112 @@ html.theme-aurora .app-shell .workspace-header.workspace-header { flex-direction
 html.theme-aurora .app-shell .workspace-header__actions.workspace-header__actions { align-self: flex-end; justify-content: flex-end; }
 html.theme-aurora .app-shell .workspace-header > div:first-child > span { max-width: 760px; margin: 6px 0 0; color: #555a66; font-size: 16px; line-height: 1.6; }
 html.theme-aurora .app-shell .workspace-header h1 { font-size: 32px; font-weight: 700; letter-spacing: 0; }
+
+
+/* ===== 工作台两栏外壳（2026-12-04 内页重做，画布 t3–t6）：左侧设置面板 .aurora-ws-panel，右侧结果区 .aurora-ws-stage；
+   各工作台只在 JSX 里套上这三个类、把底部生成条放进面板，内部细节在各自模块的 aurora 手调块里 ===== */
+html.theme-aurora .aurora-ws { display: grid; grid-template-columns: 400px minmax(0, 1fr); align-items: start; gap: 16px; width: min(1240px, 100%); margin: 20px auto 0; padding: 0; }
+html.theme-aurora .aurora-ws-panel { position: relative; min-width: 0; padding: 4px 0 0; border-radius: 24px; background: #fff; }
+html.theme-aurora .aurora-ws-stage { display: grid; align-content: start; gap: 16px; min-width: 0; min-height: 560px; padding: 24px; border-radius: 24px; background: #fff; }
+html.theme-aurora .aurora-ws-stage:empty { display: none; }
+html.theme-aurora .aurora-ws-panel > .aurora-ws-submit { position: sticky; bottom: 0; z-index: 3; display: grid; gap: 10px; margin: 0; padding: 14px 20px 20px; border: 0; border-radius: 0 0 24px 24px; background: #fff; box-shadow: 0 -1px 0 #eceef2; transform: none; inset: auto; width: auto; }
+html.theme-aurora .aurora-ws-empty { display: grid; justify-items: center; gap: 4px; padding: 28px 16px 8px; text-align: center; }
+html.theme-aurora .aurora-ws-empty > span { display: grid; width: 48px; height: 48px; margin-bottom: 8px; place-items: center; border-radius: 16px; background: #eceef2; color: #14161c; }
+html.theme-aurora .aurora-ws-empty strong { color: #14161c; font-size: 16px; font-weight: 700; }
+html.theme-aurora .aurora-ws-empty p { margin: 0; color: #666b77; font-size: 14px; }
+html.theme-aurora .aurora-ws-example { margin: 8px 0 0; }
+html.theme-aurora .aurora-ws-example h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 0 0 12px; color: #14161c; font-size: 16px; font-weight: 700; }
+html.theme-aurora .aurora-ws-example h3 small { color: #8a8f99; font-size: 12px; font-weight: 400; }
+html.theme-aurora .aurora-ws-example img { display: block; width: 100%; max-height: 460px; border-radius: 16px; object-fit: cover; background: #eceef2; }
+@media (max-width: 1080px) { html.theme-aurora .aurora-ws { grid-template-columns: 360px minmax(0, 1fr); } }
+@media (max-width: 900px) {
+  html.theme-aurora .aurora-ws { grid-template-columns: 1fr; }
+  html.theme-aurora .aurora-ws-stage { min-height: 0; padding: 20px; }
+  html.theme-aurora .aurora-ws-panel > .aurora-ws-submit { bottom: 64px; }
+}
+
+html.theme-aurora .aurora-tool-page [aria-label="创作步骤"] { display: none; }
+html.theme-aurora .aurora-tool-page .workspace-header__meta > span { border: 0; background: transparent; color: #8a8f99; font-size: 12px; }
+
+html.theme-aurora .aurora-ws-stage:has(> .aurora-ws-empty) { position: sticky; top: 136px; }
+@media (max-width: 900px) { html.theme-aurora .aurora-ws-stage:has(> .aurora-ws-empty) { position: static; } }
+
+/* 工作台面板里的输入框：浅灰填充、无描边（和画布 t3 一致），聚焦时墨黑描边 */
+html.theme-aurora:where(:not([data-video-studio])) .aurora-ws-panel :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]), textarea:not([data-bare]), select) { border: 1px solid transparent; background-color: #f4f5f7; }
+html.theme-aurora:where(:not([data-video-studio])) .aurora-ws-panel :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]), textarea:not([data-bare]), select):hover { border-color: transparent; background-color: #eceef2; }
+html.theme-aurora:where(:not([data-video-studio])) .aurora-ws-panel :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]), textarea:not([data-bare]), select):focus { border-color: #14161c; background-color: #fff; box-shadow: 0 0 0 3px rgb(20 22 28 / 8%); }
+html.theme-aurora .aurora-ws-submit [class*="stickyActions"] { width: 100%; }
+
+/* ---- 详情页工作台（detail-pack / crossborder-detail）两栏 ---- */
+html.theme-aurora .aurora-tool-page .workspace-main { max-width: none; padding: 0; }
+html.theme-aurora .aurora-ws .workflow-steps, html.theme-aurora .aurora-tool-page .autosave-state, html.theme-aurora .aurora-ws-panel .commerce-context { display: none; }
+html.theme-aurora .aurora-ws-panel :is(.marketplace-selector, .detail-form-card) { margin: 0; padding: 20px 20px 22px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+html.theme-aurora .aurora-ws-panel :is(.marketplace-selector, .detail-form-card) + :is(.marketplace-selector, .detail-form-card) { border-top: 1px solid #eceef2; }
+html.theme-aurora .aurora-ws :is(.marketplace-selector__head, .form-section-head, .planning-head) { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 14px; padding: 0; border: 0; }
+html.theme-aurora .aurora-ws .number-chip { display: none; }
+html.theme-aurora .aurora-ws :is(.marketplace-selector__head, .form-section-head) h2 { margin: 0; color: #14161c; font-size: 16px; font-weight: 700; }
+html.theme-aurora .aurora-ws :is(.marketplace-selector__head, .form-section-head) p { margin: 2px 0 0; color: #8a8f99; font-size: 12px; }
+html.theme-aurora .aurora-ws-panel :is(.platform-selected-state, .validation-chip) { flex: none; margin-left: auto; padding: 3px 10px; border: 0; border-radius: 999px; background: #f4f5f7; color: #555a66; font-size: 12px; font-weight: 600; }
+html.theme-aurora .aurora-ws-panel .marketplace-selector__head .platform-selected-state { display: none; }
+html.theme-aurora .aurora-ws-panel .marketplace-selector > p { margin: 0 0 10px; color: #8a8f99; font-size: 12px; }
+html.theme-aurora .aurora-ws-panel .marketplace-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+html.theme-aurora .aurora-ws-panel .marketplace-grid > button { display: inline-flex; align-items: center; gap: 6px; width: auto; min-height: 36px; padding: 0 14px 0 6px; border: 0; border-radius: 999px; background: #f4f5f7; color: #14161c; box-shadow: none; }
+html.theme-aurora .aurora-ws-panel .marketplace-grid > button .marketplace-mark { display: grid; width: 26px; height: 26px; place-items: center; border-radius: 50%; background: #fff; color: #14161c; font-size: 12px; font-weight: 700; }
+html.theme-aurora .aurora-ws-panel .marketplace-grid > button strong { font-size: 14px; font-weight: 600; }
+html.theme-aurora .aurora-ws-panel .marketplace-grid > button small, html.theme-aurora .aurora-ws-panel .marketplace-grid > button > i { display: none; }
+html.theme-aurora .aurora-ws-panel .marketplace-grid > button.active { background: #14161c; color: #fff; }
+html.theme-aurora .aurora-ws-panel .marketplace-grid > button.active .marketplace-mark { background: rgb(255 255 255 / 16%); color: #fff; }
+html.theme-aurora .aurora-ws-panel .multi-uploader { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; min-height: 0; padding: 0; border: 0; background: transparent; }
+html.theme-aurora .aurora-ws-panel .multi-uploader[data-empty] { grid-template-columns: 1fr; }
+html.theme-aurora .aurora-ws-panel .multi-uploader .upload-thumb { position: relative; aspect-ratio: 1; overflow: hidden; border: 0; border-radius: 14px; background: #f4f5f7; }
+html.theme-aurora .aurora-ws-panel .multi-uploader .upload-thumb > span { display: none; }
+html.theme-aurora .aurora-ws-panel .multi-uploader .upload-more { display: grid; place-content: center; justify-items: center; gap: 4px; min-height: 0; aspect-ratio: 1; border: 1.5px dashed #d9dce2; border-radius: 14px; background: #f4f5f7; color: #14161c; }
+html.theme-aurora .aurora-ws-panel .multi-uploader[data-empty] .upload-more { aspect-ratio: auto; min-height: 120px; }
+html.theme-aurora .aurora-ws-panel .multi-uploader .upload-more strong { font-size: 14px; font-weight: 700; }
+html.theme-aurora .aurora-ws-panel .multi-uploader .upload-more small { color: #8a8f99; font-size: 12px; }
+html.theme-aurora .aurora-ws-panel .form-grid { grid-template-columns: 1fr; gap: 14px; }
+html.theme-aurora .aurora-ws-panel .form-grid > label > span:first-child { color: #14161c; font-size: 14px; font-weight: 700; }
+html.theme-aurora .aurora-ws-panel .selected-output-platform { min-height: 44px; padding: 0 14px; border: 0; border-radius: 14px; background: #f4f5f7; font-size: 14px; }
+html.theme-aurora .aurora-ws-panel .generation-footer.aurora-ws-submit { display: grid; gap: 10px; }
+html.theme-aurora .aurora-ws-panel .generation-footer.aurora-ws-submit .estimate-grid { display: none; }
+html.theme-aurora .aurora-ws-panel .generation-footer.aurora-ws-submit .generation-actions { display: grid; gap: 8px; width: 100%; padding: 0; border: 0; }
+html.theme-aurora .aurora-ws-panel .generation-footer.aurora-ws-submit .generation-actions > p { display: flex; align-items: center; gap: 6px; margin: 0; color: #8a8f99; font-size: 12px; }
+html.theme-aurora .aurora-ws-panel .generation-footer.aurora-ws-submit .primary-button { width: 100%; min-height: 48px; justify-content: center; border-radius: 999px; font-size: 16px; font-weight: 700; }
+html.theme-aurora .aurora-ws-stage :is(.planning-card, .detail-form-card) { margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+html.theme-aurora .aurora-ws-stage .plan-list article { border: 0; border-radius: 16px; background: #f4f5f7; }
+
+/* 生成条：单列铺满（原样式的 space-between 会让网格列按内容收窄） */
+html.theme-aurora .aurora-ws-panel > .aurora-ws-submit.aurora-ws-submit { grid-template-columns: minmax(0, 1fr); justify-content: stretch; align-items: stretch; }
+html.theme-aurora .aurora-ws-panel > .aurora-ws-submit > * { width: 100%; min-width: 0; max-width: none; }
+html.theme-aurora .aurora-ws-panel > .aurora-ws-submit :is(.primary-button, [class*="primaryAction"], [class*="secondaryAction"]) { width: 100%; max-width: none; min-height: 48px; justify-content: center; border-radius: 999px; font-size: 16px; font-weight: 700; }
+html.theme-aurora .aurora-tool-page .workspace-header .autosave-state { display: none; }
+html.theme-aurora .aurora-ws-panel .marketplace-grid > button.active :is(strong, span) { color: #fff; }
+html.theme-aurora .aurora-ws-panel .multi-uploader .upload-more { border: 0; }
+
+/* ---- 一句话改图（local-edit）：右侧控件合成一块白面板，画布区白底大圆角 ---- */
+html.theme-aurora .local-edit-page .local-edit-layout { grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; }
+html.theme-aurora .local-edit-page .editor-card { border: 0; border-radius: 24px; background: #fff; box-shadow: none; overflow: hidden; }
+html.theme-aurora .local-edit-page .edit-controls { display: grid; align-content: start; gap: 0; padding: 4px 0 20px; border-radius: 24px; background: #fff; }
+html.theme-aurora .local-edit-page .edit-controls > .control-card { margin: 0; padding: 20px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+html.theme-aurora .local-edit-page .edit-controls > .control-card + .control-card { border-top: 1px solid #eceef2; }
+html.theme-aurora .local-edit-page .control-card__heading { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
+html.theme-aurora .local-edit-page .control-card__heading > span { display: none; }
+html.theme-aurora .local-edit-page .control-card__heading strong { color: #14161c; font-size: 16px; font-weight: 700; }
+html.theme-aurora .local-edit-page .control-card__heading p { margin: 2px 0 0; color: #8a8f99; font-size: 12px; }
+html.theme-aurora .local-edit-page .control-card--source { border: 0; }
+html.theme-aurora .local-edit-page .local-edit-upload-actions { display: flex; gap: 8px; }
+html.theme-aurora .local-edit-page .local-edit-upload-actions > button { flex: 1 1 0; min-height: 40px; border: 0; border-radius: 999px; background: #f4f5f7; color: #14161c; font-size: 14px; font-weight: 600; }
+html.theme-aurora .local-edit-page .local-edit-upload-actions > button:first-child { background: #14161c; color: #fff; }
+html.theme-aurora .local-edit-page .edit-controls .textarea-wrap { border: 1px solid transparent; border-radius: 14px; background: #f4f5f7; }
+html.theme-aurora .local-edit-page .edit-controls .textarea-wrap:focus-within { border-color: #14161c; background: #fff; }
+html.theme-aurora .local-edit-page .local-edit-examples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+html.theme-aurora .local-edit-page .local-edit-examples > button { min-height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: #f4f5f7; color: #14161c; font-size: 12px; font-weight: 600; }
+html.theme-aurora .local-edit-page .local-edit-examples > button[aria-pressed="true"] { background: #14161c; color: #fff; }
+html.theme-aurora .local-edit-page .edit-controls > .cost-bar { margin: 0 20px; padding: 14px 0 0; border: 0; border-top: 1px solid #eceef2; border-radius: 0; background: transparent; color: #555a66; font-size: 12px; }
+html.theme-aurora .local-edit-page .edit-controls > .cost-bar :is(strong, span) { font-size: 12px; }
+html.theme-aurora .local-edit-page .edit-controls > .generate-button { width: auto; min-height: 48px; margin: 12px 20px 0; border-radius: 999px; font-size: 16px; font-weight: 700; }
+html.theme-aurora .local-edit-page .edit-controls > .privacy-line { margin: 10px 20px 0; color: #8a8f99; font-size: 12px; }
+html.theme-aurora .local-edit-page .edit-controls > .generation-feedback { margin: 12px 20px 0; }
+html.theme-aurora .local-edit-page .result-preview-card { border: 0; border-radius: 24px; background: #fff; box-shadow: none; }
+@media (max-width: 900px) { html.theme-aurora .local-edit-page .local-edit-layout { grid-template-columns: 1fr; } }
+html.theme-aurora .aurora-ws-panel .generation-footer.aurora-ws-submit .generation-actions > p { max-width: none; }

@@ -1341,3 +1341,39 @@
 :global(.theme-aurora) .secondaryAction{background:#ffffff;border-radius:999px}
 @media (max-width: 760px){:global(.theme-aurora) .stickyBar{box-shadow:0 -6px 24px rgb(15 25 40 / 0.031)}}
 /* aurora:end */
+
+/* aurora 手调（2026-12-04 工作台两栏）：放进 .aurora-ws-panel 后，卡片变成面板里的分段，上传区改紧凑 */
+:global(html.theme-aurora) :global(.aurora-ws-panel) .card { margin: 0; padding: 20px 20px 22px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .card + .card { border-top: 1px solid #eceef2; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .sectionHeading { align-items: flex-start; margin: 0 0 14px; padding: 0; border: 0; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .sectionHeading > div > span { display: none; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .sectionHeading h2 { font-size: 16px; font-weight: 700; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .sectionHeading p { margin-top: 2px; color: #8a8f99; font-size: 12px; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .sectionHeading > strong { flex: none; padding: 3px 10px; border-radius: 999px; background: #f4f5f7; color: #555a66; font-size: 12px; font-weight: 600; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .uploadGrid { grid-template-columns: 1fr; gap: 10px; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .uploadPanel { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 4px 12px; min-height: 0; padding: 14px; border: 1.5px dashed #d9dce2; border-radius: 16px; background: #f4f5f7; text-align: left; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .uploadIcon { grid-row: span 2; width: 44px; height: 44px; margin: 0; border-radius: 14px; background: #fff; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .uploadCopy { justify-items: start; gap: 2px; text-align: left; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .uploadCopy > div { justify-content: flex-start; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .uploadCopy strong { font-size: 14px; font-weight: 700; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .uploadCopy span { font-size: 12px; line-height: 1.5; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .uploadActions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 8px; margin-top: 8px; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .uploadActions > * { flex: 1 1 0; min-width: 0; min-height: 36px; padding: 0 12px; white-space: nowrap; font-size: 14px; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .uploadPanel > small, :global(html.theme-aurora) :global(.aurora-ws-panel) .uploadPanel > p:last-child { grid-column: 1 / -1; margin: 2px 0 0; color: #8a8f99; font-size: 12px; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .instructionField { margin-top: 16px; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .instructionField > span:first-child { color: #14161c; font-size: 14px; font-weight: 700; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .card .instructionField textarea { min-height: 96px; border: 0; border-radius: 14px; background: #f4f5f7; font-size: 14px; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .instructionField small { color: #8a8f99; font-size: 12px; }
+:global(html.theme-aurora) .stickyBar:global(.aurora-ws-submit) > div:first-child { display: flex; align-items: center; gap: 8px; }
+:global(html.theme-aurora) .stickyBar:global(.aurora-ws-submit) > div:first-child > span { display: none; }
+:global(html.theme-aurora) .stickyBar:global(.aurora-ws-submit) > div:first-child p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 0; }
+:global(html.theme-aurora) .stickyBar:global(.aurora-ws-submit) > div:first-child strong { display: none; }
+:global(html.theme-aurora) .stickyBar:global(.aurora-ws-submit) > div:first-child small { color: #555a66; font-size: 12px; }
+:global(html.theme-aurora) .stickyBar:global(.aurora-ws-submit) .stickyActions { display: grid; gap: 8px; justify-items: stretch; }
+:global(html.theme-aurora) .stickyBar:global(.aurora-ws-submit) .stickyActions > p { display: flex; align-items: center; gap: 6px; margin: 0; color: #8a8f99; font-size: 12px; }
+:global(html.theme-aurora) .stickyBar:global(.aurora-ws-submit) .stickyActions > p[role="alert"] { color: #c2410c; }
+:global(html.theme-aurora) .stickyBar:global(.aurora-ws-submit) .stickyActions > button { width: 100%; min-height: 48px; justify-content: center; border-radius: 999px; font-size: 16px; font-weight: 700; }
+
+:global(html.theme-aurora) :global(.aurora-tool-page) .safetyBadge { display: none; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .card .instructionField textarea:focus { outline: 2px solid #14161c; outline-offset: 0; }
+:global(html.theme-aurora) .stickyBar:global(.aurora-ws-submit) .stickyActions > button.primaryAction, :global(html.theme-aurora) .stickyBar:global(.aurora-ws-submit) .stickyActions > button.secondaryAction { justify-self: stretch; width: 100%; max-width: none; }

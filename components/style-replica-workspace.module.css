@@ -456,3 +456,43 @@
 @media(max-width:760px){:global(.theme-aurora) .sidebarFooter .footerNote{font-size:12px}}
 :global(.theme-aurora) .retrySuiteButton{color:#ffffff;border-radius:999px}
 /* aurora:end */
+
+/* aurora 手调（2026-12-04 工作台统一）：白面板 24 圆角、无描边，标题加粗放大，选中态墨黑 */
+:global(html.theme-aurora) .page { max-width: 1240px; padding: 0 0 40px; }
+:global(html.theme-aurora) .layout { grid-template-columns: 400px minmax(0, 1fr); gap: 16px; }
+:global(html.theme-aurora) .sidebar, :global(html.theme-aurora) .stage { border: 0; border-radius: 24px; background: #fff; box-shadow: none; }
+:global(html.theme-aurora) .sidebar { padding: 20px; }
+:global(html.theme-aurora) .stepper { height: 64px; }
+:global(html.theme-aurora) .stepItem { font-size: 12px; }
+:global(html.theme-aurora) .stepItem span { background: #eceef2; color: #8a8f99; }
+:global(html.theme-aurora) .stepCurrent span { background: #14161c; color: #fff; box-shadow: none; }
+:global(html.theme-aurora) .stepDone, :global(html.theme-aurora) .stepDone span { color: #14161c; }
+:global(html.theme-aurora) .stageHeader { padding: 24px 24px 12px; }
+:global(html.theme-aurora) .stageHeader > div > svg { display: none; }
+:global(html.theme-aurora) .stageHeader h1 { color: #14161c; font-size: 32px; font-weight: 700; letter-spacing: 0; }
+:global(html.theme-aurora) .stageHeader > div > span { color: #8a8f99; font-size: 14px; }
+:global(html.theme-aurora) .stageHeader nav button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: #f4f5f7; color: #14161c; font-size: 14px; font-weight: 600; }
+:global(html.theme-aurora) .stageHeader .newReplicaButton { background: #14161c; color: #fff; }
+:global(html.theme-aurora) .fieldHeading strong { color: #14161c; font-size: 14px; font-weight: 700; }
+:global(html.theme-aurora) .fieldHeading small, :global(html.theme-aurora) .hint { color: #8a8f99; font-size: 12px; }
+:global(html.theme-aurora) .uploadArea { border: 1.5px dashed #d9dce2; border-radius: 16px; background: #f4f5f7; }
+:global(html.theme-aurora) .modeTabs { padding: 4px; border-radius: 999px; background: #f4f5f7; }
+:global(html.theme-aurora) .modeTabs button { border-radius: 999px; font-size: 14px; }
+:global(html.theme-aurora) .modeTabs .activeTab { background: #14161c; color: #fff; box-shadow: none; }
+:global(html.theme-aurora) .field { font-size: 14px; font-weight: 600; color: #14161c; }
+:global(html.theme-aurora) .sidebar .field :is(input, textarea), :global(html.theme-aurora) .sidebar .linkInput input { min-height: 44px; border: 1px solid transparent; border-radius: 14px; background: #f4f5f7; font-size: 14px; }
+:global(html.theme-aurora) .linkInput button { border-radius: 999px; background: #14161c; font-size: 14px; }
+:global(html.theme-aurora) .sidebarFooter { padding: 12px 0 4px; box-shadow: 0 -1px 0 #eceef2; }
+:global(html.theme-aurora) .startButton { min-height: 48px; border-radius: 999px; background: #14161c; font-size: 16px; font-weight: 700; box-shadow: none; }
+:global(html.theme-aurora) .footerNote { color: #8a8f99; font-size: 12px; }
+:global(html.theme-aurora) .emptyState h2 { color: #14161c; font-size: 20px; font-weight: 700; }
+:global(html.theme-aurora) .emptyState p { color: #666b77; font-size: 14px; }
+:global(html.theme-aurora) .emptySteps { gap: 10px; font-size: 12px; }
+:global(html.theme-aurora) .emptySteps span { padding: 4px 12px; border-radius: 999px; background: #f4f5f7; color: #555a66; }
+:global(html.theme-aurora) .planIntro h2 { color: #14161c; font-size: 20px; font-weight: 700; }
+:global(html.theme-aurora) .planCard, :global(html.theme-aurora) .resultCard { border: 0; border-radius: 16px; background: #f4f5f7; }
+:global(html.theme-aurora) .confirmBar { border: 0; border-radius: 16px; background: #f4f5f7; }
+:global(html.theme-aurora) .sourceSelected { border-color: #14161c; }
+:global(html.theme-aurora) .sourceSelected > button { background: #14161c; border-color: #14161c; }
+:global(html.theme-aurora) .sourceTabs .sourceTabActive { color: #14161c; border-color: #14161c; }
+@media (max-width: 900px) { :global(html.theme-aurora) .layout { grid-template-columns: 1fr; } :global(html.theme-aurora) .stageHeader h1 { font-size: 24px; } }

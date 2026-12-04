@@ -409,3 +409,50 @@
 :global(.theme-aurora) .heading .libraryButton{font-size:12px}
 @media(max-width:640px){:global(.theme-aurora) .heading .libraryButton{font-size:12px}}
 /* aurora:end */
+
+/* aurora 手调（2026-12-04 工作台两栏）：卡片变成面板分段，生成条在面板底部 */
+:global(html.theme-aurora) :global(.aurora-tool-page) .secure, :global(html.theme-aurora) :global(.aurora-tool-page) .rail { display: none; }
+:global(html.theme-aurora) :global(.aurora-tool-page).page { min-height: 0; padding: 0 0 48px; background: transparent; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .card { margin: 0; padding: 20px 20px 22px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .card + .card { border-top: 1px solid #eceef2; }
+:global(html.theme-aurora) :global(.aurora-ws) .heading { align-items: center; gap: 10px; margin-bottom: 14px; }
+:global(html.theme-aurora) :global(.aurora-ws) .heading > span { display: none; }
+:global(html.theme-aurora) :global(.aurora-ws) .heading h2 { margin: 0; font-size: 16px; font-weight: 700; color: #14161c; }
+:global(html.theme-aurora) :global(.aurora-ws) .heading p { margin-top: 2px; color: #8a8f99; font-size: 12px; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .libraryButton { flex: none; min-height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: #f4f5f7; color: #14161c; font-size: 12px; font-weight: 600; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .dropZone { margin-bottom: 10px; border: 1.5px dashed #d9dce2; border-radius: 16px; background: #f4f5f7; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .dropZone[data-dragging] { border-color: #14161c; background: #eceef2; box-shadow: none; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .dropAction { grid-template-columns: 44px 1fr auto; gap: 12px; min-height: 0; padding: 14px; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .dropIcon { width: 44px; height: 44px; border-radius: 14px; background: #fff; color: #14161c; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .dropAction > span:nth-child(2) { justify-items: start; text-align: left; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .dropAction strong { font-size: 14px; font-weight: 700; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .dropAction small { font-size: 12px; color: #8a8f99; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .dropAction em { position: static; padding: 3px 10px; background: #fff; color: #555a66; font-size: 12px; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .uploads { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .uploads figure { width: auto; height: auto; aspect-ratio: 1; border: 0; border-radius: 14px; background: #f4f5f7; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .uploads img { height: 100%; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .uploads figcaption { display: none; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .uploads figure button { width: 22px; height: 22px; background: rgb(20 22 28 / 72%); }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .form { grid-template-columns: 1fr; gap: 14px; margin-top: 12px; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .form label > span { color: #14161c; font-size: 14px; font-weight: 700; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .form label small { color: #8a8f99; font-size: 12px; font-weight: 400; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .card .form input, :global(html.theme-aurora) :global(.aurora-ws-panel) .card .form textarea { min-height: 44px; padding: 11px 14px; border: 0; border-radius: 14px; background: #f4f5f7; font-size: 14px; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .card .form textarea { min-height: 88px; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .card .form input:focus, :global(html.theme-aurora) :global(.aurora-ws-panel) .card .form textarea:focus { outline: 2px solid #14161c; outline-offset: 0; }
+:global(html.theme-aurora) :global(.aurora-ws) .side:global(.aurora-ws-submit) { position: sticky; inset: auto auto 0; bottom: 0; display: grid; gap: 10px; margin: 0; padding: 14px 20px 20px; border: 0; border-radius: 0 0 24px 24px; background: #fff; box-shadow: 0 -1px 0 #eceef2; backdrop-filter: none; }
+:global(html.theme-aurora) :global(.aurora-ws) .side:global(.aurora-ws-submit) > :global(details.creation-dev-options) { display: none; }
+:global(html.theme-aurora) :global(.aurora-ws) .side:global(.aurora-ws-submit) .note { order: 0; min-width: 0; padding: 0; color: #8a8f99; font-size: 12px; }
+:global(html.theme-aurora) :global(.aurora-ws) .side:global(.aurora-ws-submit) .primary { order: 0; width: 100%; min-width: 0; min-height: 48px; border-radius: 999px; font-size: 16px; font-weight: 700; }
+:global(html.theme-aurora) :global(.aurora-ws) .side:global(.aurora-ws-submit) .primary:hover:not(:disabled) { color: #fff; background: #000; }
+:global(html.theme-aurora) :global(.aurora-ws) .side:global(.aurora-ws-submit) .primary:disabled { color: #a6aab3; background: #eceef2; }
+:global(html.theme-aurora) :global(.aurora-ws-stage) .card { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+:global(html.theme-aurora) :global(.aurora-ws-stage) .card + .card { padding-top: 20px; border-top: 1px solid #eceef2; }
+:global(html.theme-aurora) :global(.aurora-ws-stage) .results { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+:global(html.theme-aurora) :global(.aurora-ws-stage) .generationProgress span { border: 0; border-radius: 14px; background: #f4f5f7; }
+:global(html.theme-aurora) :global(.aurora-ws-stage) .generationProgress span > i { color: #14161c; }
+:global(html.theme-aurora) :global(.aurora-ws-stage) .generationProgress span[data-status="running"] { background: #eceef2; }
+:global(html.theme-aurora) :global(.aurora-ws-stage) .generationProgress span[data-status="succeeded"] { background: #ecf7f0; }
+:global(html.theme-aurora) :global(.aurora-ws-stage) .plan article { border: 0; border-radius: 16px; background: #f4f5f7; }
+:global(html.theme-aurora) :global(.aurora-ws-stage) .identityLock { border: 0; border-radius: 16px; background: #f4f5f7; }
+:global(html.theme-aurora) :global(.aurora-ws-stage) .campaignWorld { border: 0; border-radius: 16px; background: #14161c; }
+:global(html.theme-aurora) :global(.aurora-ws-stage) .worldTitle strong { font-family: inherit; font-weight: 700; color: #fff; }

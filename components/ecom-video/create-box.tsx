@@ -6,6 +6,7 @@ import { ArrowUpRight, ChevronDown, Film, ImagePlus, LoaderCircle, Wand2, X } fr
 import { type EcomCatalog, type EcomFreePlan, type EcomProject, type EcomScenario, type EcomVideoApi } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
 import { acceptImages, aspectBlock, aspectFor, audioBlock, capsText, freeDurations, freePlanText, frameless, missingInput, modelBlock, modelLine, nearest, referenceHint, secondsBlock, secondsFor, secondsHint, shotCountFor, takesReferences, uploadFrameBlock } from "@/features/ecom-video/rules";
+import { COMING_SOON, comingSoon, defaultModel, soonNote } from "@/features/ecom-video/model-status";
 import { DIGITAL_HUMAN_ROUTE } from "./sections";
 import styles from "./ecom-video.module.css";
 
@@ -42,14 +43,15 @@ export function Pill({ label, value, children, wide }: { label: string; value: s
   </div>;
 }
 
-/** 选项列表；blocked 返回非空时这一项置灰，原因写在这一项下面（quiet 时只放在悬停提示里，由弹层统一说明）。 */
+/** 选项列表；blocked 返回非空时这一项置灰，原因写在这一项下面（quiet 时只放在悬停提示里，由弹层统一说明；也可以按项给）。 */
 export function Options<T extends string | number>({ items, value, onPick, render, blocked, quiet }: {
-  items: T[]; value: T; onPick: (item: T) => void; render?: (item: T) => ReactNode; blocked?: (item: T) => string; quiet?: boolean;
+  items: T[]; value: T; onPick: (item: T) => void; render?: (item: T) => ReactNode; blocked?: (item: T) => string; quiet?: boolean | ((item: T) => boolean);
 }) {
   return <div className={styles.options}>{items.map(item => {
     const reason = blocked?.(item) ?? "";
+    const silent = typeof quiet === "function" ? quiet(item) : quiet;
     return <button key={String(item)} type="button" aria-pressed={item === value} disabled={Boolean(reason)} title={reason || undefined} onClick={() => onPick(item)}>
-      {render ? render(item) : String(item)}{reason && !quiet && <small className={styles.optionBlock}>{reason}</small>}
+      {render ? render(item) : String(item)}{reason && !silent && <small className={styles.optionBlock}>{reason}</small>}
     </button>;
   })}</div>;
 }
@@ -63,11 +65,13 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
   const maxImages = catalog.max_product_images || MAX_IMAGES_FALLBACK;
   // 可选模型完全由 catalog 决定（后端只放启用的模型，默认的排第一个）；能不能选、能选什么只看 catalog 字段
   const models = catalog.video_models;
-  const lengths = useMemo(() => [...new Set(models.flatMap(item => item.seconds))].sort((a, b) => a - b), [models]);
+  // 能选的型号（「即将上线」的照常列在下拉里，但不参与时长档和「换成某某模型」的建议）
+  const openModels = useMemo(() => models.filter(item => !comingSoon(item)), [models]);
+  const lengths = useMemo(() => [...new Set(openModels.flatMap(item => item.seconds))].sort((a, b) => a - b), [openModels]);
   const segmentChoices = useMemo(() => { const list = SEGMENTS.filter(item => lengths.includes(item)); return list.length ? list : lengths; }, [lengths]);
-  // 两种模式都要用图作首帧（上传的图或分镜图）：不收首帧图的模型置灰
+  // 两种模式都要用图作首帧（上传的图或分镜图）：不收首帧图的模型置灰；「即将上线」的不能当默认
   const usable = (item: (typeof models)[number]) => !modelBlock(item, { firstFrame: true });
-  const fallbackModel = models.find(usable) ?? models[0];
+  const fallbackModel = defaultModel(models, usable) ?? models[0];
   const middle = scenario ? (scenario.seconds[0] + scenario.seconds[1]) / 2 : 20;
 
   const [images, setImages] = useState<File[]>([]);
@@ -89,7 +93,7 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
   const [fileNote, setFileNote] = useState("");
   const previews = useObjectUrls(images);
 
-  const model = models.find(item => item.id === pickedModel) ?? fallbackModel;
+  const model = models.find(item => item.id === pickedModel && !comingSoon(item)) ?? fallbackModel;
   // 自由创作：模型一段能出的档直接出；更长的档拆段再拼（后端按登记表的单段上限拆）
   const freeChoices = useMemo(() => freeDurations(model, FREE_LONGER), [model]);
   const longest = model?.seconds.length ? Math.max(...model.seconds) : 0;
@@ -102,7 +106,7 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
     const top = next?.seconds.length ? Math.max(...next.seconds) : 0;
     if (free) setClipSeconds(current => current > top ? current : secondsFor(next, current)); else setSegment(current => secondsFor(next, current, segmentChoices));
   };
-  const secondsReason = (item: number) => free && item > longest ? "" : secondsBlock(model, item, models);
+  const secondsReason = (item: number) => free && item > longest ? "" : secondsBlock(model, item, openModels);
   const audioReason = audioBlock(model);
   const frameReason = uploadFrameBlock(model);
   // 自由创作选了只按文字出片的型号：不收图，图片槽位换成一句说明
@@ -113,7 +117,7 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
   const firstFrameUsed = frameReason || images.length > 1 ? "generate" : firstFrame;
   const refsMode = free && takesReferences(model, images.length) && !(images.length === 1 && firstFrameUsed === "upload" && !frameReason);
   const textOnly = free && !images.length && model?.caps?.text_only !== false;
-  const hint = free ? referenceHint(models, model, images.length, text) : "";
+  const hint = free ? referenceHint(openModels, model, images.length, text) : "";
 
   // 自由创作提交前的预览：分几段、共几秒、约多少积分（后端按登记表算，和预扣同一套）
   const planInput = free && model && text.trim()
@@ -216,8 +220,12 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
           {/* 只有一个模型时不给下拉，只显示它是谁；catalog 多于一个时自动变成可选 */}
           {models.length > 1
             ? <Pill label="模型" value={model?.label ?? ""} wide>{close => <Options items={models.map(item => item.id)} value={model?.id ?? ""}
-              blocked={id => { const item = models.find(entry => entry.id === id); return item && !free ? modelBlock(item, { firstFrame: true }) : ""; }}
-              render={id => { const item = models.find(entry => entry.id === id); return item ? <><b className={styles.optionName}>{item.label}</b><small className={styles.optionNote}>{modelLine(item)}</small>{free && capsText(item) && <small className={styles.optionNote}>{capsText(item)}</small>}</> : id; }}
+              blocked={id => { const item = models.find(entry => entry.id === id); return !item ? "" : comingSoon(item) ? soonNote(item) : !free ? modelBlock(item, { firstFrame: true }) : ""; }}
+              quiet={id => comingSoon(models.find(entry => entry.id === id))}
+              render={id => { const item = models.find(entry => entry.id === id); if (!item) return id;
+                // 即将上线：和左栏一样，名称灰掉、后面一个小字「即将上线」，不能点
+                if (comingSoon(item)) return <><b className={styles.optionName}>{item.label}<em>{COMING_SOON}</em></b><small className={styles.optionNote}>{soonNote(item)}</small></>;
+                return <><b className={styles.optionName}>{item.label}</b><small className={styles.optionNote}>{modelLine(item)}</small>{free && capsText(item) && <small className={styles.optionNote}>{capsText(item)}</small>}</>; }}
               onPick={id => { pickModel(id); close(); }} />}</Pill>
             : model && <span className={styles.pill} data-static title={modelLine(model)}><span>模型</span><b>{model.label}</b></span>}
           {free
@@ -232,7 +240,7 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
               <Pill label="成片" value={`${target} 秒`}>{close => <Options items={totals} value={target} render={item => `${item} 秒`} onPick={item => { setTotal(item); close(); }} />}</Pill>
               <Pill label="单段" value={`${seconds} 秒`} wide={segmentChoices.some(secondsReason)}>{close => <>
                 <Options items={segmentChoices} value={seconds} render={item => `${item} 秒`} blocked={secondsReason} quiet onPick={item => { setSegment(item); close(); }} />
-                {secondsHint(model, segmentChoices, models) && <p className={styles.hint}>{secondsHint(model, segmentChoices, models)}</p>}
+                {secondsHint(model, segmentChoices, openModels) && <p className={styles.hint}>{secondsHint(model, segmentChoices, openModels)}</p>}
               </>}</Pill>
             </>}
           {free && !noFrame && images.length > 0 && <Pill label="图片用法" value={refsMode ? "作参考图" : firstFrameUsed === "upload" ? "直接作首帧" : "合成首帧"} wide>{close => <>

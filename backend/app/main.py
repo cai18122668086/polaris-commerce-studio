@@ -30,6 +30,7 @@ from .credit_payment_routes import router as credit_payment_router
 from .credit_routes import router as credit_router
 from .database import Base, build_database
 from .ecom_canvas_routes import router as ecom_canvas_router
+from .ecom_library import library_dir as ecom_library_dir
 from .ecom_ref_routes import router as ecom_ref_router
 from .ecom_talk_routes import router as ecom_talk_router
 from .ecom_video_routes import router as ecom_video_router
@@ -51,6 +52,7 @@ from .ecommerce_session import EcommerceSessionManager
 from .ecommerce_worker_routes import router as ecommerce_worker_router
 from .errors import ApiError
 from .gen_catalog import configure as configure_video_models
+from .gen_catalog import configure_status as configure_model_status
 from .gen_routes import router as gen_router
 from .growth_center_routes import router as growth_center_router
 from .growth_routes import router as growth_router
@@ -234,6 +236,8 @@ def create_app(
     set_user_active_image_job_limit(app_settings.user_active_image_job_limit)
     set_credit_pilot_workspaces(app_settings.workspace_credit_pilot_ids)
     configure_video_models(app_settings.gen_enabled_video_models)
+    # 模型上线状态的运行时覆盖文件（model_status.json）和话术库同一个数据目录
+    configure_model_status(ecom_library_dir(app_settings))
     auth_backend = external_auth_backend
     if app_settings.auth_mode == "external":
         auth_backend = auth_backend or SuperTokensAuthAdapter(app_settings)

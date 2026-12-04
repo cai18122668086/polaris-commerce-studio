@@ -546,6 +546,10 @@ class EcomVideoModelOption(StrictVideoModel):
     credits: EcomVideoModelCredits | None = None
     # 通常多久出片（秒，登记表的实测上沿）；为空时前端按 4 分钟兜底判断线路繁忙
     typical_seconds: int | None = None
+    # 上线状态（登记表 + 运行时覆盖文件）：coming_soon = 列出来但灰掉写「即将上线」，
+    # 不能选、提交被拒
+    availability: Literal["available", "coming_soon"] = "available"
+    availability_note: str = ""
 
 
 class EcomVideoScenario(StrictVideoModel):
@@ -669,6 +673,8 @@ def _video_model_option(model: provider.VideoModel) -> dict[str, Any]:
             credits=entry["credits"],
             typical_seconds=entry["typical_seconds"],
             local_refs=free_plan.refs_from_files(spec),
+            availability=entry["availability"],
+            availability_note=entry["availability_note"],
         )
     return option
 

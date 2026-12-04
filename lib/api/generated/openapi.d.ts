@@ -9164,6 +9164,17 @@ export interface components {
              * @default []
              */
             aspects: string[];
+            /**
+             * Availability
+             * @default available
+             * @enum {string}
+             */
+            availability: "available" | "coming_soon";
+            /**
+             * Availability Note
+             * @default
+             */
+            availability_note: string;
             caps?: components["schemas"]["EcomVideoModelCaps"] | null;
             credits?: components["schemas"]["EcomVideoModelCredits"] | null;
             /** Id */

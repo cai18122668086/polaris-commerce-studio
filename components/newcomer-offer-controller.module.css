@@ -510,3 +510,29 @@
 :global(.theme-plaster) .stageHint a{color:#b23a0e}
 :global(.theme-plaster) .stageHint a:focus-visible{outline:3px solid #cb6e10}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .dialog{border:1px solid #f2d0af;background:#f2f3f4;color:#981014;box-shadow:0 28px 90px rgb(15 25 40 / 0.314)}
+:global(.theme-aurora) .dialog::backdrop{background:rgb(23 25 27 / 0.502)}
+:global(.theme-aurora) .top{background:linear-gradient(115deg,#e32d27,#ba1018);color:#ffffff;border-bottom:3px solid #ffdc91}
+:global(.theme-aurora) .top:before,:global(.theme-aurora) .top:after{border-top:3px solid #ffe2a0;box-shadow:0 -5px 0 rgb(255 255 255 / 0.31),0 -10px 0 rgb(255 255 255 / 0.173)}
+:global(.theme-aurora) .badge{color:#ffe7bc}
+:global(.theme-aurora) .close{color:#ffffff}
+:global(.theme-aurora) .creditValue{border-left:1px solid #e3c8ad}
+:global(.theme-aurora) .countdown{border:1px solid #f5c361;background:#ffe9b8}
+:global(.theme-aurora) .countdown b{background:#b9161d;color:#ffffff;border-radius:14px}
+:global(.theme-aurora) .buy{border:1px solid #ffe0a0;background:linear-gradient(115deg,#ffeab2,#ffd27f);color:#74170f}
+:global(.theme-aurora) .buy:hover{background:#ffe3a0}
+:global(.theme-aurora) .bottom{color:#914231}
+:global(.theme-aurora) .bottom details{color:#9d7861}
+:global(.theme-aurora) .dialog button:focus-visible,:global(.theme-aurora) .buy:focus-visible,:global(.theme-aurora) .bottom summary:focus-visible{outline:3px solid #db9427}
+:global(.theme-aurora) .floating{border:1px solid #f6bb65;background:linear-gradient(135deg,#e72c25,#ae0c16);color:#ffffff;box-shadow:0 7px 20px rgb(15 25 40 / 0.2)}
+:global(.theme-aurora) .floating:before,:global(.theme-aurora) .floating:after{border:2px solid #ffd88c}
+:global(.theme-aurora) .floatingPrice{color:#ffe2a0}
+:global(.theme-aurora) .floating time{background:#ffe1a0;color:#8e1b10}
+:global(.theme-aurora) .floatingClose{border:1px solid #f0d3b5;background:#f3f4f5;color:#b31a1b;box-shadow:0 2px 6px rgb(15 25 40 / 0.102)}
+:global(.theme-aurora) .floating:focus-visible,:global(.theme-aurora) .floatingClose:focus-visible{outline:3px solid #d88620}
+:global(.theme-aurora) .stageHint{border:1px solid #dcdee1;background:#f2f3f4;color:#885b44;border-radius:999px}
+:global(.theme-aurora) .stageHint a{color:#b52121}
+:global(.theme-aurora) .stageHint a:focus-visible{outline:3px solid #d88620}
+/* aurora:end */

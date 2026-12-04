@@ -7,3 +7,7 @@
 /* plaster:start — 由 scripts/plaster-gen.py 生成，请勿手改 */
 :global(.theme-plaster) .panel{background:#ffffff;border-radius:16px}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .panel{background:#ffffff;border-radius:20px}
+/* aurora:end */

@@ -70,3 +70,35 @@
 :global(.theme-plaster) .purchaseRow button{background:#1a1a19;color:#ffffff;border-radius:999px}
 :global(.theme-plaster) .purchase a{color:#1a1a19}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .panel{background:#ffffff;border:1px solid #e8e9eb;color:#4c5159;border-radius:20px}
+:global(.theme-aurora) .heading p{color:#969ba5}
+:global(.theme-aurora) .heading h2{color:#14161c}
+:global(.theme-aurora) .heading button{border:1px solid #e8e9eb;background:#f0f1f3;color:#14161c;border-radius:999px}
+:global(.theme-aurora) .summary{background:#edeef0;border:1px solid #e0e2e5;border-radius:20px}
+:global(.theme-aurora) .summary span{color:#7b818e}
+:global(.theme-aurora) .summary strong{color:#14161c}
+:global(.theme-aurora) .summary>div:first-child strong{color:#14161c}
+:global(.theme-aurora) .help{color:#828894}
+:global(.theme-aurora) .table th{color:#878d99;background:#f3f3f4}
+:global(.theme-aurora) .table td,:global(.theme-aurora) .table th{border-bottom:1px solid #ebecee}
+:global(.theme-aurora) .table td a{color:#636874}
+:global(.theme-aurora) .table td small{color:#999ea8}
+:global(.theme-aurora) .empty{color:#969ba5}
+:global(.theme-aurora) .notice{background:#eeeff1;border:1px solid #e7e9eb;color:#898f9a;border-radius:20px}
+:global(.theme-aurora) .notice a{color:#14161c}
+:global(.theme-aurora) .notice small{color:#989da7}
+:global(.theme-aurora) .notice>svg{color:#14161c}
+:global(.theme-aurora) .costHint{color:#636874}
+:global(.theme-aurora) .costHint a{color:#a06672}
+:global(.theme-aurora) .accountHeader{background:#ffffff;border-bottom:1px solid #e8e9eb}
+:global(.theme-aurora) .accountHeader>a{color:#14161c}
+:global(.theme-aurora) .accountHeader>a:last-child{background:#eeeff1;border-radius:20px}
+:global(.theme-aurora) .purchase{background:#f2f3f4;border:1px solid #e8e9eb;border-radius:20px}
+:global(.theme-aurora) .purchaseRow strong{color:#14161c}
+:global(.theme-aurora) .purchase small{color:#8e949f}
+:global(.theme-aurora) .purchaseRow b{color:#14161c}
+:global(.theme-aurora) .purchaseRow button{background:#14161c;color:#ffffff;border-radius:999px}
+:global(.theme-aurora) .purchase a{color:#14161c}
+/* aurora:end */

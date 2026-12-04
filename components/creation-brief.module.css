@@ -79,3 +79,14 @@
 :global(html.theme-plaster) .hint { color: #73726e; }
 :global(html.theme-plaster) .go { background: #1a1a19; color: #ffffff; box-shadow: 0 1px 2px rgb(30 28 24 / 12%), 0 10px 22px -12px rgb(30 28 24 / 45%); }
 :global(html.theme-plaster) .go:hover { background: #000000; }
+
+/* ---------- 墨夜极光（html.theme-aurora，2026-12-04）：白色输入卡 + 墨黑胶囊按钮，规范见 design/DESIGN.md ---------- */
+:global(html.theme-aurora) .composer { border-radius: 24px; background: #ffffff; border-color: transparent; box-shadow: 0 2px 6px rgb(15 25 40 / 4%), 0 16px 40px -20px rgb(15 25 40 / 18%); -webkit-backdrop-filter: none; backdrop-filter: none; }
+:global(html.theme-aurora) .composer::before { display: none; }
+:global(html.theme-aurora) .label { color: #666b77; }
+:global(html.theme-aurora) .composer .field { color: #14161c; caret-color: #14161c; }
+:global(html.theme-aurora) .field::placeholder { color: #8a8f99; }
+:global(html.theme-aurora) .foot { border-top-color: transparent; }
+:global(html.theme-aurora) .hint { color: #666b77; }
+:global(html.theme-aurora) .go { height: 44px; padding: 0 22px; background: #14161c; color: #ffffff; font-size: 16px; font-weight: 700; box-shadow: none; }
+:global(html.theme-aurora) .go:hover { transform: none; background: #2b2f38; }

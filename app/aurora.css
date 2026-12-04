@@ -1,0 +1,318 @@
+/* 全站「墨夜极光」手调层（2026-12-04，规范见 design/DESIGN.md）。
+   颜色的自动映射在 aurora.generated.css（scripts/aurora-gen.py 生成），本文件在其后加载，只放映射推不出来的部分。
+   前半部分沿用石膏主题手调层的结构（按钮、输入框、弹窗、几处手写组件），换成墨夜极光的取值；后半部分是新外壳和登录页。
+   界面只用黑白灰；极光色（冰蓝、淡紫）只在 Logo、首页功能卡、生成进度上出现。 */
+
+html.theme-aurora {
+  --ps-bg: #f4f5f7;
+  --ps-panel: #ffffff;
+  --ps-sunk: #f4f5f7;
+  --ps-sel: #eceef2;
+  --ps-hair: rgb(15 25 40 / 7%);
+  --ps-hair-2: rgb(15 25 40 / 12%);
+  --ps-text: #14161c;
+  --ps-muted: #555a66;
+  --ps-dim: #666b77;
+  --ps-ember: #2f5c8f;
+  --ps-ember-text: #c2321f;
+  --ps-pill: #14161c;
+  --ps-lift: 0 2px 6px rgb(15 25 40 / 4%), 0 16px 40px -20px rgb(15 25 40 / 18%);
+  --ps-float: 0 6px 20px rgb(0 0 0 / 15%);
+  --ps-ease: cubic-bezier(.22, .8, .2, 1);
+  --ps-sans: "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", -apple-system, system-ui, sans-serif;
+  --ps-serif: "Accent Serif", "Songti SC", "STSong", "Noto Serif SC", serif;
+  background: var(--ps-bg);
+  color: var(--ps-text);
+  color-scheme: light;
+  scrollbar-color: rgb(15 25 40 / 22%) transparent;
+}
+html.theme-aurora:where(:not([data-video-studio])) body {
+  font-family: var(--ps-sans);
+  background: var(--ps-bg);
+  color: var(--ps-text);
+  -webkit-font-smoothing: antialiased;
+}
+html.theme-aurora ::selection { background: rgb(20 22 28 / 10%); color: var(--ps-text); }
+html.theme-aurora:where(:not([data-video-studio])) :focus-visible { outline: 2px solid rgb(20 22 28 / 100%); outline-offset: 2px; }
+
+/* 标题：细字重、略收字距；强调词 .es-accent = 宋体 + 熔光下划线 */
+html.theme-aurora:where(:not([data-video-studio])) h1 { font-weight: 700; letter-spacing: -.01em; }
+html.theme-aurora:where(:not([data-video-studio])) h2 { font-weight: 700; }
+html.theme-aurora:where(:not([data-video-studio])) h3 { font-weight: 600; }
+html.theme-aurora .es-accent { font-weight: 700; }
+html.theme-aurora:where(:not([data-video-studio])) :is(time, [class*="count" i], [class*="credit" i], [class*="stat" i] strong) { font-variant-numeric: tabular-nums; }
+html.theme-aurora:where(:not([data-video-studio])) :is(b, strong, th) { font-weight: 600; }
+html.theme-aurora:where(:not([data-video-studio])) svg.lucide { stroke-width: 2; }
+
+/* 页面结构容器不画底色，露出石膏底；面板和卡片才是白色 */
+html.theme-aurora:where(:not([data-video-studio])) :is(.app-shell, .app-shell__body, .main-content, .main-content--wide, .tool-market-page, .focus-home,
+  .commerce-showcase, .commerce-gallery, .commerce-reviews, .home-showcase-footer, .auth-page, .content-page,
+  .workspace-page, .workspace-main, [class^="_page_"], [class*=" _page_"]) {
+  background-color: transparent;
+  background-image: none;
+}
+
+/* ---------- 顶栏：半透明石膏色 + 模糊 + 发丝线 ---------- */
+html.theme-aurora:where(:not([data-video-studio])) .top-nav {
+  color: var(--ps-text);
+  background: rgb(244 245 247 / 88%);
+  border-bottom: 1px solid var(--ps-hair);
+  box-shadow: none;
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  backdrop-filter: blur(20px) saturate(1.2);
+}
+html.theme-aurora .app-shell--home .top-nav[data-transparent="true"] { background: transparent; border-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.theme-aurora:where(:not([data-video-studio])) .brand-lockup .brand-copy strong { color: var(--ps-text); }
+html.theme-aurora:where(:not([data-video-studio])) .brand-lockup .brand-copy small { color: var(--ps-dim); }
+html.theme-aurora:where(:not([data-video-studio])) .brand-mark { background: transparent; border: 0; box-shadow: none; }
+html.theme-aurora:where(:not([data-video-studio])) .brand-mark::before, html.theme-aurora:where(:not([data-video-studio])) .brand-mark :is(i, b) { display: none; }
+html.theme-aurora:where(:not([data-video-studio])) :is(.top-nav__brand, .brand-lockup) { white-space: nowrap; }
+html.theme-aurora:where(:not([data-video-studio])) .top-nav :is(.main-nav > a, .nav-menu__trigger) { color: var(--ps-muted); background: transparent; }
+html.theme-aurora:where(:not([data-video-studio])) .top-nav :is(.main-nav > a, .nav-menu__trigger):is(:hover, .active) { color: var(--ps-text); background: transparent; }
+html.theme-aurora:where(:not([data-video-studio])) .top-nav :is(.main-nav > a, .nav-menu__trigger)::after { background: var(--ps-ember); height: 1.5px; }
+html.theme-aurora:where(:not([data-video-studio])) .top-nav :is(.usage-pill, .icon-button, .user-menu, .mobile-tool-entry, .announcement-center__trigger) { color: var(--ps-muted); background: transparent; border-color: transparent; box-shadow: none; }
+html.theme-aurora:where(:not([data-video-studio])) .top-nav :is(.usage-pill, .icon-button, .user-menu, .mobile-tool-entry, .announcement-center__trigger):hover { color: var(--ps-text); background: rgb(255 255 255 / 70%); border-color: var(--ps-hair); }
+html.theme-aurora:where(:not([data-video-studio])) .top-nav :is(.announcement-center__trigger, .usage-pill) svg { color: currentColor; }
+html.theme-aurora:where(:not([data-video-studio])) .top-nav .task-trigger { color: var(--ps-text); background: var(--ps-panel); border: 1px solid var(--ps-hair-2); border-radius: 999px; box-shadow: none; }
+html.theme-aurora:where(:not([data-video-studio])) .top-nav .task-trigger:hover { color: #fff; background: var(--ps-pill); border-color: var(--ps-pill); }
+html.theme-aurora:where(:not([data-video-studio])) .top-nav .task-trigger i { color: #fff; background: var(--ps-ember); }
+html.theme-aurora:where(:not([data-video-studio])) .top-nav .avatar { color: var(--ps-text); background: var(--ps-sel); }
+html.theme-aurora:where(:not([data-video-studio])) .top-nav :is(.nav-tool-link:hover, .nav-tool-link.is-active) { background: var(--ps-sunk); }
+html.theme-aurora:where(:not([data-video-studio])) .top-nav :is(.nav-tool-link__hot, .main-nav__flame) { color: var(--ps-ember); }
+html.theme-aurora:where(:not([data-video-studio])) .nav-mega {
+  color: var(--ps-text);
+  background-color: rgb(255 255 255 / 94%);
+  border: 1px solid var(--ps-hair);
+  border-radius: 22px;
+  box-shadow: var(--ps-float);
+  -webkit-backdrop-filter: blur(24px) saturate(1.2);
+  backdrop-filter: blur(24px) saturate(1.2);
+}
+
+/* ---------- 按钮：主按钮 = 墨色胶囊，次按钮 = 白底细边胶囊 ---------- */
+html.theme-aurora:where(:not([data-video-studio])) :is(.primary-button, .auth-button--primary, .commerce-button) {
+  border-radius: 999px;
+  border-color: transparent;
+  background: var(--ps-pill);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: none;
+  transition: transform .2s var(--ps-ease), box-shadow .3s var(--ps-ease), background .2s;
+}
+html.theme-aurora:where(:not([data-video-studio])) :is(.primary-button, .auth-button--primary, .commerce-button):hover:not(:disabled) { background: #2b2f38; color: #fff; }
+html.theme-aurora:where(:not([data-video-studio])) :is(.primary-button, .auth-button--primary, .commerce-button):active:not(:disabled) { transform: translateY(0) scale(.98); }
+html.theme-aurora:where(:not([data-video-studio])) :is(.primary-button, .auth-button--primary, .commerce-button):disabled { background: var(--ps-sel); color: var(--ps-dim); box-shadow: none; }
+html.theme-aurora:where(:not([data-video-studio])) :is(.primary-button, .auth-button--primary, .commerce-button) svg { color: currentColor; }
+html.theme-aurora:where(:not([data-video-studio])) :is(.secondary-button, .auth-button--secondary, .icon-button) {
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: var(--ps-sel);
+  color: var(--ps-text);
+  font-weight: 600;
+  transition: border-color .2s, background .2s;
+}
+html.theme-aurora:where(:not([data-video-studio])) :is(.secondary-button, .auth-button--secondary, .icon-button):hover:not(:disabled) { border-color: transparent; background: #e2e5ea; }
+html.theme-aurora:where(:not([data-video-studio])) .text-button { padding: 0; border: 0; background: none; color: var(--ps-text); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+/* ---------- 输入框：白底、细边，聚焦时熔光描边 ---------- */
+html.theme-aurora:where(:not([data-video-studio])) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]), textarea:not([data-bare]), select) {
+  border-radius: 14px;
+  border: 1px solid var(--ps-hair-2);
+  background-color: var(--ps-panel);
+  color: var(--ps-text);
+  caret-color: var(--ps-ember);
+  transition: border-color .2s, box-shadow .2s;
+}
+html.theme-aurora:where(:not([data-video-studio])) :is(input, textarea:not([data-bare]), select)::placeholder { color: #8a8f99; }
+html.theme-aurora:where(:not([data-video-studio])) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]), textarea:not([data-bare]), select):hover { border-color: rgb(15 25 40 / 26%); }
+html.theme-aurora:where(:not([data-video-studio])) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]), textarea:not([data-bare]), select):focus {
+  outline: none;
+  border-color: rgb(20 22 28 / 100%);
+  box-shadow: 0 0 0 3px rgb(20 22 28 / 10%);
+}
+html.theme-aurora:where(:not([data-video-studio])) :is(.search-field, .textarea-wrap, .tool-search) :is(input, textarea) { border: 0; background: transparent; box-shadow: none; }
+html.theme-aurora:where(:not([data-video-studio])) :is(.search-field, .textarea-wrap, .tool-search) { border-radius: 999px; border: 1px solid var(--ps-hair-2); background: var(--ps-panel); }
+html.theme-aurora:where(:not([data-video-studio])) .textarea-wrap { border-radius: 16px; }
+html.theme-aurora:where(:not([data-video-studio])) :is(.search-field, .textarea-wrap, .tool-search):focus-within { border-color: rgb(20 22 28 / 100%); box-shadow: 0 0 0 3px rgb(20 22 28 / 10%); }
+html.theme-aurora:where(:not([data-video-studio])) :is(input[type="checkbox"], input[type="radio"], input[type="range"], progress) { accent-color: var(--ps-ember); }
+
+/* ---------- 弹窗、菜单、浮层：白色实底 + 柔和投影 ---------- */
+html.theme-aurora:where(:not([data-video-studio])) :is([role="dialog"]:not([data-es-plain]), dialog, .help-modal) {
+  border: 1px solid var(--ps-hair);
+  border-radius: 24px;
+  background-color: var(--ps-panel);
+  color: var(--ps-text);
+  box-shadow: var(--ps-float);
+}
+html.theme-aurora:where(:not([data-video-studio])) :is(.help-modal-backdrop, [class*="backdrop" i]:not([class*="backdrop-filter"])) {
+  background-color: rgb(15 25 40 / 28%);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+html.theme-aurora:where(:not([data-video-studio])) dialog::backdrop { background: rgb(15 25 40 / 28%); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+html.theme-aurora:where(:not([data-video-studio])) :is([role="menu"], [role="listbox"], [role="tooltip"], .home-search-results) {
+  border: 1px solid var(--ps-hair);
+  border-radius: 16px;
+  background-color: var(--ps-panel);
+  color: var(--ps-text);
+  box-shadow: var(--ps-float);
+}
+
+/* ---------- 小标题、空状态 ---------- */
+html.theme-aurora:where(:not([data-video-studio])) :is(.commerce-eyebrow, .legal-document__eyebrow) { font-size: 12px; font-weight: 400; letter-spacing: .08em; color: var(--ps-muted); }
+html.theme-aurora:where(:not([data-video-studio])) .commerce-eyebrow > span:empty { display: none; }
+html.theme-aurora:where(:not([data-video-studio])) :is(.empty-state, .announcement-center__empty) { color: var(--ps-muted); }
+html.theme-aurora:where(:not([data-video-studio])) .home-showcase-footer__filing { color: var(--ps-dim); }
+
+/* ---------- 账户页积分卡：白卡 + 一条熔光细线 ---------- */
+html.theme-aurora:where(:not([data-video-studio])) .balance-stat.balance-stat.balance-stat {
+  background: var(--ps-panel);
+  border: 1px solid var(--ps-hair);
+  
+  color: var(--ps-text);
+  box-shadow: var(--ps-lift);
+}
+html.theme-aurora:where(:not([data-video-studio])) .balance-stat.balance-stat.balance-stat :is(span, strong, small, p, b, em, a, button) { color: inherit; }
+html.theme-aurora:where(:not([data-video-studio])) .balance-stat.balance-stat.balance-stat.balance-stat :is(.stat-top, .stat-top > span, .stat-top button, span, small) { color: var(--ps-muted); }
+html.theme-aurora:where(:not([data-video-studio])) .balance-stat.balance-stat.balance-stat.balance-stat :is(strong, b) { color: var(--ps-text); }
+html.theme-aurora:where(:not([data-video-studio])) .balance-stat.balance-stat.balance-stat button { border-color: var(--ps-hair-2); background: var(--ps-panel); }
+
+/* ---------- 新人福利横幅与弹窗：节日红改成克制的白底 + 熔光细线 ---------- */
+html.theme-aurora:where(:not([data-video-studio])) [data-welcome-credits][data-welcome-credits] {
+  background: var(--ps-panel);
+  border-bottom: 1px solid var(--ps-hair);
+  
+}
+html.theme-aurora:where(:not([data-video-studio])) [data-welcome-credits][data-welcome-credits]::before,
+html.theme-aurora:where(:not([data-video-studio])) [data-welcome-credits][data-welcome-credits]::after { display: none; }
+html.theme-aurora:where(:not([data-video-studio])) [data-welcome-credits][data-welcome-credits] :is(section, h2) { color: var(--ps-text); }
+html.theme-aurora:where(:not([data-video-studio])) [data-welcome-credits][data-welcome-credits] h2 { font-weight: 700; letter-spacing: -.01em; }
+html.theme-aurora:where(:not([data-video-studio])) [data-welcome-credits][data-welcome-credits] h2 span { font-family: var(--ps-sans); color: var(--ps-ember-text); }
+html.theme-aurora:where(:not([data-video-studio])) [data-welcome-credits][data-welcome-credits] p { color: var(--ps-muted); border-left-color: var(--ps-hair-2); }
+html.theme-aurora:where(:not([data-video-studio])) [data-welcome-credits][data-welcome-credits] button { border: 0; border-radius: 999px; background: var(--ps-pill); color: #fff; font-weight: 600; box-shadow: none; }
+html.theme-aurora:where(:not([data-video-studio])) [data-welcome-dialog][data-welcome-dialog] { color: var(--ps-text); }
+html.theme-aurora:where(:not([data-video-studio])) [data-welcome-dialog][data-welcome-dialog] header { background: var(--ps-sunk); color: var(--ps-text); border-bottom: 1px solid var(--ps-hair);  }
+html.theme-aurora:where(:not([data-video-studio])) [data-welcome-dialog][data-welcome-dialog] header::before,
+html.theme-aurora:where(:not([data-video-studio])) [data-welcome-dialog][data-welcome-dialog] header::after { display: none; }
+html.theme-aurora:where(:not([data-video-studio])) [data-welcome-dialog][data-welcome-dialog] h2 { font-weight: 700; color: var(--ps-text); }
+html.theme-aurora:where(:not([data-video-studio])) [data-welcome-dialog][data-welcome-dialog] :is(p, footer, summary) { color: var(--ps-muted); }
+
+/* ---------- 原来按暗色手写、没有浅色源样式的组件（任务恢复提示、积分不足提示、未登录任务抽屉） ---------- */
+html.theme-aurora :is(.job-recovery, .job-review-notice) { display: grid; gap: 12px; min-width: 0; padding: 14px; border: 1px solid var(--ps-hair); border-radius: 14px; background: var(--ps-sunk); }
+html.theme-aurora .job-recovery__copy { display: grid; gap: 6px; min-width: 0; }
+html.theme-aurora :is(.job-recovery, .job-review-notice) strong { color: var(--ps-text); font-size: 14px; font-weight: 500; }
+html.theme-aurora :is(.job-recovery, .job-review-notice) p { margin: 0; color: var(--ps-muted); font-size: 12px; line-height: 1.7; }
+html.theme-aurora .job-review-notice .job-review-notice__credits { color: var(--ps-dim); }
+html.theme-aurora .job-recovery__action { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+html.theme-aurora .job-recovery__price { color: var(--ps-dim); font-size: 12px; }
+html.theme-aurora .job-recovery__price a { color: var(--ps-text); text-decoration: underline; text-underline-offset: 3px; }
+html.theme-aurora .job-recovery__error { color: var(--ps-ember-text) !important; }
+html.theme-aurora :is(.job-recovery, .job-review-notice) .primary-button { justify-self: start; display: inline-flex; align-items: center; gap: 6px; }
+html.theme-aurora .credit-shortfall { position: fixed; z-index: 120; left: 50%; bottom: 20px; display: flex; align-items: center; gap: 12px; width: min(560px, calc(100vw - 32px)); padding: 12px 12px 12px 16px; border: 1px solid var(--ps-hair); border-radius: 14px; background: var(--ps-panel); color: var(--ps-text); box-shadow: var(--ps-float); transform: translateX(-50%); }
+html.theme-aurora .credit-shortfall > svg { flex: 0 0 auto; color: var(--ps-ember); }
+html.theme-aurora .credit-shortfall p { display: grid; flex: 1; gap: 2px; min-width: 0; margin: 0; }
+html.theme-aurora .credit-shortfall strong { font-size: 13px; font-weight: 500; }
+html.theme-aurora .credit-shortfall span { color: var(--ps-dim); font-size: 12px; line-height: 1.6; }
+html.theme-aurora .credit-shortfall .primary-button { flex: 0 0 auto; white-space: nowrap; }
+html.theme-aurora .drawer-signed-out { display: grid; justify-items: start; gap: 12px; text-align: left; }
+html.theme-aurora .drawer-signed-out p { display: grid; gap: 4px; margin: 0; }
+html.theme-aurora .drawer-signed-out strong { color: var(--ps-text); font-size: 14px; }
+html.theme-aurora .drawer-signed-out span { color: var(--ps-dim); font-size: 12px; }
+@media (max-width: 620px) {
+  html.theme-aurora .credit-shortfall { flex-wrap: wrap; bottom: 12px; }
+  html.theme-aurora .credit-shortfall .primary-button { flex: 1 0 100%; justify-content: center; }
+  html.theme-aurora .credit-shortfall .icon-button { position: absolute; top: 8px; right: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.theme-aurora :is(.primary-button, .auth-button--primary, .commerce-button) { transition: none; }
+}
+
+/* 带图标的搜索框：外层画边框，里面的输入框不再叠一层（选择器要比通用输入框规则更具体） */
+html.theme-aurora:where(:not([data-video-studio])) :is(.search-field, .textarea-wrap, .tool-search) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]), textarea:not([data-bare])),
+html.theme-aurora:where(:not([data-video-studio])) :is(.search-field, .textarea-wrap, .tool-search) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]), textarea:not([data-bare])):is(:hover, :focus) {
+  border: 0; border-radius: 0; background: transparent; box-shadow: none;
+}
+
+/* 概览数字条：原来是一条带竖线分隔的长条，这里拆成浮在石膏底上的独立白卡 */
+html.theme-aurora:where(:not([data-video-studio])) :is(.overview-strip, .asset-overview, .job-stats) {
+  gap: 12px; overflow: visible; border: 0; background: transparent; box-shadow: none;
+}
+html.theme-aurora:where(:not([data-video-studio])) :is(.overview-strip, .asset-overview, .job-stats) > div {
+  border: 0; border-radius: 20px; background: var(--ps-panel); box-shadow: none;
+}
+html.theme-aurora:where(:not([data-video-studio])) :is(.overview-strip, .asset-overview, .job-stats) > div:hover { background: var(--ps-panel); }
+
+/* 首页工具区：工具卡改成白卡；搜索框外层已有边框，里面的输入框去掉边框 */
+html.theme-aurora:where(:not([data-video-studio])) .focus-home .home-ai-toolbox__item { border: 0; background: var(--ps-panel); box-shadow: 0 1px 2px rgb(15 25 40 / 5%), 0 6px 16px -10px rgb(15 25 40 / 14%); }
+html.theme-aurora:where(:not([data-video-studio])) .focus-home .home-ai-toolbox__item:hover { background: var(--ps-panel); box-shadow: var(--ps-lift); }
+html.theme-aurora:where(:not([data-video-studio])) .home-command :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"])),
+html.theme-aurora:where(:not([data-video-studio])) .home-command :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"])):is(:hover, :focus) { border: 0; background: transparent; box-shadow: none; }
+
+/* ======================================================================
+   墨夜极光外壳（2026-12-04）：左侧 88px 图标栏 + 68px 顶栏，手机换底部标签栏。
+   图标栏组件在 components/aurora/aurora-rail.tsx。
+   ====================================================================== */
+html.theme-aurora { --nav-height: 68px; }
+html.theme-aurora:where(:not([data-video-studio])) .app-shell { padding-left: 88px; }
+html.theme-aurora:where(:not([data-video-studio])) .top-nav,
+html.theme-aurora .app-shell--home .top-nav[data-transparent="true"] {
+  height: 68px;
+  background: rgb(244 245 247 / 92%);
+  border-bottom: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+html.theme-aurora:where(:not([data-video-studio])) .top-nav__inner { gap: 12px; padding: 0 40px; }
+html.theme-aurora:where(:not([data-video-studio])) .top-nav :is(.main-nav, .mobile-tool-entry, .mobile-menu) { display: none; }
+html.theme-aurora:where(:not([data-video-studio])) .top-nav__brand { flex: 0 0 auto; }
+html.theme-aurora:where(:not([data-video-studio])) .top-nav .brand-mark { display: none; }
+html.theme-aurora:where(:not([data-video-studio])) .top-nav .brand-lockup .brand-copy strong { color: var(--ps-text); font-size: 20px; font-weight: 700; letter-spacing: .02em; }
+html.theme-aurora:where(:not([data-video-studio])) .top-nav .brand-lockup .brand-copy small { display: none; }
+html.theme-aurora:where(:not([data-video-studio])) .top-nav__actions { gap: 12px; margin-left: auto; }
+html.theme-aurora:where(:not([data-video-studio])) .top-nav .task-trigger { height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--ps-panel); color: var(--ps-text); font-weight: 600; }
+html.theme-aurora:where(:not([data-video-studio])) .top-nav .task-trigger:hover { background: var(--ps-sel); color: var(--ps-text); }
+html.theme-aurora:where(:not([data-video-studio])) .top-nav .task-trigger i { background: #c2321f; color: #fff; }
+html.theme-aurora:where(:not([data-video-studio])) .top-nav .user-menu { height: 38px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--ps-pill); color: #fff; font-weight: 600; }
+html.theme-aurora:where(:not([data-video-studio])) .top-nav .user-menu:hover { background: #2b2f38; color: #fff; border-color: transparent; }
+/* 旧首页为了透明顶栏把内容上移了一个顶栏高度，新外壳顶栏是实底，取消 */
+html.theme-aurora:where(:not([data-video-studio])) .app-shell--home .app-shell__body { margin-top: 0; }
+html.theme-aurora:where(:not([data-video-studio])) .main-content { padding-inline: 40px; }
+html.theme-aurora:where(:not([data-video-studio])) .main-content :is(.main-content) { padding-inline: 0; }
+html.theme-aurora:where(:not([data-video-studio])) .creation-workspace-bar { background: rgb(244 245 247 / 92%); border-bottom: 0; }
+html.theme-aurora:where(:not([data-video-studio])) .tool-market-page { padding: 0; }
+
+@media (max-width: 640px) {
+  html.theme-aurora:where(:not([data-video-studio])) .app-shell { padding-left: 0; padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  html.theme-aurora:where(:not([data-video-studio])) .top-nav__inner { padding: 0 16px; }
+  html.theme-aurora:where(:not([data-video-studio])) .top-nav .brand-mark { display: inline-grid; width: 32px; height: 32px; }
+  html.theme-aurora:where(:not([data-video-studio])) .top-nav .brand-lockup .brand-copy strong { font-size: 18px; }
+}
+/* 手机上「任务中心」文字必须可见（tests/production-server.test.mjs），窄屏让出字标的位置 */
+@media (max-width: 400px) {
+  html.theme-aurora:where(:not([data-video-studio])) .top-nav .brand-lockup .brand-copy { display: none; }
+  html.theme-aurora:where(:not([data-video-studio])) .main-content { padding-inline: 16px; }
+}
+
+/* ---------- 登录、注册：左边品牌画面（玻璃光带，不放商品），右边表单 ---------- */
+html.theme-aurora .auth-page { display: grid; place-items: stretch; min-height: 100vh; grid-template-columns: minmax(0, 1.1fr) minmax(420px, 1fr); gap: 0; padding: 16px; background: var(--ps-bg); }
+html.theme-aurora .auth-visual { position: relative; overflow: hidden; border-radius: 24px; background: #0e1015; }
+html.theme-aurora .auth-visual > img:not(.auth-visual__lockup) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+html.theme-aurora .auth-visual__lockup { position: absolute; top: 32px; left: 36px; height: 40px; width: auto; }
+html.theme-aurora .auth-visual__copy { position: absolute; right: 36px; bottom: 36px; left: 36px; color: #fff; }
+html.theme-aurora .auth-visual__copy strong { display: block; font-size: 36px; font-weight: 700; line-height: 1.25; }
+html.theme-aurora .auth-visual__copy span { display: block; margin-top: 8px; color: #d1d6e0; font-size: 16px; }
+html.theme-aurora .auth-page > .auth-card { align-self: center; justify-self: center; width: min(440px, 100%); margin: 24px; padding: 32px; border: 0; border-radius: 24px; background: var(--ps-panel); box-shadow: none; }
+html.theme-aurora .auth-card .brand-copy small, html.theme-aurora .auth-card__eyebrow { display: none; }
+html.theme-aurora .auth-card .brand-mark { background: none; border: 0; box-shadow: none; }
+html.theme-aurora .auth-card__heading h1 { font-size: 28px; font-weight: 700; }
+@media (max-width: 860px) {
+  html.theme-aurora .auth-page { grid-template-columns: 1fr; padding: 0; }
+  html.theme-aurora .auth-visual { display: none; }
+  html.theme-aurora .auth-page > .auth-card { margin: 16px auto; padding: 24px 20px; }
+}
+
+/* 个人中心自带顶栏：只留字标，不要英文小字 */
+html.theme-aurora .topbar .brand small { display: none; }
+html.theme-aurora .topbar .brand span { font-weight: 700; }

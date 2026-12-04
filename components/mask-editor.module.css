@@ -66,3 +66,10 @@
 :global(.theme-plaster) .emptyState p{color:#6e6b64}
 :global(.theme-plaster) .viewport > .stack{background:#d7d6d2;box-shadow:0 9px 32px rgb(30 27 22 / 0.22)}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .viewport > .emptyState{color:#808693}
+:global(.theme-aurora) .emptyState h3{color:#40444c}
+:global(.theme-aurora) .emptyState p{color:#696f7b}
+:global(.theme-aurora) .viewport > .stack{background:#dbdde1;box-shadow:0 9px 32px rgb(15 25 40 / 0.22)}
+/* aurora:end */

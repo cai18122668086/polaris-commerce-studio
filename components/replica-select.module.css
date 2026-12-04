@@ -76,3 +76,28 @@
 :global(.theme-plaster) .menu[data-layout="grid"] button.selected{background:#efeeed}
 :global(.theme-plaster) .trigger.trigger[data-size="compact"]{background:#ffffff;border-radius:11px}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .trigger{border:1px solid #eaebed;background:#f2f2f4;color:#383b41;border-radius:20px}
+:global(.theme-aurora) .trigger svg{color:#9297a2}
+:global(.theme-aurora) .trigger:hover{border-color:#ced1d6}
+:global(.theme-aurora) .trigger:focus-visible,:global(.theme-aurora) .open{border-color:#282a2f;box-shadow:0 0 0 1px #0f1928}
+:global(.theme-aurora) .menu{border:1px solid #edeeef;background:#ffffff;box-shadow:0 10px 32px rgb(15 25 40 / 0.086),0 2px 6px rgb(15 25 40 / 0.031);scrollbar-color:#dddfe2 transparent;border-radius:20px}
+:global(.theme-aurora) .menu button{color:#484c54;border-radius:999px}
+:global(.theme-aurora) .menu button:hover,:global(.theme-aurora) .menu button:focus-visible{background:#f0f1f2}
+:global(.theme-aurora) .menu .selected{background:#f0f0f2;color:#2b2e33}
+:global(.theme-aurora) .selected svg{color:var(--violet-600,#14161c)}
+:global(.theme-aurora) .trigger{border-color:#e7e9eb;background:#f3f4f5;color:#33363c;border-radius:20px}
+:global(.theme-aurora) .trigger:hover:not(:disabled){border-color:#c0c3c9;background:#f2f3f4}
+:global(.theme-aurora) .trigger:focus-visible,:global(.theme-aurora) .open{border-color:#14161c;box-shadow:0 0 0 3px #ffffff}
+:global(.theme-aurora) .menu{border-color:#e7e9eb;box-shadow:0 15px 40px rgb(15 25 40 / 0.125)}
+:global(.theme-aurora) .menu button:hover,:global(.theme-aurora) .menu button:focus-visible{background:#edeef0}
+:global(.theme-aurora) .menu .selected{color:#222428;background:#eff0f2}
+:global(.theme-aurora) .selected svg{color:#282a2f}
+:global(.theme-aurora) .search{border:1px solid #e9eaec;color:#8c929d;background:#f1f1f3;border-radius:14px}
+:global(.theme-aurora) .search input{color:#2f3237}
+:global(.theme-aurora) .empty{color:#878d99}
+:global(.theme-aurora) .menu[data-layout="grid"] button{background:#f2f3f4}
+:global(.theme-aurora) .menu[data-layout="grid"] button.selected{background:#eff0f2}
+:global(.theme-aurora) .trigger.trigger[data-size="compact"]{background:#ffffff;border-radius:14px}
+/* aurora:end */

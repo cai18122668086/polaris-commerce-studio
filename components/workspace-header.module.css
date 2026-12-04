@@ -11,3 +11,8 @@
 :global(.theme-plaster) .taskIdentity{color:var(--ink-500, #737168)}
 :global(.theme-plaster) .taskIdentity a{color:var(--studio-orange, #1a1a19)}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .taskIdentity{color:var(--ink-500, #6e7581)}
+:global(.theme-aurora) .taskIdentity a{color:var(--studio-orange, #14161c)}
+/* aurora:end */

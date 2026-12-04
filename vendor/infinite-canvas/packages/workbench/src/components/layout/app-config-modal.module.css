@@ -79,3 +79,11 @@
 .channelOption[data-active="true"] {
     background: var(--settings-hover);
 }
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .settings{--settings-hover:light-dark(rgb(22 23 26 / 0.06), rgb(243 243 244 / 0.08))}
+:global(.theme-aurora) .settingsWarning{background:light-dark(#f3f3f5, #212326);border-color:light-dark(#ffe58f, #594214)}
+:global(.theme-aurora) .channels{--channel-line:light-dark(#eeeff0, #2e3035);--channel-secondary:light-dark(rgb(0 0 0 / 0.65), rgb(255 255 255 / 0.65));--channel-tertiary:light-dark(rgb(0 0 0 / 0.45), rgb(255 255 255 / 0.45));--channel-segment:light-dark(#f0f1f2, #000000);--channel-warning:light-dark(#faad14, #d89614)}
+:global(.theme-aurora) .channelConfirmation :global([data-variant="destructive"]):hover{background:light-dark(#ff7875, #e86e6b)}
+:global(.theme-aurora) .channels :global(.channel-models) .channelDelete:enabled:hover{color:light-dark(#ff7875, #e86e6b);background:light-dark(#f0f1f2, #1b1c1f)}
+/* aurora:end */

@@ -33,3 +33,13 @@
 :global(.theme-plaster) .formGrid input,:global(.theme-plaster) .formGrid select,:global(.theme-plaster) .formGrid textarea{background:#ffffff;border-radius:12px}
 :global(.theme-plaster) .uploadCard{border:1px dashed #cccbc7;background:#f5f5f4;border-radius:16px}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .page{background:#f2f2f4}
+:global(.theme-aurora) .primary,:global(.theme-aurora) .publish{color:#ffffff;box-shadow:0 4px 12px rgb(15 25 40 / 0.169)}
+:global(.theme-aurora) .secondary{background:#ffffff}
+:global(.theme-aurora) .sidebar,:global(.theme-aurora) .editor{border:1px solid #eaebed;background:#ffffff;box-shadow:0 10px 30px rgb(15 25 40 / 0.035);border-radius:20px}
+:global(.theme-aurora) .dot_draft{background:#e6a632}
+:global(.theme-aurora) .formGrid input,:global(.theme-aurora) .formGrid select,:global(.theme-aurora) .formGrid textarea{background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .uploadCard{border:1px dashed #d0d2d7;background:#f4f4f5;border-radius:20px}
+/* aurora:end */

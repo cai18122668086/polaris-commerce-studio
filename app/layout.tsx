@@ -14,9 +14,12 @@ import "./ember-dark.generated.css";
 import "./ember-dark.css";
 import "./home-ember-dark.css";
 import "./ember-studio.css";
-// 全站主题：石膏灰白（2026-11-26）。暗色熔光的样式仍在，<html> 换回 theme-ember 即可切回。
+// 石膏灰白（2026-11-26）的样式仍在，<html> 换回 theme-plaster 即可切回。
 import "./plaster.generated.css";
 import "./plaster.css";
+// 全站主题：墨夜极光（2026-12-04，规范见 design/DESIGN.md）。
+import "./aurora.generated.css";
+import "./aurora.css";
 
 export async function generateMetadata(): Promise<Metadata> {
   const requestHeaders = await headers();
@@ -40,7 +43,7 @@ export async function generateMetadata(): Promise<Metadata> {
     description,
     icons: {
       icon: [
-        { url: withBasePath("/polaris-mark-ember.svg"), type: "image/svg+xml" },
+        { url: withBasePath("/aurora/mark.svg"), type: "image/svg+xml" },
         { url: withBasePath("/favicon.ico"), sizes: "any" },
       ],
       shortcut: withBasePath("/favicon.ico"),
@@ -68,7 +71,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="zh-CN" className="theme-plaster">
+    <html lang="zh-CN" className="theme-aurora">
       <body>
         <Providers>{children}</Providers>
       </body>

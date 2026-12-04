@@ -11,3 +11,7 @@
 /* plaster:start — 由 scripts/plaster-gen.py 生成，请勿手改 */
 :global(.theme-plaster) .content{background:#ffffff;box-shadow:0 6px 24px rgb(30 27 22 / 0.071);border-radius:12px;-webkit-backdrop-filter:blur(24px) saturate(1.3);backdrop-filter:blur(24px) saturate(1.3)}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .content{background:#ffffff;box-shadow:0 6px 24px rgb(15 25 40 / 0.071);border-radius:20px}
+/* aurora:end */

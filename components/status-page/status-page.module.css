@@ -24,3 +24,15 @@
 :global(.theme-plaster) .primary:hover{background:#ffffff;border-color:#ffffff}
 :global(.theme-plaster) .btn:focus-visible{outline:2px solid #ec5119}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .page{background:#0a0b0c;color:#ebecee}
+:global(.theme-aurora) .code{color:#6d7480}
+:global(.theme-aurora) .text{color:#868c98}
+:global(.theme-aurora) .ref{color:#575d67}
+:global(.theme-aurora) .btn{border:1px solid #27292e;color:#ebecee}
+:global(.theme-aurora) .btn:hover{border-color:#44484f}
+:global(.theme-aurora) .primary{background:#ebecee;border-color:#ebecee;color:#0a0b0c}
+:global(.theme-aurora) .primary:hover{background:#ffffff;border-color:#ffffff}
+:global(.theme-aurora) .btn:focus-visible{outline:2px solid #f07a2b}
+/* aurora:end */

@@ -60,3 +60,18 @@
 :global(.theme-plaster) .art[data-case-art=amazon-visual-suite],:global(.theme-plaster) .art[data-case-art=domestic-main-image]{background:#ffffff}
 :global(.theme-plaster) .art[data-case-art=amazon-visual-suite] .sequence,:global(.theme-plaster) .art[data-case-art=amazon-visual-suite] .sourceFrame,:global(.theme-plaster) .art[data-case-art=amazon-visual-suite] .revealFrame{background:#ffffff}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .art{background:#ebecee;color:#50555e}
+:global(.theme-aurora) .sequence,:global(.theme-aurora) .sourceFrame,:global(.theme-aurora) .referenceFrame,:global(.theme-aurora) .revealFrame{background:#ebecee}
+:global(.theme-aurora) .frameLabel,:global(.theme-aurora) .resultLabel,:global(.theme-aurora) .hoverHint{border:1px solid rgb(255 255 255 / 0.651);background:rgb(255 255 255 / 0.902);color:#545963}
+:global(.theme-aurora) .hoverHint{background:rgb(255 255 255 / 0.902);color:#6b717e}
+:global(.theme-aurora) .scanLine{background:rgb(255 255 255 / 0.6);box-shadow:0 0 12px #ffffff}
+:global(.theme-aurora) .inputOnly{background:linear-gradient(145deg,#eeeff1,#eaebed)}
+:global(.theme-aurora) .label{color:#6f7683}
+:global(.theme-aurora) .goal{color:#707683}
+:global(.theme-aurora) .landscape{background:#edeef0}
+:global(.theme-aurora) .portrait{background:#eeeff1}
+:global(.theme-aurora) .art[data-case-art=amazon-visual-suite],:global(.theme-aurora) .art[data-case-art=domestic-main-image]{background:#ffffff}
+:global(.theme-aurora) .art[data-case-art=amazon-visual-suite] .sequence,:global(.theme-aurora) .art[data-case-art=amazon-visual-suite] .sourceFrame,:global(.theme-aurora) .art[data-case-art=amazon-visual-suite] .revealFrame{background:#ffffff}
+/* aurora:end */

@@ -316,3 +316,107 @@
 :global(.theme-plaster) .sidebar .sidebarFooter{border-top:1px solid #e7e6e4;background:#ffffff}
 :global(.theme-plaster) .retrySuiteButton{color:#ffffff;border-radius:999px;font-weight:500}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .page{--accent:var(--violet-600,#14161c);--accent-soft:var(--violet-50,#f1f2f3);background:#f2f2f4;color:#25282c}
+:global(.theme-aurora) .stepItem{color:#a5a9b2}
+:global(.theme-aurora) .stepItem span{background:#ebecee}
+:global(.theme-aurora) .stepItem i{background:#dddfe2}
+:global(.theme-aurora) .stepCurrent{color:#24272b}
+:global(.theme-aurora) .stepCurrent span{color:#ffffff}
+:global(.theme-aurora) .sidebar,:global(.theme-aurora) .stage{background:#ffffff;border:1px solid #e8e9ec}
+:global(.theme-aurora) .fieldHeading small{color:#9499a4}
+:global(.theme-aurora) .page em{color:#d65a62}
+:global(.theme-aurora) .hint{color:#969ba6}
+:global(.theme-aurora) .uploadArea{border:1px dashed #dee0e3;background:#f3f4f5;border-radius:20px}
+:global(.theme-aurora) .uploadTarget,:global(.theme-aurora) .addUpload{color:#878d99}
+:global(.theme-aurora) .uploadTarget svg{background:#eeeff1;color:#9398a3;border-radius:20px}
+:global(.theme-aurora) .uploadTarget small{color:#a3a8b1}
+:global(.theme-aurora) .uploadThumb{background:#eeeef0;border-radius:14px}
+:global(.theme-aurora) .uploadThumb button{background:#ffffff;border:1px solid #e7e8eb}
+:global(.theme-aurora) .imagePlaceholder{color:#abafb7}
+:global(.theme-aurora) .modeTabs{background:#f0f1f2;border-radius:14px}
+:global(.theme-aurora) .modeTabs button{color:#8b919d;border-radius:999px}
+:global(.theme-aurora) .modeTabs .activeTab{background:#282a2f;color:#ffffff;box-shadow:0 2px 5px rgb(15 25 40 / 0.102)}
+:global(.theme-aurora) .guide{background:#f1f2f3;border-radius:20px}
+:global(.theme-aurora) .guide p{color:#8b919c}
+:global(.theme-aurora) .field small{color:#a0a5ae}
+:global(.theme-aurora) .field select,:global(.theme-aurora) .field input,:global(.theme-aurora) .field textarea,:global(.theme-aurora) .planCard textarea{border:1px solid #ebecee;background:#f2f3f4;color:#474b54;border-radius:14px}
+:global(.theme-aurora) .field input::placeholder,:global(.theme-aurora) .field textarea::placeholder,:global(.theme-aurora) .planCard textarea::placeholder{color:#b1b5bd}
+:global(.theme-aurora) .linkInput button{background:#2a2c31;color:#ffffff;border-radius:999px}
+:global(.theme-aurora) .startButton{color:#ffffff;box-shadow:0 3px 8px rgb(15 25 40 / 0.102);border-radius:999px}
+:global(.theme-aurora) .footerNote{color:#a6aab3}
+:global(.theme-aurora) .stageHeader>div>span{color:#a1a6af}
+:global(.theme-aurora) .stageHeader button,:global(.theme-aurora) .textButton,:global(.theme-aurora) .resultActions button,:global(.theme-aurora) .resultActions a{background:#f1f1f3;color:#676d79}
+:global(.theme-aurora) .stageHeader button svg{color:#747b89}
+:global(.theme-aurora) .emptyIcon{border:1px solid #eeeef0}
+:global(.theme-aurora) .emptyState h2{color:#6e7481}
+:global(.theme-aurora) .emptyState p{color:#a2a7b0}
+:global(.theme-aurora) .emptySteps{color:#9ea3ac}
+:global(.theme-aurora) .emptyState>button{border:1px solid #e7e8eb;border-radius:999px}
+:global(.theme-aurora) .error{background:#eff0f2;color:#bf4747;border:1px solid #e8e9eb;border-radius:14px}
+:global(.theme-aurora) .sourceHeading>span{color:#9096a1}
+:global(.theme-aurora) .sourceTabs{border-bottom:1px solid #edeeef}
+:global(.theme-aurora) .sourceTabs button{color:#979ca6}
+:global(.theme-aurora) .sourceTabs b{background:#eff0f1}
+:global(.theme-aurora) .sourceTile{background:#f0f1f2;border-radius:20px}
+:global(.theme-aurora) .sourceTile>button{border:1px solid #d9dbde;background:#ffffff;color:#9399a3}
+:global(.theme-aurora) .sourceSelected>button{color:#ffffff}
+:global(.theme-aurora) .orbit{border:1px solid #e7e8eb}
+:global(.theme-aurora) .analysisState p{color:#9da2ac}
+:global(.theme-aurora) .analysisState progress::-webkit-progress-bar{background:#eeeff1}
+:global(.theme-aurora) .analysisState small{color:#a4a9b2}
+:global(.theme-aurora) .planIntro p{color:#9ea3ac}
+:global(.theme-aurora) .planCard{border:1px solid #ebecee}
+:global(.theme-aurora) .planReference{background:#f2f2f4;border-radius:14px}
+:global(.theme-aurora) .planCard p{color:#888e9a}
+:global(.theme-aurora) .planCard details p{background:#f2f3f4;border-radius:14px}
+:global(.theme-aurora) .confirmBar{background:#f2f3f4;border:1px solid #ecedef;border-radius:20px}
+:global(.theme-aurora) .confirmBar small{color:#969ca6}
+:global(.theme-aurora) .resultCard{border:1px solid #eaebed}
+:global(.theme-aurora) .resultMedia{background:#f3f4f5}
+:global(.theme-aurora) .generating span{color:#767d8a}
+:global(.theme-aurora) .generating small{color:#a5aab3}
+:global(.theme-aurora) .resultMeta>span{color:#9da2ab}
+:global(.theme-aurora) .overlay,:global(.theme-aurora) .lightbox{background:rgb(22 24 26 / 0.502)}
+:global(.theme-aurora) .modal{background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .modal p,:global(.theme-aurora) .modal li{color:#8d939e}
+:global(.theme-aurora) .closeModal{background:#f1f1f3;color:#8f95a0}
+:global(.theme-aurora) .lightbox{background:rgb(16 17 19 / 0.859)}
+:global(.theme-aurora) .lightbox>button{color:#ffffff;background:rgb(255 255 255 / 0.082)}
+:global(.theme-aurora) .sidebarFooter{background:#ffffff}
+:global(.theme-aurora) .selectionActions{color:#959aa4}
+:global(.theme-aurora) .selectionActions button{background:#f0f1f2;color:#656b77;border-radius:999px}
+:global(.theme-aurora) .sourceTile>button.previewTile{background:rgb(255 255 255 / 0.929);color:#5c616c}
+:global(.theme-aurora) .resultActions .localEditButton{background:#222428;color:#ffffff;border-radius:999px}
+:global(.theme-aurora) .resultActions .localEditButton:hover{background:#edeef0;color:#222428}
+:global(.theme-aurora) .resultPreviewButton:focus-visible{outline:2px solid #222428}
+:global(.theme-aurora) .editedBadge{background:rgb(34 36 40 / 0.851);color:#ffffff;border-radius:999px}
+:global(.theme-aurora) .stageHeader .newReplicaButton{background:#ffffff;color:#454952;border:1px solid #dcdde1;border-radius:999px}
+:global(.theme-aurora) .stageHeader .newReplicaButton:focus-visible{outline:3px solid #14161c}
+:global(.theme-aurora) .executionProgress{border:1px solid #eeeff0;background:#f2f3f4;border-radius:20px}
+:global(.theme-aurora) .executionProgress progress{accent-color:#14161c}
+:global(.theme-aurora) .executionProgress span{color:#51565f}
+:global(.theme-aurora) .executionProgress small{color:#6a707d}
+:global(.theme-aurora) .auditReasons{color:#784a3b}
+:global(.theme-aurora) .outputGroup{border:1px solid #e8e9ec;background:#f3f3f4;border-radius:20px}
+:global(.theme-aurora) .page{--accent:#222428;--accent-soft:#edeef0;color:#27292e}
+:global(.theme-aurora) .sidebar,:global(.theme-aurora) .stage{border-color:#e9eaec;box-shadow:0 6px 25px rgb(15 25 40 / 0.016)}
+:global(.theme-aurora) .stepCurrent span{background:#edeef0;color:#1e2024;box-shadow:0 0 0 4px #ffffff}
+:global(.theme-aurora) .uploadArea{background:#f3f4f5;border-color:#d8dade}
+:global(.theme-aurora) .field select,:global(.theme-aurora) .field input,:global(.theme-aurora) .field textarea,:global(.theme-aurora) .planCard textarea{background:#f2f3f4;color:#41444c;border-color:#e9eaed}
+:global(.theme-aurora) .modeTabs .modeActive{background:#ffffff;color:#222428}
+:global(.theme-aurora) .startButton{background:#222428}
+:global(.theme-aurora) .stageHeader .newReplicaButton{background:#ffffff}
+:global(.theme-aurora) .startButton:hover:not(:disabled),:global(.theme-aurora) .stageHeader .newReplicaButton:hover:not(:disabled){color:#1e2024;background:#edeef0}
+:global(.theme-aurora) .emptyState h2{color:#26282c}
+:global(.theme-aurora) .emptyState p{color:#8c929d}
+:global(.theme-aurora) .emptyState>button{color:#303339;background:#eff0f2;border-color:#e9eaec}
+:global(.theme-aurora) .executionProgress,:global(.theme-aurora) .confirmBar{background:#f0f1f2;border-color:#e8e9eb}
+:global(.theme-aurora) .executionProgress span,:global(.theme-aurora) .executionProgress small{color:#6e7481}
+:global(.theme-aurora) .sourceSelected{border-color:#14161c}
+:global(.theme-aurora) .sourceSelected>button{color:#1e2024;background:#edeef0;border-color:#14161c}
+:global(.theme-aurora) .factsSection textarea{background:#ffffff}
+:global(.theme-aurora) .sidebar .sidebarFooter{border-top:1px solid #ebecee;background:#ffffff}
+:global(.theme-aurora) .retrySuiteButton{color:#ffffff;border-radius:999px}
+/* aurora:end */

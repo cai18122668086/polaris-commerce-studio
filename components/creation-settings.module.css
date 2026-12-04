@@ -92,3 +92,12 @@
 :global(.theme-plaster) .quantity{background:#ffffff;border-radius:11px}
 :global(.theme-plaster) .quantity>button:disabled{color:#bab8b2;background:#f3f3f2}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .choice{background:#ffffff;border-radius:14px}
+:global(.theme-aurora) .choice[data-selected]{border-color:#cdcfd4;background:#f2f2f4}
+:global(.theme-aurora) .check{color:#14161c}
+:global(.theme-aurora) .recommendation{background:#ffffff}
+:global(.theme-aurora) .quantity{background:#ffffff;border-radius:14px}
+:global(.theme-aurora) .quantity>button:disabled{color:#bbbec5;background:#f2f3f4}
+/* aurora:end */

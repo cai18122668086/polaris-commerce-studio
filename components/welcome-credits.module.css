@@ -573,3 +573,44 @@
 :global(.theme-plaster) .purchase{color:#f0efee;border:1px solid #cb6e10;background:linear-gradient(110deg,#b23a0e,#d54511 55%,#b23a0e);border-radius:22px}
 :global(.theme-plaster) .purchase button{background:#f4d7c3;color:#b23a0e;font-weight:500}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .preview{background:linear-gradient(110deg,#bf1119,#e52b25 55%,#bb131b);border-bottom:1px solid #f4b86e}
+:global(.theme-aurora) .preview:before,:global(.theme-aurora) .modalTop:before{border-top:3px solid #ffdf8a;box-shadow:0 -5px 0 rgb(255 255 255 / 0.314),0 -11px 0 rgb(255 255 255 / 0.149)}
+:global(.theme-aurora) .preview:after,:global(.theme-aurora) .modalTop:after{border-top:3px solid #ffdf8a;box-shadow:0 -5px 0 rgb(255 255 255 / 0.314),0 -11px 0 rgb(255 255 255 / 0.149)}
+:global(.theme-aurora) .offer{color:#ffffff}
+:global(.theme-aurora) .copy h2 span{color:#ffe6ab}
+:global(.theme-aurora) .headline{border-left:1px solid rgb(255 245 204 / 0.459);color:#eff0f1}
+:global(.theme-aurora) .action button,:global(.theme-aurora) .primary{border:1px solid #ffe6a6;background:linear-gradient(120deg,#ffe9af,#ffd07d);color:#74160e;box-shadow:0 5px 12px rgb(15 25 40 / 0.082)}
+:global(.theme-aurora) .action button:hover,:global(.theme-aurora) .primary:hover{background:#ffe8a7}
+:global(.theme-aurora) .action button:focus-visible,:global(.theme-aurora) .dialog button:focus-visible,:global(.theme-aurora) .terms summary:focus-visible{outline:3px solid #de9825}
+:global(.theme-aurora) .compact{border:1px solid #efd6bc;background:#f1f1f3;color:#a51b18;border-radius:20px}
+:global(.theme-aurora) .compact .copy h2 span{color:#b51b1c}
+:global(.theme-aurora) .compact .headline{color:#885b43}
+:global(.theme-aurora) .dialog{border:1px solid #f6d2b3;background:#f3f4f5;color:#51251a;box-shadow:0 24px 90px rgb(15 25 40 / 0.314)}
+:global(.theme-aurora) .dialog::backdrop{background:rgb(18 19 21 / 0.459)}
+:global(.theme-aurora) .modalTop{background:linear-gradient(115deg,#e4312c,#be1119);border-bottom:3px solid #ffdd94;color:#ffffff}
+:global(.theme-aurora) .modalTop p{color:#eff0f1}
+:global(.theme-aurora) .close{color:#ffffff}
+:global(.theme-aurora) .secondary{color:#42464e}
+:global(.theme-aurora) .terms{border-top:1px solid #dbdde0;color:#8f281d}
+:global(.theme-aurora) .terms details{color:#96705b}
+:global(.theme-aurora) .support{border:1px solid #d9dbdf;background:linear-gradient(115deg, #f0f1f2, #f3f4f5 70%);color:#2d3035;border-radius:20px}
+:global(.theme-aurora) .supportIcon{background:#f8e3cd;color:#a42722;border-radius:20px}
+:global(.theme-aurora) .supportHeader h2{color:#2d3035}
+:global(.theme-aurora) .supportHeader strong{color:#a42722}
+:global(.theme-aurora) .support .supportDescription{color:#515660}
+:global(.theme-aurora) .support .supportContact{background:#a42722;color:#ffffff}
+:global(.theme-aurora) .support .supportContact:hover{background:#881c18}
+:global(.theme-aurora) .support .supportApply{border-color:#dcbda7;background:#f4f5f6;color:#773128}
+:global(.theme-aurora) .support .supportApply:hover:not(:disabled){background:#ededef}
+:global(.theme-aurora) .support .supportStatus{color:#755014}
+:global(.theme-aurora) .support .supportStatus[data-state="claimed"]{color:#255b3e}
+:global(.theme-aurora) .support .supportStatus[data-state="resolved"]{color:#515660}
+:global(.theme-aurora) .support .supportError{color:#a42722}
+:global(.theme-aurora) .support .supportRecords{color:#783729}
+:global(.theme-aurora) .support :is(a, button):focus-visible{outline:2px solid #a42722}
+:global(.theme-aurora) .supportQr{border:1px solid #e0e1e4;background:#ffffff;color:#515660;border-radius:20px}
+:global(.theme-aurora) .purchase{color:#f1f1f3;border:1px solid #f4b86e;background:linear-gradient(110deg,#bf1119,#e52b25 55%,#bb131b);border-radius:20px}
+:global(.theme-aurora) .purchase button{background:#ffd789;color:#74160e}
+/* aurora:end */

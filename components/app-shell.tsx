@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { useWorkspace } from "@/features/workspaces/api/workspaces";
 import { useCreditAccount } from "@/features/billing/api/credits";
 import { TopNavigation } from "./top-navigation";
-import { ToolSidebar } from "./tool-sidebar";
+import { AuroraRail } from "./aurora/aurora-rail";
 import { TaskDrawer } from "./task-drawer";
 import { ProcessingConsentNotice } from "./auth/processing-consent";
 import { AnnouncementPrompt } from "./announcement-prompt";
@@ -25,7 +25,6 @@ export function AppShell({
   featureId?: string;
 }) {
   const [taskOpen, setTaskOpen] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const taskTriggerRef = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
   const { workspace } = useWorkspace();
@@ -40,16 +39,14 @@ export function AppShell({
       {pilotAccount ? <CreditAccountHeader /> : <TopNavigation
         compactAccountActions={Boolean(credits.data?.enforcement_enabled)}
         onOpenTasks={() => setTaskOpen(true)}
-        onOpenSidebar={() => setSidebarOpen(true)}
-        showMenu={showSidebar}
+        onOpenSidebar={() => undefined}
+        showMenu={false}
         taskOpen={taskOpen}
         taskTriggerRef={taskTriggerRef}
       />}
+      <AuroraRail />
       {creationId && <CreationWorkspaceBar key={creationId} featureId={creationId} />}
       <div className="app-shell__body">
-        {showSidebar && (
-          <ToolSidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-        )}
         <main
           className={[
             "main-content",

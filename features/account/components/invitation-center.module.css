@@ -81,3 +81,43 @@
 :global(.theme-plaster) .skeleton{background:#e8e7e6}
 :global(.theme-plaster) .root button:focus-visible{outline:3px solid #1a1a19}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .hero{border:1px solid #d9dade;background:radial-gradient(ellipse at 95% 10%,rgb(205 208 213 / 0.467),transparent 55%),linear-gradient(115deg,#ffffff,#eeeef0);border-radius:20px}
+:global(.theme-aurora) .eyebrow{color:#14161c}
+:global(.theme-aurora) .hero h2{color:#2e3137}
+:global(.theme-aurora) .hero p{color:#797f8c}
+:global(.theme-aurora) .root .code{border:1px dashed #babec5;background:rgb(255 255 255 / 0.612);color:#14161c;border-radius:14px}
+:global(.theme-aurora) .code>span{color:#868c98}
+:global(.theme-aurora) .root .share{border:1px solid #14161c;background:#14161c;color:#ffffff;border-radius:14px}
+:global(.theme-aurora) .rate{color:#14161c}
+:global(.theme-aurora) .rate p{color:#14161c}
+:global(.theme-aurora) .stats>div{border:1px solid #e8e9eb;background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .stats>div>span{color:#7e8491}
+:global(.theme-aurora) .stats strong{color:#3d4047}
+:global(.theme-aurora) .stats small{color:#878d98}
+:global(.theme-aurora) .friends h2{color:#383c42}
+:global(.theme-aurora) .filters{background:#ecedef;border-radius:14px}
+:global(.theme-aurora) .root .filters button{color:#7b828f;border-radius:999px}
+:global(.theme-aurora) .root .filters button[aria-pressed=true]{background:#ffffff;color:#14161c;box-shadow:0 1px 5px rgb(15 25 40 / 0.039)}
+:global(.theme-aurora) .tableHeading{background:#edeef0;color:#898f9a;border-radius:14px}
+:global(.theme-aurora) .rows li{border-bottom:1px solid #e9eaec}
+:global(.theme-aurora) .rows strong{color:#545963}
+:global(.theme-aurora) .rows time{color:#858b97}
+:global(.theme-aurora) .status{background:#edeeef;color:#8b909c}
+:global(.theme-aurora) .status[data-status=paid]{background:#eeeff0;color:#54825e}
+:global(.theme-aurora) .status[data-status=refunded]{background:#edeef0;color:#aa7973}
+:global(.theme-aurora) .rows li>b{color:#14161c}
+:global(.theme-aurora) .rows small{color:#9ca1ab}
+:global(.theme-aurora) .empty{border:1px dashed #d6d8dc;background:#f3f4f5;color:#a9adb5;border-radius:20px}
+:global(.theme-aurora) .empty strong{color:#14161c}
+:global(.theme-aurora) .empty p{color:#9a9fa9}
+:global(.theme-aurora) .pagination{color:#8e949f}
+:global(.theme-aurora) .root .pagination button{border:1px solid #d8dade;background:#ffffff;color:#14161c;border-radius:999px}
+:global(.theme-aurora) .rules{color:#8e939f}
+:global(.theme-aurora) .rules p{color:#14161c}
+:global(.theme-aurora) .fallback{color:#14161c}
+:global(.theme-aurora) .fallback input{border:1px solid #d3d5d9;background:#ffffff;color:#14161c;border-radius:14px}
+:global(.theme-aurora) .skeleton{background:#ecedef;border-radius:20px}
+:global(.theme-aurora) .root button:focus-visible{outline:3px solid #14161c}
+/* aurora:end */

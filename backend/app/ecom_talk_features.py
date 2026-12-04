@@ -82,9 +82,10 @@ class FeatureRules:
     ) = None
     # 核对没过最多重出几次（桌拍 1 次）
     frame_redos: int = 2
-    # 首帧按镜头顺序一张一张出，每张拿上一个已经出好的首帧对齐（桌拍：盒子打开、
-    # 袋子撕开这类变化要一路带下去）。False = 第 1 镜好了其余一起出，都拿第 1 镜对齐
-    frames_in_order: bool = False
+    # 这一镜的首帧拿哪一镜对齐、并等那一镜出好：(稿子, 第几镜) → 第几镜（第 1 镜
+    # 返回 None）。桌拍：前面最近一个状态变了的镜头。None = 第 1 镜好了其余一起出，
+    # 都拿第 1 镜对齐
+    frame_anchor: Callable[[dict[str, Any], int], int | None] | None = None
     # 合成前换声音：照片段里实际的人声重排配音和每镜的长度（稿子、各镜片段、
     # 配音通道的音色）→ ``ecom_talk_dub.Retimed``。None = 配音照配好的时间放
     dub: Callable[[Settings, Path, dict[str, Any], list[Path], str], Any] | None = None
@@ -285,7 +286,7 @@ DESK = FeatureRules(
         settings, script, index, products, frame
     ),
     frame_redos=desk.FRAME_REDOS,
-    frames_in_order=True,
+    frame_anchor=desk.frame_anchor,
     shot_note=desk.shot_note,
     look=desk.look,
     frame_refs=desk.frame_refs,

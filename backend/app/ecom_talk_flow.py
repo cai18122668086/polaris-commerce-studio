@@ -998,8 +998,8 @@ def _advance(
         touched: list[str] = []
         first = shots[0]
         # ---- 首帧：第 1 镜先出，好了再出其余（它们拿它对齐手和光线）。
-        # 按顺序出的功能（``frames_in_order``）：前一镜的首帧不在出了才轮到下一镜
-        in_order = features_table.of(project.settings or {}).frames_in_order
+        # 功能登记了 ``frame_anchor``（桌拍）：等它指定的那一镜出好才轮到这一镜
+        anchor_of = features_table.of(project.settings or {}).frame_anchor
         for at, shot in enumerate(shots):
             if shot.image_status != "running":
                 continue
@@ -1009,7 +1009,13 @@ def _advance(
                     shot.id == first.id
                     or (
                         first.image_status == "ready"
-                        and not (in_order and shots[at - 1].image_status == "running")
+                        and not (
+                            anchor_of is not None
+                            and shots[
+                                min(anchor_of(script, at) or 0, len(shots) - 1)
+                            ].image_status
+                            == "running"
+                        )
                     )
                 )
                 if ready_to_go and _claim_frame(session, shot.id, None, now):
@@ -1527,13 +1533,15 @@ def _run_frame(
         ordered = _ordered(session, project_id)
         first = ordered[0]
         anchor: EcomVideoShotRecord | None = None
-        if shot.id != first.id and rules.frames_in_order:
-            # 按顺序出的功能：拿前面最近一个已经出好的首帧（通常就是上一镜）
+        if shot.id != first.id and rules.frame_anchor is not None:
+            # 功能指定对齐哪一镜（桌拍：前面最近一个状态变了的镜头）；那一镜没出好
+            # （失败了）就往前找最近一个出好的
             at = next(i for i, other in enumerate(ordered) if other.id == shot.id)
+            wanted = min(rules.frame_anchor(script_of(project), at) or 0, at - 1)
             anchor = next(
                 (
                     other
-                    for other in reversed(ordered[:at])
+                    for other in reversed(ordered[: wanted + 1])
                     if other.image_status == "ready" and other.image_file
                 ),
                 first,

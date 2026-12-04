@@ -1206,18 +1206,89 @@ def _has_audio(settings: Settings, clip: Path) -> bool:
     return bool(result.stdout.strip())
 
 
+def _video_info(settings: Settings, clip: Path) -> tuple[str, float]:
+    """A clip's video frame rate (``"24/1"``) and video-stream length in seconds."""
+    result = _run(
+        [
+            settings.video_editing_ffprobe,
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=r_frame_rate,duration",
+            "-of",
+            "csv=p=0",
+            str(clip),
+        ],
+        60,
+    )
+    rate, _, length = result.stdout.strip().partition(",")
+    try:
+        seconds = float(length)
+    except ValueError:
+        seconds = probe_duration(settings, clip)
+    return rate.strip() or "30/1", seconds
+
+
+def _seamless_filters(
+    settings: Settings, clips: list[Path], width: int, height: int
+) -> list[str]:
+    """自由创作分段拼接：保持原帧率、每段画面和声音按画面长度对齐，拼接处不丢帧。
+
+    旧做法统一转 30fps：24fps 的段被插帧（画面一顿一顿），每个拼接处还会丢一帧，
+    声音比画面略长，越往后越错位——这就是用户看到的「跳帧」。
+    几段帧率一致时沿用原帧率（muse 是 24fps）；不一致才统一到 30fps。
+    """
+    infos = [_video_info(settings, clip) for clip in clips]
+    rates = {rate for rate, _ in infos}
+    fps = rates.pop() if len(rates) == 1 else "30"
+    filters: list[str] = []
+    for index, clip in enumerate(clips):
+        length = f"{infos[index][1]:.3f}"
+        filters.append(
+            f"[{index}:v]setpts=PTS-STARTPTS,"
+            f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+            f"crop={width}:{height},setsar=1,fps={fps},format=yuv420p,"
+            f"trim=duration={length},setpts=PTS-STARTPTS[v{index}]"
+        )
+        if _has_audio(settings, clip):
+            filters.append(
+                f"[{index}:a]asetpts=PTS-STARTPTS,aresample=44100,"
+                "aformat=sample_fmts=fltp:channel_layouts=stereo,"
+                f"apad,atrim=duration={length},asetpts=PTS-STARTPTS[a{index}]"
+            )
+        else:
+            filters.append(
+                "anullsrc=r=44100:cl=stereo,"
+                f"atrim=duration={length},aformat=sample_fmts=fltp[a{index}]"
+            )
+    return filters
+
+
 def _compose_args(
-    settings: Settings, clips: list[Path], width: int, height: int, target: Path
+    settings: Settings,
+    clips: list[Path],
+    width: int,
+    height: int,
+    target: Path,
+    *,
+    seamless: bool = False,
 ) -> list[str]:
     """Concatenate clips to one size and frame rate, keeping each clip's sound.
 
     A clip without an audio track gets silence of its own length, so models with
-    and without sound can be mixed in one film.
+    and without sound can be mixed in one film. ``seamless`` (free creation's
+    segments of one continuous video) keeps the clips' own frame rate and cuts
+    each clip's sound to its picture, so the joins don't drop or repeat frames.
     """
     args = [settings.video_editing_ffmpeg, "-hide_banner", "-y"]
-    filters: list[str] = []
-    for index, clip in enumerate(clips):
+    for clip in clips:
         args += ["-i", str(clip)]
+    filters: list[str] = (
+        _seamless_filters(settings, clips, width, height) if seamless else []
+    )
+    for index, clip in enumerate([] if seamless else clips):
         filters.append(
             f"[{index}:v]scale={width}:{height}:force_original_aspect_ratio=increase,"
             f"crop={width}:{height},setsar=1,fps=30,format=yuv420p[v{index}]"
@@ -1283,12 +1354,15 @@ def run_compose(
         name = f"final-{uuid4().hex[:8]}.mp4"
         clips = [directory / str(shot.video_file) for shot in shots]
         clip_count = len(shots)
+        seamless = project.mode == "single"  # 自由创作：一条视频拆的几段
     # 合成期间不占数据库连接
     error: str | None = None
     try:
         if not clip_count:
             raise EcomVideoError("ECOM_VIDEO_NO_CLIPS", "还没有生成好的镜头。")
-        args = _compose_args(settings, clips, width, height, directory / name)
+        args = _compose_args(
+            settings, clips, width, height, directory / name, seamless=seamless
+        )
         result = _run(args, 900)
         if result.returncode != 0 or not (directory / name).exists():
             logger.error("ecom video compose: %s", result.stderr[-800:])

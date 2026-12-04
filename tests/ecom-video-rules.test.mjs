@@ -251,11 +251,11 @@ test("多人物或要保持长相时建议能直接参考多张图的模型，�
 });
 
 test("提交前的一句：分几段、共几秒、约多少积分", () => {
-  const plan = { segments: Array.from({ length: 6 }, (_, index) => ({ index, start: 0, end: 0, seconds: 5, action: "" })), total_seconds: 28, wanted_seconds: 28,
-    max_clip: 10, source: "timeline", inputs: "frame", frames: 6, credits: 74, notes: [] };
+  const plan = { segments: [10, 10, 8].map((seconds, index) => ({ index, start: 0, end: 0, seconds, action: "" })), total_seconds: 28, wanted_seconds: 28,
+    max_clip: 10, source: "timeline", inputs: "frame", frames: 3, credits: 65, notes: [] };
   assert.equal(freePlanText(plan, muse, 2),
-    "按提示词里的时间线，将分 6 段生成，共 28 秒，约 74 积分（Muse一段最长 10 秒，出好后自动拼成一条）。2 张图一起先合成每段的首帧（保持每个人的长相），再出视频。");
-  assert.match(freePlanText({ ...plan, segments: plan.segments.slice(0, 1), source: "single", total_seconds: 8, inputs: "refs", frames: 0, credits: 80 }, refs, 2), /^一段，8 秒，约 80 积分。2 张图都作为参考图/);
+    "按提示词里的时间线，将分 3 段生成，共 28 秒，约 65 积分（Muse一段最长 10 秒，每段按上限出，出好后自动拼成一条）。2 张图一起先合成每段的首帧（保持每个人的长相），再出视频。");
+  assert.match(freePlanText({ ...plan, segments: plan.segments.slice(0, 1), source: "single", total_seconds: 8, inputs: "refs", frames: 0, credits: 80 }, refs, 2), /^整段生成，共 8 秒，约 80 积分。2 张图都作为参考图/);
   assert.equal(freePlanText({ ...plan, error: "太长了" }, muse, 0), "太长了");
 });
 

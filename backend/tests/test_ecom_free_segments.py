@@ -79,25 +79,37 @@ def test_text_without_a_usable_timeline_stays_one_description(text):
     assert beats == [] and lead == text.strip()
 
 
-def test_28_second_timeline_on_muse_becomes_six_segments_of_28_seconds():
+def test_28_second_timeline_on_muse_becomes_three_segments_of_28_seconds():
     plan = free_plan.plan(muse(), TIMELINE, total_seconds=0, clip_seconds=8)
     assert plan.source == "timeline" and plan.split
-    assert [s.seconds for s in plan.segments] == [5, 5, 5, 5, 4, 4]
+    # 每段取单段上限（10 秒），相邻节拍合进同一段，只在节拍边界切
+    assert [s.seconds for s in plan.segments] == [10, 10, 8]
+    assert [(s.start, s.end) for s in plan.segments] == [(0, 10), (10, 20), (20, 28)]
     assert plan.total == 28 and plan.wanted == 28
     assert plan.max_clip == max(muse().seconds)  # 读登记表，不写死
-    prompt = free_plan.video_prompt(plan, plan.segments[1])
+    prompt = free_plan.video_prompt(plan, plan.segments[0])
     assert prompt.startswith("整体设定：电影质感")
-    assert "第 2/6 段" in prompt and "女生骑车经过" in prompt
+    assert "第 1/3 段" in prompt
+    # 一段里的几拍各自保留原文和秒数（从本段开头算）
+    assert "0–5 秒：男生从单元门走出来，伸了个懒腰" in prompt
+    assert "5–10 秒：女生骑车经过，停下来和他打招呼" in prompt
+    third = free_plan.video_prompt(plan, plan.segments[2])
+    assert "原时间线 20–28 秒" in third and "4–8 秒：镜头拉远" in third
+    frame = free_plan.frame_prompt(plan, plan.segments[0])
+    # 首帧只画开头那一拍
+    assert "男生从单元门走出来" in frame and "女生骑车" not in frame
     for word in ("商品", "卖点", "电商", "带货"):
         assert word not in prompt
-        assert word not in free_plan.frame_prompt(plan, plan.segments[1])
+        assert word not in frame
 
 
 def test_a_beat_longer_than_one_clip_is_split_and_short_timelines_stay_one():
     plan = free_plan.plan(muse(), "0-18s：海浪慢慢涌上沙滩\n18-20s：天色变暗")
-    assert [s.seconds for s in plan.segments] == [8, 10, 3]  # 18 秒拆两段，平局取短
-    assert [s.part for s in plan.segments] == [(1, 2), (2, 2), (1, 1)]
+    # 18 秒的节拍切成 10 + 8，剩下的 8 秒和后面 2 秒的节拍合成一段
+    assert [s.seconds for s in plan.segments] == [10, 10]
+    assert [s.part for s in plan.segments] == [(1, 2), (2, 2)]
     assert "第 1/2 部分" in free_plan.video_prompt(plan, plan.segments[0])
+    assert "8–10 秒：天色变暗" in free_plan.video_prompt(plan, plan.segments[1])
     short = free_plan.plan(muse(), "0-3s：推近\n3-8s：停住")
     assert not short.split and short.segments[0].seconds == 8
     # 只要一段时提示词原样交给模型
@@ -108,6 +120,13 @@ def test_total_seconds_without_a_timeline_splits_evenly():
     plan = free_plan.plan(muse(), "城市夜景延时", total_seconds=30)
     assert plan.source == "total"
     assert [s.seconds for s in plan.segments] == [10, 10, 10]
+
+    def seconds(total: int) -> list[int]:
+        return [s.seconds for s in free_plan.plan(muse(), "x", total).segments]
+
+    assert seconds(28) == [10, 10, 8]
+    # 最后一段不够最短一档时从前一段匀过来，而不是 10 + 10 + 1
+    assert seconds(21) == [10, 8, 3]
     one = free_plan.plan(muse(), "城市夜景延时", total_seconds=0, clip_seconds=6)
     assert not one.split and one.segments[0].seconds == 6  # 老调用方不变
     with pytest.raises(ValueError):
@@ -212,12 +231,12 @@ def test_plan_preview_says_how_many_segments_and_credits(ecom):  # noqa: F811
     )
     assert answer.status_code == 200, answer.text
     body = answer.json()
-    assert body["source"] == "timeline" and len(body["segments"]) == 6
+    assert body["source"] == "timeline" and len(body["segments"]) == 3
     assert body["total_seconds"] == 28 and body["max_clip"] == 10
-    assert body["inputs"] == "frame" and body["frames"] == 6
+    assert body["inputs"] == "frame" and body["frames"] == 3
     image = gen_catalog.for_upstream("image", "gpt-image-2")
     assert image is not None
-    assert body["credits"] == 28 * 2 + 6 * gen_catalog.quote(image, {"count": 1})
+    assert body["credits"] == 28 * 2 + 3 * gen_catalog.quote(image, {"count": 1})
     one = client.post(
         root + "/free/plan",
         json={"info": "猫", "video_model": "muse-video", "images": 1},
@@ -236,12 +255,12 @@ def test_timeline_project_holds_every_segment_and_uses_all_images(ecom):  # noqa
     assert made.status_code == 200, made.text
     project = client.get(root + f"/projects/{made.json()['id']}").json()
     shots = project["shots"]
-    assert [s["seconds"] for s in shots] == [5, 5, 5, 5, 4, 4]
+    assert [s["seconds"] for s in shots] == [10, 10, 8]
     assert [s["role"] for s in shots][:2] == ["第 1 段", "第 2 段"]
     assert project["settings"]["free"]["inputs"] == "frame"
     assert project["settings"]["free"]["total"] == 28
     # 两张图：每段都按全部参考图合成首帧（不再只取第一张补边）
-    assert len(grids) == 6
+    assert len(grids) == 3
     for prompt in grids:
         assert "商品" not in prompt and "保持原样" in prompt
     assert all(s["image_status"] == "ready" for s in shots)
@@ -252,7 +271,7 @@ def test_timeline_project_holds_every_segment_and_uses_all_images(ecom):  # noqa
     assert [h for h in held if h[0] == "gen_video"] == sorted(
         ("gen_video", s["seconds"] * 2, "active") for s in shots
     )
-    assert len([h for h in held if h[0] == "gen_image"]) == 6
+    assert len([h for h in held if h[0] == "gen_image"]) == 3
 
 
 def test_storyboard_gets_every_reference(ecom, monkeypatch):  # noqa: F811
@@ -289,8 +308,9 @@ def test_failed_segment_is_refunded_and_the_film_is_composed_when_all_are_ready(
     # 宿主机没有 ffprobe：合成用它判断音轨和时长，这里固定为「无音轨、5 秒」
     monkeypatch.setattr(pipeline, "_has_audio", lambda *a: False)
     monkeypatch.setattr(pipeline, "probe_duration", lambda *a: 5.0)
+    monkeypatch.setattr(pipeline, "_video_info", lambda *a: ("24/1", 5.0))
     made = _create_free(
-        client, root, images=0, info="0-5s：日出\n5-10s：海鸥飞过\n10-15s：退潮"
+        client, root, images=0, info="0-10s：日出\n10-20s：海鸥飞过\n20-25s：退潮"
     )
     assert made.status_code == 200, made.text
     project = made.json()
@@ -311,7 +331,7 @@ def test_failed_segment_is_refunded_and_the_film_is_composed_when_all_are_ready(
     run(ids[1], "failed")
     run(ids[2], "done")
     held = dict(((h[0], h[1]), h[2]) for h in _holds(app, ids[1:2]))  # 失败的段退回
-    assert held == {("gen_video", 10): "released"}
+    assert held == {("gen_video", 20): "released"}
     after = client.get(root + f"/projects/{project['id']}").json()
     assert after["final_status"] == "idle"  # 还缺一段，不拼
     # 重做失败的段：出好后自动拼成片

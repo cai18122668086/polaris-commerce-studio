@@ -650,3 +650,27 @@ def test_package_photos_are_recognised(monkeypatch):
     roles = refs_kit.classify_images(None, [Path("a.png"), Path("b.png")])  # type: ignore[arg-type]
     assert roles == ["product", "package"]
     assert "package" in refs_kit.CLASSIFY_SYSTEM
+
+
+def test_suggested_ops_keep_generic_to_three_and_neighbours_apart():
+    for mode in (desk.STANDARD, desk.SHORT):
+        for unbox in (False, True):
+            ops = desk.suggested_ops(found(mode, unbox))
+            assert len(ops) == len(desk.plan(found(mode, unbox)))
+            assert sum(op in desk.GENERIC for op in ops) <= desk.GENERIC_MAX
+            assert all(a != b for a, b in zip(ops, ops[1:], strict=False))
+            assert ops[-1] not in desk.GENERIC
+    bare = {"product": PRODUCT, "admit": desk.admit({}, POINTS), "unbox": False}
+    ops = desk.suggested_ops(bare)
+    assert ops == ["hold", "result", "detail", "result", "point", "result"]
+    assert "op 用 put_in" in desk.user_text(
+        PRODUCT, "家居日用收纳", found(), {"name": "书桌", "scene": "书桌"}, "", []
+    )
+    # 只有 result 一种演示动作：排不出 8 镜，走短版
+    only = {
+        "ops": [
+            {"point": POINTS[0], "op": "result"},
+            {"point": POINTS[1], "op": "result"},
+        ]
+    }
+    assert desk.admit(only, POINTS)["mode"] == desk.SHORT

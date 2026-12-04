@@ -418,7 +418,11 @@ def admit(raw: dict[str, Any], points: tuple[str, ...]) -> dict[str, Any]:
         "ops": ops,
         "cant": cant,
         "fixed_parts": fixed[:6],
-        "mode": STANDARD if len(shown) >= 2 else SHORT,
+        # 标准版 8 镜里通用动作最多 3 镜、相邻不能同动作：只有 result 一种演示动作时
+        # 排不出来，所以还要至少一个 result 以外的动作
+        "mode": STANDARD
+        if len(shown) >= 2 and any(item["op"] not in ALWAYS for item in shown)
+        else SHORT,
     }
 
 
@@ -492,18 +496,43 @@ def plan(found: dict[str, Any]) -> list[dict[str, Any]]:
     return rows
 
 
+def suggested_ops(found: dict[str, Any]) -> list[str]:
+    """每镜建议用的 op：通用动作只放 3 镜（亮相 hold、细节 detail、再一个 point），
+    其余是准入动作和 result 交替，保证相邻不同、结尾两镜是完成状态能用的动作。
+    开箱头的两镜用分镜表里固定的 op。"""
+    admitted = [
+        str(item["op"])
+        for item in (found.get("admit") or {}).get("ops") or []
+        if item["op"] not in ALWAYS
+    ]
+    first = admitted[0] if admitted else "result"
+    second = admitted[1] if len(admitted) > 1 else first
+    if mode_of(found) == SHORT:
+        ops = (
+            ["hold", "detail", first, "result", "point", second]
+            if admitted
+            else ["hold", "result", "detail", "result", "point", "result"]
+        )
+    else:
+        ops = ["hold", "detail", first, "result", second, "point", "result", first]
+    for position, row in enumerate(plan(found)):
+        if row.get("op"):
+            ops[position] = str(row["op"])
+    return ops
+
+
 def target_of(found: dict[str, Any]) -> int:
     return SHORT_SECONDS if mode_of(found) == SHORT else SECONDS[0]
 
 
-def _plan_text(rows: list[dict[str, Any]]) -> str:
+def _plan_text(rows: list[dict[str, Any]], ops: list[str] | None = None) -> str:
     return "\n".join(
         f"镜头{number}：{row['scale']}，约 {row['seconds']:g} 秒，{row['role']}，"
         f"shows 用「{row['shows']}」"
         + (
             f"，op 固定用 {row['op']}，首帧状态：{row['state']}"
             if row.get("op")
-            else ""
+            else (f"，op 用 {ops[number - 1]}" if ops else "")
         )
         for number, row in enumerate(rows, 1)
     )
@@ -583,7 +612,10 @@ def user_text(
         f"【可用动作】（准入结果；另外 hold、point、detail、pinch、result 随时可用）\n"
         f"{ops or '- 没有和卖点对应的动作，只用通用动作和 result'}\n"
         f"【只能讲、不能演示的卖点】\n{cant or '- 无'}\n"
-        f"【分镜表】\n{_plan_text(plan(found))}\n{_scene_text(pick)}\n"
+        "【分镜表】（op 照表里的用：通用动作已经排好只有 3 镜，别的镜头不要再换成"
+        "hold、point、detail、pinch）\n"
+        f"{_plan_text(plan(found), suggested_ops(found))}\n"
+        f"{_scene_text(pick)}\n"
     )
     if found.get("dense_text"):
         text += (

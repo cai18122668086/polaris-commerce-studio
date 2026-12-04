@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { ReadonlyCanvasNode } from "@infinite-canvas/plugin-sdk";
-import { fitInsideSlot, isImageUploadSlot, uploadSlotAt } from "../src/lib/canvas/upload-slot";
+import { fitInsideSlot, isImageUploadSlot, uploadSlotAt, uploadSlotLabel } from "../src/lib/canvas/upload-slot";
 
 const template = (name: string) => JSON.parse(readFileSync(new URL(`../../../../../backend/app/data/canvas_templates/${name}.json`, import.meta.url), "utf8")).document.nodes as ReadonlyCanvasNode[];
 const node = (patch: Partial<ReadonlyCanvasNode> & { metadata?: Record<string, unknown> }) => ({ id: "n", type: "image", title: "", position: { x: 0, y: 0 }, width: 100, height: 100, metadata: { content: "", status: "idle" }, ...patch }) as ReadonlyCanvasNode;
@@ -47,4 +47,11 @@ test("图片填进上传位：按比例缩进原来的框里并居中，不撑�
     assert.deepEqual(fitInsideSlot(slot, 1600, 900), { position: { x: 0, y: 181 }, width: 280, height: 158 });
     assert.deepEqual(fitInsideSlot(slot, 500, 500), { position: { x: 0, y: 120 }, width: 280, height: 280 });
     assert.deepEqual(fitInsideSlot(slot, 0, 0), { position: { x: 0, y: 120 }, width: 280, height: 280 });
+});
+
+test("上传区的字按模板标题写明放什么", () => {
+    assert.equal(uploadSlotLabel("商品图（上传）"), "上传商品图");
+    assert.equal(uploadSlotLabel("模特图(上传)"), "上传模特图");
+    assert.equal(uploadSlotLabel("图片 1"), "上传图片");
+    assert.equal(uploadSlotLabel(undefined), "上传图片");
 });

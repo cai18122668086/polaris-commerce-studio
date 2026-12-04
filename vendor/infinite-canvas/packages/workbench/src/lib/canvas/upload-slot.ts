@@ -36,3 +36,9 @@ export function fitInsideSlot(slot: { position: Position; width: number; height:
     const height = Math.round(imageHeight * scale);
     return { position: { x: slot.position.x + (slot.width - width) / 2, y: slot.position.y + (slot.height - height) / 2 }, width, height };
 }
+
+/** 上传区的字：模板写了「商品图（上传）」就显示「上传商品图」，好分清两个格子各放什么；其余显示「上传图片」。 */
+export function uploadSlotLabel(title: string | undefined) {
+    const match = /^(.+?)\s*[（(]上传[）)]$/.exec((title ?? "").trim());
+    return match ? `上传${match[1]}` : "上传图片";
+}

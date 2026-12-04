@@ -131,7 +131,7 @@ def test_wear_is_open_and_the_last_two_are_still_coming():
     assert by_id["wear"]["enabled"] and by_id["wear"]["title"] == "穿搭上身"
     assert by_id["wear"]["summary"]
     assert by_id["wear"]["seconds"] == by_id["handheld"]["seconds"] == [30]
-    assert not any(by_id[key]["enabled"] for key in ("demo", "unbox"))
+    assert "demo" not in by_id and "unbox" not in by_id
 
 
 def test_handheld_rules_are_the_functions_it_always_used(monkeypatch):

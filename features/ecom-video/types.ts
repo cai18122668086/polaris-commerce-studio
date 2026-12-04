@@ -144,6 +144,8 @@ export type EcomFeature = {
   about_seconds?: boolean;
   max_images: number;
   enabled: boolean;
+  /** 已合进别的功能的旧功能（手持讲解合进了桌拍带货）：旧项目照常打开，左栏不显示、不能新建 */
+  legacy?: boolean;
 };
 
 /** GET /catalog 的 voices[]：一个配音音色。 */
@@ -166,6 +168,12 @@ export type TalkLine = {
   tag: string;
   start?: number | null;
   end?: number | null;
+  /** 共用的逐句字段：这句讲的是哪条卖点（用户写的原文），不讲卖点为空 */
+  point?: string | null;
+  /** 画面怎么配合这句：插入特写 / 上手 / 效果 / 往镜头前送 / 拿着展示 / 只讲；旧稿子是空串 */
+  shows?: string;
+  /** 桌拍带货：这句期间手做的动作（动作可行性表的 key） */
+  op?: string;
 };
 
 export type TalkScene = { key: string; name: string; text: string; can_change: boolean };
@@ -192,6 +200,13 @@ export type TalkScript = {
   warnings: string[];
   /** 成片后个别镜头上的一句提示（按镜头顺序；没有就是空串）。例如口播带货里口型可能没对上的那一镜 */
   shot_notes?: string[];
+  /** 桌拍带货：standard 标准版 / short 短版（能演示的卖点不到 2 条时自动降级） */
+  mode?: string;
+  /** 桌拍带货：只能讲、画面里演示不了的卖点 */
+  speak_only?: string[];
+  /** 桌拍带货：顶部标题条的两行，和这条片子加不加标题条 */
+  title?: string[];
+  title_bar?: boolean;
   lines: TalkLine[];
   /** 「重写一版」「换场景」合计还能用几次（上限 10）；超限时接口返回 429 和中文提示 */
   rewrites_left: number;

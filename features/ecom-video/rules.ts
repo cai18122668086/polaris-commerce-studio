@@ -365,12 +365,13 @@ export const TALK_PRICE_MAX = 20;
 export const TALK_LINE_MAX = 60;
 export const TALK_REWRITE_LIMIT = 10;
 
-/** 左栏和地址栏要的功能 → 实际显示哪个创作框：没开的功能回到手持讲解，手持讲解也没开时回到自由创作。 */
-export function pickFeature(wanted: string | null | undefined, features: Pick<EcomFeature, "id" | "enabled">[] | undefined) {
-  const open = (features ?? []).filter(item => item.enabled).map(item => item.id);
+/** 左栏和地址栏要的功能 → 实际显示哪个创作框：没开的功能回到桌拍带货，桌拍带货也没开时回到自由创作。
+    旧功能（legacy：手持讲解）不再有创作框。 */
+export function pickFeature(wanted: string | null | undefined, features: Pick<EcomFeature, "id" | "enabled" | "legacy">[] | undefined) {
+  const open = (features ?? []).filter(item => item.enabled && !item.legacy).map(item => item.id);
   if (wanted === "free") return "free";
   if (wanted && open.includes(wanted)) return wanted;
-  return open.includes("handheld") ? "handheld" : open[0] ?? "free";
+  return open.includes("desk") ? "desk" : open[0] ?? "free";
 }
 
 /** 创建页、项目页按功能换的文案和输入提示（流程和页面是同一套）。没登记的功能用手持讲解的。 */
@@ -392,8 +393,12 @@ export type TalkCopy = {
   genderLabel: string;
   /** 创建页要不要「配音：加 / 不加」选项 */
   narration: boolean;
-  /** 收不收出镜人物照、场景照（都可选，refs.ts）；收的话三个位置叫什么 */
+  /** 收不收出镜人物照、场景照、包装照（都可选，refs.ts）；收的话各个位置叫什么 */
   refs?: RefLabels;
+  /** 创建页要不要「标题条：加 / 不加」（桌拍带货） */
+  titleBar?: boolean;
+  /** 创建页和成片旁边放「发布时按平台规则标注 AI 生成内容」（ai-notice.tsx） */
+  aiNotice?: boolean;
 };
 
 const HANDHELD_COPY: TalkCopy = {
@@ -409,7 +414,24 @@ const HANDHELD_COPY: TalkCopy = {
   narration: false,
 };
 
+const DESK_COPY: TalkCopy = {
+  lead: "不露脸，两只手在桌上把商品用给人看：上手、演示功能，放了包装照还会从开箱开始。全程配音，逐句字幕，像在家里用手机拍的。",
+  slot: "商品图",
+  imageHint: "",
+  namePlaceholder: "例如：奶油白桌面分格收纳盒",
+  pointsPlaceholder: "一行写一条卖点，大白话就行。\n例如：格子大小不一，笔、胶带、便利贴都能分开放\n格子够深，笔放进去不会倒\n底部有防滑垫",
+  missingImages: "先上传商品图",
+  note: "系统先看商品图，判断哪些卖点能演示、哪些只能讲，再写一份口播稿，这一步不扣费；确认后再出片。竖屏，镜头数由系统定。",
+  gender: false,
+  genderLabel: "模特",
+  narration: false,
+  refs: { product: "商品图", package: "包装照" },
+  titleBar: true,
+  aiNotice: true,
+};
+
 const TALK_COPY: Record<string, TalkCopy> = {
+  desk: DESK_COPY,
   handheld: HANDHELD_COPY,
   wear: {
     lead: "模特把衣服或鞋穿上身：全身亮相、细节、侧身走两步、回到正面。可以配画外音讲解和字幕，也可以不加配音。",
@@ -440,6 +462,22 @@ const TALK_COPY: Record<string, TalkCopy> = {
 };
 
 export const talkCopy = (feature: string | null | undefined): TalkCopy => TALK_COPY[feature ?? ""] ?? HANDHELD_COPY;
+
+/** 发布提醒：各功能成片旁边共用（ai-notice.tsx）。 */
+export const AI_CONTENT_NOTE = "发布时按平台规则标注 AI 生成内容";
+
+/** 桌拍带货加不加顶部标题条：默认加。 */
+export const TALK_TITLE_BARS = ["on", "off"] as const;
+export type TalkTitleBar = typeof TALK_TITLE_BARS[number];
+export const titleBarName = (value: string) => value === "off" ? "不加" : "加";
+
+/** 桌拍带货的稿子降级成短版时页面上的那句话：哪几条卖点只能讲、画面里演示不了。没有返回空串。 */
+export function speakOnlyNote(script: Pick<TalkScript, "mode" | "speak_only">) {
+  const items = (script.speak_only ?? []).filter(Boolean);
+  if (!items.length) return "";
+  const head = script.mode === "short" ? "能在画面里演示的卖点不多，这条改成了约 25 秒的短版。" : "";
+  return `${head}这几条卖点只能讲，无法演示：${items.map(item => `「${item}」`).join("、")}。`;
+}
 
 /** 穿搭上身的模特、口播带货的出镜人物：只有女、男两个选项，默认女。 */
 export const TALK_GENDERS = ["female", "male"] as const;

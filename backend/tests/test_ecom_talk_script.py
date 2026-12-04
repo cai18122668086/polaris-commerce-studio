@@ -679,17 +679,18 @@ def test_catalog_lists_the_features_and_voices(talk):
         "default_seconds": 30,
         "max_images": 5,
         "enabled": True,
+        # 手持讲解合进了桌拍带货：旧项目照常打开，左栏不显示
+        "legacy": True,
     }
     assert [item["id"] for item in body["features"] if item["enabled"]] == [
-        "handheld",
+        "desk",
         "koubo",
         "wear",
-    ]
-    assert [item["id"] for item in body["features"]] == [
         "handheld",
+    ]
+    assert [item["id"] for item in body["features"] if not item["legacy"]] == [
+        "desk",
         "koubo",
-        "demo",
-        "unbox",
         "wear",
     ]
     assert 3 <= len(body["voices"]) <= 4
@@ -732,9 +733,16 @@ def test_create_writes_a_script_without_charging(talk):
         "silent",
         "warnings",
         "shot_notes",
+        "mode",
+        "speak_only",
+        "title",
+        "title_bar",
         "rewrites_left",
         "lines",
     }  # 组合、范例、相似度不返回
+    # 桌拍带货的几项：手持讲解是空的
+    assert (script["mode"], script["speak_only"], script["title"]) == ("", [], [])
+    assert script["title_bar"] is False
     assert (script["chars"], script["chars_min"], script["chars_max"]) == (
         160,
         156,
@@ -756,6 +764,10 @@ def test_create_writes_a_script_without_charging(talk):
         "tag": "亮相",
         "start": None,
         "end": None,
+        # 共用的逐句字段：手持讲解的稿子没有
+        "point": None,
+        "shows": "",
+        "op": "",
     }
     assert project["produce"] == {
         "stage": "idle",

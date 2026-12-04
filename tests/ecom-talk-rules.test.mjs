@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  actionBlock, fitNotice, genderName, lineBlock, narrationName, QUOTE_NOTE, TALK_NARRATIONS, TALK_SILENT_NOTE, TALK_SILENT_SECONDS, talkSilent, pickFeature, quoteDetail, quoteLabel, rewriteBlock, scriptNotes, talkBusy, talkCopy, talkFailure, talkGroups, talkLength, talkMissing, TALK_GENDERS,
+  actionBlock, fitNotice, speakOnlyNote, TALK_TITLE_BARS, titleBarName, genderName, lineBlock, narrationName, QUOTE_NOTE, TALK_NARRATIONS, TALK_SILENT_NOTE, TALK_SILENT_SECONDS, talkSilent, pickFeature, quoteDetail, quoteLabel, rewriteBlock, scriptNotes, talkBusy, talkCopy, talkFailure, talkGroups, talkLength, talkMissing, TALK_GENDERS,
   redoConfirm, cardStatus, QUEUED_LABEL, QUEUED_NOTE, talkClipMuted, talkSecondsLabel, talkShotNote, talkShotQueue, talkShotStatus, talkSteps, talkView, talkWait, voiceName, MINUTE, ecomVoices, voiceCloneEntry, VOICE_LIBRARY_PATH,
 } from "../features/ecom-video/rules.ts";
 
@@ -252,14 +252,42 @@ test("成片页：个别镜头上的一句提示，只在成片后、这一镜�
   assert.equal(talkShotNote(null, 1, "ready"), "");
 });
 
-test("左栏：口播带货可用，功能演示和开箱仍是即将上线", async () => {
-  const { ECOM_SECTIONS, SOON_FEATURES } = await import("../components/ecom-video/sections.ts");
+test("左栏：手持讲解、功能演示、开箱合成一个桌拍带货，旧地址都打开桌拍带货；口播带货、穿搭上身不动", async () => {
+  const { ECOM_SECTIONS, SOON_FEATURES, currentFeature } = await import("../components/ecom-video/sections.ts");
   const items = ECOM_SECTIONS.find(section => section.id === "ecom").items;
+  assert.deepEqual(items.map(item => item.id), ["desk", "koubo", "wear"]);
+  assert.equal(items[0].title, "桌拍带货");
+  assert.equal(items[0].route, "/ecom-video?f=desk");
   const koubo = items.find(item => item.id === "koubo");
   assert.equal(koubo.soon, undefined);
   assert.equal(koubo.route, "/ecom-video?f=koubo");
-  assert.deepEqual(items.filter(item => item.soon).map(item => item.id), ["demo", "unbox"]);
+  assert.deepEqual(items.filter(item => item.soon), []);
   assert.ok(!SOON_FEATURES.includes("koubo"));
+  for (const old of ["handheld", "demo", "unbox"]) assert.equal(currentFeature(old), "desk");
+  assert.equal(currentFeature("wear"), "wear");
+});
+
+test("桌拍带货：默认功能；旧的手持讲解（legacy）不再有创作框", () => {
+  const features = [{ id: "desk", enabled: true }, { id: "koubo", enabled: true }, { id: "handheld", enabled: true, legacy: true }];
+  assert.equal(pickFeature(null, features), "desk");
+  assert.equal(pickFeature("handheld", features), "desk");
+  assert.equal(pickFeature("koubo", features), "koubo");
+  const copy = talkCopy("desk");
+  assert.deepEqual(copy.refs, { product: "商品图", package: "包装照" });
+  assert.equal(copy.titleBar, true);
+  assert.equal(copy.aiNotice, true);
+  assert.equal(copy.gender, false);
+  assert.equal(talkCopy("handheld").titleBar, undefined);
+  assert.deepEqual([...TALK_TITLE_BARS], ["on", "off"]);
+  assert.equal(titleBarName("off"), "不加");
+});
+
+test("桌拍带货：只能讲的卖点写明；降级成短版时先说一句", () => {
+  assert.equal(speakOnlyNote({ mode: "standard", speak_only: [] }), "");
+  assert.equal(speakOnlyNote({}), "");
+  assert.equal(speakOnlyNote({ mode: "standard", speak_only: ["抗菌"] }), "这几条卖点只能讲，无法演示：「抗菌」。");
+  assert.equal(speakOnlyNote({ mode: "short", speak_only: ["抗菌", "可水洗"] }),
+    "能在画面里演示的卖点不多，这条改成了约 25 秒的短版。这几条卖点只能讲，无法演示：「抗菌」、「可水洗」。");
 });
 
 test("穿搭上身：模特只有女、男，默认女", () => {

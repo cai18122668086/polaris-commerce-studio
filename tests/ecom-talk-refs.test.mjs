@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyGuesses, countRole, guessNote, refNote, refProblem, settleGuesses } from "../features/ecom-video/refs.ts";
+import { applyGuesses, countRole, guessNote, refNote, refProblem, refRoles, settleGuesses } from "../features/ecom-video/refs.ts";
 
 const labels = { product: "服装或鞋", person: "模特", scene: "场景" };
 const pick = (key, role = "product", how = "user") => ({ key, file: { type: "image/png" }, role, how });
@@ -25,4 +25,17 @@ test("框下面那句按有没有上传模特、场景照来说", () => {
   assert.equal(refNote([pick("a"), pick("b", "person"), pick("c", "scene")], labels), "模特就是你上传的这位。场景用你上传的照片。");
   assert.equal(guessNote([pick("a"), pick("b", "scene", "auto")], labels), "自动认出了场景照，已放到对应位置；不对可以在图下面改。");
   assert.equal(guessNote([pick("a", "product", "auto")], labels), "");
+});
+
+test("桌拍带货只收商品图和包装照：别的判断结果按商品图，框下面说开箱", () => {
+  const desk = { product: "商品图", package: "包装照" };
+  assert.deepEqual(refRoles(desk), ["product", "package"]);
+  assert.deepEqual(refRoles(labels), ["product", "person", "scene"]);
+  const picks = [pick("a"), pick("b", "product", "pending"), pick("c", "product", "pending")];
+  const done = applyGuesses(picks, ["b", "c"], ["person", "package"], refRoles(desk));
+  assert.deepEqual(done.map(item => item.role), ["product", "product", "package"]);
+  assert.equal(refNote([pick("a")], desk), "放一张包装实拍照，片子会从开箱开始。");
+  assert.equal(refNote([pick("a"), pick("b", "package")], desk), "放了包装照，片子从开箱开始。");
+  assert.equal(refProblem([pick("a"), pick("b", "package"), pick("c", "package")], desk), "包装照只能放一张，多的请删掉或改成商品图");
+  assert.equal(guessNote([pick("a"), pick("b", "package", "auto")], desk), "自动认出了包装照，已放到对应位置；不对可以在图下面改。");
 });

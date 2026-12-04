@@ -28,6 +28,8 @@ export type TalkCreateInput = {
   narration?: string;
   /** 收人物照、场景照的功能（talkCopy(功能).refs）：和 images 一一对应的 product / person / scene；别的功能不传 */
   roles?: string[];
+  /** 桌拍带货加不加顶部标题条（on / off，默认 on）；别的功能不传 */
+  title?: string;
 };
 
 /* 新增字段的请求/返回在 openapi 重新生成前没有类型：这里按手写类型收发。 */
@@ -101,6 +103,7 @@ export function ecomVideoApi(workspaceId: string) {
       if (input.gender) data.append("gender", input.gender);
       if (input.narration) data.append("narration", input.narration);
       if (input.roles?.length) data.append("roles", input.roles.join(","));
+      if (input.title) data.append("title", input.title);
       return asProject(unwrapApiResponse(await loose.POST(`${root}/talk/projects`, { params: { path }, cache: "no-store", signal: AbortSignal.timeout(120000), body: {}, bodySerializer: () => data })));
     },
     /** 看一眼放进来的图，每张是商品、人物还是场景（不扣费、不落库；模拟通道下都按商品）。 */

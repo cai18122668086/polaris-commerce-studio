@@ -110,6 +110,10 @@ class EcomTalkLine(StrictVideoModel):
     # 配音完成前为空
     start: float | None = None
     end: float | None = None
+    # 共用的逐句字段（ecom_talk_lines）：讲的是哪条卖点、画面怎么配合、手做的动作
+    point: str | None = None
+    shows: str = ""
+    op: str = ""
 
 
 class EcomTalkScript(StrictVideoModel):
@@ -129,6 +133,13 @@ class EcomTalkScript(StrictVideoModel):
     # 不加配音的片子：没有口播、配音和字幕，lines 里只有画面说明（action）
     silent: bool = False
     warnings: list[str] = []
+    # 桌拍带货：standard 标准版 / short 短版（能演示的卖点不到 2 条时降级）
+    mode: str = ""
+    # 只能讲、画面里演示不了的卖点（页面上写明）
+    speak_only: list[str] = []
+    # 顶部标题条的两行，和这条片子加不加标题条
+    title: list[str] = []
+    title_bar: bool = False
     # 成片后个别镜头上的一句提示（按镜头顺序；没有就是空串）
     shot_notes: list[str] = []
     # 「重写一版」「换场景」合计还能用几次
@@ -161,9 +172,11 @@ class EcomVideoProject(StrictVideoModel):
     product: dict[str, Any]
     settings: dict[str, Any]
     product_images: list[str]
-    # 用户另外给的人物照、场景照（可选，``ecom_talk_refs``；旧项目和没收的功能是空的）
+    # 用户另外给的人物照、场景照、包装照（可选，``ecom_talk_refs``；
+    # 旧项目和没收的功能是空的）
     person_images: list[str] = []
     scene_images: list[str] = []
+    package_images: list[str] = []
     reference_video: str | None
     scenario: str | None = None
     scenario_title: str = ""
@@ -411,6 +424,7 @@ def _response(
         product_images=list(files.get("product_images", [])),
         person_images=list(files.get("person_images", [])),
         scene_images=list(files.get("scene_images", [])),
+        package_images=list(files.get("package_images", [])),
         reference_video=files.get("reference_video"),
         scenario=(project.settings or {}).get("scenario") or None,
         scenario_title=_scenario_title(project),
@@ -588,6 +602,8 @@ class EcomVideoFeature(StrictVideoModel):
     about_seconds: bool = False
     max_images: int
     enabled: bool
+    # 已合进别的功能的旧功能（手持讲解）：旧项目照常打开，左栏不显示、不能新建
+    legacy: bool = False
 
 
 class EcomVideoVoice(StrictVideoModel):

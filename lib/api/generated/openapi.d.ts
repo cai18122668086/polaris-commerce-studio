@@ -2180,11 +2180,14 @@ export interface paths {
          * Create Talk
          * @description 建项目并开始写口播稿（不扣积分）。``feature`` 决定用哪套规则；``gender``
          *     （模特的性别，默认女）和 ``narration``（``on`` 加配音，默认；``off`` 不加）
-         *     只有穿搭上身用，手持讲解忽略它们。
+         *     只有穿搭上身用，别的功能忽略它们；``title``（``on`` 加顶部标题条，默认；``off``
+         *     不加）只有桌拍带货用。手持讲解已合进桌拍带货（catalog 里标 legacy，左栏不再出现），
+         *     接口仍收 ``handheld``、不传 ``feature`` 也按它，留给旧客户端和旧测试。
          *
-         *     ``roles``（只有登记了参考图规则的功能收，现在是穿搭上身；见 ``ecom_talk_refs``）：
-         *     逗号分隔，和 ``images`` 一一对应，``product`` 商品图、``person`` 人物（模特）照
-         *     （最多 1 张）、``scene`` 场景照（最多 1 张）。不传 = 全是商品图（和原来一样）。
+         *     ``roles``（只有登记了参考图规则的功能收；见 ``ecom_talk_refs``）：逗号分隔，
+         *     和 ``images`` 一一对应，``product`` 商品图；穿搭上身另收 ``person`` 人物（模特）照
+         *     、``scene`` 场景照，桌拍带货另收 ``package`` 包装照（各最多 1 张）。不传 = 全是
+         *     商品图（和原来一样）。
          */
         post: operations["create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post"];
         delete?: never;
@@ -7375,6 +7378,11 @@ export interface components {
              */
             seconds: number;
             /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
              * Voice
              * @default
              */
@@ -8874,7 +8882,7 @@ export interface components {
         /** EcomTalkImageRoles */
         EcomTalkImageRoles: {
             /** Roles */
-            roles: ("product" | "person" | "scene")[];
+            roles: ("product" | "person" | "scene" | "package")[];
         };
         /** EcomTalkLine */
         EcomTalkLine: {
@@ -8884,8 +8892,20 @@ export interface components {
             end?: number | null;
             /** Index */
             index: number;
+            /**
+             * Op
+             * @default
+             */
+            op: string;
+            /** Point */
+            point?: string | null;
             /** Shot */
             shot: number;
+            /**
+             * Shows
+             * @default
+             */
+            shows: string;
             /** Start */
             start?: number | null;
             /** Tag */
@@ -8968,6 +8988,11 @@ export interface components {
             light: string;
             /** Lines */
             lines: components["schemas"]["EcomTalkLine"][];
+            /**
+             * Mode
+             * @default
+             */
+            mode: string;
             /** Product Word */
             product_word: string;
             /**
@@ -8986,10 +9011,25 @@ export interface components {
              * @default false
              */
             silent: boolean;
+            /**
+             * Speak Only
+             * @default []
+             */
+            speak_only: string[];
             /** Subtitles */
             subtitles: boolean;
             /** Target Seconds */
             target_seconds: number;
+            /**
+             * Title
+             * @default []
+             */
+            title: string[];
+            /**
+             * Title Bar
+             * @default false
+             */
+            title_bar: boolean;
             /** Use Scene */
             use_scene: string;
             /** Voice */
@@ -9078,6 +9118,11 @@ export interface components {
             enabled: boolean;
             /** Id */
             id: string;
+            /**
+             * Legacy
+             * @default false
+             */
+            legacy: boolean;
             /** Max Images */
             max_images: number;
             /**
@@ -9266,6 +9311,11 @@ export interface components {
              * @default []
              */
             notes: string[];
+            /**
+             * Package Images
+             * @default []
+             */
+            package_images: string[];
             /**
              * Person Images
              * @default []

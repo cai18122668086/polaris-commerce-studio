@@ -6,6 +6,7 @@ import type { EcomCatalog, EcomProject, EcomVideoApi, TalkQuote } from "@/featur
 import { failureText } from "@/features/ecom-video/errors";
 import { QUEUED_LABEL, redoConfirm, fitNotice, quoteDetail, quoteLabel, shotFailed, shotWorking, talkBusy, talkClipMuted, talkFailure, talkGroups, talkShotNote, talkShotQueue, talkShotStatus, talkSilent, talkSteps, talkCopy, talkView, talkWait, voiceName, type TalkGroup, type TalkStepKey, type TalkView as TalkViewState } from "@/features/ecom-video/rules";
 import { useWaitClock } from "@/features/ecom-video/wait-clock";
+import { AiNotice } from "./ai-notice";
 import { ConfirmDock, SceneGroup, ScriptPanel } from "./talk-script";
 import { useVoiceChoice } from "./voice-choice";
 import styles from "./ecom-video.module.css";
@@ -87,6 +88,7 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
   // 镜头失败在那个镜头上重试；没有哪个镜头是失败的（比如生成中断）就整次接着做
   const shotToRetry = shots.some(item => !shotWorking(item) && shotFailed(item));
   const restart = view === "failed" && (failure?.step === "voice" || failure?.step === "produce" || (failure?.step !== "compose" && !shotToRetry));
+  const copy = talkCopy(project.feature);
   const quoteKey = view === "confirm" || restart ? `${project.id}:${script?.chars ?? 0}:${script?.voice ?? ""}:${quoteTry}` : "";
   useEffect(() => {
     if (!quoteKey) return;
@@ -116,7 +118,7 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
   const groups = script ? talkGroups(script.lines, shots) : [];
   const name = String(project.product.name ?? "");
   const price = String(project.product.price ?? "");
-  const refName = (role: "person" | "scene") => talkCopy(project.feature).refs?.[role] ?? (role === "person" ? "人物" : "场景");
+  const refName = (role: "person" | "scene" | "package") => copy.refs?.[role] ?? { person: "人物", scene: "场景", package: "包装" }[role];
 
   return <>
     <aside className={styles.rail}>
@@ -126,8 +128,8 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
           <div className={styles.thumbs}>{project.product_images.map((file, index) => <figure key={file}>
             <img src={api.file(project.id, file)} alt={`商品图 ${index + 1}`} />
           </figure>)}
-          {/* 用户另外给的人物照、场景照（可选，refs.ts） */}
-          {([["person", project.person_images], ["scene", project.scene_images]] as const).flatMap(([role, files]) => (files ?? []).map(file => <figure key={file}>
+          {/* 用户另外给的人物照、场景照、包装照（可选，refs.ts） */}
+          {([["person", project.person_images], ["scene", project.scene_images], ["package", project.package_images]] as const).flatMap(([role, files]) => (files ?? []).map(file => <figure key={file}>
             <img src={api.file(project.id, file)} alt={refName(role)} /><figcaption className={own.thumbTag}>{refName(role)}</figcaption>
           </figure>))}</div>
           {(name || price) && <p className={styles.readout}>{[name, price ? `价格 ${price}` : ""].filter(Boolean).join("\n")}</p>}
@@ -178,7 +180,8 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
         {script && project.final_file && (view === "ready" || view === "producing") && <div className={styles.talkFinal}>
           <div className={styles.mat}><video src={api.file(project.id, project.final_file)} controls playsInline preload="metadata" /></div>
           <div><strong>成片</strong>
-            <p>{view === "ready" ? (silent ? `约 ${script.target_seconds} 秒 · 不加配音，保留环境声` : `约 ${script.target_seconds} 秒 · 配音${script.subtitles ? "和字幕" : "，不带字幕"}`) : "正在更新。这是上一版，新的做好后自动换上。"}</p></div>
+            <p>{view === "ready" ? (silent ? `约 ${script.target_seconds} 秒 · 不加配音，保留环境声` : `约 ${script.target_seconds} 秒 · 配音${script.subtitles ? "和字幕" : "，不带字幕"}`) : "正在更新。这是上一版，新的做好后自动换上。"}</p>
+            {copy.aiNotice && <AiNotice />}</div>
         </div>}
         {script && view !== "writing" && view !== "script_failed" && <div className={styles.board}>
           {groups.map(group => <ShotCard key={group.index} group={group} project={project} api={api} view={view} locked={Boolean(pending)}

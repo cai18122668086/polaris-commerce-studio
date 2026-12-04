@@ -527,17 +527,26 @@ def _one_image(
             continue
         if legacy.says_quota(response.status_code, response.text):
             raise quota_error(spec, "image", response.status_code)  # 重发也一样
-        if response.status_code >= 500 or response.status_code == 429:
-            busy += 1
-            time.sleep(3 * busy)
-            continue
         if response.status_code >= 400 and legacy.channel_full(response.text):
-            # 通道排队满：和描述无关，等一会儿再发；一直满就说通道忙
+            # 通道忙（queue_full 排队满、image_capacity_unavailable 容量不足，按
+            # 返回体 code 认）：和描述无关，等一会儿再发，不占被拒重发次数；
+            # 一直忙就说通道忙
             full += 1
+            logger.warning(
+                "gen image busy model=%s status=%s code=%s attempt=%s",
+                spec.id,
+                response.status_code,
+                legacy.image_error_code(response.text) or "-",
+                full,
+            )
             if full <= legacy.IMAGE_FULL_RETRIES:
                 time.sleep(legacy.IMAGE_FULL_WAIT * full)
                 continue
             raise EcomVideoError("GEN_IMAGE_BUSY", legacy.IMAGE_BUSY_MESSAGE)
+        if response.status_code >= 500 or response.status_code == 429:
+            busy += 1
+            time.sleep(3 * busy)
+            continue
         if response.status_code >= 400:
             logger.warning(
                 "gen image rejected model=%s status=%s attempt=%s body=%s",

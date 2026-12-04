@@ -412,25 +412,28 @@ def storyboard_image(
         if says_quota(response.status_code, response.text):
             # 额度用完：重发也一样，立即失败（12-03 每镜白白重发 2–3 次）
             raise quota_error("main", "image", upstream, response.status_code)
-        if response.status_code >= 500 or response.status_code == 429:
-            busy += 1
-            time.sleep(3 * busy)
-            continue
         if response.status_code >= 400 and channel_full(response.text):
-            # 通道排队满（488 queue_full）：是忙，不是拒绝（12-04 正式站 c07f169b、
-            # 桌拍实测、dev 都碰到）。隔 15/30/45/60 秒原样再发（在后台任务里等，
-            # 一张图最多多等 150 秒）；仍然满就提示稍后再试，不让用户去改画面描述
+            # 通道忙（488 queue_full 排队满、466 image_capacity_unavailable 容量
+            # 不足）：是忙，不是拒绝（12-04 正式站 c07f169b、fa14a61b，桌拍实测、
+            # dev 都碰到）。按返回体里的 code 认，不看状态码。隔 15/30/45/60 秒
+            # 原样再发（在后台任务里等，一张图最多多等 150 秒），不占「被拒」的
+            # 重发次数；仍然忙就提示稍后再试，不让用户去改画面描述
             full += 1
             logger.warning(
-                "ecom video image busy model=%s status=%s attempt=%s",
+                "ecom video image busy model=%s status=%s code=%s attempt=%s",
                 upstream,
                 response.status_code,
+                image_error_code(response.text) or "-",
                 full,
             )
             if full <= IMAGE_FULL_RETRIES:
                 time.sleep(IMAGE_FULL_WAIT * full)
                 continue
             raise EcomVideoError("ECOM_VIDEO_IMAGE_UNAVAILABLE", IMAGE_BUSY_MESSAGE)
+        if response.status_code >= 500 or response.status_code == 429:
+            busy += 1
+            time.sleep(3 * busy)
+            continue
         if response.status_code >= 400:
             logger.warning(
                 "ecom video image rejected model=%s status=%s attempt=%s body=%s",
@@ -474,6 +477,12 @@ def storyboard_image(
 IMAGE_REJECT_RETRIES = 2
 IMAGE_REJECT_WAIT = 8.0
 IMAGE_QUEUE_FULL = "queue_full"  # 通道回复里的排队满标记（488）
+# 出图通道说「忙」的错误码（返回体 error.code）：排队满（488 queue_full）、
+# 容量不足（466 image_capacity_unavailable「模型服务暂时不可用，请稍后重试」，
+# 12-04 正式站 20 分钟 29 次）。等一会儿原样重发就能过，和画面描述无关
+IMAGE_BUSY_CODES = frozenset({IMAGE_QUEUE_FULL, "image_capacity_unavailable"})
+# 错误码里带这些词的也算忙（同一类容量问题，通道换个说法）
+_BUSY_CODE_WORDS = ("capacity", "queue_full", "overload", "busy", "temporarily")
 IMAGE_BUSY_MESSAGE = "图片服务繁忙，请稍后再试。"
 _FINAL_REJECTIONS = (
     "moderation",
@@ -487,14 +496,38 @@ _FINAL_REJECTIONS = (
 )
 
 
-# 出图通道排队满（返回体里 code=queue_full）：不是被拒，隔 15、30、45、60 秒再发；
-# 提示文案分镜图、桌拍首帧、画布生图三处共用 IMAGE_BUSY_MESSAGE
+# 出图通道忙（返回体里 code=queue_full / image_capacity_unavailable 等）：不是
+# 被拒，隔 15、30、45、60 秒再发；提示文案分镜图、桌拍首帧、画布生图三处共用
+# IMAGE_BUSY_MESSAGE
 IMAGE_FULL_RETRIES = 4
 IMAGE_FULL_WAIT = 15.0
 
 
+def image_error_code(text: str) -> str:
+    """``error.code`` (or a top-level ``code``) of a channel reply, lowercased."""
+    try:
+        body = json.loads(text)
+    except (ValueError, TypeError):
+        return ""
+    if not isinstance(body, dict):
+        return ""
+    error = body.get("error")
+    code = error.get("code") if isinstance(error, dict) else body.get("code")
+    return str(code).strip().lower() if code not in (None, "") else ""
+
+
 def channel_full(text: str) -> bool:
-    """The image channel says its queue is full (retrying later helps)."""
+    """The image channel says it is busy (queue full / no capacity): retry later.
+
+    Decided by the reply's error code, not the HTTP status. A reply that names
+    content review is never "busy", whatever its code says.
+    """
+    if rejection_is_final(text):
+        return False
+    code = image_error_code(text)
+    if code:
+        return code in IMAGE_BUSY_CODES or any(w in code for w in _BUSY_CODE_WORDS)
+    # 返回体不是 JSON（或没有 code）：仍认字面的 queue_full
     return IMAGE_QUEUE_FULL in text
 
 

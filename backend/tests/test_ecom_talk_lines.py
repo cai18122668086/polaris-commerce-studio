@@ -145,7 +145,7 @@ def test_stored_fields() -> None:
 
 def test_point_kinds() -> None:
     raw = {
-        "points": [
+        "point_kinds": [
             {"point": "格子大小不一", "kind": "功能"},
             {"point": POINTS[1], "kind": "体验"},
             {"point": "不存在的卖点", "kind": "功能"},

@@ -107,10 +107,10 @@ def match_point(value: Any, points: tuple[str, ...]) -> str | None:
 
 
 def point_kinds(raw: dict[str, Any], points: tuple[str, ...]) -> dict[str, str]:
-    """模型给每条卖点标的类型（``raw["points"] = [{"point", "kind"}]``）→
+    """模型给每条卖点标的类型（``raw["point_kinds"] = [{"point", "kind"}]``）→
     {卖点原文: 类型}。对不上卖点的、类型不在 ``POINT_KINDS`` 里的不要。"""
     kinds: dict[str, str] = {}
-    for item in raw.get("points") or []:
+    for item in raw.get("point_kinds") or []:
         if not isinstance(item, dict):
             continue
         point = match_point(item.get("point"), points)

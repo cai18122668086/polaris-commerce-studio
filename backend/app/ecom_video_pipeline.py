@@ -1207,28 +1207,35 @@ def _has_audio(settings: Settings, clip: Path) -> bool:
 
 
 def _video_info(settings: Settings, clip: Path) -> tuple[str, float]:
-    """A clip's video frame rate (``"24/1"``) and video-stream length in seconds."""
-    result = _run(
-        [
-            settings.video_editing_ffprobe,
-            "-v",
-            "error",
-            "-select_streams",
-            "v:0",
-            "-show_entries",
-            "stream=r_frame_rate,duration",
-            "-of",
-            "csv=p=0",
-            str(clip),
-        ],
-        60,
-    )
+    """A clip's video frame rate (``"24/1"``) and video-stream length in seconds.
+
+    Falls back to 30 fps and the container length when ffprobe can't say.
+    """
+    try:
+        result = _run(
+            [
+                settings.video_editing_ffprobe,
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "stream=r_frame_rate,duration",
+                "-of",
+                "csv=p=0",
+                str(clip),
+            ],
+            60,
+        )
+    except OSError:
+        return "30", probe_duration(settings, clip)
     rate, _, length = result.stdout.strip().partition(",")
+    rate = rate.strip()
     try:
         seconds = float(length)
     except ValueError:
         seconds = probe_duration(settings, clip)
-    return rate.strip() or "30/1", seconds
+    return (rate if rate and not rate.startswith("0/") else "30"), seconds
 
 
 def _seamless_filters(
@@ -1238,7 +1245,7 @@ def _seamless_filters(
 
     旧做法统一转 30fps：24fps 的段被插帧（画面一顿一顿），每个拼接处还会丢一帧，
     声音比画面略长，越往后越错位——这就是用户看到的「跳帧」。
-    几段帧率一致时沿用原帧率（muse 是 24fps）；不一致才统一到 30fps。
+    几段帧率一致时沿用原帧率（有的型号出 24fps）；不一致才统一到 30fps。
     """
     infos = [_video_info(settings, clip) for clip in clips]
     rates = {rate for rate, _ in infos}

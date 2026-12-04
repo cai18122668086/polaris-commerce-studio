@@ -93,6 +93,9 @@ def main():
             found = sorted(frame.locator("[data-upload-slot]").evaluate_all("els => els.map(e => e.dataset.uploadSlot)"))
             if found != sorted(slots):
                 problems.append(f"{title}: 上传位 {found}，应为 {sorted(slots)}")
+            if a.shots:
+                page.wait_for_timeout(800)
+                page.screenshot(path=str(Path(a.shots) / f"template-{list(TEMPLATES).index(title) + 1}-upload-area.png"))
             for slot, kind in slots.items():
                 button = frame.locator(f'[data-upload-slot="{slot}"]')
                 if not button.count():
@@ -126,7 +129,7 @@ def main():
             except Exception:
                 problems.append(f"{title}: {downstream} 面板里没有参考图")
             if a.shots:
-                page.screenshot(path=str(Path(a.shots) / f"upload-{list(TEMPLATES).index(title) + 1}.png"))
+                page.screenshot(path=str(Path(a.shots) / f"template-{list(TEMPLATES).index(title) + 1}-uploaded.png"))
             if errors:
                 problems.append(f"{title}: " + " | ".join(errors[:6]))
         if not a.keep:

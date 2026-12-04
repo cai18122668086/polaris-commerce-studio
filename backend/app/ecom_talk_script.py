@@ -1204,19 +1204,26 @@ def write_script(
     tried: list[dict[str, Any]] = []
     last_problems: list[str] = []
     for round_number in range(SIMILAR_ROUNDS):
-        combo = choose_combo(
-            category,
-            product,
-            recent,
-            library=library,
-            seed=f"{project_id}:{run}:{round_number}",
-            avoid=tried,
-            general=general,
-            guides=guides,
-        )
+        seed = f"{project_id}:{run}:{round_number}"
+        if rules.choose_combo is not None:  # 功能自己的话术表（桌拍带货）
+            combo = rules.choose_combo(library, category, product, recent, seed, tried)
+        else:
+            combo = choose_combo(
+                category,
+                product,
+                recent,
+                library=library,
+                seed=seed,
+                avoid=tried,
+                general=general,
+                guides=guides,
+            )
         tried.append(combo)
         examples = rules.examples(library, category, combo, used_examples)
-        brief, quoted = combo_brief(library, combo, recent, guides)
+        if rules.combo_brief is not None:
+            brief, quoted = rules.combo_brief(library, combo, recent)
+        else:
+            brief, quoted = combo_brief(library, combo, recent, guides)
         sources = quoted + [
             str(line.get("text") or "") for row in examples for line in row["lines"]
         ]

@@ -101,6 +101,28 @@ class FeatureRules:
         ]
         | None
     ) = None
+    # 自己的话术组合（桌拍：按 desk_scripts.json 的品类组权重抽）：
+    # (话术库, 品类, 商品, 最近几条稿子, seed, 这一轮被否掉的组合) → 组合；
+    # 和 (话术库, 组合, 最近几条稿子) → (【这一条的写法】, 引用的样本原句)。
+    # 不设就用 ``ecom_talk_script`` 按 E5 话术分布抽的那套
+    choose_combo: (
+        Callable[
+            [
+                Library,
+                str,
+                dict[str, Any],
+                list[dict[str, Any]],
+                str,
+                list[dict[str, Any]],
+            ],
+            dict[str, Any],
+        ]
+        | None
+    ) = None
+    combo_brief: (
+        Callable[[Library, dict[str, Any], list[dict[str, Any]]], tuple[str, list[str]]]
+        | None
+    ) = None
     # 建项目时这个功能收哪几种参考图（``ecom_talk_refs`` 的角色，商品图以外的）
     ref_roles: tuple[str, ...] = (refs_kit.PERSON, refs_kit.SCENE)
     # 成片顶部标题条的几行（稿子、项目设置）；空 = 不加。只有桌拍带货有
@@ -261,6 +283,8 @@ DESK = FeatureRules(
     look=desk.look,
     frame_refs=desk.frame_refs,
     ref_roles=(refs_kit.PACKAGE,),
+    choose_combo=desk.choose_combo,
+    combo_brief=desk.combo_brief,
     title_rows=desk.title_rows,
     seconds=desk.SECONDS,
 )

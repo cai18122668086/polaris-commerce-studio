@@ -14,11 +14,18 @@
   不同动作、结尾两镜是完成后的状态、状态只能往前走、多件摆开不报数量。
 - 首帧带上前一镜的状态，不准画回去；特写和结尾两镜出图后核对一次商品和状态。
 - 顶部标题条（两行，默认加，建项目时可以选不加）。
+- 话术（防「太统一」）：开头、结尾按桌拍话术表 ``desk_scripts.json`` 里品类组的
+  权重加权随机抽，卖点讲法偏向这一组爱用的；同一工作区最近 5 条桌拍用过的降权，
+  开头不和上一条相同，没给价格时带价格的类型不抽，下单引导不抽。写出来和最近几条
+  相似度到 0.4 就换组合重写（``ecom_talk_script.write_script`` 的循环）。
 """
 
 from __future__ import annotations
 
+import json
+import random
 import re
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -173,6 +180,167 @@ def look(
 ) -> dict[str, Any]:
     """用户给了包装照：这一条从开箱开始。不调模型，包装照出首帧时直接带。"""
     return {"unbox": bool(refs.get(refs_kit.PACKAGE))}
+
+
+# ------------------------------------------------------------------ 话术组合
+
+TABLE = "desk_scripts.json"
+BUILTIN_TABLE = library_data.BUILTIN_DIR / TABLE
+CTA = "下单引导"  # 默认关，不抽
+DECAY = 0.35  # 最近几条用过一次就乘一次（和 ``ecom_talk_script._weights`` 同一个数）
+
+
+@lru_cache(maxsize=4)
+def _read_table(directory: str) -> dict[str, Any]:
+    """话术库目录里的完整版；没有或读不出来用随代码发布的精简版。"""
+    for path in ([Path(directory) / TABLE] if directory else []) + [BUILTIN_TABLE]:
+        try:
+            data = json.loads(path.read_text("utf-8"))
+        except (OSError, ValueError):
+            continue
+        groups = (data.get("templates") or {}).get("groups")
+        if isinstance(groups, dict) and groups:
+            return dict(data)
+    raise ValueError(f"{BUILTIN_TABLE}: 桌拍话术表坏了")
+
+
+def table(library: Library) -> dict[str, Any]:
+    return _read_table(library.directory)
+
+
+def group_of(templates: dict[str, Any], category: str) -> str:
+    """桌拍的品类组（5 组）；不在任何一组的品类返回空串（用 5 组的平均权重）。"""
+    for name, group in (templates.get("groups") or {}).items():
+        if category in (group.get("categories") or []):
+            return str(name)
+    return ""
+
+
+def _base_weights(templates: dict[str, Any], group: str, dim: str) -> dict[str, float]:
+    groups = templates.get("groups") or {}
+    rows = [groups[group]] if group else list(groups.values())
+    total: dict[str, float] = {}
+    for row in rows:
+        for key, value in (row.get(f"{dim}_weights") or {}).items():
+            total[key] = total.get(key, 0.0) + float(value) / len(rows)
+    return total
+
+
+def choose_combo(
+    library: Library,
+    category: str,
+    product: dict[str, Any],
+    recent: list[dict[str, Any]],
+    seed: str,
+    avoid: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """这一条的话术组合 ``{group, opening, ending, selling}``（``seed`` 相同结果相同）。
+
+    开头、结尾按品类组权重抽；``recent``（同工作区最近 5 条桌拍，新的在前）用过的
+    每用一次权重乘 0.35，开头不和上一条相同；``avoid`` 是这一轮因为太像被否掉的
+    组合，开头和结尾都换。卖点讲法抽两种：这一组爱用的权重高、最近用过的降权。
+    """
+    templates = table(library)["templates"]
+    common = templates.get("common") or {}
+    group = group_of(templates, category)
+    rng = random.Random(seed)
+    has_price = bool(str(product.get("price") or "").strip())
+    price_only = set(templates.get("needs_price") or [])
+    past = [dict(item.get("combo") or {}) for item in recent[: scripts.RECENT]]
+    combo: dict[str, Any] = {"group": group}
+    for dim in ("opening", "ending"):
+        weights = {
+            key: weight
+            for key, weight in _base_weights(templates, group, dim).items()
+            if key in (common.get(dim) or {})
+            and key != CTA
+            and (has_price or key not in price_only)
+        }
+        used = [str(item.get(dim)) for item in past if item.get(dim)]
+        for key in weights:
+            weights[key] = max(weights[key], 0.01) * DECAY ** used.count(key)
+        banned = {str(item.get(dim)) for item in avoid}
+        if dim == "opening" and used:
+            banned.add(used[0])
+        combo[dim] = scripts._draw(rng, weights, banned) if weights else None
+    prefer = list(
+        (templates.get("groups") or {}).get(group, {}).get("selling_prefer") or []
+    )
+    used_selling = [str(x) for item in past for x in item.get("selling") or []]
+    selling: dict[str, float] = {}
+    for key in common.get("selling") or {}:
+        if key == "价格" and not has_price:
+            continue
+        liked = any(word in key or key in word for word in prefer)
+        selling[key] = (2.0 if liked else 0.6) * DECAY ** used_selling.count(key)
+    picked: list[str] = []
+    while selling and len(picked) < 2:
+        key = scripts._draw(rng, selling, set())
+        picked.append(key)
+        selling.pop(key)
+    combo["selling"] = picked
+    return combo
+
+
+def combo_brief(
+    library: Library, combo: dict[str, Any], recent: list[dict[str, Any]]
+) -> tuple[str, list[str]]:
+    """【这一条的写法】：开头、结尾、卖点讲法各给类型和改写过的句式模板（不是样本
+    原句，不用查照抄），再列最近几条的首句和末句，让这一条换个说法。"""
+    common = table(library)["templates"].get("common") or {}
+    labels = {"opening": "开头", "ending": "结尾"}
+    rows: list[str] = []
+    for dim, label in labels.items():
+        key = combo.get(dim)
+        if not key:
+            continue
+        shapes = [str(x) for x in (common.get(dim) or {}).get(key) or []]
+        rows.append(
+            f"- {label}：{key}。"
+            + (
+                "句式参考（槽位换成这件商品的内容，用自己的话改写，不要原样套）："
+                + " / ".join(f"「{x}」" for x in shapes)
+                if shapes
+                else ""
+            )
+        )
+    selling = [
+        key
+        for key in combo.get("selling") or []
+        if key in (common.get("selling") or {})
+    ]
+    if selling:
+        rows.append(
+            "- 卖点讲法：这一条主要用「"
+            + "」「".join(selling)
+            + "」两种，例如："
+            + " / ".join(
+                f"「{x}」" for key in selling for x in common["selling"][key][:1]
+            )
+        )
+    firsts = [
+        str(item["lines"][0].get("text"))
+        for item in recent[: scripts.RECENT]
+        if item.get("lines") and item["lines"][0].get("text")
+    ]
+    lasts = [
+        str(item["lines"][-1].get("text"))
+        for item in recent[: scripts.RECENT]
+        if item.get("lines") and item["lines"][-1].get("text")
+    ]
+    if firsts:
+        rows.append(
+            "- 最近几条桌拍的第一句是："
+            + " / ".join(f"「{x}」" for x in firsts)
+            + "。这一条的第一句不要和它们同一个句式、同样的起头。"
+        )
+    if lasts:
+        rows.append(
+            "- 最近几条桌拍的最后一句是："
+            + " / ".join(f"「{x}」" for x in lasts)
+            + "。这一条的最后一句换一种收法。"
+        )
+    return "【这一条的写法】\n" + "\n".join(rows), []
 
 
 # ------------------------------------------------------------------ 认品类 + 准入

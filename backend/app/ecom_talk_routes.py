@@ -20,6 +20,7 @@ from pydantic import Field
 
 from . import ecom_talk_features as features_table
 from . import ecom_talk_flow as flow
+from . import ecom_talk_people as people
 from . import ecom_talk_refs as refs_kit
 from . import ecom_talk_script as scripts
 from . import ecom_talk_voices as talk_voices
@@ -61,6 +62,18 @@ class EcomTalkScriptRequest(StrictVideoModel):
 class EcomTalkSettingsUpdate(StrictVideoModel):
     voice: str | None = Field(default=None, max_length=60)
     subtitles: bool | None = None
+    # 口型精修（只有口播带货有）：成片前只存；成片后打开会预扣并重新合成
+    lip_refine: bool | None = None
+
+
+class EcomTalkPersonSource(StrictVideoModel):
+    # avatar 我的形象、persona 固定形象（公共数字人不列）
+    kind: Literal["avatar", "persona"]
+    id: str
+    name: str
+    cover_url: str
+    # 固定形象搭的声音（页面拿它预选音色；用不了就不选）
+    voice: str | None = None
 
 
 class EcomTalkImageRoles(StrictVideoModel):
@@ -72,11 +85,22 @@ class EcomTalkQuoteParts(StrictVideoModel):
     voice: int
     images: int
     videos: int
+    # 口型精修（开着才有数）
+    lip: int = 0
+
+
+class EcomTalkLipQuote(StrictVideoModel):
+    # 打开口型精修多花多少积分、精修几个人物镜头、大约多等几分钟
+    credits: int
+    shots: int
+    minutes: int
 
 
 class EcomTalkQuote(StrictVideoModel):
     credits: int
     parts: EcomTalkQuoteParts
+    # 有口型精修选项的功能才有（口播带货）
+    lip: EcomTalkLipQuote | None = None
 
 
 def _talk_project(
@@ -103,6 +127,9 @@ async def create_talk(
     gender: Annotated[str, Form(max_length=12)] = "",
     narration: Annotated[str, Form(max_length=8)] = "",
     roles: Annotated[str, Form(max_length=200)] = "",
+    cta: Annotated[str, Form(max_length=8)] = "",
+    lip: Annotated[str, Form(max_length=8)] = "",
+    person_from: Annotated[str, Form(max_length=120)] = "",
 ) -> EcomVideoProject:
     """建项目并开始写口播稿（不扣积分）。``feature`` 决定用哪套规则；``gender``
     （模特的性别，默认女）和 ``narration``（``on`` 加配音，默认；``off`` 不加）
@@ -110,7 +137,11 @@ async def create_talk(
 
     ``roles``（只有登记了参考图规则的功能收，现在是穿搭上身；见 ``ecom_talk_refs``）：
     逗号分隔，和 ``images`` 一一对应，``product`` 商品图、``person`` 人物（模特）照
-    （最多 1 张）、``scene`` 场景照（最多 1 张）。不传 = 全是商品图（和原来一样）。"""
+    （最多 1 张）、``scene`` 场景照（最多 1 张）。不传 = 全是商品图（和原来一样）。
+
+    口播带货另收：``cta``（``on`` 带下单引导，默认不带）、``lip``（``on`` 打开口型
+    精修，默认关）、``person_from``（出镜人物从形象库选：``avatar:<我的形象 id>`` 或
+    ``persona:<固定形象 id>``，封面照存成人物照；和上传的人物照只能二选一）。"""
     require_workspace_write(workspace)
     settings = _settings(request)
     available = {item["id"] for item in flow.FEATURES if item["enabled"]}
@@ -148,9 +179,25 @@ async def create_talk(
             voice,
         )
     try:
-        extra = features_table.get(feature).options(gender=gender, narration=narration)
+        extra = features_table.get(feature).options(
+            gender=gender, narration=narration, cta=cta, lip=lip
+        )
     except ValueError as exc:
         raise ApiError(422, "ECOM_TALK_OPTION", str(exc)) from None
+    chosen = people.parse(person_from) if person_from.strip() else None
+    cover: Path | None = None
+    if chosen is not None:
+        if features_table.get(feature).frame_refs is None:
+            raise ApiError(
+                422, "ECOM_TALK_PERSON_SOURCE", "这个功能不能从形象库选出镜人物。"
+            )
+        if "person" in kinds:
+            raise ApiError(
+                422,
+                "ECOM_TALK_PERSON_SOURCE",
+                "上传了人物照，就不用再从形象库选了；两样只留一样。",
+            )
+        cover = people.cover_of(session, workspace, *chosen)
     project_id = str(uuid4())
     directory = pipeline.project_dir(settings, project_id)
     directory.mkdir(parents=True)
@@ -167,6 +214,8 @@ async def create_talk(
             target = directory / f"{kind}-{len(same) + 1}{suffix}"
             await _store(upload, target, IMAGE_BYTES, "单张商品图最大 10 MB。")
             same.append(target.name)
+        if cover is not None:
+            stored[refs_kit.PERSON] = [people.store(cover, directory)]
         names = stored.pop("product")
         refs = {refs_kit.REF_FILES[kind]: files for kind, files in stored.items()}
         project = EcomVideoProjectRecord(
@@ -231,6 +280,14 @@ def _image_roles(feature: str, roles: str, count: int) -> list[str]:
                 f"{label}只能放一张，多的请删掉或改成商品图。",
             )
     return kinds
+
+
+@router.get("/talk/person-sources", response_model=list[EcomTalkPersonSource])
+def person_sources(
+    workspace: VideoWorkspace, session: SessionDependency
+) -> list[dict[str, object]]:
+    """创建页「出镜人物」能从形象库选的：我的形象、固定形象（公共数字人不列）。"""
+    return people.sources(session, workspace)
 
 
 @router.post("/talk/image-roles", response_model=EcomTalkImageRoles)
@@ -412,6 +469,7 @@ def update_talk(
             _shots(session, project.id),
             voice=body.voice,
             subtitles=body.subtitles,
+            lip=body.lip_refine,
         )
         session.commit()
     except ApiError:

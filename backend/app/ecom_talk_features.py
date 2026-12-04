@@ -18,6 +18,7 @@ from typing import Any
 
 from . import ecom_library as library_data
 from . import ecom_talk_koubo as koubo
+from . import ecom_talk_refs as refs_kit
 from . import ecom_talk_script as scripts
 from . import ecom_talk_wear as wear
 from .config import Settings
@@ -83,6 +84,21 @@ class FeatureRules:
     # 成片后在某一镜上给用户的一句提示（这一镜的记录、首帧是不是没过核对）；
     # 没有要说的返回空串。None = 这个功能没有这种提示
     shot_note: Callable[[dict[str, Any], bool], str] | None = None
+    # ---- 以下两项只有收用户参考图（人物照、场景照，见 ``ecom_talk_refs``）的功能登记；
+    # 登记了 ``frame_refs`` 的功能，建项目接口才收 ``roles`` ----
+    # 写稿前看一次用户给的参考图：(设置, 认品类的结果, 参考图) → 并进认品类结果的东西
+    look: Callable[[Settings, Found, dict[str, list[Path]]], dict[str, Any]] | None = (
+        None
+    )
+    # 出首帧时参考图怎么带、提示词前面怎么说明每张图是什么：(提示词, 商品图,
+    # 用户给的参考图, 另一个镜头的首帧或 None) → (提示词, 参考图)
+    frame_refs: (
+        Callable[
+            [str, list[Path], dict[str, list[Path]], Path | None],
+            tuple[str, list[Path]],
+        ]
+        | None
+    ) = None
     # 尺子里「语速」一项的合理范围（字每秒）
     ruler_rate: tuple[float, float] = (5.0, 6.5)
     # 可选的成片时长（秒），第一个是默认；``about``：页面上写「约 N 秒」
@@ -160,6 +176,8 @@ WEAR = FeatureRules(
     follow=lambda: wear.FOLLOW,
     first_follows_peer=True,
     action_problem=wear.action_problem,
+    look=lambda settings, found, refs: refs_kit.look(settings, found, refs),
+    frame_refs=wear.frame_refs,
 )
 
 KOUBO = FeatureRules(
@@ -215,3 +233,8 @@ def get(feature: str | None) -> FeatureRules:
 def of(settings_json: dict[str, Any] | None) -> FeatureRules:
     """项目的 ``settings`` → 它的规则。"""
     return get((settings_json or {}).get("feature"))
+
+
+# 用户另外给的参考图（人物照、场景照）：通用的那套在 ``ecom_talk_refs``
+REF_FILES = refs_kit.REF_FILES
+refs_of = refs_kit.refs_of

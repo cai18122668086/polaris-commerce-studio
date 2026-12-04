@@ -160,6 +160,9 @@ class EcomVideoProject(StrictVideoModel):
     product: dict[str, Any]
     settings: dict[str, Any]
     product_images: list[str]
+    # 用户另外给的人物照、场景照（可选，``ecom_talk_refs``；旧项目和没收的功能是空的）
+    person_images: list[str] = []
+    scene_images: list[str] = []
     reference_video: str | None
     scenario: str | None = None
     scenario_title: str = ""
@@ -400,6 +403,8 @@ def _response(
         product=project.product or {},
         settings=project.settings or {},
         product_images=list(files.get("product_images", [])),
+        person_images=list(files.get("person_images", [])),
+        scene_images=list(files.get("scene_images", [])),
         reference_video=files.get("reference_video"),
         scenario=(project.settings or {}).get("scenario") or None,
         scenario_title=_scenario_title(project),

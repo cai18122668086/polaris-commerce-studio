@@ -206,7 +206,10 @@ test("穿搭上身：和手持讲解同一个创作框，按功能换文案和�
   assert.match(wear.imageHint, /这个功能适合衣服、鞋、包这类穿戴的商品/);
   assert.match(wear.imageHint, /白底图或平铺图/);
   assert.equal(wear.gender, true);
-  assert.match(wear.note, /虚构/);
+  // 「模特是不是虚构的」不再写死在文案里，按有没有上传模特照说（ecom-talk-refs.test.mjs）
+  assert.doesNotMatch(wear.note, /虚构/);
+  assert.deepEqual(wear.refs, { product: "服装或鞋", person: "模特", scene: "场景" });
+  assert.equal(hand.refs, undefined);
   assert.equal(hand.slot, "商品图");
   assert.equal(hand.imageHint, "");
   assert.equal(hand.gender, false);

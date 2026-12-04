@@ -5,7 +5,9 @@ import { ChevronDown, ImagePlus, LoaderCircle, X } from "lucide-react";
 import type { EcomCatalog, EcomFeature, EcomProject, EcomVideoApi } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
 import { acceptImages, genderName, narrationName, TALK_GENDERS, TALK_NAME_MAX, TALK_NARRATIONS, TALK_POINTS_MAX, TALK_PRICE_MAX, TALK_SILENT_NOTE, TALK_SILENT_SECONDS, talkCopy, talkMissing, talkSecondsLabel, type TalkGender, type TalkNarration } from "@/features/ecom-video/rules";
+import { countRole, guessNote, refNote, refProblem } from "@/features/ecom-video/refs";
 import { Options, Pill } from "./create-box";
+import { RefSlots, useRefPicks } from "./ref-slots";
 import { useVoiceChoice } from "./voice-choice";
 import styles from "./ecom-video.module.css";
 
@@ -18,7 +20,8 @@ function useObjectUrls(files: File[]) {
 }
 
 /** 电商视频功能的创作框（手持讲解、口播带货、穿搭上身共用）：商品图、商品名、卖点、价格；选项只有时长和音色
-    （音色和数字人口播同一套：系统音色库 + 我的克隆音色），穿搭上身多一个「模特」和「配音：加 / 不加」（不加时不选音色），口播带货多一个「出镜人物」。文案和输入提示按功能取（rules.ts 的 talkCopy）。 */
+    （音色和数字人口播同一套：系统音色库 + 我的克隆音色），穿搭上身多一个「模特」和「配音：加 / 不加」（不加时不选音色），口播带货多一个「出镜人物」。文案和输入提示按功能取（rules.ts 的 talkCopy）。
+    收人物照、场景照的功能（talkCopy(功能).refs）把图片区换成三个位置（ref-slots.tsx）；上传了人物照就不再选性别。 */
 export function TalkCreate({ feature, catalog, api, onCreated }: { feature: EcomFeature; catalog: EcomCatalog; api: EcomVideoApi; onCreated: (project: EcomProject) => void }) {
   const maxImages = feature.max_images || MAX_IMAGES_FALLBACK;
   const voices = catalog.voices ?? [];
@@ -40,19 +43,25 @@ export function TalkCreate({ feature, catalog, api, onCreated }: { feature: Ecom
   const [error, setError] = useState("");
   const [fileNote, setFileNote] = useState("");
   const previews = useObjectUrls(images);
+  const refLabels = copy.refs;
+  const refs = useRefPicks(api, maxImages);
+  const ownPerson = Boolean(refLabels) && countRole(refs.picks, "person") > 0;
 
   const addImages = (list: FileList | File[] | null) => {
     if (!list) return;
+    if (refLabels) { refs.add(list, "product"); return; }
     const { taken, note } = acceptImages(images.length, Array.from(list), maxImages);
     setFileNote(note);
     if (taken.length) setImages(current => [...current, ...taken].slice(0, maxImages));
   };
-  const missing = talkMissing({ images: images.length, name, points, feature: feature.id });
+  const missing = talkMissing({ images: refLabels ? countRole(refs.picks, "product") : images.length, name, points, feature: feature.id })
+    || (refLabels ? refProblem(refs.picks, refLabels) : "");
   const submit = async () => {
     if (busy || missing) return;
     setBusy(true); setError("");
     try {
-      onCreated(await api.talkCreate({ feature: feature.id, images, name: name.trim(), points: points.trim(), price: price.trim(), seconds, voice, ...(copy.gender ? { gender } : {}), ...(copy.narration ? { narration } : {}) }));
+      const files = refLabels ? { images: refs.picks.map(pick => pick.file), roles: refs.picks.map(pick => pick.role) } : { images };
+      onCreated(await api.talkCreate({ feature: feature.id, ...files, name: name.trim(), points: points.trim(), price: price.trim(), seconds, voice, ...(copy.gender && !ownPerson ? { gender } : {}), ...(copy.narration ? { narration } : {}) }));
     } catch (reason) { setError(failureText(reason)); } finally { setBusy(false); }
   };
 
@@ -65,7 +74,7 @@ export function TalkCreate({ feature, catalog, api, onCreated }: { feature: Ecom
     <div className={styles.box} data-dragging={dragging || undefined}
       onDragOver={event => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)}
       onDrop={event => { event.preventDefault(); setDragging(false); addImages(event.dataTransfer.files); }}>
-      <div className={styles.slots}>
+      {refLabels ? <RefSlots state={refs} labels={refLabels} maxImages={maxImages} /> : <div className={styles.slots}>
         {previews.map((url, index) => <figure key={url} className={styles.slot}>
           <img src={url} alt={`${copy.slot} ${index + 1}`} />
           {index === 0 && <figcaption>主图</figcaption>}
@@ -75,7 +84,7 @@ export function TalkCreate({ feature, catalog, api, onCreated }: { feature: Ecom
           <ImagePlus size={18} /><span>{copy.slot}</span><small>{images.length}/{maxImages} 必填</small>
           <input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={event => { addImages(event.target.files); event.target.value = ""; }} />
         </label>}
-      </div>
+      </div>}
       <div className={styles.talkFields}>
         <label><span>商品名</span>
           <input value={name} maxLength={TALK_NAME_MAX} placeholder={copy.namePlaceholder} onChange={event => setName(event.target.value)} /></label>
@@ -93,7 +102,7 @@ export function TalkCreate({ feature, catalog, api, onCreated }: { feature: Ecom
               : <span className={styles.pill} data-static><span>时长</span><b>{talkSecondsLabel(feature, seconds)}</b></span>}
           {copy.narration && <Pill label="配音" value={narrationName(narration)}>{close => <Options items={[...TALK_NARRATIONS]} value={narration} render={narrationName} onPick={item => { setNarration(item); close(); }} />}</Pill>}
           {!silent && <button type="button" className={styles.pill} aria-haspopup="dialog" onClick={voiceChoice.open}><span>音色</span><b>{voiceChoice.name}</b><ChevronDown size={13} /></button>}
-          {copy.gender && <Pill label={copy.genderLabel} value={genderName(gender)}>{close => <Options items={[...TALK_GENDERS]} value={gender} render={genderName} onPick={item => { setGender(item); close(); }} />}</Pill>}
+          {copy.gender && !ownPerson && <Pill label={copy.genderLabel} value={genderName(gender)}>{close => <Options items={[...TALK_GENDERS]} value={gender} render={genderName} onPick={item => { setGender(item); close(); }} />}</Pill>}
         </div>
         <div className={styles.actions}>
           <button type="button" className={styles.primary} disabled={busy || Boolean(missing)} title={missing || undefined} onClick={() => void submit()}>
@@ -105,7 +114,8 @@ export function TalkCreate({ feature, catalog, api, onCreated }: { feature: Ecom
     {voiceChoice.dialog}
     {copy.imageHint && <p className={styles.createNote}>{copy.imageHint}</p>}
     {fileNote && <p className={styles.createNote} role="status">{fileNote}</p>}
+    {refLabels && (refs.fileNote || guessNote(refs.picks, refLabels)) && <p className={styles.createNote} role="status">{refs.fileNote || guessNote(refs.picks, refLabels)}</p>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
-    <p className={styles.boxNote}>{silent ? TALK_SILENT_NOTE : copy.note}{missing && <span> · {missing}</span>}</p>
+    <p className={styles.boxNote}>{silent ? TALK_SILENT_NOTE : copy.note}{refLabels ? refNote(refs.picks, refLabels) : ""}{missing && <span> · {missing}</span>}</p>
   </section>;
 }

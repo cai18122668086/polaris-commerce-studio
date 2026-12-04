@@ -22,6 +22,8 @@ export type TalkCreateInput = {
   gender?: string;
   /** 穿搭上身加不加配音（on / off，默认 on）；别的功能不传 */
   narration?: string;
+  /** 收人物照、场景照的功能（talkCopy(功能).refs）：和 images 一一对应的 product / person / scene；别的功能不传 */
+  roles?: string[];
 };
 
 /* 新增字段的请求/返回在 openapi 重新生成前没有类型：这里按手写类型收发。 */
@@ -87,7 +89,15 @@ export function ecomVideoApi(workspaceId: string) {
       if (input.voice) data.append("voice", input.voice);
       if (input.gender) data.append("gender", input.gender);
       if (input.narration) data.append("narration", input.narration);
+      if (input.roles?.length) data.append("roles", input.roles.join(","));
       return asProject(unwrapApiResponse(await loose.POST(`${root}/talk/projects`, { params: { path }, cache: "no-store", signal: AbortSignal.timeout(120000), body: {}, bodySerializer: () => data })));
+    },
+    /** 看一眼放进来的图，每张是商品、人物还是场景（不扣费、不落库；模拟通道下都按商品）。 */
+    talkImageRoles: async (images: File[]) => {
+      const data = new FormData();
+      images.forEach(file => data.append("images", file));
+      const body = unwrapApiResponse(await loose.POST(`${root}/talk/image-roles`, { params: { path }, cache: "no-store", signal: AbortSignal.timeout(90000), body: {}, bodySerializer: () => data })) as { roles: string[] };
+      return body.roles;
     },
     /** 改一句口播（≤60 字）。 */
     talkLine: async (id: string, index: number, text: string) =>

@@ -1,3 +1,4 @@
+import type { RefLabels } from "./refs";
 import type { EcomFeature, EcomProject, EcomShot, EcomSummary, EcomVideoModel, EcomVoice, TalkLine, TalkProduce, TalkQuote, TalkScript } from "./types";
 
 /* 页面上的状态判断与文案：纯函数，不依赖 React 和接口，tests/ecom-video-rules.test.mjs 直接测。 */
@@ -320,6 +321,8 @@ export type TalkCopy = {
   genderLabel: string;
   /** 创建页要不要「配音：加 / 不加」选项 */
   narration: boolean;
+  /** 收不收出镜人物照、场景照（都可选，refs.ts）；收的话三个位置叫什么 */
+  refs?: RefLabels;
 };
 
 const HANDHELD_COPY: TalkCopy = {
@@ -344,10 +347,12 @@ const TALK_COPY: Record<string, TalkCopy> = {
     namePlaceholder: "例如：燕麦色粗针织开衫",
     pointsPlaceholder: "写几条卖点，大白话就行。\n例如：粗针织，软糯不扎；V 领五颗扣，敞着穿、扣上都行；下摆两个贴袋。\n面料成分和尺码写了才会讲，没写的不会编。",
     missingImages: "先上传服装或鞋的图片",
-    note: "系统先写一份口播稿，这一步不扣费；确认后再出片。竖屏，镜头数由系统定。模特是虚构的普通人形象。",
+    // 「模特是不是虚构的」按有没有上传模特照来说（refs.ts 的 refNote），不写在这里
+    note: "系统先写一份口播稿，这一步不扣费；确认后再出片。竖屏，镜头数由系统定。",
     gender: true,
     genderLabel: "模特",
     narration: true,
+    refs: { product: "服装或鞋", person: "模特", scene: "场景" },
   },
   koubo: {
     lead: "一个人拿着商品对着镜头讲，中间插手拿商品的特写。全程配音，逐句字幕，像在家里用手机自拍的。",
@@ -376,7 +381,7 @@ export type TalkNarration = typeof TALK_NARRATIONS[number];
 export const narrationName = (value: string) => value === "off" ? "不加" : "加";
 /** 不加配音的成片大约多长（后端：4 镜 × 5.5 秒） */
 export const TALK_SILENT_SECONDS = 22;
-export const TALK_SILENT_NOTE = `系统先设计镜头，这一步不扣费；确认后再出片。不加配音的成片约 ${TALK_SILENT_SECONDS} 秒，没有口播和字幕，保留现场的环境声。模特是虚构的普通人形象。`;
+export const TALK_SILENT_NOTE = `系统先设计镜头，这一步不扣费；确认后再出片。不加配音的成片约 ${TALK_SILENT_SECONDS} 秒，没有口播和字幕，保留现场的环境声。`;
 export const TALK_ACTION_MAX = 40;
 
 /** 这个项目是不是不加配音：有稿子看稿子，写稿中看建项目时存的设置。 */

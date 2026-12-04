@@ -2,7 +2,7 @@
 
 流程和手持讲解、穿搭上身是同一条，这里只放「换掉的那套规则」和这个功能特有的几步：
 
-- 镜头结构：标准版 7 镜（约 35 秒）、短版 4 镜（约 25 秒）。人物口播镜头和不出脸的
+- 镜头结构：标准版 7 镜（约 35 秒）、短版 4 镜（约 18 秒）。人物口播镜头和不出脸的
   插入镜头交替；插入镜头分「特写 / 上手 / 效果」三种，都是拿着商品的人自己低头看
   的第一人称视角，画面演示的就是这一句讲的卖点（``PLANS``）。
 - 人物镜头由视频模型自己说台词（口型自然），成片时去掉它的原声换成我们的配音，
@@ -109,8 +109,10 @@ SHORT = (
     Beat(CLOSE, IN_USE, 1, "用起来的样子，这一句同时是全片的收尾"),
 )
 # 成片时长（秒）→ 镜头结构。标准版实测约 35 秒（12-03 总控定：不为凑 40 秒加字）
-PLANS = {35: ("standard", STANDARD), 25: ("short", SHORT)}
-SECONDS = (35, 25)
+# 短版实测约 17 秒（12-04 dev），页面和尺子的目标都写 18（12-04 总控定：写稿规格不动）；
+# 旧项目存的 25 也按短版
+PLANS = {35: ("standard", STANDARD), 18: ("short", SHORT)}
+SECONDS = (35, 18)
 
 TALK_LINE = (9, 17)  # 人物口播每句字数（提示词里写 10–16，这里各放宽 1）
 TALK_PAIR = (23, 32)  # 人物口播两句合计（提示词 24–31）：再长，模型在 8 秒里说不完
@@ -262,7 +264,7 @@ SCENES: tuple[dict[str, Any], ...] = (
 
 def plan_of(target: int) -> tuple[str, tuple[Beat, ...]]:
     """成片时长 → 镜头结构。30 秒以上（旧项目存的 30）按标准版，否则短版。"""
-    return PLANS[35] if int(target or 0) >= 30 else PLANS[25]
+    return PLANS[35] if int(target or 0) >= 30 else PLANS[18]
 
 
 def is_talk(script: dict[str, Any], index: int) -> bool:
@@ -747,6 +749,8 @@ REAL = (
     "人物就是人物照里的这个人：脸、五官、发型、发色、肤色、身材和衣服都和人物照"
     "一致，不换成别人。"
 )
+# 插入镜头的视频里背景不能变（12-04 dev：特写中段换成了别的房间）
+SAME_BACKDROP = "背景和环境保持不变，和第一帧一样，不换房间、不换陈设。"
 # 插入镜头的首帧提示词里都有这一句；``frame_refs`` 看到它就不带人物照
 # （带了容易把脸画进来）
 NO_FACE = (
@@ -879,7 +883,7 @@ def beat_prompt(script: dict[str, Any], index: int, seconds: int) -> str:
         f"全程只有{script['hand']}和这件商品，镜头对面没有人。"
         "画面里从头到尾不出现人脸和人的上半身：没有脸、下巴、嘴、头发、肩膀、胸口，"
         "镜头不上移、不拉远、不抬头，手和商品离镜头的远近不变，人不探头进画面。"
-        f"镜头不推拉、不切换画面。{scripts.HOLD}"
+        f"镜头不推拉、不切换画面。{SAME_BACKDROP}{scripts.HOLD}"
         "按时间依次做这些动作，动作慢、幅度小、连贯自然："
         f"{scripts.beats(script, index, seconds)}。"
         f"{scripts.KEEP_ON}{PROD}"

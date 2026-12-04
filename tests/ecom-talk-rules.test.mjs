@@ -433,7 +433,7 @@ test("口播带货：时长带镜头数，出镜人物、下单引导、口型�
   const koubo = talkCopy("koubo");
   const feature = { about_seconds: true };
   assert.equal(talkLengthLabel(feature, 35, koubo.shotsBySeconds), "约 35 秒 · 7 镜");
-  assert.equal(talkLengthLabel(feature, 25, koubo.shotsBySeconds), "约 25 秒 · 4 镜");
+  assert.equal(talkLengthLabel(feature, 18, koubo.shotsBySeconds), "约 18 秒 · 4 镜");
   assert.equal(talkLengthLabel({}, 30), talkSecondsLabel({}, 30));
 
   const fiction = { kind: "fiction" };

@@ -136,7 +136,7 @@ class KouboWriter:
             return json.dumps({"person": look, "scene": None}, ensure_ascii=False)
         self.count += 1
         if "真人出镜带货" in system:
-            target = 25 if "恰好 4 个镜头" in system else 35
+            target = 18 if "恰好 4 个镜头" in system else 35
             return json.dumps(koubo_script(self.count, target))
         return json.dumps(make_script(self.count))
 
@@ -236,8 +236,8 @@ def test_koubo_has_its_own_rules_and_the_last_two_are_still_coming():
     by_id = {item["id"]: item for item in flow.features()}
     assert by_id["koubo"]["enabled"] and by_id["koubo"]["title"] == "口播带货"
     assert by_id["koubo"]["summary"]
-    # 标准版约 35 秒（7 镜，默认），短版约 25 秒（4 镜）；页面写「约」
-    assert by_id["koubo"]["seconds"] == [35, 25] and by_id["koubo"]["about_seconds"]
+    # 标准版约 35 秒（7 镜，默认），短版约 18 秒（4 镜，实测约 17 秒）；页面写「约」
+    assert by_id["koubo"]["seconds"] == [35, 18] and by_id["koubo"]["about_seconds"]
     assert by_id["koubo"]["default_seconds"] == 35
     assert by_id["handheld"]["seconds"] == [30]
     assert not by_id["handheld"]["about_seconds"]
@@ -307,16 +307,20 @@ def test_a_good_script_passes_and_the_shot_design_is_fixed_by_position():
 
 
 def test_the_short_version_has_four_shots_and_ends_on_an_insert():
-    raw = koubo_script(target=25)
-    total, problems = koubo.script_problems(raw, 25, {**FOUND, "target": 25})
+    raw = koubo_script(target=18)
+    total, problems = koubo.script_problems(raw, 18, {**FOUND, "target": 18})
     assert (total, problems) == (SHORT_CHARS, [])
     assert [shot["scale"] for shot in raw["shots"]] == ["近景", "特写", "中景", "效果"]
-    assert koubo.plan_of(25)[0] == "short" and koubo.plan_of(35)[0] == "standard"
+    assert (
+        koubo.plan_of(18)[0] == "short"
+        and koubo.plan_of(25)[0] == "short"
+        and koubo.plan_of(35)[0] == "standard"
+    )
     # 旧项目存的 30 秒按标准版写
     assert koubo.plan_of(30)[0] == "standard"
     assert koubo.chars_range(35) == (124, 175)
-    assert koubo.chars_range(25) == (76, 106)
-    wrong = koubo.script_problems(koubo_script(), 25, FOUND)[1]
+    assert koubo.chars_range(18) == (76, 106)
+    wrong = koubo.script_problems(koubo_script(), 18, FOUND)[1]
     assert any("必须恰好 4 个" in p for p in wrong)
 
 
@@ -431,7 +435,7 @@ def test_system_prompt_fixes_the_seven_shots_and_follows_the_gender():
     assert "不出现英文字母和阿拉伯数字" in text and "不为凑时长加字" in text
     assert "不单独写成一句" in text  # 拍不出来的卖点不单独占一句
     assert "point_kinds" in text and "不催单" in text
-    assert "恰好 4 个镜头" in koubo.system_prompt(25, {})
+    assert "恰好 4 个镜头" in koubo.system_prompt(18, {})
     assert "虚构的普通女性" in koubo.system_prompt(35, {})
     assert "最后一句可以自然地带一句下单引导" in koubo.system_prompt(35, {"cta": True})
     real = koubo.system_prompt(35, {"seen": {"person": {"person": "短发"}}})
@@ -472,6 +476,7 @@ def test_video_prompts_make_the_person_say_the_lines_and_the_inserts_silent():
         insert = koubo.beat_prompt(script, index, 4)
         assert "不出现人脸和人的上半身" in insert and "没有人说话" in insert
         assert "第一人称视角" in insert and scripts.HOLD in insert
+        assert koubo.SAME_BACKDROP in insert  # 背景和环境保持不变
         assert lines[script["shots"][index]["lines"][0]]["text"] not in insert
     for text in (person, insert):
         assert "不转动、不翻到背面" in text and "不要字幕" in text
@@ -1166,12 +1171,13 @@ def test_a_koubo_project_defaults_to_35_seconds_and_has_a_short_version(spoken):
     assert made.status_code == 200, made.text
     body = get(client, root, made.json()["id"])
     assert body["script"]["target_seconds"] == 35 and len(body["shots"]) == 7
-    short = get(client, root, create_koubo(client, root, seconds="25").json()["id"])
-    assert short["script"]["target_seconds"] == 25 and len(short["shots"]) == 4
+    short = get(client, root, create_koubo(client, root, seconds="18").json()["id"])
+    assert short["script"]["target_seconds"] == 18 and len(short["shots"]) == 4
     assert stored(app, short["id"])[1]["plan"] == "short"
     refused = create_koubo(client, root, seconds="30")
     assert refused.status_code == 422
-    assert refused.json()["error"]["message"] == "目前只支持 35、25 秒。"
+    assert refused.json()["error"]["message"] == "目前只支持 35、18 秒。"
+    assert create_koubo(client, root, seconds="25").status_code == 422
     # 手持讲解仍是 30 秒
     assert create(client, root, seconds="25").status_code == 422
 
@@ -1193,7 +1199,7 @@ def test_cta_and_lip_are_kept_off_unless_asked(spoken):
 @needs_ffmpeg
 def test_an_old_four_shot_project_still_runs_to_the_film(spoken, monkeypatch):
     client, root, app, _ = spoken
-    pid = create_koubo(client, root, seconds="25").json()["id"]
+    pid = create_koubo(client, root, seconds="18").json()["id"]
     with app.state.session_factory() as session:
         record = session.get(EcomVideoProjectRecord, pid)
         script = dict(record.analysis["script"])
@@ -1553,7 +1559,7 @@ def test_retrying_a_failed_shot_holds_every_talking_shot_not_refined_yet(
     # dev 实测（12-04）：第一轮第 3 镜视频失败，精修预扣随出片失败全退；重试这一镜时
     # 只补扣了这一镜，合成时第 1 镜也是第一次精修，结果少收了一镜
     client, root, app, _ = spoken
-    pid = create_koubo(client, root, seconds="25", lip="on").json()["id"]
+    pid = create_koubo(client, root, seconds="18", lip="on").json()["id"]
     assert produce(client, root, pid).status_code == 200
     run_clips(app, monkeypatch, pid, fail=(2,))
     failed = get(client, root, pid)

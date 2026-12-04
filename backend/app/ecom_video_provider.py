@@ -390,7 +390,7 @@ def storyboard_image(
     ]
     upstream = HOSTED_IMAGE_MODELS.get(model, model)
     last = EcomVideoError("ECOM_VIDEO_IMAGE_UNAVAILABLE", "分镜图服务暂时不可用。")
-    busy = rejected = 0
+    busy = rejected = full = 0
     while busy < 2:
         try:
             response = httpx.post(
@@ -416,6 +416,17 @@ def storyboard_image(
             busy += 1
             time.sleep(3 * busy)
             continue
+        if channel_full(response.text):
+            # 出图通道排队满了（12-04 正式站 c07f169b、dev 都碰到）：和内容无关，
+            # 等一会儿再发；仍然满就明说是通道忙，别让用户去改描述
+            full += 1
+            logger.warning(
+                "ecom video image channel full model=%s attempt=%s", upstream, full
+            )
+            if full <= IMAGE_FULL_RETRIES:
+                time.sleep(IMAGE_FULL_WAIT * full)
+                continue
+            raise EcomVideoError("ECOM_VIDEO_IMAGE_BUSY", IMAGE_FULL_MESSAGE)
         if response.status_code >= 400:
             logger.warning(
                 "ecom video image rejected model=%s status=%s attempt=%s body=%s",
@@ -468,6 +479,17 @@ _FINAL_REJECTIONS = (
     "违规",
     "敏感",
 )
+
+
+# 出图通道排队满（返回体里 code=queue_full）：不是被拒，隔 15、30、45、60 秒再发
+IMAGE_FULL_RETRIES = 4
+IMAGE_FULL_WAIT = 15.0
+IMAGE_FULL_MESSAGE = "出图的通道正排满，这张图没出来；过一两分钟再点重新出图。"
+
+
+def channel_full(text: str) -> bool:
+    """The image channel says its queue is full (retrying later helps)."""
+    return "queue_full" in text
 
 
 def rejection_is_final(text: str) -> bool:

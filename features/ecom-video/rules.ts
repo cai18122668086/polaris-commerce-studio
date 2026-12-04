@@ -394,6 +394,12 @@ export type TalkCopy = {
   narration: boolean;
   /** 收不收出镜人物照、场景照（都可选，refs.ts）；收的话三个位置叫什么 */
   refs?: RefLabels;
+  /** 口播带货：出镜人物也能从形象库（我的形象、固定形象）选；有「下单引导」「口型精修」两个开关 */
+  library?: boolean;
+  /** 时长选项后面的镜头数（例如 35 → "7 镜"）；不写就不显示 */
+  shotsBySeconds?: Record<number, number>;
+  /** 创建页和成片旁边放「发布时按平台规则标注 AI 生成内容」（ai-notice.tsx） */
+  aiNotice?: boolean;
 };
 
 const HANDHELD_COPY: TalkCopy = {
@@ -426,16 +432,21 @@ const TALK_COPY: Record<string, TalkCopy> = {
     refs: { product: "服装或鞋", person: "模特", scene: "场景" },
   },
   koubo: {
-    lead: "一个人拿着商品对着镜头讲，中间插手拿商品的特写。全程配音，逐句字幕，像在家里用手机自拍的。",
+    lead: "真人出镜拿着商品对着镜头讲，中间插不出脸的镜头演示卖点：特写、上手、用起来的样子。全程配音，逐句字幕。",
     slot: "商品图",
     imageHint: "上传商品正面的图，品牌字清楚的最好：出镜的人会把这一面朝着镜头拿在手里。",
     namePlaceholder: "例如：OLAY 烟酰胺身体乳 260ml",
     pointsPlaceholder: "写几条卖点，大白话就行。\n例如：按压泵头单手能用；质地轻、吸收快、不粘衣服；香味淡。",
     missingImages: "先上传商品图",
-    note: "系统先写一份口播稿，这一步不扣费；确认后再出片。竖屏，成片约 25 秒，镜头数由系统定。出镜的人是虚构的普通人形象，声音是你选的配音。",
+    // 「出镜的人是不是虚构的」按有没有上传或选形象来说（refs.ts 的 refNote、personNote），不写在这里
+    note: "系统先写一份口播稿，这一步不扣费；确认后再出片。竖屏，声音是你选的配音。",
     gender: true,
     genderLabel: "出镜人物",
     narration: false,
+    refs: { product: "商品图", person: "出镜人物", scene: "场景" },
+    library: true,
+    shotsBySeconds: { 35: 7, 25: 4 },
+    aiNotice: true,
   },
 };
 
@@ -694,9 +705,51 @@ export function redoConfirm(kind: "image" | "video", shots: Pick<EcomShot, "id" 
 export const quoteLabel = (quote: Pick<TalkQuote, "credits"> | null | undefined, verb = "生成视频") =>
   quote ? `${verb} · ${quote.credits} 积分` : verb;
 
-/** 报价明细（悬停提示）。没有配音这一项时（不加配音的片子、配音已经配好）不列它。 */
+/** 报价明细（悬停提示）。没有配音这一项时（不加配音的片子、配音已经配好）不列它；口型精修开着才列。 */
 export const quoteDetail = (quote: TalkQuote | null | undefined) =>
-  quote ? `${quote.parts.voice > 0 ? `配音 ${quote.parts.voice} + ` : ""}首帧图 ${quote.parts.images} + 视频 ${quote.parts.videos} 积分；失败的部分自动退回` : "";
+  quote ? `${quote.parts.voice > 0 ? `配音 ${quote.parts.voice} + ` : ""}首帧图 ${quote.parts.images} + 视频 ${quote.parts.videos}${quote.parts.lip ? ` + 口型精修 ${quote.parts.lip}` : ""} 积分；失败的部分自动退回` : "";
 
 /** 生成按钮旁边的一句话：按钮上的数是上限（每镜的秒数先按上限预扣，配音出来后按实际取档位）。 */
 export const QUOTE_NOTE = "按实际用量结算，多扣的会退回";
+
+/* ======================================================================
+   口播带货（真人出镜）：出镜人物来源、下单引导、口型精修、AI 生成标注
+   ====================================================================== */
+
+/** 发布提醒：各功能成片旁边共用（ai-notice.tsx）。 */
+export const AI_CONTENT_NOTE = "发布时按平台规则标注 AI 生成内容";
+
+/** 创建页「时长」：带上镜头数（口播带货 35 秒 7 镜、25 秒 4 镜）。 */
+export const talkLengthLabel = (feature: { about_seconds?: boolean }, seconds: number, shots?: Record<number, number>) =>
+  talkSecondsLabel(feature, seconds) + (shots?.[seconds] ? ` · ${shots[seconds]} 镜` : "");
+
+/** 出镜人物：虚构的普通人（按性别），或者形象库里选的一个（我的形象 / 固定形象）。上传的人物照另算（ref-slots）。 */
+export type PersonChoice = { kind: "fiction" } | { kind: "avatar" | "persona"; id: string; name: string; voice?: string | null };
+export const PERSON_KIND_NAMES = { avatar: "我的形象", persona: "固定形象" } as const;
+
+/** 胶囊上的字 */
+export function personLabel(choice: PersonChoice, gender: string, uploaded: boolean) {
+  if (uploaded) return "上传的照片";
+  if (choice.kind === "fiction") return `虚构 · ${genderName(gender)}`;
+  return choice.name;
+}
+
+/** 建项目表单的 person_from：avatar:<id> / persona:<id>；虚构或上传了照片时不传。 */
+export const personFrom = (choice: PersonChoice, uploaded: boolean) =>
+  uploaded || choice.kind === "fiction" ? "" : `${choice.kind}:${choice.id}`;
+
+/** 框下面那句「出镜的人从哪来」（口播带货从形象库选了时；别的情况用 refs.ts 的 refNote）。 */
+export const personNote = (choice: PersonChoice) =>
+  choice.kind === "fiction" ? "" : `出镜人物用${PERSON_KIND_NAMES[choice.kind]}「${choice.name}」的照片。`;
+
+/** 下单引导：默认不带 */
+export const CTA_CHOICES = ["off", "on"] as const;
+export type TalkCta = typeof CTA_CHOICES[number];
+export const ctaName = (value: string) => value === "on" ? "带" : "不带";
+
+/** 口型精修开关下面的一句话：开它多花多少、多等多久（数字来自报价接口，没有就不写数）。 */
+export function lipNote(lip: TalkQuote["lip"]) {
+  const base = "人物镜头的嘴型按配音重画，口型更准。";
+  if (!lip || !lip.shots) return base + "按实际精修的镜头另算积分，没做成的不收。";
+  return `${base}${lip.shots} 个人物镜头，多 ${lip.credits} 积分，多等约 ${lip.minutes} 分钟；没做成的镜头不收。`;
+}

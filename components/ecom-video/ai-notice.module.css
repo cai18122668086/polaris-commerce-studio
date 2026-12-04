@@ -1,0 +1,3 @@
+/* 发布提醒（ai-notice.tsx）：一行小字，和周围的说明同一个灰度，不做成徽标 */
+.notice { margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.notice[data-inline] { display: inline; margin: 0; }

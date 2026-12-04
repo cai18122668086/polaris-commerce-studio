@@ -215,10 +215,19 @@ export type TalkProduce = {
 };
 
 /** GET /projects/{id}/quote */
-export type TalkQuote = { credits: number; parts: { voice: number; images: number; videos: number } };
+export type TalkQuote = {
+  credits: number;
+  /** lip：口型精修（开着才有数） */
+  parts: { voice: number; images: number; videos: number; lip?: number };
+  /** 有口型精修选项的功能（口播带货）：打开它多花多少积分、精修几个人物镜头、大约多等几分钟 */
+  lip?: { credits: number; shots: number; minutes: number } | null;
+};
+
+/** GET /talk/person-sources：创建页「出镜人物」能从形象库选的（我的形象、固定形象；公共数字人不列） */
+export type TalkPersonSource = { kind: "avatar" | "persona"; id: string; name: string; cover_url: string; voice?: string | null };
 
 /** PATCH /projects/{id}/talk */
-export type TalkSettingsUpdate = { voice?: string; subtitles?: boolean };
+export type TalkSettingsUpdate = { voice?: string; subtitles?: boolean; lip_refine?: boolean };
 
 /** POST /projects/{id}/script */
 export type TalkScriptChange = "rewrite" | "scene";

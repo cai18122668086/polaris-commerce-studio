@@ -10,7 +10,6 @@ import { useWorkspace } from "@/features/workspaces/api/workspaces";
 import { authUserLabel, useCurrentAuthUser } from "@/features/auth/api/me";
 import { useCreditAccount } from "@/features/billing/api/credits";
 import { useMembership } from "@/features/billing/api/account-center";
-import { withBasePath } from "@/lib/base-path";
 import styles from "./account-status-menu.module.css";
 
 const day = (value?: string | null) => value ? new Date(value).toLocaleDateString("zh-CN", { timeZone: "Asia/Shanghai" }) : "";
@@ -77,8 +76,6 @@ export function AccountStatusMenu() {
       </nav>
       <nav className={styles.footer} onClick={() => setOpen(false)} aria-label="账户设置与帮助">
         <Link href="/account#orders">订单与发票</Link><Link href="/account#settings">账户设置</Link><Link href="/account#help">帮助中心</Link>
-        {/* 灰度期间的退出口：整页跳转，由正式网关清掉 polaris_ui Cookie 回旧版；全量上线后删掉。 */}
-        <a href={withBasePath("/?ui=classic")}>回到旧版</a>
       </nav>
     </section>}
   </div>;

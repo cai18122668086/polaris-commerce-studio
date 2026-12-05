@@ -435,6 +435,23 @@ def test_a_failed_shot_can_be_skipped_and_the_rest_composed(stable, monkeypatch)
 # ------------------------------------------------------------ 正式接入（12-05 第二轮）
 
 
+def test_a_refused_white_standard_is_sent_once_more_as_is(made, monkeypatch):
+    calls, directory = made
+    calls["answer"] = answer(*MESSY[:3], item("front", 6), MESSY[4])
+    monkeypatch.setattr(canon_kit, "MAKE_RETRY_WAIT", 0)
+    prompts: list[str] = []
+
+    def refuse(_settings, prompt, _references, _aspect, _model):
+        prompts.append(prompt)
+        raise provider.ImageRejected("ECOM_VIDEO_IMAGE_REJECTED", "审核", final=True)
+
+    monkeypatch.setattr(provider, "storyboard_image", refuse)
+    with pytest.raises(provider.ImageRejected):
+        canon_kit.prepare(None, directory, NAMES, model="m")  # type: ignore[arg-type]
+    # 原样再发 1 次，不改提示词；还不行就照旧报错
+    assert len(prompts) == 2 and prompts[0] == prompts[1]
+
+
 def test_a_box_with_sachets_keeps_a_part_picture(made):
     calls, directory = made
     raw = json.loads(answer(*MESSY))

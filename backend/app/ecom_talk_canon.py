@@ -23,6 +23,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +45,9 @@ KINDS = (FRONT, DETAIL, BACK, MULTI, IN_USE, PACKAGE, OTHER)
 DROP = frozenset({BACK, MULTI, PACKAGE})
 PASS_SCORE = 7  # 合格正面图的分数线（满分 10）
 MAX_REDOS = 1  # 合成的标准图用户说不像，最多重出 1 次
+# 合成标准图被图片通道以「审核」拒绝：同一提示词原样再发 1 次（和首帧一样，不改写），
+# 隔这么多秒；通道偶发的 477 再发常能过（12-05 第二轮小样柠檬茶就是这样）
+MAKE_RETRY_WAIT = 6.0
 AUTO, PENDING, CONFIRMED = "auto", "pending", "confirmed"
 UPLOAD, MADE = "upload", "made"
 HINT = "建议补一张单件正面图：只拍一件商品，完整入镜，正面朝向镜头。"
@@ -186,7 +190,13 @@ def make(
     """合成一张白底标准图，存成 ``canon-N.*``，返回文件名。"""
     prompt = MAKE_PROMPT + (f"商品外观要点：{look_text}。" if look_text else "")
     aspect = "16:9" if shape == "wide" else "9:16"
-    data, _hosted = provider.storyboard_image(settings, prompt, refs, aspect, model)
+    try:
+        data, _hosted = provider.storyboard_image(settings, prompt, refs, aspect, model)
+    except provider.ImageRejected as exc:
+        if not exc.final:
+            raise
+        time.sleep(MAKE_RETRY_WAIT)
+        data, _hosted = provider.storyboard_image(settings, prompt, refs, aspect, model)
     name = f"canon-{number}{provider.image_suffix(data)}"
     (directory / name).write_bytes(data)
     return name

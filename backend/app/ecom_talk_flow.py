@@ -521,8 +521,9 @@ def picture_scales(
 ) -> list[str]:
     """成片里一个个画面的景别（稳定性 full 一镜按句切成几个画面，尺子按切开后的
     画面算）。并过的镜头（桌拍 ``parts``）切出几段就用那几段原来的景别；别的镜头
-    放大过的那段算紧一档（中景 → 近景 → 特写）。"""
-    tighter = {"中景": "近景", "近景": "特写", "特写": "特写"}
+    放大过的那段算紧一档（中景 → 近景 → 特写 → 大特写）；口播插入镜头的「景别」
+    记的是插入的种类（上手、效果），放大过的那段记成「上手·推近」，也算另一种。"""
+    tighter = {"中景": "近景", "近景": "特写", "特写": "大特写"}
     scales: list[str] = []
     for index, spec in enumerate(specs):
         base = str(spec.get("scale"))
@@ -530,7 +531,8 @@ def picture_scales(
         cuts = [list(cut) for cut in detail.get("cuts") or []]
         labels = [base]
         for cut in cuts:
-            label = tighter.get(base, base) if float(cut[1]) > 1.0 else base
+            zoomed = tighter.get(base, f"{base}·推近")
+            label = zoomed if float(cut[1]) > 1.0 else base
             if float(cut[0]) <= 0:
                 labels[-1] = label
             else:

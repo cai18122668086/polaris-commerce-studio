@@ -597,6 +597,17 @@ def test_the_ruler_counts_the_cut_pictures():
         "近景",
         "近景",
     ]
+    # 12-05 第二轮口播：插入镜头记的是「上手 / 效果」，推近的那段也要算另一种
+    koubo_specs = [{"scale": "中景"}, {"scale": "上手"}, {"scale": "效果"}]
+    cut = {"cuts": [[2.9, 1.3, 0.5, 0.55]]}
+    assert flow.picture_scales(koubo_specs, [cut, cut, cut]) == [
+        "中景",
+        "近景",
+        "上手",
+        "上手·推近",
+        "效果",
+        "效果·推近",
+    ]
     # 没切的旧项目：一镜一个画面
     assert flow.picture_scales([{"scale": "近景"}, {"scale": "特写"}], []) == [
         "近景",
@@ -675,6 +686,47 @@ def test_a_drifted_clip_is_redone_then_marked_and_can_be_skipped(stable, monkeyp
     done = get(client, root, pid)
     assert done["shots"][2]["video_status"] == flow.SKIPPED
     assert done["final_status"] == "ready" and not done["shots"][2]["can_skip"]
+
+
+def test_a_failed_redo_keeps_the_first_clip_with_its_mark(stable, monkeypatch):
+    # 12-05 第二轮小样：重出那次通道报「参考素材上传失败」，原片已删，整镜失败
+    client, root, app = stable
+    pid = get(client, root, create_desk(client, root).json()["id"])["id"]
+    assert produce(client, root, pid).status_code == 200
+    with app.state.session_factory() as session:
+        target = flow._ordered(session, pid)[1].id
+    monkeypatch.setattr(
+        flow,
+        "clip_problem",
+        lambda _f, _s, _p, shot_id, _c, _n: "盖子变了" if shot_id == target else "",
+    )
+    run_clips(app, monkeypatch, pid)
+    directory = flow.pipeline.project_dir(app.state.settings, pid)
+    kept = directory / f"drift-{target[:8]}.keep"
+    first = kept.read_text(encoding="utf-8")
+    assert (directory / first).is_file() and (directory / f"{first}.drift").is_file()
+    engine = flow_engine(app)
+    engine.step(target)  # 重新提交
+    monkeypatch.setattr(
+        provider, "video_result", lambda *a, **k: provider.VideoState("failed")
+    )
+    engine.step(target)  # 重出那次失败 → 用原片收尾，带标记
+    body = get(client, root, pid)
+    shot = body["shots"][1]
+    assert shot["video_status"] == "ready" and shot["video_file"] == first
+    assert shot["drift"] == "盖子变了" and shot["can_skip"]
+    assert body["final_status"] == "ready" and not kept.exists()
+    assert usage.totals(directory)["clip_redos"] == 1
+
+
+def test_a_redo_that_comes_back_drops_the_first_clip(tmp_path):
+    from app import ecom_video_engine as engine_module
+
+    (tmp_path / "clip-aaaaaaaa-1.mp4").write_bytes(b"v")
+    (tmp_path / "clip-aaaaaaaa-1.mp4.drift").write_text("x")
+    engine_module._kept(tmp_path, "aaaaaaaa-b").write_text("clip-aaaaaaaa-1.mp4")
+    engine_module._drop_kept(tmp_path, "aaaaaaaa-b", keep="clip-aaaaaaaa-2.mp4")
+    assert list(tmp_path.iterdir()) == []
 
 
 def flow_engine(app):

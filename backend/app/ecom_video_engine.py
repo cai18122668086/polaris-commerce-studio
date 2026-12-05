@@ -56,6 +56,23 @@ def _aware(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
+def _kept(directory: Path, shot_id: str) -> Path:
+    """抽帧核对没过、正在重出的镜头：记着原片文件名，重出失败时用它。"""
+    return directory / f"drift-{shot_id[:8]}.keep"
+
+
+def _drop_kept(directory: Path, shot_id: str, *, keep: str) -> None:
+    """重出的片子回来了（不管核对过没过）：原片和它的标记都不要了。"""
+    kept = _kept(directory, shot_id)
+    if not kept.is_file():
+        return
+    name = kept.read_text(encoding="utf-8").strip()
+    kept.unlink(missing_ok=True)
+    if name and name != keep:
+        (directory / name).unlink(missing_ok=True)
+        (directory / f"{name}.drift").unlink(missing_ok=True)
+
+
 class EcomVideoEngine:
     def __init__(self, factory: sessionmaker[Session], settings: Settings):
         self.factory = factory
@@ -322,14 +339,17 @@ class EcomVideoEngine:
                     "clip_problem", project_id, shot_id, directory / name, shot_seconds
                 )
                 if problem:
+                    mark = directory / f"{name}.drift"
+                    mark.write_text(str(problem), encoding="utf-8")
                     if self._auto_retry(shot_id, task_id, kind="drift", talk=usage_dir):
                         talk_usage.note(
                             usage_dir, "clip_redo", shot=shot_id, seconds=shot_seconds
                         )
-                        (directory / name).unlink(missing_ok=True)
+                        # 原片先留着（带标记）：重出那次要是通道失败就用它，
+                        # 不让这一镜白白失败
+                        _kept(directory, shot_id).write_text(name, encoding="utf-8")
                         return
-                    mark = directory / f"{name}.drift"
-                    mark.write_text(str(problem), encoding="utf-8")
+                _drop_kept(directory, shot_id, keep=name)
             if not self._write(
                 shot_id,
                 task_id,
@@ -343,7 +363,9 @@ class EcomVideoEngine:
                 (directory / f"{name}.drift").unlink(missing_ok=True)
                 return
         except EcomVideoError as exc:
-            if not self._write(
+            if not self._fall_back(
+                shot_id, task_id, directory, str(exc.message)
+            ) and not self._write(
                 shot_id,
                 task_id,
                 video_status="failed",
@@ -353,12 +375,14 @@ class EcomVideoEngine:
                 return
         except Exception:
             logger.exception("ecom video clip failed shot=%s", shot_id)
-            if not self._write(
-                shot_id,
-                task_id,
-                video_status="failed",
-                video_error="镜头生成失败，请重试。",
-                video_lease_until=None,
+            if not self._fall_back(shot_id, task_id, directory, "error") and not (
+                self._write(
+                    shot_id,
+                    task_id,
+                    video_status="failed",
+                    video_error="镜头生成失败，请重试。",
+                    video_lease_until=None,
+                )
             ):
                 return
         # 这一镜有了结果：等着「接上一镜」的下一镜可以取尾帧开始，或随之失败
@@ -371,6 +395,35 @@ class EcomVideoEngine:
         if talk:
             # 手持讲解：这一镜出了结果，由编排决定下一步（合成，或记下失败）
             self._talk_flow("advance", project_id)
+
+    def _fall_back(
+        self, shot_id: str, task_id: str | None, directory: Path, why: str
+    ) -> bool:
+        """抽帧核对没过、重出那次又失败了：用留着的原片（带走样标记）收尾。
+
+        原片还在才这样做；返回 False 时照常记失败。"""
+        kept = _kept(directory, shot_id)
+        if not kept.is_file():
+            return False
+        name = kept.read_text(encoding="utf-8").strip()
+        kept.unlink(missing_ok=True)
+        if not name or not (directory / name).is_file():
+            return False
+        logger.warning(
+            "ecom video drift redo failed, keeping the first clip shot=%s why=%s",
+            shot_id,
+            why[:80],
+        )
+        talk_usage.note(directory, "clip_redo_failed", shot=shot_id)
+        return self._write(
+            shot_id,
+            task_id,
+            video_file=name,
+            video_status="ready",
+            video_error=None,
+            video_lease_until=None,
+            reset_final=True,
+        )
 
     def _auto_retry(
         self,

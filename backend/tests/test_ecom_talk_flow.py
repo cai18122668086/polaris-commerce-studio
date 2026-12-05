@@ -86,8 +86,9 @@ def test_quote_adds_up_the_voice_frames_and_clips(talk):  # noqa: F811
     client, root, *_ = talk
     project = scripted(client, root)
     quote = client.get(root + f"/projects/{project['id']}/quote").json()
-    assert set(quote) == {"credits", "parts"}
-    assert set(quote["parts"]) == {"voice", "images", "videos"}
+    assert set(quote) == {"credits", "parts", "lip"} and quote["lip"] is None
+    assert set(quote["parts"]) == {"voice", "images", "videos", "lip"}
+    assert quote["parts"]["lip"] == 0  # 只有口播带货有口型精修
     assert quote["parts"]["voice"] > 0 and quote["parts"]["images"] > 0
     assert quote["credits"] == sum(quote["parts"].values())
     # 每镜 40 字 ≈ 8.1 秒 → 10 秒档 × 4

@@ -18,7 +18,7 @@ import importlib
 import logging
 import threading
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -30,12 +30,17 @@ from sqlalchemy.orm import Session, sessionmaker
 from . import ecom_talk_usage as talk_usage
 from . import ecom_video_pipeline as pipeline
 from . import ecom_video_provider as provider
-from . import gen_catalog, gen_retry
+from . import gen_catalog, gen_provider, gen_retry
 from . import gen_project_billing as project_billing
+from . import video_replica_upscale as upscale
+from . import video_replica_wuye as wuye
 from .config import Settings
+from .ecom_ref_make import run_ref_compose
 from .ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
 from .ecom_video_provider import EcomVideoError
 from .gen_models import GenJobRecord
+from .video_replica_models import REPLICA_VIDEO_MODEL, VIDEO_REPLICA_MODE
+from .video_replica_runtime import claim_compositions
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +50,7 @@ STEP_LEASE = timedelta(seconds=150)  # 一次提交或查询最多占用这么�
 DOWNLOAD_LEASE = timedelta(minutes=12)
 BATCH = 400
 SWEEP_EVERY = 20  # 约 1 分钟
+REPLICA_SUBMITTING = "__replica_submitting__"
 
 
 def _now() -> datetime:
@@ -70,6 +76,7 @@ class EcomVideoEngine:
         )
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self._upscale: Future[None] | None = None
 
     # ------------------------------------------------------------ lifecycle
 
@@ -100,6 +107,13 @@ class EcomVideoEngine:
         while not self._stop.wait(TICK_SECONDS):
             try:
                 self.tick()
+                if (
+                    self.settings.video_replica_renderful_api_key_file is not None
+                    or self.settings.video_replica_renderful_api_key.get_secret_value()
+                ) and (self._upscale is None or self._upscale.done()):
+                    self._upscale = self.net.submit(
+                        self._guard, upscale.run_due, self.factory, self.settings
+                    )
             except Exception:
                 logger.exception("ecom video engine tick failed")
             ticks += 1
@@ -108,6 +122,11 @@ class EcomVideoEngine:
                 project_billing.sweep(self.factory, self.settings)
                 # 手持讲解：进程重启后没人接手的项目，由编排接着往下做
                 self._talk_flow("sweep")
+                self._compose_replicas()
+
+    def _compose_replicas(self, version_id: str | None = None) -> None:
+        for claimed in claim_compositions(self.factory, version_id):
+            self.submit_job(run_ref_compose, self.factory, self.settings, claimed)
 
     def _talk_flow(self, name: str, *args: Any) -> None:
         """Call ``ecom_talk_flow.advance`` / ``sweep`` (E3's orchestration).
@@ -207,6 +226,8 @@ class EcomVideoEngine:
             directory = pipeline.project_dir(self.settings, project.id)
             project_id = project.id
             talk = project.mode == "talk"
+            replica = project.mode == VIDEO_REPLICA_MODE
+            use_wuye = replica and shot.video_model == REPLICA_VIDEO_MODEL
             usage_dir = directory if talk else None
             options = dict(project.settings or {})
             task_id = shot.video_task_id
@@ -219,11 +240,25 @@ class EcomVideoEngine:
                 "seconds": shot.seconds,
                 "aspect": options.get("aspect", "9:16"),
                 "resolution": options.get("resolution", "720p"),
-                # 按角色传参；项目流程目前只有首帧一个参考位
+                # 按角色传参：首帧；自由创作的参考图模式把上传的图全部作参考图
                 "first_frame": (image, shot.image_url) if image else None,
+                "reference_images": [
+                    (directory / name, None)
+                    for name in pipeline.free_reference_names(project)
+                ],
             }
         try:
+            if replica and task_id == REPLICA_SUBMITTING:
+                self._reconcile_replica_submit(shot_id)
+                return
+            settings = (
+                wuye.video_settings(self.settings, task_id=task_id)
+                if use_wuye
+                else self.settings
+            )
             if task_id is None:
+                if replica and not use_wuye:
+                    raise EcomVideoError("REPLICA_MODEL_CHANGED", wuye.REPLAN_MESSAGE)
                 # 型号没有这个时长时取最近一档（计价本来就按这一档）；实际提交的
                 # 秒数写回镜头，后面的合成、配音都按它算
                 length = provider.submit_seconds(str(snapshot["model"]), shot_seconds)
@@ -235,27 +270,65 @@ class EcomVideoEngine:
                         length,
                     )
                 snapshot["seconds"] = length
+                if use_wuye:
+                    prompt, first_frame_url, extras = wuye.prepare_inputs(
+                        settings,
+                        project,
+                        shot,
+                        directory,
+                        image,
+                        str(snapshot["prompt"]),
+                    )
+                if replica:
+                    # Record the outbound attempt before sending it. After a restart
+                    # an inconclusive request must never submit another paid task.
+                    if not self._write(shot_id, None, video_task_id=REPLICA_SUBMITTING):
+                        return
+                    task_id = REPLICA_SUBMITTING
                 try:
-                    new_task = provider.submit_video(self.settings, **snapshot)
+                    if use_wuye:
+                        new_task = gen_provider.submit_video(
+                            settings,
+                            wuye.SPEC,
+                            prompt=prompt,
+                            seconds=length,
+                            aspect=str(snapshot["aspect"]),
+                            resolution=wuye.SPEC.resolutions[0],
+                            first_frame=image,
+                            first_frame_url=first_frame_url,
+                            extras=extras,
+                            reconcile_uncertain=True,
+                        )
+                    else:
+                        new_task = provider.submit_video(settings, **snapshot)
                 except provider.SubmitBusy as exc:
-                    if self._auto_retry(shot_id, None, kind=exc.kind, talk=usage_dir):
+                    if replica and exc.kind in {"connect", "gateway"}:
+                        self._reconcile_replica_submit(shot_id)
+                        return
+                    if not replica and self._auto_retry(
+                        shot_id, None, kind=exc.kind, talk=usage_dir
+                    ):
                         return
                     raise
                 self._write(
                     shot_id,
-                    None,
+                    task_id,
                     video_task_id=new_task,
                     seconds=length,
                     video_started_at=_now(),  # 等待上限从真正提交时算起
                     video_lease_until=_now() + POLL_EVERY,
                 )
                 return
-            result = provider.video_result(
-                self.settings, task_id, str(snapshot["model"]), ref=shot_id
+            result = (
+                gen_provider.video_result(settings, wuye.SPEC, task_id, ref=shot_id)
+                if use_wuye
+                else provider.video_result(
+                    settings, task_id, str(snapshot["model"]), ref=shot_id
+                )
             )
             state = result.state
             if state == "failed":
-                if result.code in provider.RETRY_CODES:
+                if not replica and result.code in provider.RETRY_CODES:
                     if self._auto_retry(
                         shot_id, task_id, kind="text_reply", talk=usage_dir
                     ):
@@ -275,6 +348,14 @@ class EcomVideoEngine:
                     self.settings, entry.slow_seconds if entry else None
                 )
                 if waited > limit:
+                    if replica:
+                        self._write(
+                            shot_id,
+                            task_id,
+                            video_error="上游仍在处理，继续查询原任务。",
+                            video_lease_until=_now() + timedelta(seconds=60),
+                        )
+                        return
                     # 太久没有结果：旧任务不再理会，原样重提 1 次（等待从新任务算起）
                     if self._auto_retry(
                         shot_id, task_id, kind="timeout", talk=usage_dir
@@ -290,15 +371,33 @@ class EcomVideoEngine:
             self._write(shot_id, task_id, video_lease_until=_now() + DOWNLOAD_LEASE)
             name = f"clip-{shot_id[:8]}-{uuid4().hex[:6]}.mp4"
             try:
-                provider.download_video(
-                    self.settings,
-                    task_id,
-                    directory / name,
-                    mock_source=image,
-                    seconds=shot_seconds,
-                    model=str(snapshot["model"]),
-                )
+                if use_wuye:
+                    gen_provider.download_video(
+                        settings,
+                        wuye.SPEC,
+                        task_id,
+                        directory / name,
+                        mock_source=image,
+                        seconds=shot_seconds,
+                    )
+                else:
+                    provider.download_video(
+                        settings,
+                        task_id,
+                        directory / name,
+                        mock_source=image,
+                        seconds=shot_seconds,
+                        model=str(snapshot["model"]),
+                    )
             except EcomVideoError:
+                if replica:
+                    self._write(
+                        shot_id,
+                        task_id,
+                        video_error="已生成，正在取回原任务的成片。",
+                        video_lease_until=_now() + timedelta(seconds=60),
+                    )
+                    return
                 # 任务说完成了却取不到视频：和文字回复式拒绝一样原样重提
                 if self._auto_retry(shot_id, task_id, kind="no_video", talk=usage_dir):
                     return
@@ -317,6 +416,25 @@ class EcomVideoEngine:
                 (directory / name).unlink(missing_ok=True)  # 用户已重新发起
                 return
         except EcomVideoError as exc:
+            if (
+                use_wuye
+                and task_id not in {None, REPLICA_SUBMITTING}
+                and exc.code == "REPLICA_WUYE_NOT_CONFIGURED"
+            ):
+                self._write(
+                    shot_id,
+                    task_id,
+                    video_error=exc.message,
+                    video_lease_until=_now() + timedelta(seconds=60),
+                )
+                return
+            if (
+                replica
+                and task_id == REPLICA_SUBMITTING
+                and exc.code in {"ECOM_VIDEO_SUBMIT_INVALID", "GEN_SUBMIT_INVALID"}
+            ):
+                self._reconcile_replica_submit(shot_id)
+                return
             if not self._write(
                 shot_id,
                 task_id,
@@ -327,6 +445,9 @@ class EcomVideoEngine:
                 return
         except Exception:
             logger.exception("ecom video clip failed shot=%s", shot_id)
+            if replica and task_id == REPLICA_SUBMITTING:
+                self._reconcile_replica_submit(shot_id)
+                return
             if not self._write(
                 shot_id,
                 task_id,
@@ -337,9 +458,25 @@ class EcomVideoEngine:
                 return
         # 这一镜有了结果：等着「接上一镜」的下一镜可以取尾帧开始，或随之失败
         pipeline.release_chain(self.factory, self.settings, project_id)
+        if pipeline.free_compose_due(self.factory, project_id):
+            # 自由创作分段出片：最后一段出好就把各段拼成成片
+            self.submit_job(
+                pipeline.run_compose, self.factory, self.settings, project_id
+            )
         if talk:
             # 手持讲解：这一镜出了结果，由编排决定下一步（合成，或记下失败）
             self._talk_flow("advance", project_id)
+        if replica:
+            self._compose_replicas(project_id)
+
+    def _reconcile_replica_submit(self, shot_id: str) -> None:
+        self._write(
+            shot_id,
+            REPLICA_SUBMITTING,
+            video_status="reconciliation",
+            video_error="视频提交结果待核对。可向极光支持提供项目链接查询。",
+            video_lease_until=None,
+        )
 
     def _auto_retry(
         self,

@@ -1,4 +1,5 @@
-import type { EcomFeature, EcomProject, EcomShot, EcomSummary, EcomVideoModel, EcomVoice, TalkLine, TalkProduce, TalkQuote, TalkScript } from "./types";
+import type { RefLabels } from "./refs";
+import type { EcomFeature, EcomFreePlan, EcomProject, EcomShot, EcomSummary, EcomVideoModel, EcomVoice, TalkLine, TalkProduce, TalkQuote, TalkScript } from "./types";
 
 /* 页面上的状态判断与文案：纯函数，不依赖 React 和接口，tests/ecom-video-rules.test.mjs 直接测。 */
 
@@ -187,6 +188,77 @@ export function aspectsText(aspects: string[] | undefined) {
 export const modelLine = (model: EcomVideoModel) =>
   [model.note, `可选 ${secondsText(model.seconds)}`, aspectsText(model.aspects), priceText(model.credits)].filter(Boolean).join(" · ");
 
+/**
+ * 模型能力写成一句（只读登记表 caps）：首帧、尾帧、参考图、声音、清晰度。
+ * 不支持的也写出来，用户一眼看出这个模型能做什么、不能做什么。
+ */
+export function capsText(model: EcomVideoModel) {
+  const caps = model.caps;
+  if (!caps) return "";
+  return [
+    caps.first_frame ? "收首帧图" : "不收首帧图",
+    caps.last_frame ? "收尾帧图" : "不收尾帧图",
+    caps.max_ref_images ? `参考图最多 ${caps.max_ref_images} 张${caps.refs_with_frames === false ? "（和首帧二选一）" : ""}` : "不收参考图",
+    caps.audio_out ? "带声音" : "无声",
+    model.resolutions?.length ? model.resolutions.join("/") : "",
+  ].filter(Boolean).join(" · ");
+}
+
+/** 自由创作的图能不能整组作参考图直接交给这个模型（张数在上限内）。 */
+export const takesReferences = (model: EcomVideoModel | undefined, images: number) =>
+  Boolean(model?.caps && model.local_refs !== false && images > 0 && images <= model.caps.max_ref_images);
+
+const KEEP_LOOKS = /保持|一致|同一个人|长相|五官|相貌|脸|人物不变/;
+
+/**
+ * 多张人物图、或描述里要求保持长相，而当前模型只能用图合成首帧时：建议换一个能直接
+ * 参考多张图的模型。只是建议，不替用户换。没有这样的模型时不提示。
+ */
+export function referenceHint(models: EcomVideoModel[], current: EcomVideoModel | undefined, images: number, text: string) {
+  if (!current || images < 1 || takesReferences(current, images)) return "";
+  if (images < 2 && !KEEP_LOOKS.test(text)) return "";
+  const better = models.filter(item => item.id !== current.id && takesReferences(item, images));
+  if (!better.length) return "";
+  return `多个人物或要保持长相，建议选 ${better.map(item => item.label).slice(0, 2).join(" 或 ")}：可以把 ${images} 张图直接作人物参考，${current.label} 只能先用图合成首帧。`;
+}
+
+/** 自由创作「时长」的候选：模型单段能出的档 + 拆段拼接的更长档（不超过 maxTotal）。 */
+export function freeDurations(model: EcomVideoModel | undefined, longer: number[], maxTotal = 60) {
+  const own = model?.seconds ?? [];
+  const top = own.length ? Math.max(...own) : 0;
+  return [...new Set([...own, ...longer.filter(item => item > top && item <= maxTotal)])].sort((a, b) => a - b);
+}
+
+/** 提交前那一句：分几段、共几秒、约多少积分；按时间线拆时说明来源。 */
+export function freePlanText(plan: EcomFreePlan | null | undefined, model: EcomVideoModel | undefined, images: number) {
+  if (!plan) return "";
+  if (plan.error) return plan.error;
+  const count = plan.segments.length;
+  if (!count) return "";
+  const from = plan.source === "timeline" ? "按提示词里的时间线，" : "";
+  const head = count > 1
+    ? `${from}将分 ${count} 段生成，共 ${plan.total_seconds} 秒，约 ${plan.credits} 积分（${model?.label ?? "所选模型"}一段最长 ${plan.max_clip} 秒，每段按上限出，出好后自动拼成一条）。`
+    : `${from}整段生成，共 ${plan.total_seconds} 秒，约 ${plan.credits} 积分。`;
+  const uses = plan.inputs === "refs"
+    ? `${images} 张图都作为参考图直接交给模型（提示词里可以叫它们图片1、图片2…）。`
+    : plan.inputs === "frame" && plan.frames > 0
+      ? `${images > 1 ? `${images} 张图一起` : "按图和描述"}先合成${count > 1 ? "每段的" : ""}首帧（保持每个人的长相），再出视频。`
+      : plan.inputs === "frame" ? "这张图就是视频首帧，比例不同会补边。" : images ? "" : "没有图，画面完全按描述生成。";
+  return [head, uses, ...(plan.notes ?? [])].filter(Boolean).join("");
+}
+
+/** 自由创作分了段的项目在标题栏说的状态。 */
+export function freeStatus(project: Pick<EcomProject, "shots" | "final_status">) {
+  const total = project.shots.length;
+  const ready = project.shots.filter(item => item.video_status === "ready").length;
+  const failed = project.shots.filter(item => shotFailed(item) && !shotWorking(item)).length;
+  if (project.final_status === "ready") return "已拼成成片";
+  if (project.final_status === "running") return "正在拼接成片";
+  if (project.final_status === "failed") return "成片没有拼好，可以重新拼接";
+  if (failed) return `已出 ${ready}/${total} 段，有 ${failed} 段没出来，点开那一段重试`;
+  return ready === total ? "各段已出好，等待拼接" : `已出 ${ready}/${total} 段，全部出好后自动拼成一条`;
+}
+
 /** 只按文字出片的型号（登记表标了不收首帧图）：自由创作里不用放图。 */
 export const frameless = (model: EcomVideoModel | undefined) => Boolean(model?.caps && !model.caps.first_frame);
 
@@ -293,12 +365,13 @@ export const TALK_PRICE_MAX = 20;
 export const TALK_LINE_MAX = 60;
 export const TALK_REWRITE_LIMIT = 10;
 
-/** 左栏和地址栏要的功能 → 实际显示哪个创作框：没开的功能回到手持讲解，手持讲解也没开时回到自由创作。 */
-export function pickFeature(wanted: string | null | undefined, features: Pick<EcomFeature, "id" | "enabled">[] | undefined) {
-  const open = (features ?? []).filter(item => item.enabled).map(item => item.id);
+/** 左栏和地址栏要的功能 → 实际显示哪个创作框：没开的功能回到桌拍带货，桌拍带货也没开时回到自由创作。
+    旧功能（legacy：手持讲解）不再有创作框。 */
+export function pickFeature(wanted: string | null | undefined, features: Pick<EcomFeature, "id" | "enabled" | "legacy">[] | undefined) {
+  const open = (features ?? []).filter(item => item.enabled && !item.legacy).map(item => item.id);
   if (wanted === "free") return "free";
   if (wanted && open.includes(wanted)) return wanted;
-  return open.includes("handheld") ? "handheld" : open[0] ?? "free";
+  return open.includes("desk") ? "desk" : open[0] ?? "free";
 }
 
 /** 创建页、项目页按功能换的文案和输入提示（流程和页面是同一套）。没登记的功能用手持讲解的。 */
@@ -320,6 +393,16 @@ export type TalkCopy = {
   genderLabel: string;
   /** 创建页要不要「配音：加 / 不加」选项 */
   narration: boolean;
+  /** 收不收出镜人物照、场景照、包装照（都可选，refs.ts）；收的话各个位置叫什么 */
+  refs?: RefLabels;
+  /** 口播带货：出镜人物也能从形象库（我的形象、固定形象）选；有「下单引导」「口型精修」两个开关 */
+  library?: boolean;
+  /** 时长选项后面的镜头数（例如 35 → "7 镜"）；不写就不显示 */
+  shotsBySeconds?: Record<number, number>;
+  /** 创建页要不要「标题条：加 / 不加」（桌拍带货） */
+  titleBar?: boolean;
+  /** 创建页和成片旁边放「发布时按平台规则标注 AI 生成内容」（ai-notice.tsx） */
+  aiNotice?: boolean;
 };
 
 const HANDHELD_COPY: TalkCopy = {
@@ -335,7 +418,24 @@ const HANDHELD_COPY: TalkCopy = {
   narration: false,
 };
 
+const DESK_COPY: TalkCopy = {
+  lead: "不露脸，两只手在桌上把商品用给人看：上手、演示功能，放了包装照还会从开箱开始。全程配音，逐句字幕，像在家里用手机拍的。",
+  slot: "商品图",
+  imageHint: "",
+  namePlaceholder: "例如：奶油白桌面分格收纳盒",
+  pointsPlaceholder: "一行写一条卖点，大白话就行。\n例如：格子大小不一，笔、胶带、便利贴都能分开放\n格子够深，笔放进去不会倒\n底部有防滑垫",
+  missingImages: "先上传商品图",
+  note: "系统先看商品图，判断哪些卖点能演示、哪些只能讲，再写一份口播稿，这一步不扣费；确认后再出片。竖屏，镜头数由系统定。",
+  gender: false,
+  genderLabel: "模特",
+  narration: false,
+  refs: { product: "商品图", package: "包装照" },
+  titleBar: true,
+  aiNotice: true,
+};
+
 const TALK_COPY: Record<string, TalkCopy> = {
+  desk: DESK_COPY,
   handheld: HANDHELD_COPY,
   wear: {
     lead: "模特把衣服或鞋穿上身：全身亮相、细节、侧身走两步、回到正面。可以配画外音讲解和字幕，也可以不加配音。",
@@ -344,26 +444,49 @@ const TALK_COPY: Record<string, TalkCopy> = {
     namePlaceholder: "例如：燕麦色粗针织开衫",
     pointsPlaceholder: "写几条卖点，大白话就行。\n例如：粗针织，软糯不扎；V 领五颗扣，敞着穿、扣上都行；下摆两个贴袋。\n面料成分和尺码写了才会讲，没写的不会编。",
     missingImages: "先上传服装或鞋的图片",
-    note: "系统先写一份口播稿，这一步不扣费；确认后再出片。竖屏，镜头数由系统定。模特是虚构的普通人形象。",
+    // 「模特是不是虚构的」按有没有上传模特照来说（refs.ts 的 refNote），不写在这里
+    note: "系统先写一份口播稿，这一步不扣费；确认后再出片。竖屏，镜头数由系统定。",
     gender: true,
     genderLabel: "模特",
     narration: true,
+    refs: { product: "服装或鞋", person: "模特", scene: "场景" },
   },
   koubo: {
-    lead: "一个人拿着商品对着镜头讲，中间插手拿商品的特写。全程配音，逐句字幕，像在家里用手机自拍的。",
+    lead: "真人出镜拿着商品对着镜头讲，中间插不出脸的镜头演示卖点：特写、上手、用起来的样子。全程配音，逐句字幕。",
     slot: "商品图",
     imageHint: "上传商品正面的图，品牌字清楚的最好：出镜的人会把这一面朝着镜头拿在手里。",
     namePlaceholder: "例如：OLAY 烟酰胺身体乳 260ml",
     pointsPlaceholder: "写几条卖点，大白话就行。\n例如：按压泵头单手能用；质地轻、吸收快、不粘衣服；香味淡。",
     missingImages: "先上传商品图",
-    note: "系统先写一份口播稿，这一步不扣费；确认后再出片。竖屏，成片约 25 秒，镜头数由系统定。出镜的人是虚构的普通人形象，声音是你选的配音。",
+    // 「出镜的人是不是虚构的」按有没有上传或选形象来说（refs.ts 的 refNote、personNote），不写在这里
+    note: "系统先写一份口播稿，这一步不扣费；确认后再出片。竖屏，声音是你选的配音。",
     gender: true,
     genderLabel: "出镜人物",
     narration: false,
+    refs: { product: "商品图", person: "出镜人物", scene: "场景" },
+    library: true,
+    shotsBySeconds: { 35: 7, 18: 4 },
+    aiNotice: true,
   },
 };
 
 export const talkCopy = (feature: string | null | undefined): TalkCopy => TALK_COPY[feature ?? ""] ?? HANDHELD_COPY;
+
+/** 发布提醒：各功能成片旁边共用（ai-notice.tsx）。 */
+export const AI_CONTENT_NOTE = "发布时按平台规则标注 AI 生成内容";
+
+/** 桌拍带货加不加顶部标题条：默认加。 */
+export const TALK_TITLE_BARS = ["on", "off"] as const;
+export type TalkTitleBar = typeof TALK_TITLE_BARS[number];
+export const titleBarName = (value: string) => value === "off" ? "不加" : "加";
+
+/** 桌拍带货的稿子降级成短版时页面上的那句话：哪几条卖点只能讲、画面里演示不了。没有返回空串。 */
+export function speakOnlyNote(script: Pick<TalkScript, "mode" | "speak_only">) {
+  const items = (script.speak_only ?? []).filter(Boolean);
+  if (!items.length) return "";
+  const head = script.mode === "short" ? "能在画面里演示的卖点不多，这条改成了约 25 秒的短版。" : "";
+  return `${head}这几条卖点只能讲，无法演示：${items.map(item => `「${item}」`).join("、")}。`;
+}
 
 /** 穿搭上身的模特、口播带货的出镜人物：只有女、男两个选项，默认女。 */
 export const TALK_GENDERS = ["female", "male"] as const;
@@ -376,7 +499,7 @@ export type TalkNarration = typeof TALK_NARRATIONS[number];
 export const narrationName = (value: string) => value === "off" ? "不加" : "加";
 /** 不加配音的成片大约多长（后端：4 镜 × 5.5 秒） */
 export const TALK_SILENT_SECONDS = 22;
-export const TALK_SILENT_NOTE = `系统先设计镜头，这一步不扣费；确认后再出片。不加配音的成片约 ${TALK_SILENT_SECONDS} 秒，没有口播和字幕，保留现场的环境声。模特是虚构的普通人形象。`;
+export const TALK_SILENT_NOTE = `系统先设计镜头，这一步不扣费；确认后再出片。不加配音的成片约 ${TALK_SILENT_SECONDS} 秒，没有口播和字幕，保留现场的环境声。`;
 export const TALK_ACTION_MAX = 40;
 
 /** 这个项目是不是不加配音：有稿子看稿子，写稿中看建项目时存的设置。 */
@@ -618,9 +741,48 @@ export function redoConfirm(kind: "image" | "video", shots: Pick<EcomShot, "id" 
 export const quoteLabel = (quote: Pick<TalkQuote, "credits"> | null | undefined, verb = "生成视频") =>
   quote ? `${verb} · ${quote.credits} 积分` : verb;
 
-/** 报价明细（悬停提示）。没有配音这一项时（不加配音的片子、配音已经配好）不列它。 */
+/** 报价明细（悬停提示）。没有配音这一项时（不加配音的片子、配音已经配好）不列它；口型精修开着才列。 */
 export const quoteDetail = (quote: TalkQuote | null | undefined) =>
-  quote ? `${quote.parts.voice > 0 ? `配音 ${quote.parts.voice} + ` : ""}首帧图 ${quote.parts.images} + 视频 ${quote.parts.videos} 积分；失败的部分自动退回` : "";
+  quote ? `${quote.parts.voice > 0 ? `配音 ${quote.parts.voice} + ` : ""}首帧图 ${quote.parts.images} + 视频 ${quote.parts.videos}${quote.parts.lip ? ` + 口型精修 ${quote.parts.lip}` : ""} 积分；失败的部分自动退回` : "";
 
 /** 生成按钮旁边的一句话：按钮上的数是上限（每镜的秒数先按上限预扣，配音出来后按实际取档位）。 */
 export const QUOTE_NOTE = "按实际用量结算，多扣的会退回";
+
+/* ======================================================================
+   口播带货（真人出镜）：出镜人物来源、下单引导、口型精修（AI 生成标注见上面的 AI_CONTENT_NOTE）
+   ====================================================================== */
+
+/** 创建页「时长」：带上镜头数（口播带货 35 秒 7 镜、约 18 秒 4 镜）。 */
+export const talkLengthLabel = (feature: { about_seconds?: boolean }, seconds: number, shots?: Record<number, number>) =>
+  talkSecondsLabel(feature, seconds) + (shots?.[seconds] ? ` · ${shots[seconds]} 镜` : "");
+
+/** 出镜人物：虚构的普通人（按性别），或者形象库里选的一个（我的形象 / 固定形象）。上传的人物照另算（ref-slots）。 */
+export type PersonChoice = { kind: "fiction" } | { kind: "avatar" | "persona"; id: string; name: string; voice?: string | null };
+export const PERSON_KIND_NAMES = { avatar: "我的形象", persona: "固定形象" } as const;
+
+/** 胶囊上的字 */
+export function personLabel(choice: PersonChoice, gender: string, uploaded: boolean) {
+  if (uploaded) return "上传的照片";
+  if (choice.kind === "fiction") return `虚构 · ${genderName(gender)}`;
+  return choice.name;
+}
+
+/** 建项目表单的 person_from：avatar:<id> / persona:<id>；虚构或上传了照片时不传。 */
+export const personFrom = (choice: PersonChoice, uploaded: boolean) =>
+  uploaded || choice.kind === "fiction" ? "" : `${choice.kind}:${choice.id}`;
+
+/** 框下面那句「出镜的人从哪来」（口播带货从形象库选了时；别的情况用 refs.ts 的 refNote）。 */
+export const personNote = (choice: PersonChoice) =>
+  choice.kind === "fiction" ? "" : `出镜人物用${PERSON_KIND_NAMES[choice.kind]}「${choice.name}」的照片。`;
+
+/** 下单引导：默认不带 */
+export const CTA_CHOICES = ["off", "on"] as const;
+export type TalkCta = typeof CTA_CHOICES[number];
+export const ctaName = (value: string) => value === "on" ? "带" : "不带";
+
+/** 口型精修开关下面的一句话：开它多花多少、多等多久（数字来自报价接口，没有就不写数）。 */
+export function lipNote(lip: TalkQuote["lip"]) {
+  const base = "人物镜头的嘴型按配音重画，口型更准。";
+  if (!lip || !lip.shots) return base + "按实际精修的镜头另算积分，没做成的不收。";
+  return `${base}${lip.shots} 个人物镜头，多 ${lip.credits} 积分，多等约 ${lip.minutes} 分钟；没做成的镜头不收。`;
+}

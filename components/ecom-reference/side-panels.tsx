@@ -72,7 +72,7 @@ export function HistoryPanel({ api, projects, analyses, loaded, failed, open, ta
           <button type="button" aria-pressed={tab === "projects"} onClick={() => onTab("projects")}>作品{projects.length ? ` ${projects.length}` : ""}</button>
           <button type="button" aria-pressed={tab === "analyses"} onClick={() => onTab("analyses")}>拆解{analyses.length ? ` ${analyses.length}` : ""}</button>
         </div>
-        <button type="button" className={`${styles.iconButton} ${styles.drawerClose}`} aria-label="收起历史" onClick={onClose}><X size={16} /></button>
+        <button type="button" className={styles.iconButton} aria-label="收起历史" onClick={onClose}><X size={16} /></button>
       </header>
       {!loaded && <div className={styles.historyEmpty}><LoaderCircle size={18} className={styles.spin} /></div>}
       {loaded && failed && empty && <div className={styles.historyEmpty} role="alert"><p>历史没有读出来，作品不会丢。</p>

@@ -133,6 +133,14 @@ jobs:
       - run: python -m mypy --config-file backend/pyproject.toml backend/app
       - run: python -m alembic -c alembic.ini upgrade head
         working-directory: backend
+      - name: Ensure FFmpeg and FFprobe are available
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -q
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          command -v ffmpeg
+          command -v ffprobe
       - run: python backend/scripts/ci_pytest_shard.py --shard ${{ matrix.shard }} --shards 4
       - name: Test PostgreSQL ecommerce concurrency
         if: matrix.shard == 0

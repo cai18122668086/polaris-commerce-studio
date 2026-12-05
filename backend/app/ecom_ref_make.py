@@ -32,10 +32,12 @@ from sqlalchemy.orm import Session, sessionmaker
 from . import ecom_ref_analyze as analyze
 from . import ecom_video_pipeline as pipeline
 from . import ecom_video_provider as provider
+from . import gen_project_billing as project_billing
 from .config import Settings
 from .ecom_ref_models import EcomRefAnalysisRecord
 from .ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
 from .ecom_video_provider import EcomVideoError
+from .video_replica_models import VIDEO_REPLICA_MODE
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +50,12 @@ REMAKE_KINDS: dict[str, tuple[str, tuple[str, ...]]] = {
 }
 SLOT_LABELS = {"person": "人物", "product": "商品", "scene": "场景"}
 AUDIO_CHOICES = ("clips", "original_music", "mute")
+
+
+def _remake_slots(ref: dict[str, Any]) -> tuple[str, ...]:
+    if ref.get("kind_id") == VIDEO_REPLICA_MODE:
+        return tuple(slot for slot in SLOT_LABELS if slot in (ref.get("slots") or ()))
+    return REMAKE_KINDS.get(str(ref.get("kind_id")), REMAKE_KINDS["product"])[1]
 
 
 def shot_rows(session: Session, project_id: str) -> list[EcomVideoShotRecord]:
@@ -470,8 +478,8 @@ def build_remake(
 ) -> dict[str, Any]:
     options = project.settings or {}
     ref = options.get("ref") or {}
-    kind = str(ref.get("kind_id") or "product")
-    slots = REMAKE_KINDS.get(kind, REMAKE_KINDS["product"])[1]
+    slots = _remake_slots(ref)
+    workbench = project.mode == VIDEO_REPLICA_MODE
     shots = result.get("shots") or []
     if not shots:
         raise EcomVideoError("ECOM_REF_EMPTY", "参考视频没有拆出镜头。")
@@ -508,19 +516,37 @@ def build_remake(
         )
         for i, s in enumerate(segments)
     )
-    targets = "、".join(SLOT_LABELS[s] for s in slots)
+    targets = "、".join(SLOT_LABELS[s] for s in slots) or "按改编要求调整画面"
     text = (
         f"要换的内容：{targets}。\n"
         f"补充说明：{(project.product or {}).get('extra') or '无'}\n\n"
         f"{listing}\n\nshots 数组必须正好 {len(segments)} 项。"
     )
-    plan = provider.parse_json(
-        provider.chat(
-            settings, REMAKE_SYSTEM.format(targets=targets), text, firsts[:12]
+    system = REMAKE_SYSTEM.format(targets=targets)
+    images = firsts[:12]
+    if workbench:
+        system = (
+            "你是极光的视频改编助手。根据原片逐段观察、素材角色和用户的改编要求，"
+            "为人物、动作、教程、商品或场景设计可执行的分镜方案。明确保留与调整项。"
+            "参考图片只承担各自的角色，保持镜头和时间约束。"
+            "每段的动作说明写清动作顺序、节奏与运镜，仅描述可直接执行的画面。"
+            '只返回 JSON {"summary":"给创作者的方案摘要",'
+            '"shots":[{"edit":"首帧如何改","motion":"主体及镜头如何运动"}]}。'
+            "shots 按输入段落顺序一一对应。"
         )
-    )
+        materials = [
+            (slot, directory / project.files[f"{slot}_image"]) for slot in slots
+        ]
+        images = [path for _, path in materials] + firsts[: 12 - len(materials)]
+        if materials:
+            roles = "、".join(
+                f"图片 {i} 是{SLOT_LABELS[slot]}参考"
+                for i, (slot, _) in enumerate(materials, 1)
+            )
+            text += f"\n{roles}。之后的图片按时间顺序展示原片各段首帧。"
+    plan = provider.parse_json(provider.chat(settings, system, text, images))
     raw = [s for s in plan.get("shots") or [] if isinstance(s, dict)]
-    if not raw:
+    if not raw or (workbench and len(raw) != len(segments)):
         raise EcomVideoError("ECOM_VIDEO_LLM_INVALID", "AI 没有给出重拍说明，请重试。")
     rows = []
     for position, segment in enumerate(segments):
@@ -540,7 +566,7 @@ def build_remake(
                 "first_frame": segment["first_frame"],
             }
         )
-    return {"rows": rows}
+    return {"rows": rows, "summary": str(plan.get("summary") or "").strip()[:1000]}
 
 
 def run_remake_plan(
@@ -573,7 +599,12 @@ def run_remake_plan(
         _fail_plan(factory, project_id, "重拍规划失败，请重试。")
         return
     _write_plan(
-        factory, settings, project_id, plan["rows"], {}, result.get("shots") or []
+        factory,
+        settings,
+        project_id,
+        plan["rows"],
+        {"summary": plan["summary"]},
+        result.get("shots") or [],
     )
     with factory() as session:
         project = session.get(EcomVideoProjectRecord, project_id)
@@ -647,7 +678,8 @@ def remake_frame(
         options = project.settings or {}
         ref = options.get("ref") or {}
         replicate = ref.get("kind") == "replicate"
-        slots = REMAKE_KINDS.get(str(ref.get("kind_id")), REMAKE_KINDS["product"])[1]
+        slots = _remake_slots(ref)
+        workbench = project.mode == VIDEO_REPLICA_MODE
         files = project.files or {}
         aspect = options.get("aspect", "9:16")
         model = options.get("image_model") or provider.IMAGE_MODELS[0][0]
@@ -679,6 +711,17 @@ def remake_frame(
             if anchor is not None:
                 references.append(anchor)
             prompt = _remake_prompt(shot.image_prompt, slots, anchor is not None)
+            if workbench:
+                roles = "；".join(
+                    f"图{index} 是{SLOT_LABELS[slot]}参考"
+                    for index, slot in enumerate(slots, 2)
+                )
+                prompt = (
+                    f"图1是原片首帧。{roles}。{shot.image_prompt}"
+                    "按本镜要求改动，保留要求中指定的构图、人物动作和镜头关系。"
+                )
+                if anchor is not None:
+                    prompt += "最后一张图用于保持改编后人物的一致性。"
             prefix = "swap"
     name: str | None = None
     hosted: str | None = None
@@ -704,6 +747,10 @@ def remake_frame(
             return False
         if error is not None or name is None:
             shot.image_status, shot.image_error = "failed", error
+            if workbench:
+                project_billing.after_change(
+                    session, settings, shot.project_id, [shot.id]
+                )
             session.commit()
             return False
         shot.image_file, shot.image_status, shot.image_error = name, "ready", None
@@ -714,6 +761,8 @@ def remake_frame(
                 shot.video_status, shot.video_error = "running", None
                 shot.video_task_id, shot.video_lease_until = None, None
                 shot.video_started_at = analyze.now()
+        if workbench:
+            project_billing.after_change(session, settings, shot.project_id, [shot.id])
         session.commit()
         return True
 
@@ -934,7 +983,7 @@ def compose_args(
         )
         last = f"c{number}"
     audio_label = "abase"
-    if audio == "original_music" and music is not None:
+    if audio in {"original_music", "source"} and music is not None:
         args += ["-i", str(music)]
         index = count + len(captions)
         filters.append(
@@ -1025,7 +1074,11 @@ def run_ref_compose(
             analyze.ref_dir(settings, analysis_id) / video_file if video_file else None
         )
         audio = str(ref.get("audio") or "clips")
-        if audio == "original_music" and (music is None or not music.is_file()):
+        if audio in {"original_music", "source"} and (
+            music is None
+            or not music.is_file()
+            or not analyze.probe(settings, music)["has_audio"]
+        ):
             audio = "mute"
         args = compose_args(
             settings, clips, size, captions, directory / name, audio=audio, music=music
@@ -1053,6 +1106,8 @@ def run_ref_compose(
             old = project.final_file
             project.final_file, project.final_status = name, "ready"
             project.final_error = None
+            if project.mode == VIDEO_REPLICA_MODE:
+                project_billing.register_final(session, settings, project.id)
             if old and old != name:
                 (directory / old).unlink(missing_ok=True)
         session.commit()

@@ -3,9 +3,9 @@
 import { apiClient } from "@/lib/api/client";
 import { unwrapApiResponse } from "@/lib/api/request";
 import { mediaUrl } from "@/lib/api/base-url";
-import type { EcomCatalog, EcomMode, EcomProject, EcomSettingsUpdate, EcomShotUpdate, EcomSummary, PolishKind, TalkQuote, TalkScriptChange, TalkSettingsUpdate } from "./types";
+import type { EcomCatalog, EcomFreePlan, EcomMode, EcomProject, EcomSettingsUpdate, EcomShotUpdate, EcomSummary, PolishKind, TalkPersonSource, TalkQuote, TalkScriptChange, TalkSettingsUpdate } from "./types";
 
-export type { EcomCatalog, EcomFeature, EcomMode, EcomProject, EcomScenario, EcomSettingsUpdate, EcomShot, EcomShotUpdate, EcomSummary, EcomVideoModel, EcomVoice, PolishKind, TalkLine, TalkProduce, TalkQuote, TalkScript, TalkScriptChange, TalkSettingsUpdate } from "./types";
+export type { EcomCatalog, EcomFeature, EcomFreePlan, EcomMode, EcomProject, EcomScenario, EcomSettingsUpdate, EcomShot, EcomShotUpdate, EcomSummary, EcomVideoModel, EcomVoice, PolishKind, TalkLine, TalkPersonSource, TalkProduce, TalkQuote, TalkScript, TalkScriptChange, TalkSettingsUpdate } from "./types";
 
 const root = "/api/v1/ecom-video/workspaces/{workspace_id}" as const;
 
@@ -13,7 +13,11 @@ export type CreateInput = {
   mode: EcomMode; images: File[]; reference?: File; name: string; info: string; extra: string;
   aspect: string; shotCount: number; shotSeconds: number; videoModel: string; imageModel?: string;
   scenario?: string; firstFrame?: "upload" | "generate"; audio?: boolean;
+  /** 自由创作的总时长：超过模型单段上限时后端拆成几段再拼；0 / 不传 = 一段 */
+  totalSeconds?: number;
 };
+
+export type FreePlanInput = { info: string; videoModel: string; totalSeconds: number; images: number; firstFrame: "upload" | "generate" };
 
 /** 手持讲解的建项目输入（POST /talk/projects，multipart）。 */
 export type TalkCreateInput = {
@@ -22,6 +26,16 @@ export type TalkCreateInput = {
   gender?: string;
   /** 穿搭上身加不加配音（on / off，默认 on）；别的功能不传 */
   narration?: string;
+  /** 收人物照、场景照的功能（talkCopy(功能).refs）：和 images 一一对应的 product / person / scene；别的功能不传 */
+  roles?: string[];
+  /** 口播带货：带不带下单引导（on；默认不带，不传） */
+  cta?: string;
+  /** 口播带货：口型精修（on；默认关，不传） */
+  lip?: string;
+  /** 口播带货：出镜人物从形象库选（avatar:<id> 我的形象 / persona:<id> 固定形象）；和上传的人物照二选一 */
+  personFrom?: string;
+  /** 桌拍带货加不加顶部标题条（on / off，默认 on）；别的功能不传 */
+  title?: string;
 };
 
 /* 新增字段的请求/返回在 openapi 重新生成前没有类型：这里按手写类型收发。 */
@@ -58,9 +72,16 @@ export function ecomVideoApi(workspaceId: string) {
       if (input.scenario) data.append("scenario", input.scenario);
       if (input.firstFrame) data.append("first_frame", input.firstFrame);
       if (input.audio !== undefined) data.append("audio", String(input.audio));
+      if (input.totalSeconds) data.append("total_seconds", String(input.totalSeconds));
       // 参考视频最大 200 MB，上传给足时间
       return asProject(unwrapApiResponse(await apiClient.POST(`${root}/projects`, { params: { path }, cache: "no-store", signal: AbortSignal.timeout(600000), body: {} as never, bodySerializer: () => data })));
     },
+    /** 自由创作提交前的预览：分几段、共多少秒、约多少积分（不扣费）。 */
+    freePlan: async (input: FreePlanInput, signal?: AbortSignal) =>
+      unwrapApiResponse(await loose.POST(`${root}/free/plan`, {
+        params: { path }, cache: "no-store", signal: signal ?? AbortSignal.timeout(15000),
+        body: { info: input.info, video_model: input.videoModel, total_seconds: input.totalSeconds, images: input.images, first_frame: input.firstFrame },
+      })) as EcomFreePlan,
     remove: async (id: string) => { const result = await apiClient.DELETE(`${root}/projects/{project_id}`, project(id)); if (!result.response.ok) unwrapApiResponse(result as never); },
     settings: async (id: string, body: EcomSettingsUpdate) => asProject(unwrapApiResponse(await apiClient.PATCH(`${root}/projects/{project_id}`, { ...project(id), body }))),
     replan: async (id: string, extra: string) => asProject(unwrapApiResponse(await apiClient.POST(`${root}/projects/{project_id}/plan`, { ...project(id), body: { extra } }))),
@@ -87,7 +108,22 @@ export function ecomVideoApi(workspaceId: string) {
       if (input.voice) data.append("voice", input.voice);
       if (input.gender) data.append("gender", input.gender);
       if (input.narration) data.append("narration", input.narration);
+      if (input.roles?.length) data.append("roles", input.roles.join(","));
+      if (input.cta) data.append("cta", input.cta);
+      if (input.lip) data.append("lip", input.lip);
+      if (input.personFrom) data.append("person_from", input.personFrom);
+      if (input.title) data.append("title", input.title);
       return asProject(unwrapApiResponse(await loose.POST(`${root}/talk/projects`, { params: { path }, cache: "no-store", signal: AbortSignal.timeout(120000), body: {}, bodySerializer: () => data })));
+    },
+    /** 口播带货创建页「出镜人物」：我的形象、固定形象（公共数字人不列）。 */
+    talkPersonSources: async () =>
+      unwrapApiResponse(await loose.GET(`${root}/talk/person-sources`, { params: { path }, cache: "no-store", signal: AbortSignal.timeout(15000) })) as TalkPersonSource[],
+    /** 看一眼放进来的图，每张是商品、人物还是场景（不扣费、不落库；模拟通道下都按商品）。 */
+    talkImageRoles: async (images: File[]) => {
+      const data = new FormData();
+      images.forEach(file => data.append("images", file));
+      const body = unwrapApiResponse(await loose.POST(`${root}/talk/image-roles`, { params: { path }, cache: "no-store", signal: AbortSignal.timeout(90000), body: {}, bodySerializer: () => data })) as { roles: string[] };
+      return body.roles;
     },
     /** 改一句口播（≤60 字）。 */
     talkLine: async (id: string, index: number, text: string) =>

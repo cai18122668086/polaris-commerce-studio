@@ -1,0 +1,12 @@
+/* 创建页的参考图：商品图 / 人物 / 场景三个位置（ref-slots.tsx）。沿用 ecom-video.module.css 的 .slot 方块。 */
+.groups { display: flex; flex-wrap: wrap; gap: 14px 22px; padding: 16px 16px 0; }
+.group { display: grid; align-content: start; gap: 7px; }
+.label { display: flex; align-items: baseline; gap: 6px; color: var(--muted); font-size: 12px; }
+.label small { color: var(--faint); font-size: 11px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; }
+.role { position: absolute; left: 4px; right: 4px; bottom: 4px; height: 20px; padding: 0 4px; border: 0; border-radius: 6px; background: rgb(26 26 25 / 62%); color: #fff; font-size: 11px; text-align: center; text-align-last: center; appearance: none; cursor: pointer; }
+.role:disabled { cursor: default; }
+.role:focus-visible { outline: 1px solid #fff; outline-offset: -2px; }
+.row figure[data-pending] img { opacity: .55; }
+/* 项目页左栏：人物照、场景照的小标签 */
+.thumbTag { position: absolute; left: 4px; bottom: 4px; padding: 0 5px; border-radius: 5px; background: rgb(26 26 25 / 62%); color: #fff; font-size: 10.5px; line-height: 16px; }

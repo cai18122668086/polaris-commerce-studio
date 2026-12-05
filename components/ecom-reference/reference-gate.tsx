@@ -5,7 +5,8 @@ import { useLayoutEffect, type ReactNode } from "react";
 import { LoaderCircle } from "lucide-react";
 import { useVideoStudioGrantState } from "@/features/video-studio/access";
 import { useWorkspace } from "@/features/workspaces/api/workspaces";
-import { MODULE_TITLES, useEcomModule } from "@/features/ecom-video/modules";
+import { useEcomModule } from "@/features/ecom-video/modules";
+import { REPLICA_HOME, type ReferenceTarget } from "@/features/video-replica/routes";
 import { ReferenceStudio } from "./reference-studio";
 import styles from "./ecom-reference.module.css";
 
@@ -14,7 +15,7 @@ function Status({ children }: { children: ReactNode }) {
   return <main className={styles.page}><div className={styles.loading}>{children}</div></main>;
 }
 
-export function ReferenceGate() {
+export function ReferenceGate({ target }: { target: ReferenceTarget }) {
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.setAttribute("data-video-studio", "");
@@ -28,7 +29,7 @@ export function ReferenceGate() {
   if (!grant.userId || !workspace) return <Status><LoaderCircle size={22} className={styles.spin} /></Status>;
   if (access.state === "loading") return <Status><LoaderCircle size={22} className={styles.spin} /></Status>;
   if (access.state === "error") return <Status><button type="button" className={styles.secondary} onClick={access.retry}>连接中断，重新检查</button></Status>;
-  // 没开放：直接输地址进来也只显示即将上线
-  if (access.state === "soon") return <Status><div><p>{MODULE_TITLES.reference}即将上线</p><Link href="/ecom-video" className={styles.linkButton}>返回电商视频生成</Link></div></Status>;
-  return <ReferenceStudio key={`${grant.userId}:${workspace.id}`} workspaceId={workspace.id} />;
+  if (access.state === "soon") return <Status><div><p>历史复刻记录暂不可用</p><Link href={REPLICA_HOME} className={styles.linkButton}>前往视频复刻</Link></div></Status>;
+  return <ReferenceStudio key={`${grant.userId}:${workspace.id}:${target.kind}:${target.id}`}
+    userId={grant.userId} workspaceId={workspace.id} target={target} />;
 }

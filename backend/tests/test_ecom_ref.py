@@ -774,6 +774,8 @@ def test_generation_switch_off_keeps_breakdown_and_prompts(ref, monkeypatch):
         m.id
         for m in provider.enabled_video_models()
         if gen_catalog.for_upstream("video", m.id).caps.first_frame
+        # 「即将上线」的型号不能选
+        and gen_catalog.is_available(gen_catalog.for_upstream("video", m.id))
     ]
     assert ids[0] == provider.default_video_model()
     analysis = _upload(ref).json()

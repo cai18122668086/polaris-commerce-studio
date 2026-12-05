@@ -1546,6 +1546,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/free/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Free Creation Plan
+         * @description 提交前的预览：会分几段、每段几秒、共多少秒、大约多少积分（不扣费）。
+         */
+        post: operations["free_creation_plan_api_v1_ecom_video_workspaces__workspace_id__free_plan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ecom-video/workspaces/{workspace_id}/polish": {
         parameters: {
             query?: never;
@@ -2126,6 +2146,239 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/replica/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Batch */
+        post: operations["create_batch_api_v1_ecom_video_workspaces__workspace_id__replica_batches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/replica/materials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Library */
+        get: operations["library_api_v1_ecom_video_workspaces__workspace_id__replica_materials_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/replica/output-resolutions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Output Resolutions */
+        get: operations["output_resolutions_api_v1_ecom_video_workspaces__workspace_id__replica_output_resolutions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/replica/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Projects */
+        get: operations["projects_api_v1_ecom_video_workspaces__workspace_id__replica_projects_get"];
+        put?: never;
+        /** Upload */
+        post: operations["upload_api_v1_ecom_video_workspaces__workspace_id__replica_projects_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/replica/projects/{project_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Project */
+        get: operations["get_project_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Save Draft */
+        patch: operations["save_draft_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/replica/projects/{project_id}/materials/{slot}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Material File */
+        get: operations["material_file_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__materials__slot__get"];
+        /** Set Material */
+        put: operations["set_material_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__materials__slot__put"];
+        post?: never;
+        /** Remove Material */
+        delete: operations["remove_material_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__materials__slot__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/replica/projects/{project_id}/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Discuss */
+        post: operations["discuss_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__plans_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/replica/projects/{project_id}/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Source File */
+        get: operations["source_file_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__source_get"];
+        put?: never;
+        /** Replace Source */
+        post: operations["replace_source_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__source_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/replica/projects/{project_id}/versions/{version_id}/film": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Film */
+        get: operations["film_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__versions__version_id__film_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/replica/projects/{project_id}/versions/{version_id}/produce": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Produce */
+        post: operations["produce_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__versions__version_id__produce_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/replica/projects/{project_id}/versions/{version_id}/shots/{shot_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edit Shot */
+        patch: operations["edit_shot_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__versions__version_id__shots__shot_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/talk/image-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Image Roles
+         * @description 创建页（收人物照、场景照的功能）：看一眼放进来的图，每张是商品、人物还是
+         *     场景（不扣积分、不落库）。页面把结果显示出来，用户可以改；模拟通道下都按商品。
+         */
+        post: operations["image_roles_api_v1_ecom_video_workspaces__workspace_id__talk_image_roles_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/talk/person-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Person Sources
+         * @description 创建页「出镜人物」能从形象库选的：我的形象、固定形象（公共数字人不列）。
+         */
+        get: operations["person_sources_api_v1_ecom_video_workspaces__workspace_id__talk_person_sources_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ecom-video/workspaces/{workspace_id}/talk/projects": {
         parameters: {
             query?: never;
@@ -2139,7 +2392,18 @@ export interface paths {
          * Create Talk
          * @description 建项目并开始写口播稿（不扣积分）。``feature`` 决定用哪套规则；``gender``
          *     （模特的性别，默认女）和 ``narration``（``on`` 加配音，默认；``off`` 不加）
-         *     只有穿搭上身用，手持讲解忽略它们。
+         *     只有穿搭上身用，别的功能忽略它们；``title``（``on`` 加顶部标题条，默认；``off``
+         *     不加）只有桌拍带货用。手持讲解已合进桌拍带货（catalog 里标 legacy，左栏不再出现），
+         *     接口仍收 ``handheld``、不传 ``feature`` 也按它，留给旧客户端和旧测试。
+         *
+         *     ``roles``（只有登记了参考图规则的功能收；见 ``ecom_talk_refs``）：逗号分隔，
+         *     和 ``images`` 一一对应，``product`` 商品图；穿搭上身另收 ``person`` 人物（模特）照
+         *     、``scene`` 场景照，桌拍带货另收 ``package`` 包装照（各最多 1 张）。不传 = 全是
+         *     商品图（和原来一样）。口播带货收人物照、场景照。
+         *
+         *     口播带货另收：``cta``（``on`` 带下单引导，默认不带）、``lip``（``on`` 打开口型
+         *     精修，默认关）、``person_from``（出镜人物从形象库选：``avatar:<我的形象 id>`` 或
+         *     ``persona:<固定形象 id>``，封面照存成人物照；和上传的人物照只能二选一）。
          */
         post: operations["create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post"];
         delete?: never;
@@ -7083,6 +7347,33 @@ export interface components {
              */
             request_id: string;
         };
+        /** Body_create_batch_api_v1_ecom_video_workspaces__workspace_id__replica_batches_post */
+        Body_create_batch_api_v1_ecom_video_workspaces__workspace_id__replica_batches_post: {
+            /**
+             * Audio
+             * @default clips
+             * @enum {string}
+             */
+            audio: "clips" | "source" | "mute";
+            /**
+             * Consent
+             * @default false
+             */
+            consent: boolean;
+            /** People */
+            people: string[];
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /** Requirement */
+            requirement: string;
+            /** Title */
+            title: string;
+            /** Videos */
+            videos: string[];
+        };
         /** Body_create_clone_api_v1_video_studio_workspaces__workspace_id__voice_clones_post */
         Body_create_clone_api_v1_video_studio_workspaces__workspace_id__voice_clones_post: {
             /**
@@ -7198,6 +7489,11 @@ export interface components {
              */
             shot_seconds: number;
             /**
+             * Total Seconds
+             * @default 0
+             */
+            total_seconds: number;
+            /**
              * Video Model
              * @default
              */
@@ -7289,6 +7585,11 @@ export interface components {
         /** Body_create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post */
         Body_create_talk_api_v1_ecom_video_workspaces__workspace_id__talk_projects_post: {
             /**
+             * Cta
+             * @default
+             */
+            cta: string;
+            /**
              * Feature
              * @default handheld
              */
@@ -7300,6 +7601,11 @@ export interface components {
             gender: string;
             /** Images */
             images: string[];
+            /**
+             * Lip
+             * @default
+             */
+            lip: string;
             /** Name */
             name: string;
             /**
@@ -7307,6 +7613,11 @@ export interface components {
              * @default
              */
             narration: string;
+            /**
+             * Person From
+             * @default
+             */
+            person_from: string;
             /** Points */
             points: string;
             /**
@@ -7315,15 +7626,72 @@ export interface components {
              */
             price: string;
             /**
+             * Roles
+             * @default
+             */
+            roles: string;
+            /**
              * Seconds
              * @default 0
              */
             seconds: number;
             /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
              * Voice
              * @default
              */
             voice: string;
+        };
+        /** Body_image_roles_api_v1_ecom_video_workspaces__workspace_id__talk_image_roles_post */
+        Body_image_roles_api_v1_ecom_video_workspaces__workspace_id__talk_image_roles_post: {
+            /** Images */
+            images: string[];
+        };
+        /** Body_replace_source_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__source_post */
+        Body_replace_source_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__source_post: {
+            /**
+             * Consent
+             * @default false
+             */
+            consent: boolean;
+            /** Revision */
+            revision: number;
+            /**
+             * Video File
+             * Format: binary
+             */
+            video_file: string;
+        };
+        /** Body_set_material_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__materials__slot__put */
+        Body_set_material_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__materials__slot__put: {
+            /** Image */
+            image?: string | null;
+            /** Library Project */
+            library_project?: string | null;
+            /** Revision */
+            revision: number;
+        };
+        /** Body_upload_api_v1_ecom_video_workspaces__workspace_id__replica_projects_post */
+        Body_upload_api_v1_ecom_video_workspaces__workspace_id__replica_projects_post: {
+            /**
+             * Consent
+             * @default false
+             */
+            consent: boolean;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /**
+             * Video File
+             * Format: binary
+             */
+            video_file: string;
         };
         /** Body_upload_asset_api_v1_gen_workspaces__workspace_id__assets_post */
         Body_upload_asset_api_v1_gen_workspaces__workspace_id__assets_post: {
@@ -8715,6 +9083,21 @@ export interface components {
              */
             type: "domestic_main_image";
         };
+        /** DraftChange */
+        DraftChange: {
+            /**
+             * Audio
+             * @default clips
+             * @enum {string}
+             */
+            audio: "clips" | "source" | "mute";
+            /** Requirement */
+            requirement: string;
+            /** Revision */
+            revision: number;
+            /** Title */
+            title: string;
+        };
         /** DraftJobUpdate */
         DraftJobUpdate: {
             /** Configuration */
@@ -8738,6 +9121,84 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** EcomFreePlanRequest */
+        EcomFreePlanRequest: {
+            /**
+             * First Frame
+             * @default upload
+             * @enum {string}
+             */
+            first_frame: "upload" | "generate";
+            /**
+             * Images
+             * @default 0
+             */
+            images: number;
+            /**
+             * Info
+             * @default
+             */
+            info: string;
+            /**
+             * Total Seconds
+             * @default 0
+             */
+            total_seconds: number;
+            /**
+             * Video Model
+             * @default
+             */
+            video_model: string;
+        };
+        /** EcomFreePlanResponse */
+        EcomFreePlanResponse: {
+            /** Credits */
+            credits: number;
+            /** Error */
+            error?: string | null;
+            /** Frames */
+            frames: number;
+            /**
+             * Global Text
+             * @default
+             */
+            global_text: string;
+            /** Inputs */
+            inputs: string;
+            /** Max Clip */
+            max_clip: number;
+            /**
+             * Notes
+             * @default []
+             */
+            notes: string[];
+            /** Segments */
+            segments: components["schemas"]["EcomFreeSegment"][];
+            /** Source */
+            source: string;
+            /** Total Seconds */
+            total_seconds: number;
+            /** Wanted Seconds */
+            wanted_seconds: number;
+        };
+        /** EcomFreeSegment */
+        EcomFreeSegment: {
+            /** Action */
+            action: string;
+            /** End */
+            end: number;
+            /** Index */
+            index: number;
+            /** Seconds */
+            seconds: number;
+            /** Start */
+            start: number;
+        };
+        /** EcomTalkImageRoles */
+        EcomTalkImageRoles: {
+            /** Roles */
+            roles: ("product" | "person" | "scene" | "package")[];
+        };
         /** EcomTalkLine */
         EcomTalkLine: {
             /** Action */
@@ -8746,8 +9207,20 @@ export interface components {
             end?: number | null;
             /** Index */
             index: number;
+            /**
+             * Op
+             * @default
+             */
+            op: string;
+            /** Point */
+            point?: string | null;
             /** Shot */
             shot: number;
+            /**
+             * Shows
+             * @default
+             */
+            shows: string;
             /** Start */
             start?: number | null;
             /** Tag */
@@ -8761,6 +9234,31 @@ export interface components {
             action?: string | null;
             /** Text */
             text?: string | null;
+        };
+        /** EcomTalkLipQuote */
+        EcomTalkLipQuote: {
+            /** Credits */
+            credits: number;
+            /** Minutes */
+            minutes: number;
+            /** Shots */
+            shots: number;
+        };
+        /** EcomTalkPersonSource */
+        EcomTalkPersonSource: {
+            /** Cover Url */
+            cover_url: string;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "avatar" | "persona";
+            /** Name */
+            name: string;
+            /** Voice */
+            voice?: string | null;
         };
         /** EcomTalkProduce */
         EcomTalkProduce: {
@@ -8790,12 +9288,18 @@ export interface components {
         EcomTalkQuote: {
             /** Credits */
             credits: number;
+            lip?: components["schemas"]["EcomTalkLipQuote"] | null;
             parts: components["schemas"]["EcomTalkQuoteParts"];
         };
         /** EcomTalkQuoteParts */
         EcomTalkQuoteParts: {
             /** Images */
             images: number;
+            /**
+             * Lip
+             * @default 0
+             */
+            lip: number;
             /** Videos */
             videos: number;
             /** Voice */
@@ -8830,6 +9334,11 @@ export interface components {
             light: string;
             /** Lines */
             lines: components["schemas"]["EcomTalkLine"][];
+            /**
+             * Mode
+             * @default
+             */
+            mode: string;
             /** Product Word */
             product_word: string;
             /**
@@ -8848,10 +9357,25 @@ export interface components {
              * @default false
              */
             silent: boolean;
+            /**
+             * Speak Only
+             * @default []
+             */
+            speak_only: string[];
             /** Subtitles */
             subtitles: boolean;
             /** Target Seconds */
             target_seconds: number;
+            /**
+             * Title
+             * @default []
+             */
+            title: string[];
+            /**
+             * Title Bar
+             * @default false
+             */
+            title_bar: boolean;
             /** Use Scene */
             use_scene: string;
             /** Voice */
@@ -8872,6 +9396,8 @@ export interface components {
         };
         /** EcomTalkSettingsUpdate */
         EcomTalkSettingsUpdate: {
+            /** Lip Refine */
+            lip_refine?: boolean | null;
             /** Subtitles */
             subtitles?: boolean | null;
             /** Voice */
@@ -8940,6 +9466,11 @@ export interface components {
             enabled: boolean;
             /** Id */
             id: string;
+            /**
+             * Legacy
+             * @default false
+             */
+            legacy: boolean;
             /** Max Images */
             max_images: number;
             /**
@@ -8991,6 +9522,11 @@ export interface components {
              */
             max_ref_videos: number;
             /**
+             * Refs With Frames
+             * @default true
+             */
+            refs_with_frames: boolean;
+            /**
              * Text Only
              * @default true
              */
@@ -9021,6 +9557,17 @@ export interface components {
              * @default []
              */
             aspects: string[];
+            /**
+             * Availability
+             * @default available
+             * @enum {string}
+             */
+            availability: "available" | "coming_soon";
+            /**
+             * Availability Note
+             * @default
+             */
+            availability_note: string;
             caps?: components["schemas"]["EcomVideoModelCaps"] | null;
             credits?: components["schemas"]["EcomVideoModelCredits"] | null;
             /** Id */
@@ -9032,6 +9579,11 @@ export interface components {
              * @default false
              */
             local_frames: boolean;
+            /**
+             * Local Refs
+             * @default false
+             */
+            local_refs: boolean;
             /**
              * Note
              * @default
@@ -9107,6 +9659,16 @@ export interface components {
              * @default []
              */
             notes: string[];
+            /**
+             * Package Images
+             * @default []
+             */
+            package_images: string[];
+            /**
+             * Person Images
+             * @default []
+             */
+            person_images: string[];
             /** Plan Error */
             plan_error: string | null;
             /** Plan Status */
@@ -9127,6 +9689,11 @@ export interface components {
              * @default
              */
             scenario_title: string;
+            /**
+             * Scene Images
+             * @default []
+             */
+            scene_images: string[];
             script?: components["schemas"]["EcomTalkScript"] | null;
             /** Settings */
             settings: {
@@ -11751,6 +12318,18 @@ export interface components {
             /** Writing Document Id */
             writing_document_id: string | null;
         };
+        /** LibraryMaterial */
+        LibraryMaterial: {
+            /** Project Id */
+            project_id: string;
+            /**
+             * Slot
+             * @enum {string}
+             */
+            slot: "person" | "product" | "scene";
+            /** Title */
+            title: string;
+        };
         /** LibraryPage */
         LibraryPage: {
             /** Items */
@@ -12210,6 +12789,26 @@ export interface components {
             /** Native Approval Document Sha256 */
             native_approval_document_sha256?: string | null;
         };
+        /** PlanRequest */
+        PlanRequest: {
+            /**
+             * Audio
+             * @default clips
+             * @enum {string}
+             */
+            audio: "clips" | "source" | "mute";
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /** Requirement */
+            requirement: string;
+            /** Revision */
+            revision: number;
+            /** Title */
+            title: string;
+        };
         /** PlanResponse */
         PlanResponse: {
             /** Confirmed At */
@@ -12277,6 +12876,15 @@ export interface components {
             hongKongProcessing: boolean;
             /** Policyversion */
             policyVersion: string;
+        };
+        /** ProduceRequest */
+        ProduceRequest: {
+            /** Credits */
+            credits: number;
+            /** Output Resolution */
+            output_resolution?: ("720p" | "1080p" | "2k" | "4k") | null;
+            /** Revision */
+            revision: number;
         };
         /** ProductGroupInput */
         ProductGroupInput: {
@@ -13065,6 +13673,135 @@ export interface components {
             /** Job Item Id */
             job_item_id: string;
         };
+        /** ReplicaProject */
+        ReplicaProject: {
+            /** Analysis Stage */
+            analysis_stage: string | null;
+            /**
+             * Audio
+             * @enum {string}
+             */
+            audio: "clips" | "source" | "mute";
+            /** Batch Id */
+            batch_id: string | null;
+            /** Batch Name */
+            batch_name: string | null;
+            /** Credits */
+            credits: number | null;
+            /** Error */
+            error: string | null;
+            /** Has Cover */
+            has_cover: boolean;
+            /** Id */
+            id: string;
+            /** Latest Version */
+            latest_version: string | null;
+            /** Materials */
+            materials: ("person" | "product" | "scene")[];
+            /** Requirement */
+            requirement: string;
+            /** Revision */
+            revision: number;
+            /** Shots */
+            shots: components["schemas"]["ReplicaShot"][];
+            /** Source Duration */
+            source_duration: number | null;
+            /** Source Id */
+            source_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "planning" | "review" | "producing" | "composing" | "ready" | "failed" | "reconciliation";
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            version: components["schemas"]["ReplicaVersion"] | null;
+            /** Versions */
+            versions: components["schemas"]["ReplicaVersion"][];
+        };
+        /** ReplicaShot */
+        ReplicaShot: {
+            /** End */
+            end: number;
+            /** Error */
+            error: string | null;
+            /** Id */
+            id: string;
+            /** Image Prompt */
+            image_prompt: string;
+            /** Image Status */
+            image_status: string;
+            /** Note */
+            note: string;
+            /** Position */
+            position: number;
+            /** Start */
+            start: number;
+            /** Video Prompt */
+            video_prompt: string;
+            /** Video Status */
+            video_status: string;
+        };
+        /** ReplicaSummary */
+        ReplicaSummary: {
+            /** Batch Id */
+            batch_id: string | null;
+            /** Batch Name */
+            batch_name: string | null;
+            /** Has Cover */
+            has_cover: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "planning" | "review" | "producing" | "composing" | "ready" | "failed" | "reconciliation";
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ReplicaVersion */
+        ReplicaVersion: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Film Resolution */
+            film_resolution: ("720p" | "1080p" | "2k" | "4k") | null;
+            /** Has Film */
+            has_film: boolean;
+            /** Id */
+            id: string;
+            /** Instruction */
+            instruction: string;
+            /** Message */
+            message: string;
+            /** Number */
+            number: number;
+            /**
+             * Output Resolution
+             * @enum {string}
+             */
+            output_resolution: "720p" | "1080p" | "2k" | "4k";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "planning" | "review" | "producing" | "composing" | "ready" | "failed" | "reconciliation";
+            /** Summary */
+            summary: string;
+        };
         /** RetryRequest */
         RetryRequest: {
             /** Confirm Missing Pages */
@@ -13392,6 +14129,15 @@ export interface components {
             platform: "auto" | "taobao" | "tmall" | "alibaba1688" | "1688" | "jd" | "pinduoduo";
             /** Url */
             url?: string | null;
+        };
+        /** ShotChange */
+        ShotChange: {
+            /** Image Prompt */
+            image_prompt: string;
+            /** Revision */
+            revision: number;
+            /** Video Prompt */
+            video_prompt: string;
         };
         /** SourceClaim */
         SourceClaim: {
@@ -18039,6 +18785,41 @@ export interface operations {
             };
         };
     };
+    free_creation_plan_api_v1_ecom_video_workspaces__workspace_id__free_plan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EcomFreePlanRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EcomFreePlanResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     polish_api_v1_ecom_video_workspaces__workspace_id__polish_post: {
         parameters: {
             query?: never;
@@ -19304,6 +20085,631 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RefProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_batch_api_v1_ecom_video_workspaces__workspace_id__replica_batches_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_create_batch_api_v1_ecom_video_workspaces__workspace_id__replica_batches_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplicaSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    library_api_v1_ecom_video_workspaces__workspace_id__replica_materials_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryMaterial"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    output_resolutions_api_v1_ecom_video_workspaces__workspace_id__replica_output_resolutions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": ("720p" | "1080p" | "2k" | "4k")[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    projects_api_v1_ecom_video_workspaces__workspace_id__replica_projects_get: {
+        parameters: {
+            query?: {
+                batch_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplicaSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_api_v1_ecom_video_workspaces__workspace_id__replica_projects_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_api_v1_ecom_video_workspaces__workspace_id__replica_projects_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplicaProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_project_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__get: {
+        parameters: {
+            query?: {
+                version?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplicaProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_draft_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplicaProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    material_file_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__materials__slot__get: {
+        parameters: {
+            query?: {
+                version?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                slot: "person" | "product" | "scene";
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_material_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__materials__slot__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                slot: "person" | "product" | "scene";
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_set_material_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__materials__slot__put"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplicaProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_material_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__materials__slot__delete: {
+        parameters: {
+            query: {
+                revision: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                slot: "person" | "product" | "scene";
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplicaProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discuss_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__plans_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplicaProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    source_file_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__source_get: {
+        parameters: {
+            query?: {
+                version?: string | null;
+                cover?: boolean;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replace_source_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__source_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_replace_source_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__source_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplicaProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    film_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__versions__version_id__film_get: {
+        parameters: {
+            query?: {
+                download?: boolean;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+                version_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    produce_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__versions__version_id__produce_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                version_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProduceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplicaProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_shot_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__versions__version_id__shots__shot_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                version_id: string;
+                shot_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShotChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplicaProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    image_roles_api_v1_ecom_video_workspaces__workspace_id__talk_image_roles_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_image_roles_api_v1_ecom_video_workspaces__workspace_id__talk_image_roles_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EcomTalkImageRoles"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    person_sources_api_v1_ecom_video_workspaces__workspace_id__talk_person_sources_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EcomTalkPersonSource"][];
                 };
             };
             /** @description Validation Error */

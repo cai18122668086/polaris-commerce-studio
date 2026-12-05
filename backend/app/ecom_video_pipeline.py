@@ -26,6 +26,7 @@ from . import gen_project_billing as project_billing
 from .config import Settings
 from .ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
 from .ecom_video_provider import EcomVideoError
+from .video_replica_models import VIDEO_REPLICA_MODE
 
 logger = logging.getLogger(__name__)
 
@@ -476,11 +477,13 @@ POLISH_SYSTEM = {
         "（最多 4 条）、适合人群和使用场景、想要的视频风格。只用用户给出的事实，"
         "不补充用户没说的功能、数据、认证。150 字以内，分行。只输出整理后的文字。"
     ),
+    # 自由创作是通用的视频能力（剧情、人物、风景、动画……），不往电商方向带
     "free": (
-        "你把用户的一句话需求润色成一条可以直接交给 AI 生视频模型的中文提示词，"
-        "视频以用户上传的图片为首帧：写清主体在做什么、一个连贯的动作、相机怎么动、"
-        "光线和氛围、结尾停稳，60–150 字。保留用户的原意和所有具体要求；商品外观与"
-        "首帧一致，不新增文字；不编造商品功能、数据和功效。只输出润色后的提示词本身。"
+        "你把用户的需求润色成一条可以直接交给 AI 生视频模型的中文提示词：写清主体是谁、"
+        "在做什么、动作怎么发展、相机怎么动、光线和氛围。保留用户的原意、题材、风格和"
+        "所有具体要求，不改变题材，不添加用户没提的人物、物品、品牌或文字。原文如果是"
+        "按时间线分节拍写的（如「0-5s：…」），保留时间线结构和各节拍的起止秒数，只把"
+        "每个节拍写清楚。只输出润色后的提示词本身。"
     ),
 }
 
@@ -488,7 +491,8 @@ POLISH_SYSTEM = {
 def polish(settings: Settings, kind: str, text: str, context: str) -> str:
     prompt = f"用户原文：\n{text}"
     if context:
-        prompt = f"背景（商品与整片风格）：\n{context}\n\n{prompt}"
+        head = "背景" if kind == "free" else "背景（商品与整片风格）"
+        prompt = f"{head}：\n{context}\n\n{prompt}"
     answer = provider.chat(settings, POLISH_SYSTEM[kind], prompt, timeout=120)
     return answer.strip().strip('「」"')[:1500]
 
@@ -990,6 +994,13 @@ def clip_prompt(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -> s
     if project.mode == "talk":
         # 手持讲解的提示词按配音时间写好了，自带风格和保持一致的话，原样提交
         return shot.video_prompt
+    if project.mode == "single":
+        return free_clip_prompt(project, shot)
+    if project.mode == VIDEO_REPLICA_MODE:
+        return (
+            f"{shot.video_prompt}\n从给定首帧开始，根据本镜的动作和运镜说明延续画面。"
+            "保持已确认的人物、物体和场景细节。"
+        )
     style = str((project.analysis or {}).get("style") or "")
     scenario = (
         scenarios.get((project.settings or {}).get("scenario"))
@@ -1008,6 +1019,51 @@ def clip_prompt(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -> s
         + (CHAIN_GUARD if shot.id in chained(project) else "")
         + scenarios.video_suffix(scenario)
     )
+
+
+def references_named(project: EcomVideoProjectRecord) -> bool:
+    return bool((project.files or {}).get("product_images"))
+
+
+def free_inputs(project: EcomVideoProjectRecord) -> str:
+    """自由创作怎么用图（建项目时定的）：text / refs / frame；老项目按首帧算。"""
+    free = (project.settings or {}).get("free") or {}
+    return str(free.get("inputs") or "frame")
+
+
+def free_reference_names(project: EcomVideoProjectRecord) -> list[str]:
+    """refs 模式下交给视频模型的参考图（上传的全部图片，按上传顺序）。"""
+    if project.mode != "single" or free_inputs(project) != "refs":
+        return []
+    return [str(name) for name in (project.files or {}).get("product_images", [])]
+
+
+def free_clip_prompt(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -> str:
+    """自由创作交给视频模型的提示词：用户的描述原样在前，只补技术性说明。
+
+    不加内容倾向（不写商品、包装、卖点，也不替用户禁止文字）：自由创作是通用的
+    视频能力。参考图按上传顺序叫「图片1、图片2…」（主通道 Seedance 的指代方式）。
+    """
+    refs = free_reference_names(project)
+    if refs:
+        names = "、".join(f"图片{index + 1}" for index in range(len(refs)))
+        return (
+            f"{shot.video_prompt}\n（{names} 是参考图：画面里出现参考图中的人物"
+            "或物体时，长相、五官、发型、肤色和衣着与对应的参考图保持一致，不要换成别人。）"
+        )
+    if shot.image_file:
+        return (
+            f"{shot.video_prompt}\n（视频从首帧画面开始，画面中的人物长相、衣着和物体"
+            "与首帧保持一致。）"
+        )
+    return shot.video_prompt
+
+
+FREE_FRAME_RULE = (
+    "参考图里的人物、物体和场景按参考图保持原样：人物的五官、脸型、发型、肤色和衣着"
+    "与参考图里是同一个人；有几个人就保持几个人、各自对应，不合并成一个人、不换脸、"
+    "不美化改样。"
+)
 
 
 def start_clip(shot: EcomVideoShotRecord) -> None:
@@ -1031,14 +1087,24 @@ def run_image(factory: sessionmaker[Session], settings: Settings, shot_id: str) 
         model = (project.settings or {}).get("image_model") or (
             provider.IMAGE_MODELS[0][0]
         )
-        prompt = (
-            f"{shot.image_prompt}\n"
-            + (f"整片统一风格：{style}\n" if style else "")
-            + "要求：商品与参考图是同一件，外形、颜色、材质、图案和标识完全一致，"
-            "包装上原有的文字逐字保持、清晰可读，看不清的字不要编造；"
-            f"{'竖屏 9:16' if aspect == '9:16' else '横屏 16:9'} 构图，写实摄影质感；"
-            "除包装原有图文外，不额外添加任何文字、字幕、水印。"
-        )
+        free = project.mode == "single"
+        if free:
+            # 自由创作：通用的生图，不按商品处理；全部参考图都用上
+            prompt = (
+                f"{shot.image_prompt}\n"
+                + (FREE_FRAME_RULE + "\n" if references_named(project) else "")
+                + f"{'竖屏 9:16' if aspect == '9:16' else '横屏 16:9'} 构图。"
+            )
+        else:
+            prompt = (
+                f"{shot.image_prompt}\n"
+                + (f"整片统一风格：{style}\n" if style else "")
+                + "要求：商品与参考图是同一件，外形、颜色、材质、图案和标识完全一致，"
+                "包装上原有的文字逐字保持、清晰可读，看不清的字不要编造；"
+                + ("竖屏 9:16" if aspect == "9:16" else "横屏 16:9")
+                + " 构图，写实摄影质感；"
+                "除包装原有图文外，不额外添加任何文字、字幕、水印。"
+            )
         references = [
             directory / name for name in (project.files or {}).get("product_images", [])
         ]
@@ -1048,7 +1114,12 @@ def run_image(factory: sessionmaker[Session], settings: Settings, shot_id: str) 
     error: str | None = None
     try:
         raw, hosted = provider.storyboard_image(
-            settings, prompt, references, aspect, model
+            settings,
+            prompt,
+            references,
+            aspect,
+            model,
+            limit=len(references) if free else provider.EDIT_REFERENCES,
         )
         name = f"shot-{shot_id[:8]}-{uuid4().hex[:6]}.jpg"
         fit_frame(raw, aspect).save(directory / name, "JPEG", quality=92)
@@ -1061,28 +1132,65 @@ def run_image(factory: sessionmaker[Session], settings: Settings, shot_id: str) 
         shot = session.get(EcomVideoShotRecord, shot_id)
         if shot is None:
             return
+        project = session.get(EcomVideoProjectRecord, shot.project_id)
+        auto = project is not None and _take_auto_video(project, shot.id)
         if error is not None or name is None:
             shot.image_status, shot.image_error = "failed", error
-            project = session.get(EcomVideoProjectRecord, shot.project_id)
-            if project is not None and (project.settings or {}).get("auto_video"):
-                project.settings = {**(project.settings or {}), "auto_video": False}
         else:
             shot.image_file, shot.image_status, shot.image_error = name, "ready", None
             shot.image_url = hosted
             # 首帧变了，旧镜头视频不再对应
             if shot.video_status != "running":
                 shot.video_status, shot.video_file = "idle", None
-                project = session.get(EcomVideoProjectRecord, shot.project_id)
-                if project is not None and (project.settings or {}).get("auto_video"):
+                if auto:
                     # 自由创作：首帧出好就直接出视频，只自动一次
-                    project.settings = {**(project.settings or {}), "auto_video": False}
                     start_clip(shot)
         session.flush()
         project_billing.after_change(session, settings, shot.project_id, [shot.id])
         session.commit()
 
 
+def _take_auto_video(project: EcomVideoProjectRecord, shot_id: str) -> bool:
+    """Whether this shot's clip starts by itself once its frame is drawn; the
+    flag is used up either way (only the first frame after creation counts).
+
+    ``auto_video_shots`` lists the shots (自由创作每段一个); ``auto_video`` is the
+    older one-shot flag that projects created before it still carry.
+    """
+    options = dict(project.settings or {})
+    listed = [str(item) for item in options.get("auto_video_shots") or []]
+    if shot_id in listed:
+        listed.remove(shot_id)
+        project.settings = {**options, "auto_video_shots": listed}
+        return True
+    if options.get("auto_video"):
+        project.settings = {**options, "auto_video": False}
+        return True
+    return False
+
+
 # ------------------------------------------------------------------ 成片
+
+
+def free_compose_due(factory: sessionmaker[Session], project_id: str) -> bool:
+    """自由创作分了段、每段都出好了、还没拼：标记合成中并返回 True（调用方发起合成）。
+
+    合成失败的不自动再拼（页面上有「重新合成」）；某段重做后成片回到 idle，
+    重做的那段出好时会再拼一次。
+    """
+    with factory() as session:
+        project = session.get(EcomVideoProjectRecord, project_id)
+        if project is None or project.mode != "single":
+            return False
+        shots = _ordered_shots(session, project_id)
+        if len(shots) < 2 or any(shot.video_status != "ready" for shot in shots):
+            return False
+        if project.final_status in {"running", "ready", "failed"}:
+            return False
+        project.final_status, project.final_error = "running", None
+        project.final_started_at = now()
+        session.commit()
+        return True
 
 
 def _has_audio(settings: Settings, clip: Path) -> bool:
@@ -1104,18 +1212,96 @@ def _has_audio(settings: Settings, clip: Path) -> bool:
     return bool(result.stdout.strip())
 
 
+def _video_info(settings: Settings, clip: Path) -> tuple[str, float]:
+    """A clip's video frame rate (``"24/1"``) and video-stream length in seconds.
+
+    Falls back to 30 fps and the container length when ffprobe can't say.
+    """
+    try:
+        result = _run(
+            [
+                settings.video_editing_ffprobe,
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "stream=r_frame_rate,duration",
+                "-of",
+                "csv=p=0",
+                str(clip),
+            ],
+            60,
+        )
+    except OSError:
+        return "30", probe_duration(settings, clip)
+    rate, _, length = result.stdout.strip().partition(",")
+    rate = rate.strip()
+    try:
+        seconds = float(length)
+    except ValueError:
+        seconds = probe_duration(settings, clip)
+    return (rate if rate and not rate.startswith("0/") else "30"), seconds
+
+
+def _seamless_filters(
+    settings: Settings, clips: list[Path], width: int, height: int
+) -> list[str]:
+    """自由创作分段拼接：保持原帧率、每段画面和声音按画面长度对齐，拼接处不丢帧。
+
+    旧做法统一转 30fps：24fps 的段被插帧（画面一顿一顿），每个拼接处还会丢一帧，
+    声音比画面略长，越往后越错位——这就是用户看到的「跳帧」。
+    几段帧率一致时沿用原帧率（有的型号出 24fps）；不一致才统一到 30fps。
+    """
+    infos = [_video_info(settings, clip) for clip in clips]
+    rates = {rate for rate, _ in infos}
+    fps = rates.pop() if len(rates) == 1 else "30"
+    filters: list[str] = []
+    for index, clip in enumerate(clips):
+        length = f"{infos[index][1]:.3f}"
+        filters.append(
+            f"[{index}:v]setpts=PTS-STARTPTS,"
+            f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+            f"crop={width}:{height},setsar=1,fps={fps},format=yuv420p,"
+            f"trim=duration={length},setpts=PTS-STARTPTS[v{index}]"
+        )
+        if _has_audio(settings, clip):
+            filters.append(
+                f"[{index}:a]asetpts=PTS-STARTPTS,aresample=44100,"
+                "aformat=sample_fmts=fltp:channel_layouts=stereo,"
+                f"apad,atrim=duration={length},asetpts=PTS-STARTPTS[a{index}]"
+            )
+        else:
+            filters.append(
+                "anullsrc=r=44100:cl=stereo,"
+                f"atrim=duration={length},aformat=sample_fmts=fltp[a{index}]"
+            )
+    return filters
+
+
 def _compose_args(
-    settings: Settings, clips: list[Path], width: int, height: int, target: Path
+    settings: Settings,
+    clips: list[Path],
+    width: int,
+    height: int,
+    target: Path,
+    *,
+    seamless: bool = False,
 ) -> list[str]:
     """Concatenate clips to one size and frame rate, keeping each clip's sound.
 
     A clip without an audio track gets silence of its own length, so models with
-    and without sound can be mixed in one film.
+    and without sound can be mixed in one film. ``seamless`` (free creation's
+    segments of one continuous video) keeps the clips' own frame rate and cuts
+    each clip's sound to its picture, so the joins don't drop or repeat frames.
     """
     args = [settings.video_editing_ffmpeg, "-hide_banner", "-y"]
-    filters: list[str] = []
-    for index, clip in enumerate(clips):
+    for clip in clips:
         args += ["-i", str(clip)]
+    filters: list[str] = (
+        _seamless_filters(settings, clips, width, height) if seamless else []
+    )
+    for index, clip in enumerate([] if seamless else clips):
         filters.append(
             f"[{index}:v]scale={width}:{height}:force_original_aspect_ratio=increase,"
             f"crop={width}:{height},setsar=1,fps=30,format=yuv420p[v{index}]"
@@ -1181,12 +1367,15 @@ def run_compose(
         name = f"final-{uuid4().hex[:8]}.mp4"
         clips = [directory / str(shot.video_file) for shot in shots]
         clip_count = len(shots)
+        seamless = project.mode == "single"  # 自由创作：一条视频拆的几段
     # 合成期间不占数据库连接
     error: str | None = None
     try:
         if not clip_count:
             raise EcomVideoError("ECOM_VIDEO_NO_CLIPS", "还没有生成好的镜头。")
-        args = _compose_args(settings, clips, width, height, directory / name)
+        args = _compose_args(
+            settings, clips, width, height, directory / name, seamless=seamless
+        )
         result = _run(args, 900)
         if result.returncode != 0 or not (directory / name).exists():
             logger.error("ecom video compose: %s", result.stderr[-800:])

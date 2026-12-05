@@ -46,6 +46,19 @@ test("production server serves every compiled module and stylesheet", async () =
   try {
     await waitForServer(`http://${host}:${port}/`, child, () => output);
     const staticUrls = new Set();
+    const origin = `http://${host}:${port}`;
+    for (const query of ["", "?f=replicate"]) {
+      const result = await fetch(`${origin}/ecom-video/reference${query}`, { redirect: "manual" });
+      assert.equal(result.status, 307);
+      assert.equal(new URL(result.headers.get("location"), origin).pathname, "/video/replica");
+    }
+    for (const [query, expected] of [["?p=legacy-project", "project/legacy-project"], ["?a=legacy-analysis", "analysis/legacy-analysis"]]) {
+      const result = await fetch(`${origin}/ecom-video/reference${query}`, { redirect: "manual" });
+      assert.equal(result.status, 307);
+      const record = new URL(result.headers.get("location"), origin);
+      assert.equal(record.pathname, `/video/replica/history/${expected}`);
+      assert.equal((await fetch(record)).status, 200, "existing record links still render behind video access");
+    }
 
     for (const route of routes) {
       const response = await fetch(`http://${host}:${port}${route}`);

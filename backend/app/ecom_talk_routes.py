@@ -8,16 +8,20 @@
 from __future__ import annotations
 
 import shutil
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from pydantic import Field
 
 from . import ecom_talk_features as features_table
 from . import ecom_talk_flow as flow
+from . import ecom_talk_people as people
+from . import ecom_talk_refs as refs_kit
 from . import ecom_talk_script as scripts
 from . import ecom_talk_voices as talk_voices
 from . import ecom_video_pipeline as pipeline
@@ -58,17 +62,45 @@ class EcomTalkScriptRequest(StrictVideoModel):
 class EcomTalkSettingsUpdate(StrictVideoModel):
     voice: str | None = Field(default=None, max_length=60)
     subtitles: bool | None = None
+    # 口型精修（只有口播带货有）：成片前只存；成片后打开会预扣并重新合成
+    lip_refine: bool | None = None
+
+
+class EcomTalkPersonSource(StrictVideoModel):
+    # avatar 我的形象、persona 固定形象（公共数字人不列）
+    kind: Literal["avatar", "persona"]
+    id: str
+    name: str
+    cover_url: str
+    # 固定形象搭的声音（页面拿它预选音色；用不了就不选）
+    voice: str | None = None
+
+
+class EcomTalkImageRoles(StrictVideoModel):
+    # 和上传的图一一对应：product 商品、person 出镜人物（模特）、scene 场景
+    roles: list[Literal["product", "person", "scene", "package"]]
 
 
 class EcomTalkQuoteParts(StrictVideoModel):
     voice: int
     images: int
     videos: int
+    # 口型精修（开着才有数）
+    lip: int = 0
+
+
+class EcomTalkLipQuote(StrictVideoModel):
+    # 打开口型精修多花多少积分、精修几个人物镜头、大约多等几分钟
+    credits: int
+    shots: int
+    minutes: int
 
 
 class EcomTalkQuote(StrictVideoModel):
     credits: int
     parts: EcomTalkQuoteParts
+    # 有口型精修选项的功能才有（口播带货）
+    lip: EcomTalkLipQuote | None = None
 
 
 def _talk_project(
@@ -94,10 +126,26 @@ async def create_talk(
     voice: Annotated[str, Form(max_length=60)] = "",
     gender: Annotated[str, Form(max_length=12)] = "",
     narration: Annotated[str, Form(max_length=8)] = "",
+    roles: Annotated[str, Form(max_length=200)] = "",
+    cta: Annotated[str, Form(max_length=8)] = "",
+    lip: Annotated[str, Form(max_length=8)] = "",
+    person_from: Annotated[str, Form(max_length=120)] = "",
+    title: Annotated[str, Form(max_length=8)] = "",
 ) -> EcomVideoProject:
     """建项目并开始写口播稿（不扣积分）。``feature`` 决定用哪套规则；``gender``
     （模特的性别，默认女）和 ``narration``（``on`` 加配音，默认；``off`` 不加）
-    只有穿搭上身用，手持讲解忽略它们。"""
+    只有穿搭上身用，别的功能忽略它们；``title``（``on`` 加顶部标题条，默认；``off``
+    不加）只有桌拍带货用。手持讲解已合进桌拍带货（catalog 里标 legacy，左栏不再出现），
+    接口仍收 ``handheld``、不传 ``feature`` 也按它，留给旧客户端和旧测试。
+
+    ``roles``（只有登记了参考图规则的功能收；见 ``ecom_talk_refs``）：逗号分隔，
+    和 ``images`` 一一对应，``product`` 商品图；穿搭上身另收 ``person`` 人物（模特）照
+    、``scene`` 场景照，桌拍带货另收 ``package`` 包装照（各最多 1 张）。不传 = 全是
+    商品图（和原来一样）。口播带货收人物照、场景照。
+
+    口播带货另收：``cta``（``on`` 带下单引导，默认不带）、``lip``（``on`` 打开口型
+    精修，默认关）、``person_from``（出镜人物从形象库选：``avatar:<我的形象 id>`` 或
+    ``persona:<固定形象 id>``，封面照存成人物照；和上传的人物照只能二选一）。"""
     require_workspace_write(workspace)
     settings = _settings(request)
     available = {item["id"] for item in flow.FEATURES if item["enabled"]}
@@ -109,9 +157,14 @@ async def create_talk(
         raise ApiError(422, "ECOM_TALK_NAME_REQUIRED", "请填写商品名。")
     if not clean_points:
         raise ApiError(422, "ECOM_TALK_POINTS_REQUIRED", "请填写卖点。")
-    if not 1 <= len(images) <= flow.MAX_IMAGES:
+    kinds = _image_roles(feature, roles, len(images))
+    if not 1 <= kinds.count("product") <= flow.MAX_IMAGES:
         raise ApiError(
-            422, "ECOM_VIDEO_IMAGES_REQUIRED", f"请上传 1–{flow.MAX_IMAGES} 张商品图。"
+            422,
+            "ECOM_VIDEO_IMAGES_REQUIRED",
+            f"请上传 1–{flow.MAX_IMAGES} 张商品图。"
+            if len(kinds) == kinds.count("product")
+            else f"商品图要 1–{flow.MAX_IMAGES} 张（人物照、场景照另算）。",
         )
     lengths = flow.seconds_of(feature)
     seconds = seconds or lengths[0]  # 不传就是这个功能的默认时长
@@ -130,23 +183,45 @@ async def create_talk(
             voice,
         )
     try:
-        extra = features_table.get(feature).options(gender=gender, narration=narration)
+        extra = features_table.get(feature).options(
+            gender=gender, narration=narration, cta=cta, lip=lip, title=title
+        )
     except ValueError as exc:
         raise ApiError(422, "ECOM_TALK_OPTION", str(exc)) from None
+    chosen = people.parse(person_from) if person_from.strip() else None
+    cover: Path | None = None
+    if chosen is not None:
+        if features_table.get(feature).frame_refs is None:
+            raise ApiError(
+                422, "ECOM_TALK_PERSON_SOURCE", "这个功能不能从形象库选出镜人物。"
+            )
+        if "person" in kinds:
+            raise ApiError(
+                422,
+                "ECOM_TALK_PERSON_SOURCE",
+                "上传了人物照，就不用再从形象库选了；两样只留一样。",
+            )
+        cover = people.cover_of(session, workspace, *chosen)
     project_id = str(uuid4())
     directory = pipeline.project_dir(settings, project_id)
     directory.mkdir(parents=True)
     try:
-        names: list[str] = []
-        for index, upload in enumerate(images):
+        stored: dict[str, list[str]] = {}
+        for upload, kind in zip(images, kinds, strict=True):
             suffix = Path(upload.filename or "").suffix.lower()
             if suffix not in IMAGE_SUFFIXES:
                 raise ApiError(
                     422, "ECOM_VIDEO_IMAGE_TYPE", "商品图只支持 JPG、PNG、WebP。"
                 )
-            target = directory / f"product-{index + 1}{suffix}"
+            same = stored.setdefault(kind, [])
+            # 商品图仍叫 product-N（和原来一样）；人物、场景照叫 person-1、scene-1
+            target = directory / f"{kind}-{len(same) + 1}{suffix}"
             await _store(upload, target, IMAGE_BYTES, "单张商品图最大 10 MB。")
-            names.append(target.name)
+            same.append(target.name)
+        if cover is not None:
+            stored[refs_kit.PERSON] = [people.store(cover, directory)]
+        names = stored.pop("product")
+        refs = {refs_kit.REF_FILES[kind]: files for kind, files in stored.items()}
         project = EcomVideoProjectRecord(
             id=project_id,
             workspace_id=workspace.workspace_id,
@@ -172,7 +247,7 @@ async def create_talk(
                 "produce": flow.idle_produce(),
                 **extra,
             },
-            files={"product_images": names},
+            files={"product_images": names, **refs},
             plan_status="planning",
             plan_started_at=datetime.now(UTC),
         )
@@ -186,6 +261,75 @@ async def create_talk(
     )
     session.refresh(project)
     return _response(project, _shots(session, project.id))
+
+
+_ROLE_NAMES = {
+    refs_kit.PERSON: "人物照",
+    refs_kit.SCENE: "场景照",
+    refs_kit.PACKAGE: "包装照",
+}
+
+
+def _image_roles(feature: str, roles: str, count: int) -> list[str]:
+    """每张上传的图是什么。只有登记了 ``frame_refs`` 的功能看 ``roles``；别的功能、
+    或者没传时全是商品图。"""
+    if not roles.strip() or features_table.get(feature).frame_refs is None:
+        return ["product"] * count
+    kinds = [item.strip() for item in roles.split(",")]
+    allowed = {refs_kit.PRODUCT, *features_table.get(feature).ref_roles}
+    if len(kinds) != count or any(kind not in allowed for kind in kinds):
+        raise ApiError(
+            422, "ECOM_TALK_IMAGE_ROLES", "图片的用途没有标对，请重新放一次图片。"
+        )
+    for kind, label in _ROLE_NAMES.items():
+        if kinds.count(kind) > 1:
+            raise ApiError(
+                422,
+                "ECOM_TALK_IMAGE_ROLES",
+                f"{label}只能放一张，多的请删掉或改成商品图。",
+            )
+    return kinds
+
+
+@router.get("/talk/person-sources", response_model=list[EcomTalkPersonSource])
+def person_sources(
+    workspace: VideoWorkspace, session: SessionDependency
+) -> list[dict[str, object]]:
+    """创建页「出镜人物」能从形象库选的：我的形象、固定形象（公共数字人不列）。"""
+    return people.sources(session, workspace)
+
+
+@router.post("/talk/image-roles", response_model=EcomTalkImageRoles)
+async def image_roles(
+    request: Request,
+    workspace: VideoWorkspace,
+    images: Annotated[list[UploadFile], File()],
+) -> dict[str, list[str]]:
+    """创建页（收人物照、场景照的功能）：看一眼放进来的图，每张是商品、人物还是
+    场景（不扣积分、不落库）。页面把结果显示出来，用户可以改；模拟通道下都按商品。"""
+    require_workspace_write(workspace)
+    settings = _settings(request)
+    if not 1 <= len(images) <= flow.MAX_IMAGES + 2:
+        raise ApiError(
+            422,
+            "ECOM_VIDEO_IMAGES_REQUIRED",
+            f"一次最多 {flow.MAX_IMAGES + 2} 张图。",
+        )
+    with tempfile.TemporaryDirectory(prefix="ecom-roles-") as folder:
+        paths: list[Path] = []
+        for index, upload in enumerate(images):
+            suffix = Path(upload.filename or "").suffix.lower()
+            if suffix not in IMAGE_SUFFIXES:
+                raise ApiError(
+                    422, "ECOM_VIDEO_IMAGE_TYPE", "图片只支持 JPG、PNG、WebP。"
+                )
+            target = Path(folder) / f"image-{index + 1}{suffix}"
+            await _store(upload, target, IMAGE_BYTES, "单张图片最大 10 MB。")
+            paths.append(target)
+        if settings.ecom_video_mock:
+            return {"roles": ["product"] * len(paths)}
+        roles = await run_in_threadpool(refs_kit.classify_images, settings, paths)
+    return {"roles": roles}
 
 
 def _editable(project: EcomVideoProjectRecord, session: SessionDependency) -> None:
@@ -286,7 +430,13 @@ def rewrite_script(
         and current
         and not (current.get("scene") or {}).get("can_change")
     ):
-        raise ApiError(422, "ECOM_TALK_SCENE_ONLY_ONE", "这个品类暂时只有一个场景。")
+        raise ApiError(
+            422,
+            "ECOM_TALK_SCENE_ONLY_ONE",
+            "这条用的是你上传的场景照，不能换场景；想换地方请新建一条。"
+            if (current.get("scene") or {}).get("key") == refs_kit.UPLOAD_SCENE
+            else "这个品类暂时只有一个场景。",
+        )
     analysis["script_runs"] = {**runs, "rewrites": rewrites + 1}
     project.analysis = analysis
     project.plan_status, project.plan_error = "planning", None
@@ -328,6 +478,7 @@ def update_talk(
             _shots(session, project.id),
             voice=body.voice,
             subtitles=body.subtitles,
+            lip=body.lip_refine,
         )
         session.commit()
     except ApiError:

@@ -61,8 +61,7 @@ MAX_RERUNS = 2  # 图片/音频步骤被进程重启打断后最多再跑几次
 IMAGE_CONCURRENCY = 8
 BATCH = 400
 DEFAULT_SYSTEM = (
-    "你是电商短视频团队的创意助手。按用户要求直接给出结果，用中文，不要寒暄，"
-    "不要解释你在做什么。"
+    "你是视频创作助手。按用户要求直接给出结果，用中文，不要寒暄，不要解释你在做什么。"
 )
 
 
@@ -535,7 +534,10 @@ class GenEngine:
         upload: Path | None = None
         url: str | None = None
         hosted = [(frame, frame_url)] if frame is not None else []
-        hosted += [item for items in (extras or {}).values() for item in items]
+        for role, items in (extras or {}).items():
+            if role == "reference_image" and spec.ref_reference not in {"", "url"}:
+                continue  # 参考图另有传法（登记表 ref_reference），本机图也能用
+            hosted += items
         if spec.needs_hosted_frames and any(
             not link for _, link in hosted
         ):  # 只收公网地址的模型：上传的素材没有地址，提交了也会被拒

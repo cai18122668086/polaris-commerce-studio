@@ -44,15 +44,18 @@ from .config import Settings
 from .ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
 from .errors import ApiError
 from .gen_catalog import (
+    COMING_SOON_MESSAGE,
     MODEL_IDS,
     default_video,
     for_upstream,
+    is_available,
     is_enabled,
     nearest_seconds,
     quote,
 )
 from .gen_models import GenAssetRecord
 from .models import CreditReservationRecord
+from .video_replica_models import REPLICA_VIDEO_MODEL, VIDEO_REPLICA_MODE
 
 logger = logging.getLogger(__name__)
 
@@ -78,9 +81,9 @@ def default_video_model() -> str:
 
 
 def video_enabled(model_id: str) -> bool:
-    """Whether the project flow may offer/use this video model (配置启用的)."""
+    """Whether the project flow may use this video model (启用且不是即将上线)."""
     spec = for_upstream("video", model_id)
-    return spec is not None and is_enabled(spec)
+    return spec is not None and is_enabled(spec) and is_available(spec)
 
 
 def check_video_model(model_id: str, *, stored: bool = False) -> None:
@@ -101,6 +104,15 @@ def check_video_model(model_id: str, *, stored: bool = False) -> None:
             if stored
             else f"{spec.label} 暂未开放，请换一个已开放的模型。",
         )
+    if not is_available(spec):
+        # 即将上线：在预扣之前拒绝（video_price 也走这里），不扣积分
+        raise ApiError(
+            400,
+            "GEN_MODEL_COMING_SOON",
+            "该模型即将上线，暂不可用，请把这个镜头换成已开放的模型再生成。"
+            if stored
+            else COMING_SOON_MESSAGE,
+        )
 
 
 # ------------------------------------------------------------------ prices
@@ -113,8 +125,9 @@ def image_price(project: EcomVideoProjectRecord) -> int:
     return quote(spec, {"count": 1})
 
 
-def video_price(shot: EcomVideoShotRecord) -> int:
-    check_video_model(shot.video_model, stored=True)
+def video_price(shot: EcomVideoShotRecord, *, replica: bool = False) -> int:
+    if not (replica and shot.video_model == REPLICA_VIDEO_MODEL):
+        check_video_model(shot.video_model, stored=True)
     spec = for_upstream("video", shot.video_model)
     assert spec is not None
     seconds = int(shot.seconds or spec.default_seconds or 5)
@@ -142,7 +155,9 @@ def hold(
         wanted.append((shot, IMAGE, image_price(project)))
     for shot in videos:
         reconcile_shot(session, project, shot)
-        wanted.append((shot, VIDEO, video_price(shot)))
+        wanted.append(
+            (shot, VIDEO, video_price(shot, replica=project.mode == VIDEO_REPLICA_MODE))
+        )
     total = sum(price for _, _, price in wanted)
     what = _describe(images, videos)
     spendable = billing.available(session, project.workspace_id)
@@ -266,17 +281,20 @@ def _image_pending(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -
 
 
 def _video_pending(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -> bool:
-    if shot.video_status in {"running", "waiting"}:
+    if shot.video_status in {"running", "waiting", "reconciliation"}:
         return True
     if shot.video_status != "idle":
         return False
     # 手持讲解：视频在点「生成」时预扣，要等配音和首帧；首帧失败这一镜就不等了
     if _producing(project) and shot.image_status != "failed":
         return True
-    # 自由创作：首帧出好后会自动出片，在此之前视频是 idle
-    return bool((project.settings or {}).get("auto_video")) and (
-        shot.image_status == "running"
+    # 自由创作：首帧出好后会自动出片，在此之前视频是 idle（每段一个标记；
+    # auto_video 是只有一段时的老标记，老项目还带着）
+    options = project.settings or {}
+    auto = shot.id in (options.get("auto_video_shots") or []) or bool(
+        options.get("auto_video")
     )
+    return auto and shot.image_status == "running"
 
 
 def reconcile_shot(

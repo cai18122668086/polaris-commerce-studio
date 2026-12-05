@@ -43,6 +43,7 @@ from . import ecom_talk_lines as lines_kit
 from . import ecom_talk_refs as refs_kit
 from . import ecom_talk_script as scripts
 from . import ecom_talk_usage as usage
+from . import ecom_talk_use as use_kit
 from . import ecom_video_provider as provider
 from .config import Settings
 from .ecom_library import Library
@@ -172,6 +173,24 @@ _ASCII = re.compile(r"[A-Za-z0-9]")
 _PULL = re.compile(r"前送|送到|递到|举起|举到|举高|拿远|拿近|拉远|拉近|凑近")
 # 稳定性 full 少碰商品（12-05 用户定）：动作里不摸、不捏、不撕、不掀、不转
 _TOUCH = re.compile(r"摸|抚|摩挲|滑过|划过|捏|抠|撕|掀|转动|旋转")
+
+
+def _first(pattern: re.Pattern[str], text: str, use: str) -> re.Match[str] | None:
+    """``pattern`` 在 ``text`` 里第一个不被放开的命中（``use``：消耗品的种类，它的使用
+    动作在不出脸镜头里放开，见 ``ecom_talk_use``）。"""
+    for hit in pattern.finditer(text):
+        if not use_kit.allowed(use, hit.group(0)):
+            return hit
+    return None
+
+
+def _touch(actions: str, use: str) -> re.Match[str] | None:
+    return _first(_TOUCH, actions, use)
+
+
+def _hard(action: str, use: str) -> re.Match[str] | None:
+    return _first(HARD, action, use)
+
 
 # 品类组：卖点讲法和画面的对应、语气（12-03 打法手册第 5 节，按 50 条真实样本归纳）
 WAY = {
@@ -524,10 +543,19 @@ def system_prompt(target: int, found: dict[str, Any]) -> str:
         else "- 不催单，不说链接、购物车、小黄车、下单、直播间。"
     )
     full = is_full({"target": target})
+    # 消耗品（12-05 第三轮按品类放开）：不出脸镜头里可以做使用动作
+    use = use_kit.kind_of_found(found) if full else ""
     hold_rule = (
         "两个人物镜头里，商品都一直稳稳拿在胸前、正面朝镜头，不往镜头前送、不转、不翻；"
         "两个不出脸的镜头和人物镜头是同一个地方，商品放在面前的桌面或茶几上，"
-        "手在旁边指着、比划，或从底部托着；手不撕封口、不掀盖、不摸商品表面的图案和文字。"
+        + (
+            f"这件商品是{use_kit.LABEL[use]}，不出脸的镜头里要把它用给人看"
+            f"（{use_kit.ACTIONS[use]}，一镜只做其中一步）；除了使用动作，"
+            "手不摸商品表面的图案和文字。"
+            if use
+            else "手在旁边指着、比划，或从底部托着；手不撕封口、不掀盖、"
+            "不摸商品表面的图案和文字。"
+        )
         if full
         else "三个人物镜头里商品的拿法要不一样：第一个举在胸前，中景拿在腰前，"
         "后面的举在肩膀旁边（不挡脸和嘴）。"
@@ -538,9 +566,21 @@ def system_prompt(target: int, found: dict[str, Any]) -> str:
         else f"主播把商品往镜头前送一点让人看清讲到的地方，写「{SEND}」；"
     )
     share = FULL_SHOW_SHARE if full else SHOW_SHARE
+    hard_rule = (
+        f"人物口播镜头里不做使用动作；不出脸的镜头可以做{use_kit.ACTIONS[use]}"
+        "（一镜一步）。这些动作一律不写（现在的视频模型做不好）：拧开、按压泵头、翻面、"
+        "转动商品、换手、把商品放下再拿起、拉拉链、戴上或穿上。"
+        if use
+        else "这些动作一律不写（现在的视频模型做不好）：开盖、拧开、挤出、倒出、"
+        "按压泵头、翻面、转动商品、换手、把商品放下再拿起、拆包装、拉拉链、戴上或穿上。"
+    )
     insert_hand = (
-        "商品放在桌上不动（或一只手从底部托着），另一只手只在旁边指、比划，手指不碰"
-        "商品表面的图案和文字；不写摸、抚、滑过、捏、按商品表面。"
+        f"手做一步使用动作（{use_kit.ACTIONS[use]}里的一步，"
+        "例如手里拿着刚抽出、撕开、挤出的那一点在用），商品本体放在桌上；"
+        "不写摸、抚、滑过、捏、按商品表面。"
+        if use
+        else "商品放在桌上不动（或一只手从底部托着），另一只手只在旁边指、比划，"
+        "手指不碰商品表面的图案和文字；不写摸、抚、滑过、捏、按商品表面。"
         if full
         else "握着商品的那只手握法和位置不变，另一只手只做指、轻点、沿表面慢慢滑过、"
         "轻捏或轻按。"
@@ -570,7 +610,7 @@ def system_prompt(target: int, found: dict[str, Any]) -> str:
 【动作】每句配一个动作（action，不超过 24 字），要和 shows 对得上：
 - 人物口播镜头里，主播一直对镜头说话，动作只能是这些简单的：{"用另一只手在旁边指一下讲到的地方（手指不碰到商品）、点头（商品不动）" if full else "把商品轻轻晃一下、往镜头前送一点再收回、用另一只手的手指点一下或摸一下讲到的地方、点头"}。商品不要挡住嘴。动作里不用再写「对镜头说话」。
 - 不出脸的镜头里只有手在动：一个一步到位的小动作，动作慢、幅度小；手和商品离镜头的远近不变（不写往前送、举起来、拿远、递到镜头前）。{insert_hand}
-- 这些动作一律不写（现在的视频模型做不好）：开盖、拧开、挤出、倒出、按压泵头、翻面、转动商品、换手、把商品放下再拿起、拆包装、拉拉链、戴上或穿上。
+- {hard_rule}
 - 商品正面始终朝向镜头，手指不挡住品牌字；盖子、提手、肩带等部件不离开商品本体。口播讲到商品图上看不见的部位时，画面不去展示它。
 【人物和场景】
 - person：{person}
@@ -638,6 +678,7 @@ def script_problems(
     """(总字数, 不合规格的地方)。人物镜头的字数卡得紧：再长模型说不完。"""
     beats = plan_of(target)[1]
     full = is_full({"target": target})
+    use = use_kit.kind_of_found(found) if full else ""
     normalize(raw, beats)
     problems: list[str] = []
     shots = raw.get("shots")
@@ -715,15 +756,21 @@ def script_problems(
                     f"镜头 {number} 不出脸，动作里不能把商品往前送、举起或"
                     "拿远拿近，只写手指的小动作"
                 )
-        touch = _TOUCH.search(actions) if full else None
+        touch = _touch(actions, use if beat.kind != TALK else "") if full else None
         if touch:
             problems.append(
                 f"镜头 {number} 的动作里有「{touch.group(0)}」：这一版手不碰商品"
                 "表面，改成在旁边指"
             )
     every = _lines(raw)
+    inserts = {
+        id(line)
+        for beat, shot in zip(beats, shots, strict=False)
+        if isinstance(shot, dict) and beat.kind != TALK
+        for line in shot.get("lines") or []
+    }
     for line in every:
-        hard = HARD.search(str(line.get("action") or ""))
+        hard = _hard(str(line.get("action") or ""), use if id(line) in inserts else "")
         if hard:
             problems.append(
                 f"动作「{line.get('action')}」里有做不好的动作（{hard.group(0)}），"
@@ -794,6 +841,9 @@ def extras(raw: dict[str, Any], found: dict[str, Any]) -> dict[str, Any]:
         "chars_min": low,
         "chars_max": high,
     }
+    if plan == "full":
+        # 消耗品的种类（第三轮按品类放开；展示类为空串）：出首帧、出视频、核对按它放开
+        data["use"] = use_kit.kind_of_found(found)
     # 用了人物 / 场景照：出首帧、出视频的提示词按它写；看图的结果存起来，重写时不再看
     data.update(refs_kit.script_fields(found))
     return data
@@ -884,6 +934,17 @@ HANDS_OFF_CLIP = (
     "不撕、不掀盖子，不转动商品，不把商品往镜头前送。"
 )
 HANDS_OFF_TALK = "另一只手只在旁边指，不摸商品表面的图案和文字。"
+# 消耗品（12-05 第三轮按品类放开）的插入镜头：手在用它
+FULL_INSERT_USE = (
+    "第一人称视角，镜头就在{who}自己眼睛的位置往下看：商品放在面前的桌面或茶几上"
+    "（就是这个地方的桌面），{who}的手正在用它（{actions}里的一步，照这句的动作画成"
+    "已经做到一半的样子，例如盖子已掀开、小袋已撕开、手里拿着抽出的一张、手背上已挤好"
+    "一点），商品正面朝上、清楚可见，占画面一半左右，看得到一点桌面和周围的陈设"
+)
+HANDS_OFF_CLIP_USE = (
+    "商品本体放在原处，手只做这一句写的那个使用动作（一步、幅度小）；除此之外手不去摸、"
+    "抠商品表面的图案、浮雕和文字，不转动商品，不把商品往镜头前送。"
+)
 STEADY = (
     "商品一直稳稳拿在胸前同一个位置，正面朝镜头，不往镜头前送、不转、不翻、不放下。"
 )
@@ -950,8 +1011,14 @@ def frame_prompt(script: dict[str, Any], index: int) -> str:
         )
     kind = _insert(script, index)
     if is_full(script):
+        use = use_kit.of_script(script)
+        insert = (
+            FULL_INSERT_USE.format(who=who, actions=use_kit.ACTIONS[use])
+            if use
+            else FULL_INSERT.format(who=who)
+        )
         return (
-            f"{head}{FULL_INSERT.format(who=who)}：{first['text']}。"
+            f"{head}{insert}：{first['text']}。"
             f"只拍{script['hand']}和这件商品，镜头对面没有人，"
             f"画面里没有任何人的身体躯干。{first['action']}。{NO_FACE}{KEEP}{NOTXT}"
         )
@@ -1024,7 +1091,11 @@ def beat_prompt(script: dict[str, Any], index: int, seconds: int) -> str:
         "按时间依次做这些动作，动作慢、幅度小、连贯自然："
         f"{scripts.beats(script, index, seconds)}。"
         f"{scripts.KEEP_ON}{PROD}"
-        + (HANDS_OFF_CLIP if is_full(script) else "")
+        + (
+            (HANDS_OFF_CLIP_USE if use_kit.of_script(script) else HANDS_OFF_CLIP)
+            if is_full(script)
+            else ""
+        )
         + "没有人说话，没有旁白，没有音乐，只有很轻的环境声和手接触物品的声音。"
         "不要字幕。"
     )
@@ -1137,7 +1208,8 @@ def frame_check(
             provider.chat(
                 settings,
                 CLOSE_SYSTEM,
-                "前面是商品图，最后一张是生成的画面。请核对。",
+                "前面是商品图，最后一张是生成的画面。请核对。"
+                + use_kit.check_note(use_kit.of_script(script)),
                 [*products[:2], frame],
             )
         )

@@ -368,6 +368,7 @@ STABLE: dict[tuple[str, str], FeatureRules] = {
         check_clip=True,
         system_prompt=desk.full_system_prompt,
         problems=desk.full_script_problems,
+        extras=desk.full_extras,  # 记消耗品种类 use（第三轮按品类放开）
     ),
     (KOUBO.id, "full"): replace(
         KOUBO,

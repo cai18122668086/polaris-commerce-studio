@@ -40,6 +40,7 @@ from . import ecom_library as library_data
 from . import ecom_talk_lines as rules_kit
 from . import ecom_talk_refs as refs_kit
 from . import ecom_talk_script as scripts
+from . import ecom_talk_use as use_kit
 from . import ecom_video_provider as provider
 from .config import Settings
 from .ecom_library import Library
@@ -896,7 +897,7 @@ def frame_prompt(script: dict[str, Any], index: int) -> str:
     if spec.get("op") == "lay_out":
         body += "摆开几件都可以，不用凑具体的数量。"
     if script.get("merged") is not None:
-        body += HANDS_OFF_FRAME  # 稳定性 full：少碰商品
+        body += frame_hands_off(script)  # 稳定性 full：少碰商品（消耗品放开使用动作）
     if script.get("unbox") and index == 0:
         return f"{STYLE}{body}{PACKAGE_CLOSED}{NOTXT}"
     if script.get("unbox") and index == 1:
@@ -1092,7 +1093,7 @@ def beat_prompt(script: dict[str, Any], index: int, seconds: int) -> str:
             "每一帧里的商品都和第一帧是同一件：颜色、形状比例、部件的数量和位置、上面的文字都不变。"
             "商品不被拿起、不转动、不翻面、不倾斜，保持第一帧里的朝向和位置；扶着它的手不换握法。"
             + (f"这些部位固定不动、不变形：{fixed}。" if fixed else "")
-            + (HANDS_OFF_CLIP if script.get("merged") is not None else "")
+            + (clip_hands_off(script) if script.get("merged") is not None else "")
         )
     return (
         f"普通人在家里用手机竖拍的真实生活视频，{CAMERA.get(scale, CAMERA['近景'])}，"
@@ -1157,10 +1158,63 @@ HANDS_OFF_CLIP = (
 )
 _TOUCH_ACT = re.compile(r"摸|抚|摩挲|滑过|划过|捏|抠|往镜头|递到|凑近镜头")
 
+# 少碰商品按品类放开（12-05 第三轮用户定，见 ``ecom_talk_use``）：消耗品允许使用动作，
+# 用的过程照可用动作表的做法拍（中间状态画进首帧，视频里只做一个小动作）
+HANDS_OFF_USE = """【少碰商品】（这一版的要求，和上面冲突时以这里为准）
+- 这件商品是{label}，是用掉的东西：允许做它的使用动作（{actions}），要把用的过程拍出来；拆开以后的样子（开了盖、撕开的袋口、抽出来的一张、挤出来的一点）可以出现在画面里。
+- 视频模型做不好「正在撕、正在倒、正在挤」的过程：照可用动作表的做法，把中间状态画进首帧（steps 一步一镜，按顺序往前走），视频里手只做一个小动作。
+- {how}
+- 除了使用动作，手不摸、不抠商品表面的图案、浮雕和文字，不转动、不翻面、不把商品往镜头前送；要拿就从底部或侧面拿稳。外包装（印着品牌的那一面）放在桌上时正面朝镜头。
+- op 不用 pinch（捏一下）；detail 和 point 的手指只指、不碰。
+- action 里不写摸、抚、摩挲、滑过、捏、抠商品表面这类动作。"""  # noqa: E501
+USE_HOW = {
+    use_kit.FOOD: "冲泡、调配类至少 2 镜用 steps 把过程拍出来（例如「小袋撕开放在空杯旁」→「粉或料已在杯底」→「冲上水、勺子正在搅」），再有一镜冲好的结果。",  # noqa: E501
+    use_kit.WIPES: "湿巾、纸巾要拍出开盖、抽一张（首帧盖子已经掀开、一张已抽出一半），再拿这一张用（擦手、擦桌面）。",  # noqa: E501
+    use_kit.SKIN: "护肤、个护要拍出开盖、挤出、涂抹（首帧盖子已打开，或手背上已挤好一小团），视频里手指慢慢推开。",  # noqa: E501
+}
+HANDS_OFF_FRAME_USE = (
+    "拆开以后的样子（开了盖、撕开的袋口、抽出的一张、挤出的一点）照这一镜的状态画；"
+    "手不捏、不摸商品表面的图案和文字。"
+)
+HANDS_OFF_CLIP_USE = (
+    "手只做这一镜写的那个使用动作（{actions}里的一步，幅度小）；"
+    "除此之外不去摸、抠商品表面的图案、浮雕和文字，不转动商品，不把商品往镜头前送。"
+)
+
+
+def hands_off_rules(kind: str) -> str:
+    """写稿提示词最后的【少碰商品】：消耗品放开使用动作，展示类照旧。"""
+    if not kind:
+        return HANDS_OFF
+    return HANDS_OFF_USE.format(
+        label=use_kit.LABEL[kind], actions=use_kit.ACTIONS[kind], how=USE_HOW[kind]
+    )
+
+
+def frame_hands_off(script: dict[str, Any]) -> str:
+    return HANDS_OFF_FRAME_USE if use_kit.of_script(script) else HANDS_OFF_FRAME
+
+
+def clip_hands_off(script: dict[str, Any]) -> str:
+    kind = use_kit.of_script(script)
+    if not kind:
+        return HANDS_OFF_CLIP
+    return HANDS_OFF_CLIP_USE.format(actions=use_kit.ACTIONS[kind])
+
 
 def full_system_prompt(target: int, found: dict[str, Any]) -> str:
-    """稳定性 full 的写稿提示词：原来那份 + 【少碰商品】。"""
-    return system_prompt(target, found) + "\n" + HANDS_OFF
+    """稳定性 full 的写稿提示词：原来那份 + 【少碰商品】（按品类放开）。"""
+    return (
+        system_prompt(target, found)
+        + "\n"
+        + hands_off_rules(use_kit.kind_of_found(found))
+    )
+
+
+def full_extras(raw: dict[str, Any], found: dict[str, Any]) -> dict[str, Any]:
+    """稳定性 full 的稿子多记一项 ``use``：消耗品的种类（展示类为空串），出首帧、
+    出视频、核对时按它放开使用动作。"""
+    return {**extras(raw, found), "use": use_kit.kind_of_found(found)}
 
 
 def full_script_problems(

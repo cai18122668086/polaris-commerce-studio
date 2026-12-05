@@ -854,4 +854,8 @@ def test_the_finished_project_says_what_it_really_used(talk, monkeypatch):  # no
         "clip_checks": 0,
         "clip_redos": 0,
         "clip_redo_seconds": 0,
+        "clip_minors": 0,
+        "clip_redo_capped": 0,
+        "clip_redo_cap": 0,  # 只有稳定性 full 的项目合成时写上限
+        "clip_redo_fallbacks": 0,
     }

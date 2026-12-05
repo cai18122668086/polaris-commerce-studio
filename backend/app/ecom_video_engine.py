@@ -88,6 +88,9 @@ class EcomVideoEngine:
         )
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        # 视频核对大变要重出时：查重出上限和记下这次重出连在一起做，几镜同时没过
+        # 也不会一起挤过上限
+        self._redo_lock = threading.Lock()
         # 成片文件保留与清理（默认关），按自己的间隔在兜底扫描时执行
         self.cleanup = cleanup.Scheduler(settings)
 
@@ -333,18 +336,19 @@ class EcomVideoEngine:
             if options.get("audio") is False:
                 pipeline.strip_audio(self.settings, directory / name)
             if talk and usage_dir is not None:
-                # 桌拍 / 口播稳定性 full：抽首 / 中 / 末三帧和标准图比，商品变了样就
-                # 原样重提 1 次（同一笔预扣，不另收积分）；还不过就留着并标记
+                # 桌拍 / 口播稳定性 full：抽首 / 中 / 末三帧和标准图比，商品大变就
+                # 原样重提 1 次（同一笔预扣，不另收积分；整条片重出秒数有上限，
+                # 见 ``ecom_talk_flow.redo_room``）；还不过、或上限放不下就留着并标记
                 problem = self._talk_flow(
                     "clip_problem", project_id, shot_id, directory / name, shot_seconds
                 )
                 if problem:
                     mark = directory / f"{name}.drift"
                     mark.write_text(str(problem), encoding="utf-8")
-                    if self._auto_retry(shot_id, task_id, kind="drift", talk=usage_dir):
-                        talk_usage.note(
-                            usage_dir, "clip_redo", shot=shot_id, seconds=shot_seconds
-                        )
+                    # 留着原片的说明这已经是重出回来的那段：不再重出
+                    if not _kept(directory, shot_id).is_file() and self._redo(
+                        shot_id, task_id, project_id, usage_dir, shot_seconds
+                    ):
                         # 原片先留着（带标记）：重出那次要是通道失败就用它，
                         # 不让这一镜白白失败
                         _kept(directory, shot_id).write_text(name, encoding="utf-8")
@@ -395,6 +399,24 @@ class EcomVideoEngine:
         if talk:
             # 手持讲解：这一镜出了结果，由编排决定下一步（合成，或记下失败）
             self._talk_flow("advance", project_id)
+
+    def _redo(
+        self,
+        shot_id: str,
+        task_id: str | None,
+        project_id: str,
+        usage_dir: Path,
+        seconds: int,
+    ) -> bool:
+        """视频核对大变：重出上限放得下就原样重提 1 次并记下重出秒数；放不下或这一镜
+        已经重出过，返回 False（调用方标记这一镜）。"""
+        with self._redo_lock:
+            if self._talk_flow("redo_room", project_id, seconds) is not True:
+                return False
+            if not self._auto_retry(shot_id, task_id, kind="drift", talk=usage_dir):
+                return False
+            talk_usage.note(usage_dir, "clip_redo", shot=shot_id, seconds=seconds)
+            return True
 
     def _fall_back(
         self, shot_id: str, task_id: str | None, directory: Path, why: str

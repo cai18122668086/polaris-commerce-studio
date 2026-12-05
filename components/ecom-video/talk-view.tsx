@@ -22,7 +22,7 @@ function skipConfirm(shots: EcomProject["shots"], id: string) {
   const number = shot ? shot.position + 1 : 0;
   const failed = shot ? shot.image_status === "failed" || shot.video_status === "failed" : false;
   return `跳过第 ${number} 个镜头？这一镜和它的口播句子都不进成片，用其余镜头直接合成，合成不扣积分。`
-    + (failed ? "这一镜预扣的积分已退回。" : "这一镜的视频已经出了，积分照常计。");
+    + (failed ? "这一镜预扣的积分已退回。" : shot?.drift ? "这一镜的视频积分会退回（首帧图已出好，照常计）。" : "这一镜的视频已经出了，积分照常计。");
 }
 
 /** 商品定妆（稳定性开关开着时新建的桌拍 / 口播）：挑中的标准图、部件图、没用上的图；

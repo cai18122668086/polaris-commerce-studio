@@ -293,14 +293,50 @@ def _video_pending(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -
     return auto and shot.image_status == "running"
 
 
+# 视频核对标记过的片段（桌拍 / 口播稳定性 full，片段旁有 ``<片段>.drift``）：12-05
+# 第三轮用户定，用户点「跳过这一镜，直接合成」时这一镜的视频预扣退回。所以这类片段出好时
+# 视频预扣先不结算，等用户决定：跳过 → 退回（``reconcile_shot`` 照常 release）；不跳过
+# 的，预扣满 ``DRIFT_DECIDE`` 后由兜底扫描结算；删项目、重写稿子时直接结算。
+# 首帧图出好时已经结算，不在此列（和失败镜头的退回规则一样）。
+DRIFT_DECIDE = timedelta(hours=24)
+DRIFT_SUFFIX = ".drift"
+
+
+def drift_held(
+    session: Session,
+    settings: Settings,
+    project: EcomVideoProjectRecord | None,
+    shot: EcomVideoShotRecord | None,
+) -> bool:
+    """这一镜的视频预扣要不要先留着不结算（被视频核对标记、还在等用户决定）。"""
+    if project is None or shot is None or project.mode != "talk":
+        return False
+    if shot.video_status != "ready" or not shot.video_file:
+        return False
+    mark = _project_dir(settings, project.id) / f"{shot.video_file}{DRIFT_SUFFIX}"
+    if not mark.is_file():
+        return False
+    hold = billing.active_hold(session, shot.id, owner_type=OWNER_TYPE, action=VIDEO)
+    if hold is None or hold.created_at is None:
+        return False
+    created = hold.created_at
+    created = created if created.tzinfo else created.replace(tzinfo=UTC)
+    return datetime.now(UTC) - created < DRIFT_DECIDE
+
+
 def reconcile_shot(
     session: Session,
     project: EcomVideoProjectRecord | None,
     shot: EcomVideoShotRecord | None,
     *,
     shot_id: str | None = None,
+    keep_video: bool = False,
 ) -> None:
-    """Settle/release this shot's live holds from its current statuses."""
+    """Settle/release this shot's live holds from its current statuses.
+
+    ``keep_video``: the clip is ready but flagged by the clip check and the
+    user may still skip it (``drift_held``): leave its video hold as it is.
+    """
     owner = shot.id if shot is not None else shot_id
     assert owner
     if shot is None or project is None:
@@ -312,7 +348,8 @@ def reconcile_shot(
     elif not _image_pending(project, shot):
         billing.release(session, owner, owner_type=OWNER_TYPE, action=IMAGE)
     if shot.video_status == "ready":
-        billing.settle(session, owner, owner_type=OWNER_TYPE, action=VIDEO)
+        if not keep_video:
+            billing.settle(session, owner, owner_type=OWNER_TYPE, action=VIDEO)
     elif not _video_pending(project, shot):
         billing.release(session, owner, owner_type=OWNER_TYPE, action=VIDEO)
 
@@ -330,11 +367,13 @@ def after_change(
             project = session.get(EcomVideoProjectRecord, project_id)
             for shot_id in shot_ids:
                 shot = session.get(EcomVideoShotRecord, shot_id)
+                mine = shot if shot and shot.project_id == project_id else None
                 reconcile_shot(
                     session,
                     project,
-                    shot if shot and shot.project_id == project_id else None,
+                    mine,
                     shot_id=shot_id,
+                    keep_video=drift_held(session, settings, project, mine),
                 )
                 if project is not None and shot is not None:
                     register_shot(session, settings, project, shot)
@@ -383,6 +422,15 @@ def release_shots(session: Session, shot_ids: list[str]) -> None:
         reconcile_shot(session, None, None, shot_id=shot_id)
 
 
+def settle_ready_videos(session: Session, shots: list[EcomVideoShotRecord]) -> None:
+    """Before ``release_shots`` on a project's shots: a ready clip whose hold is
+    still live (flagged by the clip check, the user never skipped it) was
+    delivered, so it is charged, not given back. No-op for every other shot."""
+    for shot in shots:
+        if shot.video_status == "ready":
+            billing.settle(session, shot.id, owner_type=OWNER_TYPE, action=VIDEO)
+
+
 def sweep(factory: sessionmaker[Session], settings: Settings, limit: int = 200) -> int:
     """Resolve every live shot hold from its shot (crash / missed-hook safety)."""
     with factory() as session:
@@ -410,7 +458,13 @@ def sweep(factory: sessionmaker[Session], settings: Settings, limit: int = 200) 
                     if shot is not None
                     else None
                 )
-                reconcile_shot(session, project, shot, shot_id=shot_id)
+                reconcile_shot(
+                    session,
+                    project,
+                    shot,
+                    shot_id=shot_id,
+                    keep_video=drift_held(session, settings, project, shot),
+                )
                 session.commit()
                 done += 1
         except Exception:

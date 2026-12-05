@@ -24,6 +24,7 @@
 from __future__ import annotations
 
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -382,42 +383,73 @@ def public(product: dict[str, Any] | None) -> dict[str, Any] | None:
 # ------------------------------------------------------------ 视频抽帧核对（full）
 # 12-05 用户定：出片后抽首 / 中 / 末三帧和标准图比，不一致就自动重出 1 次（同一笔
 # 预扣），还不过就标记，让用户决定要不要「跳过这一镜」。只看商品本身，不看手和道具。
+# 12-05 第三轮放宽成两级：大变（品牌字或主要文字变了或认不出、主色变了、外形或包装
+# 类型换了、关键部件少了或多了、换了商品）才不过、重出；小变（浮雕或图案细节、小字
+# 模糊、光影反光、部件角度）算过，只记一笔。
 
 CLIP_SYSTEM = """你是电商视频的核对员，只核对视频里的商品本身有没有变样。你会看到：先是这件商品的标准图（可能还有一张部件图），最后 3 张是同一段视频的开头、中间、结尾三帧。只输出一个 JSON 对象，不要解释：
-{"frames": [{"shape": "一致|变了|看不清", "color": "一致|变了|看不清", "parts": "一致|变了|看不清", "text": "一致|变了|看不清|没有文字"}], "note": "一句话：第几帧、商品哪里变了；都没变写「无」"}
-- frames：3 项，顺序和视频的 3 帧一致。
-- 只看商品本身：外形和比例（shape）；颜色和配色的分布（color）；部件（parts：盖子、浮雕、凸起的图案、提手这类部件的样子和数量，多出卡扣、贴标，浮雕变平或变成彩色卡通）；包装上的字和品牌标志（text：字被改了、多了字）。
-- 不看手、手指、道具、背景、桌面、光线明暗、拍摄角度、远近；商品被手挡住一部分、只拍到一部分、有点模糊，写「一致」或「看不清」，不算变了。
-- 商品正常用起来（盖子掀开、抽出一张、挤出一点）不算变了；盖子、部件本身的样子变了才算。
-- 只有看得清、而且和标准图明显不一样才写「变了」。"""  # noqa: E501
-CLIP_FIELDS = ("shape", "color", "parts", "text")
+{"changes": [{"frame": 1, "type": "种类", "what": "一句话：哪里变成了什么"}], "note": "一句话总结；没有变化写「无」"}
+changes 列出商品本身每一处和标准图不一样的地方，没有就是空数组。type 只能是下面 9 种之一：
+【大变】商品变成了别的样子：
+- 品牌字：品牌名或包装正面最大的那几个主要文字被改成别的字、乱码，或者应该看得清却糊得认不出（那一面朝着镜头、没被挡住、在画面里不算太小）。
+- 主色：商品主体的主要颜色换了（例如绿白配色变成蓝白、白瓶变成黄瓶）。部件或图案上一小块的颜色不算主色。
+- 外形：整体外形、比例或包装类型换了（软包变成盒子、方瓶变成圆瓶、高矮胖瘦明显不同）。
+- 部件数量：关键部件整个少了或多了一个（盖子、翻盖、泵头、提手、吸管、喷头）。
+- 换了商品：已经是另一件商品。
+【小变】商品还是这件，细节有出入：
+- 浮雕图案：浮雕、印刷图案、表情、花纹的细节变了（例如浮雕的脸多了嘴巴、腮红，浮雕变平，或变成彩色卡通）。
+- 小字：规格、容量、成分这类小字模糊、变了，或多了一处小标识。
+- 光影：反光、阴影、明暗，或光线让颜色看起来不同。
+- 部件角度：盖子、部件的角度、开合、朝向不同；小凸片、卡扣、贴标这类小结构的样子变了或多了少了。
+规则：
+- 不看手、手指、道具、背景、桌面、拍摄角度、远近；商品被手挡住、只拍到一部分、背对镜头、太小看不清，都不算变化，不写。
+- 商品正常用起来不算变化：盖子掀开、袋口撕开、抽出一张、挤出一点、倒出来、冲好了，只比商品本身。
+- 同一处变化在几帧里都有，只写一条（写最清楚的那一帧）。
+- 拿不准算哪一种时，选最贴近的那一种，不要因为拿不准就往大里写。"""  # noqa: E501
+CLIP_BIG = frozenset({"品牌字", "主色", "外形", "部件数量", "换了商品"})
+CLIP_SMALL = frozenset({"浮雕图案", "小字", "光影", "部件角度"})
 
 
-def clip_verdict(raw: dict[str, Any]) -> str:
-    """看图回答 → 有问题返回一句话，没问题返回空串。"""
-    frames = raw.get("frames")
-    changed = any(
-        isinstance(frame, dict)
-        and any(frame.get(field) == "变了" for field in CLIP_FIELDS)
-        for frame in (frames if isinstance(frames, list) else [])
-    )
-    if not changed:
-        return ""
-    note = str(raw.get("note") or "").strip()
-    return (note if note and note != "无" else "视频里的商品和标准图不一致")[:80]
+@dataclass(frozen=True)
+class ClipVerdict:
+    """视频核对的结论：``big`` 大变（不过，要重出）的一句话；``small`` 小变（算过，
+    记一笔）的一句话；都没有是空串。"""
+
+    big: str = ""
+    small: str = ""
 
 
-def clip_check(settings: Settings, standards: list[Path], frames: list[Path]) -> str:
-    """一次看图：视频的三帧里商品和标准图比有没有变样。看图失败不拦（返回空串）。"""
+def clip_verdict(raw: dict[str, Any]) -> ClipVerdict:
+    """看图回答 → 两级结论。认不出的种类按小变（只记一笔）。"""
+    changes = raw.get("changes")
+    big: list[str] = []
+    small: list[str] = []
+    for item in changes if isinstance(changes, list) else []:
+        if not isinstance(item, dict):
+            continue
+        kind = str(item.get("type") or "").strip()
+        what = str(item.get("what") or "").strip() or kind
+        frame = item.get("frame")
+        text = f"第{frame}帧{what}" if isinstance(frame, int) else what
+        (big if kind in CLIP_BIG else small).append(f"{kind}：{text}" if kind else text)
+    return ClipVerdict(big="；".join(big)[:80], small="；".join(small)[:80])
+
+
+def clip_check(
+    settings: Settings, standards: list[Path], frames: list[Path], note: str = ""
+) -> ClipVerdict:
+    """一次看图：视频的三帧里商品和标准图比有没有变样，分大变、小变。``note``：多给
+    的一句（消耗品拆开后的样子不算变样，``ecom_talk_use.check_note``）。看图失败不拦
+    （返回没有变化）。"""
     try:
         answer = provider.chat(
             settings,
             CLIP_SYSTEM,
-            f"前 {len(standards)} 张是商品的标准图，后 {len(frames)} 张是视频的开头、"
-            "中间、结尾。",
+            f"前 {len(standards[:2])} 张是商品的标准图，"
+            f"后 {len(frames)} 张是视频的开头、中间、结尾。" + note,
             [*standards[:2], *frames],
         )
         raw = provider.parse_json(answer)
     except EcomVideoError:
-        return ""
+        return ClipVerdict()
     return clip_verdict(raw)

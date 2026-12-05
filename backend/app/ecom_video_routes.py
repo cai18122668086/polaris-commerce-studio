@@ -1190,6 +1190,7 @@ def delete_project(
     require_workspace_write(workspace)
     project = _own_project(session, workspace, project_id)
     shots = _shots(session, project.id)
+    project_billing.settle_ready_videos(session, shots)  # 被标记、没跳过的片段照收
     project_billing.release_shots(session, [shot.id for shot in shots])
     if project.mode == "talk":
         project_billing.release_voice(session, project.id)  # 不等兜底扫描

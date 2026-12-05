@@ -1559,6 +1559,7 @@ def run_script(
                 )
             ).all()
         )
+        project_billing.settle_ready_videos(session, old)  # 被标记、没跳过的片段照收
         project_billing.release_shots(session, [row.id for row in old])
         for row in old:
             session.delete(row)

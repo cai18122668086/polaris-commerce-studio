@@ -16,17 +16,19 @@ from app import ecom_talk_flow as flow
 from app import ecom_talk_koubo as koubo
 from app import ecom_talk_lines as lines_kit
 from app import ecom_talk_usage as usage
+from app import ecom_talk_use as use_kit
 from app import ecom_video_provider as provider
-from app import gen_compose, gen_retry
+from app import gen_compose, gen_project_billing, gen_retry
 from app.ecom_video_models import EcomVideoProjectRecord
 from app.ecom_video_provider import EcomVideoError
 from app.gen_compose import Clip
 from tests.test_ecom_talk_desk import DeskWriter, create_desk
-from tests.test_ecom_talk_flow import get, produce, run_clips
+from tests.test_ecom_talk_flow import START, get, live, produce, run_clips
 from tests.test_ecom_talk_koubo import FOUND
 from tests.test_ecom_talk_script import filler, talk  # noqa: F401
 from tests.test_ecom_video_scenarios import FFMPEG
 from tests.test_gen_compose import SIZE, make_clip
+from tests.test_gen_project_billing import account
 
 needs_ffmpeg = pytest.mark.skipif(not FFMPEG, reason="needs ffmpeg")
 
@@ -478,33 +480,92 @@ def test_a_box_with_sachets_keeps_a_part_picture(made):
     assert plain["part"] is None
 
 
-def test_the_clip_check_only_fails_on_a_changed_product(monkeypatch, tmp_path):
+def test_the_clip_check_has_two_levels(monkeypatch, tmp_path):
+    # 12-05 第三轮用户定：大变才不过（重出），小变算过、只记一笔
     seen: dict[str, Any] = {}
 
-    def chat(_settings, system, _text, images=None, **_kwargs):
-        seen["system"], seen["images"] = system, [Path(p).name for p in images]
+    def chat(_settings, system, text, images=None, **_kwargs):
+        seen["system"], seen["text"] = system, text
+        seen["images"] = [Path(p).name for p in images]
         return seen["reply"]
 
+    def reply(*changes: tuple[int, str, str]) -> str:
+        return json.dumps(
+            {
+                "changes": [{"frame": f, "type": t, "what": w} for f, t, w in changes],
+                "note": "x",
+            }
+        )
+
     monkeypatch.setattr(provider, "chat", chat)
-    same = {"shape": "一致", "color": "一致", "parts": "看不清", "text": "没有文字"}
-    seen["reply"] = json.dumps({"frames": [same, same, same], "note": "无"})
     frames = [tmp_path / f"{k}.jpg" for k in ("head", "mid", "tail")]
     standard = [tmp_path / "front.png"]
-    assert canon_kit.clip_check(None, standard, frames) == ""  # type: ignore[arg-type]
+    check = canon_kit.clip_check
+    seen["reply"] = json.dumps({"changes": [], "note": "无"})
+    assert check(None, standard, frames) == canon_kit.ClipVerdict()  # type: ignore[arg-type]
     assert seen["system"] == canon_kit.CLIP_SYSTEM
     assert seen["images"] == ["front.png", "head.jpg", "mid.jpg", "tail.jpg"]
-    flat = {**same, "parts": "变了"}
-    seen["reply"] = json.dumps(
-        {"frames": [same, flat, same], "note": "第 2 帧浮雕变平"}
+    # 第二轮被标记的那类（浮雕的脸多了嘴巴、多了凸片、多一处小标识）：都是小变
+    seen["reply"] = reply(
+        (2, "浮雕图案", "盖子上的羊脸多了嘴巴"),
+        (3, "部件角度", "盖子底部多出凸片"),
+        (1, "小字", "右下多了一处「80抽」"),
     )
-    assert canon_kit.clip_check(None, standard, frames) == "第 2 帧浮雕变平"  # type: ignore[arg-type]
+    verdict = check(None, standard, frames)  # type: ignore[arg-type]
+    assert verdict.big == "" and "羊脸多了嘴巴" in verdict.small
+    # 大变：品牌字、主色、外形、部件数量、换了商品
+    for kind in ("品牌字", "主色", "外形", "部件数量", "换了商品"):
+        seen["reply"] = reply((2, kind, "变了"), (1, "光影", "反光"))
+        verdict = check(None, standard, frames)  # type: ignore[arg-type]
+        assert (
+            verdict.big == f"{kind}：第2帧变了" and verdict.small == "光影：第1帧反光"
+        )
+    # 认不出的种类按小变；说明多给的一句带进用户消息
+    seen["reply"] = reply((1, "别的", "看着怪"))
+    note = "拆开以后不算。"
+    verdict = check(None, standard, frames, note)  # type: ignore[arg-type]
+    assert verdict.big == "" and verdict.small and seen["text"].endswith(note)
     # 看图失败不拦
     monkeypatch.setattr(
         provider,
         "chat",
         lambda *a, **k: (_ for _ in ()).throw(EcomVideoError("X", "x")),
     )
-    assert canon_kit.clip_check(None, standard, frames) == ""  # type: ignore[arg-type]
+    assert check(None, standard, frames) == canon_kit.ClipVerdict()  # type: ignore[arg-type]
+
+
+def test_a_small_change_passes_and_is_counted(stable, monkeypatch, tmp_path):
+    client, root, app = stable
+    pid = get(client, root, create_desk(client, root).json()["id"])["id"]
+    settings = app.state.settings.model_copy(update={"ecom_video_mock": False})
+    full = features.STABLE[("desk", "full")]
+    monkeypatch.setattr(flow.features_table, "of", lambda _settings: full)
+    frames = [tmp_path / f"{k}.jpg" for k in ("head", "mid", "tail")]
+    for path in frames:
+        path.write_bytes(b"j")
+    monkeypatch.setattr(flow, "clip_frames", lambda *_a: frames)
+    verdicts = iter(
+        [
+            canon_kit.ClipVerdict(small="浮雕图案：第2帧羊脸多了嘴巴"),
+            canon_kit.ClipVerdict(big="主色：第1帧绿色变成蓝色", small="光影：反光"),
+        ]
+    )
+    notes: list[str] = []
+
+    def check(_settings, _standards, _frames, note=""):
+        notes.append(note)
+        return next(verdicts)
+
+    monkeypatch.setattr(flow.canon_kit, "clip_check", check)
+    factory = app.state.session_factory
+    clip = tmp_path / "clip.mp4"
+    assert flow.clip_problem(factory, settings, pid, "s1", clip, 5) == ""
+    assert flow.clip_problem(factory, settings, pid, "s2", clip, 5) == (
+        "主色：第1帧绿色变成蓝色"
+    )
+    totals = usage.totals(flow.pipeline.project_dir(settings, pid))
+    assert totals["clip_checks"] == 2 and totals["clip_minors"] == 1
+    assert notes == ["", ""]  # 这条稿子没记消耗品种类：按展示类
 
 
 def test_a_drifted_clip_is_redone_once_on_the_same_hold():
@@ -743,3 +804,236 @@ def test_the_project_carries_its_standard_picture(stable):
     assert canon["source"] == "upload" and canon["confirm"] == "auto"
     assert canon["unused"] == [] and canon["part"] is None
     assert all(shot["can_skip"] is False for shot in body["shots"])
+
+
+# ------------------------------------------------------------------ 第三轮（12-05）
+
+
+def test_consumables_are_told_apart_by_category_group_and_name():
+    assert use_kit.kind_of("饮料冲调", "冻干柠檬蜂蜜茶") == use_kit.FOOD
+    assert use_kit.kind_of("零食") == use_kit.FOOD
+    assert use_kit.kind_of("面部护肤", "保湿乳") == use_kit.SKIN
+    # 湿巾在品类表里落在母婴用品 / 清洁用品：按商品名认
+    assert use_kit.kind_of("母婴用品", "绵禾婴儿手口柔湿巾 80 抽") == use_kit.WIPES
+    assert use_kit.kind_of("家居日用收纳", "抽纸 3 层 100 抽") == use_kit.WIPES
+    # 展示类、没覆盖的品类：空串
+    assert use_kit.kind_of("母婴用品", "宝宝吸管杯") == ""
+    assert use_kit.kind_of("个护电器", "电动牙刷") == ""
+    assert use_kit.kind_of("3C数码", "蓝牙耳机") == ""
+    assert use_kit.kind_of("其他", "") == ""
+    found = {"category": "母婴用品", "product": {"name": "婴儿湿巾"}}
+    assert use_kit.kind_of_found(found) == use_kit.WIPES
+    assert use_kit.of_script({"use": "food"}) == "food"
+    assert use_kit.of_script({}) == "" and use_kit.of_script({"use": "x"}) == ""
+    assert use_kit.check_note("") == "" and "抽出来的一张" in use_kit.check_note(
+        "wipes"
+    )
+
+
+def test_desk_full_lets_consumables_be_used():
+    tea = {
+        "admit": {"mode": desk.STANDARD},
+        "category": "饮料冲调",
+        "product": {"name": "冻干柠檬蜂蜜茶"},
+    }
+    prompt = desk.full_system_prompt(35, tea)
+    assert desk.HANDS_OFF not in prompt and "拆袋、倒出、冲泡" in prompt
+    assert "steps" in prompt.split("【少碰商品】")[1]
+    cup = {**tea, "category": "厨具餐具", "product": {"name": "保温杯"}}
+    assert desk.HANDS_OFF in desk.full_system_prompt(35, cup)
+    assert desk.full_extras({}, tea)["use"] == use_kit.FOOD
+    assert desk.full_extras({}, cup)["use"] == ""
+    rules = features.of({"feature": "desk", "stability": "full"})
+    assert rules.extras is desk.full_extras and features.DESK.extras is desk.extras
+    # 出首帧、出视频按稿子上的 use
+    script = stored_desk(WIPES, light="窗光", hand="一双手", scene={"text": "木桌"})
+    for spec in script["shots"]:
+        spec.update(state="湿巾盖子已掀开、抽出一张", view="桌面")
+    for number, line in enumerate(script["lines"]):
+        line.update(action="抽出一张", start=number * 2.0, end=number * 2.0 + 1.8)
+    used = desk.merge({**script, "use": use_kit.WIPES})
+    assert desk.HANDS_OFF_FRAME_USE in desk.frame_prompt(used, 1)
+    assert desk.HANDS_OFF_FRAME not in desk.frame_prompt(used, 1)
+    clip = desk.beat_prompt(used, 1, 8)
+    assert "开盖、抽一张" in clip and desk.HANDS_OFF_CLIP not in clip
+    shown = desk.merge(script)  # 展示类（第二轮的稿子没有 use）照旧
+    assert desk.HANDS_OFF_CLIP in desk.beat_prompt(shown, 1, 8)
+
+
+def test_koubo_full_lets_consumables_be_used_in_inserts_only():
+    tea = {
+        **FOUND,
+        "target": 28,
+        "category": "饮料冲调",
+        "product": {"name": "冻干柠檬蜂蜜茶", "info": FOUND["product"]["info"]},
+    }
+    raw = full_koubo()
+    inserts = [n for n, beat in enumerate(koubo.FULL) if beat.kind != koubo.TALK]
+    talks = [n for n, beat in enumerate(koubo.FULL) if beat.kind == koubo.TALK]
+    raw["shots"][inserts[0]]["lines"][0]["action"] = "手把小袋撕开倒出"
+    problems = koubo.script_problems(raw, 28, tea)[1]
+    assert not any("撕" in p or "倒出" in p for p in problems), problems
+    # 展示类照旧打回
+    cup = {**FOUND, "target": 28}
+    raw_cup = full_koubo()
+    raw_cup["shots"][inserts[0]]["lines"][0]["action"] = "手把小袋撕开倒出"
+    problems = koubo.script_problems(raw_cup, 28, cup)[1]
+    assert any("撕" in p for p in problems) and any("倒出" in p for p in problems)
+    # 人物镜头里仍然不做使用动作
+    raw_talk = full_koubo()
+    raw_talk["shots"][talks[0]]["lines"][0]["action"] = "撕开小袋"
+    problems = koubo.script_problems(raw_talk, 28, tea)[1]
+    assert any("撕" in p for p in problems)
+    prompt = koubo.system_prompt(28, tea)
+    assert "拆袋、倒出、冲泡" in prompt
+    assert "开盖、拧开、挤出、倒出" not in prompt
+    assert "开盖、拧开、挤出、倒出" in koubo.system_prompt(28, cup)
+    # 稿子记 use（只有 full）；出首帧、出视频、首帧核对按它
+    assert koubo.extras(raw, tea)["use"] == use_kit.FOOD
+    assert "use" not in koubo.extras(raw, {**tea, "target": 35})
+
+
+def test_switch_off_and_old_plans_keep_the_old_rules():
+    tea = {**FOUND, "category": "饮料冲调"}
+    # 旧规格（开关关时的口播 35 秒）：不放开
+    old = koubo.system_prompt(35, tea)
+    assert "开盖、拧开、挤出、倒出" in old and "拆袋、倒出、冲泡" not in old
+    found = {"admit": {"mode": desk.STANDARD}, "category": "饮料冲调"}
+    assert "拆袋、倒出、冲泡" not in desk.system_prompt(35, found)
+    assert "use" not in features.DESK.extras({}, {**found, "product": {}})
+    # 没被标记的片段、不是讲解项目：视频预扣照常出片就结算
+    assert not gen_project_billing.drift_held(None, None, None, None)  # type: ignore[arg-type]
+
+
+def test_redo_cap_is_half_the_planned_seconds():
+    shots = [
+        flow.EcomVideoShotRecord(seconds=5, video_status="ready"),
+        flow.EcomVideoShotRecord(seconds=8, video_status=flow.SKIPPED),
+        flow.EcomVideoShotRecord(seconds=10, video_status="ready"),
+    ]
+    assert flow.redo_cap(shots) == 11  # (5 + 8 + 10) × 0.5，跳过的按原计划也算
+
+
+@needs_ffmpeg
+def test_no_redo_past_the_cap_and_the_shot_is_marked(stable, monkeypatch):
+    client, root, app = stable
+    pid = get(client, root, create_desk(client, root).json()["id"])["id"]
+    assert produce(client, root, pid).status_code == 200
+    with app.state.session_factory() as session:
+        shots = flow._ordered(session, pid)
+        first, second = shots[1].id, shots[2].id
+        seconds = {shot.id: int(shot.seconds) for shot in shots}
+        planned = sum(seconds.values())
+    # 上限刚好放得下第一镜的重出，第二镜就放不下了
+    monkeypatch.setattr(flow, "REDO_SHARE", (seconds[first] + 0.5) / planned)
+    monkeypatch.setattr(
+        flow,
+        "clip_problem",
+        lambda _f, _s, _p, shot_id, _c, _n: (
+            "主色变了" if shot_id in (first, second) else ""
+        ),
+    )
+    run_clips(app, monkeypatch, pid)
+    directory = flow.pipeline.project_dir(app.state.settings, pid)
+    totals = usage.totals(directory)
+    assert totals["clip_redos"] == 1 and totals["clip_redo_capped"] == 1
+    assert totals["clip_redo_seconds"] == seconds[first]
+    assert totals["clip_redo_seconds"] <= flow.redo_cap(shots)
+    with app.state.session_factory() as session:
+        redone = session.get(flow.EcomVideoShotRecord, first)
+        capped = session.get(flow.EcomVideoShotRecord, second)
+        assert redone.video_status == "running"  # 在重出
+        assert capped.video_status == "ready"  # 没重出，直接标记
+        assert (directory / f"{capped.video_file}.drift").is_file()
+
+
+@needs_ffmpeg
+def test_skipping_a_marked_shot_gives_its_clip_credits_back(stable, monkeypatch):
+    client, root, app = stable
+    pid = get(client, root, create_desk(client, root).json()["id"])["id"]
+    quote = client.get(root + f"/projects/{pid}/quote").json()
+    assert produce(client, root, pid).status_code == 200
+    with app.state.session_factory() as session:
+        shots = flow._ordered(session, pid)
+        target = shots[2].id
+        prices = {
+            shot.id: flow._video_price(str(shot.video_model), int(shot.seconds))
+            for shot in shots
+        }
+    held = sum(prices.values())
+    saved = (
+        quote["parts"]["videos"] - held
+    )  # 按真实配音取档位省下的（和旧测试同一算法）
+    monkeypatch.setattr(flow, "REDO_SHARE", 0.0)  # 不重出，直接标记
+    monkeypatch.setattr(
+        flow,
+        "clip_problem",
+        lambda _f, _s, _p, shot_id, _c, _n: "外形变了" if shot_id == target else "",
+    )
+    run_clips(app, monkeypatch, pid)
+    body = get(client, root, pid)
+    assert body["final_status"] == "ready" and body["shots"][2]["can_skip"]
+    # 被标记的那一镜：视频预扣还扣着、没结算；别的都结了
+    assert [h[1:] for h in live(app)] == [("gen_video", "active", prices[target])]
+    assert account(app, root) == (
+        START - quote["credits"] + saved + prices[target],
+        prices[target],
+    )
+    skipped = client.post(root + f"/projects/{pid}/shots/{target}/skip")
+    assert skipped.status_code == 200, skipped.text
+    assert live(app) == []
+    # 结算 = 报价 - 省下的 - 跳过这一镜的视频
+    assert account(app, root) == (
+        START - quote["credits"] + saved + prices[target],
+        0,
+    )
+    assert get(client, root, pid)["final_status"] == "ready"
+
+
+@needs_ffmpeg
+def test_a_marked_clip_not_skipped_is_charged_later_or_on_delete(stable, monkeypatch):
+    client, root, app = stable
+    pid = get(client, root, create_desk(client, root).json()["id"])["id"]
+    assert produce(client, root, pid).status_code == 200
+    with app.state.session_factory() as session:
+        shots = flow._ordered(session, pid)
+        target = shots[1].id
+        price = flow._video_price(str(shots[1].video_model), int(shots[1].seconds))
+    monkeypatch.setattr(flow, "REDO_SHARE", 0.0)
+    monkeypatch.setattr(
+        flow,
+        "clip_problem",
+        lambda _f, _s, _p, shot_id, _c, _n: "外形变了" if shot_id == target else "",
+    )
+    run_clips(app, monkeypatch, pid)
+    assert len(live(app)) == 1
+    balance = account(app, root)[0]
+    # 兜底扫描：还在等用户决定，不动
+    gen_project_billing.sweep(app.state.session_factory, app.state.settings)
+    assert len(live(app)) == 1
+    # 过了决定期：扫描时结算
+    monkeypatch.setattr(gen_project_billing, "DRIFT_DECIDE", flow.timedelta(0))
+    gen_project_billing.sweep(app.state.session_factory, app.state.settings)
+    assert live(app) == [] and account(app, root) == (balance - price, 0)
+
+
+@needs_ffmpeg
+def test_deleting_a_project_charges_a_marked_clip(stable, monkeypatch):
+    client, root, app = stable
+    pid = get(client, root, create_desk(client, root).json()["id"])["id"]
+    assert produce(client, root, pid).status_code == 200
+    with app.state.session_factory() as session:
+        shots = flow._ordered(session, pid)
+        target = shots[1].id
+        price = flow._video_price(str(shots[1].video_model), int(shots[1].seconds))
+    monkeypatch.setattr(flow, "REDO_SHARE", 0.0)
+    monkeypatch.setattr(
+        flow,
+        "clip_problem",
+        lambda _f, _s, _p, shot_id, _c, _n: "外形变了" if shot_id == target else "",
+    )
+    run_clips(app, monkeypatch, pid)
+    balance, reserved = account(app, root)
+    assert reserved == price
+    assert client.delete(root + f"/projects/{pid}").status_code == 204
+    assert live(app) == [] and account(app, root) == (balance - price, 0)

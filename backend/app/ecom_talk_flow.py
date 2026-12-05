@@ -49,6 +49,7 @@ from . import ecom_talk_canon as canon_kit
 from . import ecom_talk_features as features_table
 from . import ecom_talk_script as scripts
 from . import ecom_talk_usage as usage
+from . import ecom_talk_use as use_kit
 from . import ecom_talk_voices as talk_voices
 from . import ecom_video_cleanup as cleanup
 from . import ecom_video_pipeline as pipeline
@@ -374,7 +375,9 @@ def skip_shot(
     shot_id: str,
 ) -> None:
     """「跳过这一镜，直接合成」（稳定性开关；用户点了才跳，自动重试后仍失败的
-    镜头不自动跳）。这一镜的首帧和片段记成 ``SKIPPED``、预扣退回；其余镜头都好了
+    镜头不自动跳）。这一镜的首帧和片段记成 ``SKIPPED``、还扣着的预扣退回（被视频核对
+    标记的镜头，视频预扣在用户决定前一直扣着没结算，见
+    ``gen_project_billing.drift_held``，跳过就退回；首帧图出好时已结算，不退）；其余镜头都好了
     就用它们合成（口播里这一镜的句子一起去掉）。第 1 镜是母版，不能跳。调用方提交
     后 ``advance``。"""
     shot = next((item for item in shots if item.id == shot_id), None)
@@ -489,8 +492,9 @@ def clip_problem(
     seconds: float,
 ) -> str:
     """出好的片段抽首 / 中 / 末三帧和标准图比（稳定性 full，``rules.check_clip``）：
-    商品变了样返回一句话，没问题、不用核对、核对不了都返回空串。引擎在把片段记成
-    ready 之前调用；不过就由引擎重提 1 次（同一笔预扣）。"""
+    商品大变返回一句话；小变（浮雕图案、小字、光影、部件角度）算过，只在用量里记一笔
+    （``clip_minor``）；没问题、不用核对、核对不了都返回空串。引擎在把片段记成 ready
+    之前调用；大变由引擎重提 1 次（同一笔预扣，受 ``redo_room`` 的上限管）。"""
     if settings.ecom_video_mock:
         return ""
     with factory() as session:
@@ -501,6 +505,8 @@ def clip_problem(
             return ""
         directory = pipeline.project_dir(settings, project_id)
         standards = canon_kit.frame_products(project.product, directory)
+        # 消耗品（第三轮按品类放开）：拆开以后的样子不算变样
+        note = use_kit.check_note(use_kit.of_script(script_of(project)))
     if not standards or not all(path.is_file() for path in standards):
         return ""
     with tempfile.TemporaryDirectory(prefix="clipcheck-") as folder:
@@ -508,12 +514,64 @@ def clip_problem(
         if len(frames) < 2:
             logger.warning("ecom talk clip check skipped shot=%s (no frames)", shot_id)
             return ""
-        problem = canon_kit.clip_check(settings, standards, frames)
-    usage.note(directory, "clip_check", shot=shot_id, passed=not problem)
-    logger.warning(
-        "ecom talk clip check shot=%s problem=%s", shot_id[:8], problem or "-"
+        verdict = canon_kit.clip_check(settings, standards, frames, note)
+    usage.note(
+        directory,
+        "clip_check",
+        shot=shot_id,
+        passed=not verdict.big,
+        big=verdict.big,
+        small=verdict.small,
     )
-    return problem
+    if verdict.small and not verdict.big:
+        usage.note(directory, "clip_minor", shot=shot_id, note=verdict.small)
+    logger.warning(
+        "ecom talk clip check shot=%s big=%s small=%s",
+        shot_id[:8],
+        verdict.big or "-",
+        verdict.small or "-",
+    )
+    return verdict.big
+
+
+# 重出上限（12-05 第三轮用户定）：一条片自动重出的视频秒数合计不超过这条片原计划视频
+# 秒数的一半；超了不再重出，直接标记。首帧重出不在此限。
+REDO_SHARE = 0.5
+
+
+def redo_cap(shots: list[EcomVideoShotRecord]) -> int:
+    """这条片自动重出视频秒数的上限：各镜计划秒数合计（跳过的也算，按原计划）×
+    ``REDO_SHARE``。"""
+    return int(sum(int(shot.seconds or 0) for shot in shots) * REDO_SHARE)
+
+
+def redo_room(
+    factory: sessionmaker[Session],
+    settings: Settings,
+    project_id: str,
+    seconds: int,
+) -> bool:
+    """视频核对大变、要自动重出 ``seconds`` 秒时：这条片的重出上限里还放不放得下。
+    放不下记一笔 ``clip_redo_capped``（已用、上限），由引擎直接标记这一镜。"""
+    with factory() as session:
+        project = session.get(EcomVideoProjectRecord, project_id)
+        if project is None:
+            return False
+        shots = _ordered(session, project_id)
+        cap = redo_cap(shots)
+        directory = pipeline.project_dir(settings, project_id)
+    used = usage.totals(directory)["clip_redo_seconds"]
+    if used + int(seconds) <= cap:
+        return True
+    usage.note(directory, "clip_redo_capped", seconds=int(seconds), used=used, cap=cap)
+    logger.warning(
+        "ecom talk clip redo capped project=%s used=%s want=%s cap=%s",
+        project_id[:8],
+        used,
+        seconds,
+        cap,
+    )
+    return False
 
 
 def picture_scales(
@@ -2262,7 +2320,13 @@ def _run_compose(
             **(project.analysis or {}),
             "script": script,
             "ruler": ruler,
-            "usage": usage.totals(directory),
+            "usage": {
+                **usage.totals(directory),
+                # 重出上限（稳定性 full 才有视频核对和重出）
+                **(
+                    {"clip_redo_cap": redo_cap(ordered_now)} if rules.check_clip else {}
+                ),
+            },
         }
         project.final_file, project.final_status = Path(composed.file).name, "ready"
         project.final_error = None

@@ -1,13 +1,11 @@
 {
   "schema": "tengli.bihuo-runtime-bundle/1",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "runtime": "runtime.py",
   "files": {
     "__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "data/source-paper.png": "f6c48064cb69f69dbaaf62007cc91a43d66fc08357b0d19404b22aa59f58dd92",
     "data/source-preparation.json": "edfb7abae7d9a1dd0107dd74b3214e199fc62f39565eb4ad44e79774f30435a0",
-    "fonts/msyhbd.ttc": "4508821b3dffe01f0ef5e5326a3e60df705a44633858811f67b6982dce3f6ee6",
-    "fonts/simkai.ttf": "95b3e69321f4e55f6ecf36b29d1e31a0c1205acfde0117df6472a17494c3cbd2",
     "orange_engine.py": "5929be72fce601aa166e6c310c46f41fdb65cbf1ae643bdf8e50aa4a45e83648",
     "README.md": "559865f018687caf276ead31b733798d7bbc8a84ea76b9eb2d3169dc4facfe38",
     "runtime.py": "16208e47a20c142a9a2fe2b024edbfad586b65822998c4ae8eada9e5c77737c3",
@@ -21,11 +19,13 @@
     "vendor/qingbai_primitives.py": "60fc83ee8a2e5622fa5ec4be3982f14080b12c28ac005e50be4c358f3d2fbec5",
     "vendor/subtitle_engine/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "vendor/subtitle_engine/core.py": "2a032c21501dfb3e2e7e8f70d8ebcc9c325bf402f4997fdacd3fade70eb04a6f",
-    "vendor/subtitle_engine/split_title.py": "43e0989a8ba2ab3730d8fd681d42cfe49d9b5faff718f852b95dde0c7c996237"
+    "vendor/subtitle_engine/split_title.py": "43e0989a8ba2ab3730d8fd681d42cfe49d9b5faff718f852b95dde0c7c996237",
+    "fonts/62383707c086-思源黑体_CN_Bold--62383707c086.otf": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
+    "fonts/e8f396decc1f-Noto_Serif_SC--e8f396decc1f.otf": "e8f396decc1f0963a016a989c3d8852e863d1350996f573860a80767c83a1cd3"
   },
   "fonts": {
-    "title": "fonts/msyhbd.ttc",
-    "body": "fonts/simkai.ttf"
+    "title": "fonts/62383707c086-思源黑体_CN_Bold--62383707c086.otf",
+    "body": "fonts/e8f396decc1f-Noto_Serif_SC--e8f396decc1f.otf"
   },
   "capabilities": {
     "title": true,

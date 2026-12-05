@@ -23,6 +23,12 @@ from .video_editing_browser_clocks import (
 )
 from .video_editing_catalog import validate_choice_snapshot
 from .video_editing_collage_scene import COLLAGE_TEMPLATE_ID
+from .video_editing_combo_templates import (
+    combo_editorial_prompt,
+    normalize_combo_cut_relations,
+    place_library_pictures,
+    trim_combo_subtitle_leads,
+)
 from .video_editing_condition_anchors import (
     measured_conditions,
     validate_condition_coverage,
@@ -31,6 +37,7 @@ from .video_editing_contracts import SemanticPlan, Transcript
 from .video_editing_crowd_scene import CROWD_TEMPLATE_ID
 from .video_editing_cut_scenes import CUT_TEMPLATE_ID
 from .video_editing_first_groups import (
+    COMBO_TEMPLATE_IDS,
     DENSITY_OUTPUT_TOKENS,
     DENSITY_POLICY,
     DENSITY_PROMPT,
@@ -66,7 +73,12 @@ from .video_editing_overlay_templates import (
     template_snapshot_matches,
     validate_template_plan,
 )
-from .video_editing_planning_quality import NATIVE_BINDING_POLICY, NATIVE_BINDING_PROMPT
+from .video_editing_planning_quality import (
+    NATIVE_BINDING_POLICY,
+    NATIVE_BINDING_PROMPT,
+    NATIVE_SLOT_COUNTS_POLICY,
+    NATIVE_SLOT_COUNTS_PROMPT,
+)
 from .video_editing_quantity_anchors import (
     IncompleteQuantity,
     measured_compound_quantities,
@@ -95,6 +107,7 @@ from .video_editing_unified_scenes import (
     UNIFIED_TEMPLATES,
     UNIFIED_VIDEO_VARIANTS,
     WHY_TEMPLATE_ID,
+    native_slot_counts,
 )
 from .video_editing_word_bindings import (
     IncompleteDenial,
@@ -109,6 +122,7 @@ from .video_planner_policy import (
     bind_selected_native_assets,
     json_planning_options,
     normalize_azl_windows,
+    normalize_chapter_starts,
     require_planning_content,
 )
 
@@ -125,6 +139,58 @@ RULES = [
     "只能用已给出的词句ID锚定，不能输出任何秒数、毫秒、帧数、文件路径、Python、HTML或shell代码；原生字段路径只能引用目录中给出的JSON指针。",
     "模型给出表达意图和原组ID。程序读取实际schema、检查容量、资源和时间，编译到原生输入。",
 ]
+
+
+BEAT_RELATIONS = frozenset(
+    {
+        "explanation",
+        "parallel",
+        "contrast",
+        "cause",
+        "sequence",
+        "summary",
+        "condition",
+        "negation",
+        "transformation",
+        "amount",
+        "question",
+        "call_to_action",
+    }
+)
+# Section-like labels the model sometimes invents for chapter templates.
+SEQUENCE_ALIASES = frozenset({"chapter", "section", "step", "steps", "order", "list"})
+
+
+def normalize_beat_relations(raw: Any) -> tuple[Any, list[dict[str, Any]]]:
+    """Map an invented beat relation to an allowed one instead of failing.
+
+    The relation only selects how a beat is described, never which words or
+    template slots it binds, so an unknown label (``"chapter"`` in a chapter
+    template, unified-chapter retest 2026-11-26) is replaced deterministically:
+    section-like labels become ``sequence``, anything else ``explanation``.
+    """
+    if not isinstance(raw, dict) or not isinstance(raw.get("beats"), list):
+        return raw, []
+    repairs: list[dict[str, Any]] = []
+    beats = []
+    for index, beat in enumerate(raw["beats"]):
+        relation = beat.get("relation") if isinstance(beat, dict) else None
+        if isinstance(relation, str) and relation not in BEAT_RELATIONS:
+            label = relation.strip().lower()
+            fixed = "sequence" if label in SEQUENCE_ALIASES else "explanation"
+            beat = {**beat, "relation": fixed}
+            repairs.append(
+                {
+                    "kind": "beat_relation_mapped",
+                    "beat": index,
+                    "from": relation[:40],
+                    "to": fixed,
+                }
+            )
+        beats.append(beat)
+    if not repairs:
+        return raw, []
+    return {**raw, "beats": beats}, repairs
 
 
 def rule_pack(package: Path) -> dict[str, Any]:
@@ -158,6 +224,8 @@ def catalog_index(
     why_scene: bool = False,
     translation_scene: bool = False,
     native_role_capacities: bool = False,
+    slot_counts: bool = False,
+    combo_scene: bool = False,
 ) -> list[dict[str, Any]]:
     capabilities = {
         r["group_id"]: r
@@ -202,7 +270,7 @@ def catalog_index(
             (cut_scene and group["id"] == "Z-M06")
             or (panel_scene and group["id"] == "Z-M08")
             or (explanation_scene and group["id"] == "Z-M13")
-            or (alpha_chapters and group["id"] == GHOST_GROUP)
+            or ((alpha_chapters or combo_scene) and group["id"] == GHOST_GROUP)
         ):
             parameters["text_paths"] = [
                 path for path in parameters["text_paths"] if not path.endswith("/en")
@@ -255,6 +323,18 @@ def catalog_index(
                     "event_paths": parameters["event_paths"],
                     "resource_paths": parameters["resource_paths"],
                     "scope": parameters["array_capacity_scope"],
+                    **(
+                        {"slot_counts": counts}
+                        if slot_counts
+                        and (
+                            counts := native_slot_counts(
+                                group["id"],
+                                parameters["text_paths"],
+                                parameters["event_paths"],
+                            )
+                        )
+                        else {}
+                    ),
                     **(
                         {
                             "native_evidence_requirements": parameters[
@@ -311,6 +391,81 @@ def catalog_index(
 
 def _request_bytes(value: dict[str, Any]) -> bytes:
     return json.dumps(value, sort_keys=True, ensure_ascii=False).encode()
+
+
+def normalize_response_plan(
+    raw: Any,
+    transcript: Transcript,
+    settings: Settings,
+    template: dict | None,
+    runtime: dict | None,
+    asset_cards: list[dict],
+) -> tuple[SemanticPlan, list[dict[str, Any]], list[dict[str, Any]]]:
+    """Deterministic repairs of a saved full-library response.
+
+    Planning records these repairs in its receipt and the preview-time
+    provenance check replays this same function, so both always agree.
+    Returns (plan, native asset repairs, native window/scene repairs).
+    """
+    normalized, window_repairs = normalize_azl_windows(raw, transcript, runtime)
+    normalized, asset_repairs = bind_selected_native_assets(normalized, asset_cards)
+    normalized, chapter_repairs = normalize_chapter_starts(normalized, template)
+    window_repairs.extend(chapter_repairs)
+    normalized, relation_repairs = normalize_beat_relations(normalized)
+    window_repairs.extend(relation_repairs)
+    normalized, cut_repairs = normalize_combo_cut_relations(normalized, template)
+    window_repairs.extend(cut_repairs)
+    normalized, lead_repairs = trim_combo_subtitle_leads(
+        normalized, template, [token.id for token in transcript.tokens]
+    )
+    window_repairs.extend(lead_repairs)
+    normalized, picture_repairs = place_library_pictures(
+        normalized, transcript, template, asset_cards
+    )
+    window_repairs.extend(picture_repairs)
+    plan = SemanticPlan.model_validate(normalized)
+    if template is not None:
+        from .video_editing_unified_repair import repair_unified_beats
+
+        style = (runtime or {}).get("template_style", {})
+        normalized, scene_repairs = repair_unified_beats(
+            normalized,
+            plan,
+            settings.video_editing_library_dir,
+            transcript,
+            asset_cards,
+            set(style.get("signature_group_ids", [])),
+            int(style.get("minimum_signature_occurrences", 1)),
+        )
+        if scene_repairs:
+            plan = SemanticPlan.model_validate(normalized)
+            window_repairs.extend(scene_repairs)
+            # A scene that fell back to the plain presenter frees its sentence:
+            # a picture that had to stay off screen can now be placed there.
+            window_repairs[:] = [
+                r
+                for r in window_repairs
+                if r.get("kind") != "library_picture_not_placed"
+            ]
+            normalized, picture_repairs = place_library_pictures(
+                normalized, transcript, template, asset_cards
+            )
+            window_repairs.extend(picture_repairs)
+            if any(r["kind"] == "library_picture_placed" for r in picture_repairs):
+                plan = SemanticPlan.model_validate(normalized)
+                normalized, scene_repairs = repair_unified_beats(
+                    normalized,
+                    plan,
+                    settings.video_editing_library_dir,
+                    transcript,
+                    asset_cards,
+                    set(style.get("signature_group_ids", [])),
+                    int(style.get("minimum_signature_occurrences", 1)),
+                )
+                if scene_repairs:
+                    plan = SemanticPlan.model_validate(normalized)
+                    window_repairs.extend(scene_repairs)
+    return plan, asset_repairs, window_repairs
 
 
 def _with_frozen_request(
@@ -373,7 +528,9 @@ def build_request(
         line_scene=line_scene,
         unified_scene=bool(template and template["id"] in UNIFIED_TEMPLATES),
         cut_scene=bool(
-            template and template["id"] in {CUT_TEMPLATE_ID, PANEL_TEMPLATE_ID}
+            template
+            and template["id"]
+            in {CUT_TEMPLATE_ID, PANEL_TEMPLATE_ID, *COMBO_TEMPLATE_IDS}
         ),
         panel_scene=bool(template and template["id"] == PANEL_TEMPLATE_ID),
         explanation_scene=bool(
@@ -387,6 +544,9 @@ def build_request(
         native_role_capacities=bool(
             (runtime or {}).get("template_style", {}).get("native_role_capacities")
         ),
+        slot_counts=(runtime or {}).get("native_slot_counts")
+        == NATIVE_SLOT_COUNTS_POLICY,
+        combo_scene=bool(template and template["id"] in COMBO_TEMPLATE_IDS),
     )
     schema = SemanticPlan.model_json_schema()
     if not question_card:
@@ -487,6 +647,8 @@ def build_request(
     )
     if (runtime or {}).get("native_binding_policy") == NATIVE_BINDING_POLICY:
         message += NATIVE_BINDING_PROMPT
+    if (runtime or {}).get("native_slot_counts") == NATIVE_SLOT_COUNTS_POLICY:
+        message += NATIVE_SLOT_COUNTS_PROMPT
     if template is not None and any(
         slot.get("layer") == "scene" for slot in template["slots"]
     ):
@@ -735,6 +897,8 @@ def build_request(
                 "原生槽不能分别呈现多个分项时，使用完整短句说明，不伪造多个独立图卡。"
                 "CX-G04三个标签各1至4字，relation_item边界与标签的实际词边界一致，说明由主字幕保留。"
             )
+    if template is not None and template["id"] in COMBO_TEMPLATE_IDS:
+        message += combo_editorial_prompt(template["id"])
     if compact_groups and template is not None:
         group_policy = (runtime or {}).get("first_groups_policy")
         readable_policy = group_policy in READABLE_POLICIES
@@ -1145,18 +1309,16 @@ def generate(
         atomic_json(root / "semantic-request.json", body)
         if guard:
             guard()
-        gateway_options = (
-            {"read_timeout": min(210, settings.video_editing_lease_seconds - 5)}
-            if template
-            and (
-                template["id"] in FIRST_MOTION_GROUPS
-                or (runtime or {}).get("template_style")
+        from .video_editing_plan_recovery import lease_heartbeat
+
+        with lease_heartbeat(guard):
+            data = provider.request(
+                "planner",
+                "POST",
+                "/v1/chat/completions",
+                json=body,
+                read_timeout=settings.video_editing_plan_read_timeout_seconds,
             )
-            else {}
-        )
-        data = provider.request(
-            "planner", "POST", "/v1/chat/completions", json=body, **gateway_options
-        )
         choices = data.get("choices")
         message = (
             choices[0].get("message")
@@ -1183,7 +1345,18 @@ def generate(
         atomic_json(response_path, response)
     if guard:
         guard()
-    content = require_planning_content(response)
+    compact = bool(
+        template
+        and template["id"] in FIRST_MOTION_GROUPS
+        and not (runtime or {}).get("template_style", {}).get("composition_contract")
+    )
+    raw_content = response.get("content")
+    if compact or (runtime or {}).get("tutorial_context") is not None:
+        # The compact group format and shared tutorial capture keep their own
+        # strict acceptance; only the full-library format has graded repairs.
+        content = require_planning_content(response)
+    else:
+        content = raw_content if isinstance(raw_content, str) else ""
     tutorial = None
     if (runtime or {}).get("tutorial_context") is not None:
         from .video_editing_tutorial_plan import accept_output
@@ -1200,11 +1373,56 @@ def generate(
         atomic_json(root / "tutorial-plan.json", tutorial)
     native_asset_repairs: list[dict[str, Any]] = []
     native_window_repairs: list[dict[str, Any]] = []
-    if (
-        template
-        and template["id"] in FIRST_MOTION_GROUPS
-        and not (runtime or {}).get("template_style", {}).get("composition_contract")
-    ):
+    recovery: dict[str, Any] | None = None
+    if not compact:
+        from .video_editing_plan_recovery import (
+            NativeContext,
+            feedback_request,
+            paid_call,
+            recover_native,
+        )
+
+        def retry_call(violations: list, previous: Any) -> dict[str, Any] | None:
+            if (
+                not settings.video_editing_plan_feedback_retry
+                or (runtime or {}).get("tutorial_context") is not None
+            ):
+                return None
+            return paid_call(
+                root,
+                "semantic-retry",
+                feedback_request(
+                    read_json(root / "semantic-request.json")
+                    if (root / "semantic-request.json").is_file()
+                    else body,
+                    previous,
+                    violations,
+                ),
+                provider,
+                gateway=planner_endpoint(settings),
+                read_timeout=settings.video_editing_plan_read_timeout_seconds,
+                guard=guard,
+            )
+
+        effective, recovery = recover_native(
+            content,
+            NativeContext(
+                transcript=transcript,
+                settings=settings,
+                template=template,
+                runtime=runtime,
+                cards=asset_cards or [],
+                choice_snapshot=choice_snapshot,
+            ),
+            retry_call=retry_call,
+            first_usage=response.get("usage"),
+        )
+        recovery.pop("_adaptations", None)
+        recovery["effective_content"] = json.dumps(effective, ensure_ascii=False)
+        atomic_json(root / "plan-recovery.json", recovery)
+        content = recovery["effective_content"]
+    if compact:
+        assert template is not None
         plan = expand_group_plan(
             content,
             transcript,
@@ -1215,13 +1433,14 @@ def generate(
             runtime,
         )
     else:
-        normalized, native_window_repairs = normalize_azl_windows(
-            json.loads(content), transcript, runtime
+        plan, native_asset_repairs, native_window_repairs = normalize_response_plan(
+            json.loads(content),
+            transcript,
+            settings,
+            template,
+            runtime,
+            asset_cards or [],
         )
-        normalized, native_asset_repairs = bind_selected_native_assets(
-            normalized, asset_cards or []
-        )
-        plan = SemanticPlan.model_validate(normalized)
         if native_asset_repairs:
             atomic_json(
                 root / "native-asset-adaptation.json",
@@ -1250,7 +1469,7 @@ def generate(
         require_yy08_question=True,
     )
     validate_template_images(plan, runtime, asset_cards or [])
-    validate_template_style(plan, runtime)
+    validate_template_style(plan, runtime, transcript, asset_cards or [])
     if template is not None:
         validate_template_plan(plan, template, complete=False)
     if (runtime or {}).get("material_alignment_version"):
@@ -1260,6 +1479,11 @@ def generate(
         )
     plan_path = root / "semantic-plan.json"
     atomic_json(plan_path, plan.model_dump(mode="json"))
+    recovery_receipt = (
+        {"plan_recovery_sha256": sha256(root / "plan-recovery.json")}
+        if recovery is not None
+        else {}
+    )
     atomic_json(
         root / "semantic-validated.json",
         {
@@ -1275,6 +1499,7 @@ def generate(
             "validation": "contract_only",
             "semantic_review": "unreviewed",
             "visual_review": "unreviewed",
+            **recovery_receipt,
             **(
                 {"semantic_adaptation": relation_adaptation}
                 if relation_adaptation

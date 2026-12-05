@@ -13,6 +13,10 @@ from .motion_library_validation import group_status, motion_evidence_directory
 from .video_editing_apple_pipeline import suite_card
 from .video_editing_editorial_suite import STYLES as EDITORIAL_STYLES
 from .video_editing_overlay_templates import overlay_templates
+from .video_editing_template_capabilities import (
+    overlay_style_blocker,
+    suite_template_blocker,
+)
 from .video_editing_template_styles import FEATURED, PUBLIC_TEMPLATE_IDS, STYLES
 from .video_studio_schemas import StrictVideoModel
 
@@ -34,6 +38,7 @@ class TemplateCatalogCard(StrictVideoModel):
     capabilities: list[str] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
+    cover_url: str | None = Field(default=None, exclude_if=lambda value: value is None)
     id: str
     version: str
     name: str
@@ -52,6 +57,17 @@ class TemplateCatalogCard(StrictVideoModel):
     example: TemplateExample | None = None
     signature_group_ids: list[str]
     style_preview: "TemplateStylePreview | None" = None
+    # R4: the signature picture needs at least this many distinct product
+    # images (from the template's own image rules); absent when it needs none.
+    required_images: int | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+
+def _required_images(template_id: str, signature_group_ids: list[str]) -> int | None:
+    from .video_editing_template_materials import signature_image_minimum
+
+    return signature_image_minimum(template_id, signature_group_ids)
 
 
 class TemplateStylePreview(StrictVideoModel):
@@ -96,12 +112,15 @@ def example_file(
     """Only explicitly installed, hash-bound examples may cross project boundaries."""
     try:
         directory = settings.video_editing_template_examples_dir
-        if directory is None or kind not in {"video", "poster"}:
+        suffixes = {"video": ".mp4", "poster": ".jpg", "cover": ".webp"}
+        if directory is None or kind not in suffixes:
             raise ValueError("No installed example")
         root = directory.resolve()
         manifest_path = root / "manifest.json"
         manifest = _example_manifest(manifest_path, _file_revision(manifest_path))
-        if collection not in {"examples", "style_previews"}:
+        if collection not in {"examples", "style_previews", "covers"} or (
+            (kind == "cover") != (collection == "covers")
+        ):
             raise ValueError("Invalid media collection")
         entry = manifest[collection][template_id]
         relative = Path(entry[kind]["file"])
@@ -112,7 +131,7 @@ def example_file(
             or not path.is_file()
         ):
             raise ValueError("Invalid example path")
-        if path.suffix.lower() != (".mp4" if kind == "video" else ".jpg"):
+        if path.suffix.lower() != suffixes[kind]:
             raise ValueError("Invalid example media")
         # The installed store is read-only. Reuse verification only while the
         # exact file revision is unchanged; ownership/path checks run every time.
@@ -139,6 +158,8 @@ def template_catalog(settings: Settings, workspace_id: str) -> list[dict]:
     cards = []
     for template in templates:
         tid = template["id"]
+        if tid not in EDITORIAL_STYLES and overlay_style_blocker(template, settings):
+            continue  # Never offer a style this server cannot render.
         groups = [slot["group_id"] for slot in template["slots"]]
         b_variant = tid == "question-card-b-story-v1"
         pending = sorted(set(groups) & _PENDING | ({"AH-S03"} if b_variant else set()))
@@ -223,6 +244,9 @@ def template_catalog(settings: Settings, workspace_id: str) -> list[dict]:
                     "name": profile["name"],
                     "featured": tid in FEATURED,
                     "signature_group_ids": profile["signature_group_ids"],
+                    "required_images": _required_images(
+                        tid, profile["signature_group_ids"]
+                    ),
                     "style_preview": preview,
                     "group_ids": groups,
                     "sampled_group_count": count,
@@ -265,6 +289,8 @@ def template_catalog(settings: Settings, workspace_id: str) -> list[dict]:
     from .video_editing_suite_music import SUITE_MUSIC, music_file
 
     for card in bihuo_cards():
+        if suite_template_blocker(card["id"], settings):
+            continue  # e.g. presenter matte model not installed on this server.
         card["capabilities"] = [
             value for value in capabilities(card) if value != "music"
         ]
@@ -294,4 +320,14 @@ def template_catalog(settings: Settings, workspace_id: str) -> list[dict]:
         except (ApiError, KeyError, ValueError):
             pass
         cards.append(TemplateCatalogCard.model_validate(card).model_dump())
-    return cards
+    for card in cards:
+        try:
+            entry, _ = example_file(settings, card["id"], "cover", collection="covers")
+        except ApiError:
+            continue
+        card["cover_url"] = (
+            f"/api/v1/video-studio/workspaces/{workspace_id}"
+            f"/editing-template-catalog/{card['id']}/example/cover"
+            f"?v={entry['cover']['sha256'][:16]}"
+        )
+    return sorted(cards, key=lambda card: card["category"] != "开拍系列")

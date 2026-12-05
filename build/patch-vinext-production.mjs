@@ -26,9 +26,18 @@ export async function patchVinextProduction(vinextRoot = defaultVinextRoot) {
       },
       {
         before: 'const isHashed = relativePath.startsWith("assets/");',
-        alternatives: ['const isHashed = relativePath.startsWith("assets/") || relativePath.startsWith("_polaris-static/");'],
-        after:
+        alternatives: [
+          'const isHashed = relativePath.startsWith("assets/") || relativePath.startsWith("_polaris-static/");',
           'const isHashed = relativePath.startsWith("assets/") || relativePath.startsWith("_polaris-static/") || relativePath.startsWith("images/display/");',
+        ],
+        after:
+          'const isHashed = relativePath.startsWith("assets/") || relativePath.startsWith("_polaris-static/") || relativePath.startsWith("images/display/") || relativePath.startsWith("canvas-studio/assets/");',
+      },
+      {
+        // 无限画布（public/canvas-studio）的入口页每次都回源校验，发版后马上用上新版本；其资源带内容哈希，长期缓存
+        before: 'const cacheControl = isHashed ? "public, max-age=31536000, immutable" : "public, max-age=3600";',
+        after:
+          'const cacheControl = relativePath === "canvas-studio/index.html" ? "no-cache" : isHashed ? "public, max-age=31536000, immutable" : "public, max-age=3600";',
       },
       {
         before: 'const pathname = "/" + relativePath;',

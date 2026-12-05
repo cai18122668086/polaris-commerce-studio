@@ -29,6 +29,11 @@ from .creation_summary import router as creation_summary_router
 from .credit_payment_routes import router as credit_payment_router
 from .credit_routes import router as credit_router
 from .database import Base, build_database
+from .ecom_canvas_routes import router as ecom_canvas_router
+from .ecom_library import library_dir as ecom_library_dir
+from .ecom_ref_routes import router as ecom_ref_router
+from .ecom_talk_routes import router as ecom_talk_router
+from .ecom_video_routes import router as ecom_video_router
 from .ecommerce_account_routes import router as ecommerce_account_router
 from .ecommerce_crawl_tasks import (
     recover_interrupted_crawl_tasks,
@@ -46,6 +51,9 @@ from .ecommerce_routes import router as ecommerce_router
 from .ecommerce_session import EcommerceSessionManager
 from .ecommerce_worker_routes import router as ecommerce_worker_router
 from .errors import ApiError
+from .gen_catalog import configure as configure_video_models
+from .gen_catalog import configure_status as configure_model_status
+from .gen_routes import router as gen_router
 from .growth_center_routes import router as growth_center_router
 from .growth_routes import router as growth_router
 from .inspiration_routes import router as inspiration_router
@@ -59,6 +67,7 @@ from .services import (
     set_credit_enforcement_enabled,
     set_credit_pilot_workspaces,
     set_quota_enabled,
+    set_user_active_image_job_limit,
 )
 from .storage import (
     ImageStorage,
@@ -70,8 +79,11 @@ from .support_routes import router as support_router
 from .task_runner import build_task_runner, validate_task_runner_settings
 from .thumbnails import ThumbnailCache
 from .video_assistance import router as video_assistance_router
+from .video_auto_writing import router as video_auto_writing_router
+from .video_avatar_polish import router as video_avatar_polish_router
 from .video_avatar_uploads import router as video_avatar_uploads_router
 from .video_benchmark_routes import router as video_benchmark_router
+from .video_cover_routes import router as video_cover_router
 from .video_editing_library_note_routes import (
     router as video_editing_library_note_router,
 )
@@ -79,11 +91,22 @@ from .video_editing_material_routes import router as video_editing_material_rout
 from .video_editing_native_plan_routes import router as video_editing_native_plan_router
 from .video_editing_planning_routes import router as video_editing_planning_router
 from .video_editing_routes import router as video_editing_router
+from .video_editing_supplement_routes import (
+    material_router as video_editing_supplement_material_router,
+)
+from .video_editing_supplement_routes import router as video_editing_supplement_router
 from .video_editing_task_routes import router as video_editing_task_router
 from .video_editing_transcript_routes import router as video_editing_transcript_router
 from .video_generation import router as video_generation_router
+from .video_personas import router as video_personas_router
+from .video_replica_delivery import media_router as video_replica_media_router
+from .video_replica_routes import router as video_replica_router
+from .video_script_library import router as video_script_library_router
 from .video_studio_routes import router as video_studio_router
 from .video_voice_cloning import router as video_voice_cloning_router
+from .video_work_editing import router as video_work_editing_router
+from .video_work_routes import router as video_work_router
+from .video_work_talking import router as video_work_talking_router
 from .video_writing_routes import router as video_writing_router
 
 logger = logging.getLogger(__name__)
@@ -212,7 +235,11 @@ def create_app(
     validate_task_runner_settings(app_settings)
     set_quota_enabled(app_settings.provider_quota_enabled)
     set_credit_enforcement_enabled(app_settings.workspace_credit_enforcement_enabled)
+    set_user_active_image_job_limit(app_settings.user_active_image_job_limit)
     set_credit_pilot_workspaces(app_settings.workspace_credit_pilot_ids)
+    configure_video_models(app_settings.gen_enabled_video_models)
+    # 模型上线状态的运行时覆盖文件（model_status.json）和话术库同一个数据目录
+    configure_model_status(ecom_library_dir(app_settings))
     auth_backend = external_auth_backend
     if app_settings.auth_mode == "external":
         auth_backend = auth_backend or SuperTokensAuthAdapter(app_settings)
@@ -235,12 +262,66 @@ def create_app(
             # detail API disables this entire crawler startup path.
             if app_settings.task_dispatcher == "inline":
                 resume_queued_crawl_tasks(application, session_factory)
+        if app_settings.ecom_video_enabled:
+            # 电商视频：进程一起来就接着处理库里排队 / 生成中的镜头。
+            from .ecom_video_engine import get_engine as get_ecom_video_engine
+
+            get_ecom_video_engine(application)
+            # 通用生成底座：接着处理库里排队 / 生成中的任务。
+            from .gen_engine import get_engine as get_gen_engine
+
+            get_gen_engine(application)
         from .credit_memberships import maintenance_loop
 
         membership_task = asyncio.create_task(maintenance_loop(session_factory))
         from .video_generation_recovery import VideoRecoveryService
         from .video_providers import VideoProviders
+        from .video_work_talking import TalkingSweeper
 
+        talking_sweeper = None
+        if (
+            app_settings.video_talking_sweep_enabled
+            and app_settings.video_providers_enabled
+        ):
+            talking_sweeper = TalkingSweeper(
+                session_factory,
+                app_settings,
+                getattr(application.state, "video_providers", None)
+                or VideoProviders(app_settings),
+            )
+            application.state.talking_sweeper = talking_sweeper
+            talking_sweeper.start()
+        from .video_work_editing import EditingSweeper
+
+        editing_sweeper = None
+        if (
+            app_settings.video_editing_sweep_enabled
+            and app_settings.video_editing_enabled
+        ):
+            editing_sweeper = EditingSweeper(session_factory, app_settings)
+            application.state.editing_sweeper = editing_sweeper
+            editing_sweeper.start()
+        from .video_auto_writing import WritingSweeper
+
+        writing_sweeper = None
+        if (
+            app_settings.video_writing_sweep_enabled
+            and app_settings.video_writing_workflow_enabled
+            and app_settings.video_providers_enabled
+        ):
+            # Only the video API runs auto-writing runs: interrupted ones (lease
+            # ran out) become resumable there.
+            writing_sweeper = WritingSweeper(
+                session_factory, app_settings.video_recovery_interval_seconds
+            )
+            application.state.writing_sweeper = writing_sweeper
+            writing_sweeper.start()
+        from .video_cover_routes import start_recovery as start_cover_recovery
+
+        if app_settings.video_providers_enabled:
+            # Core roles share this app but cannot see video files: only the
+            # video API (providers enabled) may resume interrupted covers.
+            start_cover_recovery(application)
         video_recovery = None
         if (
             app_settings.video_background_recovery_enabled
@@ -259,6 +340,20 @@ def create_app(
         finally:
             if video_recovery:
                 video_recovery.stop()
+            if talking_sweeper:
+                talking_sweeper.stop()
+            if editing_sweeper:
+                editing_sweeper.stop()
+            if writing_sweeper:
+                writing_sweeper.stop()
+            gen_engine = getattr(application.state, "gen_engine", None)
+            if gen_engine is not None:
+                gen_engine.stop()
+            # 电商视频的调度线程也要停：不停的话进程里会留下一个每 3 秒醒一次的线程
+            # （测试里每个应用留一个，一分钟后调到别的测试打的桩）
+            ecom_engine = getattr(application.state, "ecom_video_engine", None)
+            if ecom_engine is not None:
+                ecom_engine.stop()
             membership_task.cancel()
             with suppress(asyncio.CancelledError):
                 await membership_task
@@ -363,6 +458,18 @@ def create_app(
         allow_headers=allowed_headers,
         expose_headers=auth_cors_headers,
     )
+    if app_settings.rate_limit_enabled:
+        from .rate_limit import RateLimitMiddleware
+
+        application.add_middleware(
+            RateLimitMiddleware,
+            redis_url=app_settings.rate_limit_redis_url
+            or app_settings.celery_broker_url,
+            window_seconds=app_settings.rate_limit_window_seconds,
+            per_ip=app_settings.rate_limit_per_ip,
+            per_user=app_settings.rate_limit_per_user,
+            trusted_proxies=app_settings.rate_limit_trusted_proxies,
+        )
 
     @application.middleware("http")
     async def request_context(
@@ -555,17 +662,35 @@ def create_app(
     application.include_router(video_studio_router)
     application.include_router(video_voice_cloning_router)
     application.include_router(video_generation_router)
+    application.include_router(video_work_router)
+    application.include_router(video_work_talking_router)
+    application.include_router(video_work_editing_router)
     application.include_router(video_avatar_uploads_router)
+    application.include_router(video_personas_router)
+    application.include_router(video_avatar_polish_router)
+    application.include_router(video_cover_router)
+    application.include_router(ecom_video_router)
+    application.include_router(ecom_talk_router)
+    application.include_router(gen_router)
+    application.include_router(ecom_canvas_router)
+    application.include_router(ecom_ref_router)
+    application.include_router(video_replica_router)
+    if app_settings.video_replica_delivery_storage_dir is not None:
+        application.include_router(video_replica_media_router(app_settings))
     application.include_router(video_editing_router)
     application.include_router(video_editing_native_plan_router)
     application.include_router(video_editing_planning_router)
     application.include_router(video_editing_task_router)
     application.include_router(video_editing_material_router)
+    application.include_router(video_editing_supplement_router)
+    application.include_router(video_editing_supplement_material_router)
     application.include_router(video_editing_library_note_router)
     application.include_router(video_editing_transcript_router)
     application.include_router(video_assistance_router)
     application.include_router(video_benchmark_router)
     application.include_router(video_writing_router)
+    application.include_router(video_auto_writing_router)
+    application.include_router(video_script_library_router)
     application.include_router(credit_router)
     application.include_router(processing_consent_router)
     application.include_router(creation_summary_router)

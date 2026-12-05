@@ -22,6 +22,9 @@ _DENIAL_OR_CLAUSE_END = re.compile(
     r"|[。！？；、!?;]|(?<!\d)[.,，]|[.,，](?!\d)|而是"
 )
 _NEGATION_MARKER = re.compile(r"不|没|无|勿|(?<!分)别|未|并非|不是")
+# 正反疑问（是不是、要不要、有没有、对不对、能不能、可不可以…）里的「不/没」是在问，
+# 不是否定句：不要求重点词带上它（E1 否定词误伤修复）。
+_AXA_QUESTION = re.compile(r"(?P<a>[\u3400-\u9fff])(?P<mark>[不没])(?P=a)")
 _ENGLISH_NEGATION = re.compile(r"\b(?:not|never)\b", re.I)
 
 
@@ -37,12 +40,12 @@ def negation_token_positions(tokens: list[TranscriptToken]) -> set[int]:
     """Read lexical context across ASR tokens: 分别 is not an imperative 别."""
     text = "".join(token.text for token in tokens)
     offsets = list(accumulate((len(token.text) for token in tokens), initial=0))
+    questions = {match.start("mark") for match in _AXA_QUESTION.finditer(text)}
     return {
         bisect_right(offsets, match.start()) - 1
         for match in _NEGATION_MARKER.finditer(text)
-    } | {
-        i for i, token in enumerate(tokens) if _ENGLISH_NEGATION.search(token.text)
-    }
+        if match.start() not in questions
+    } | {i for i, token in enumerate(tokens) if _ENGLISH_NEGATION.search(token.text)}
 
 
 def validate_parallel_items(beat: SemanticBeat, positions: dict[str, int]) -> None:

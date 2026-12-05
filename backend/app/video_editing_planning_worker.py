@@ -1,5 +1,6 @@
 """Separate semantic queue; preparation is free, billed response recovery is durable."""
 
+import logging
 import shutil
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
@@ -7,6 +8,7 @@ from pathlib import Path
 from typing import Any, cast
 from uuid import uuid4
 
+from celery.exceptions import SoftTimeLimitExceeded
 from sqlalchemy import or_, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session, sessionmaker
@@ -15,7 +17,7 @@ from sqlalchemy.sql.elements import ColumnElement
 from . import video_editing_planner as planner
 from .celery_app import celery_app
 from .config import Settings
-from .database import build_database
+from .database import build_database_for
 from .errors import ApiError
 from .motion_browser_originals import require_drawn_browser_assets
 from .motion_library import (
@@ -31,7 +33,11 @@ from .motion_local_dependencies import (
     font_use_state,
     local_dependencies,
 )
-from .video_assistance_provider import VideoAssistanceProvider, planner_endpoint
+from .video_assistance_provider import (
+    VideoAssistanceProvider,
+    editing_planner_settings,
+    planner_endpoint,
+)
 from .video_editing_apple_pipeline import plan_suite, suite_engine
 from .video_editing_azl_panels import azl_blockers, azl_panel_windows
 from .video_editing_browser_clocks import FRUIT_LIST_GROUP, FRUIT_LIST_TEMPLATE_ID
@@ -74,6 +80,7 @@ from .video_editing_pipeline import measured_source_frame, probe
 from .video_editing_planning_preview import pending_auto_preview, resume_auto_preview
 from .video_editing_planning_quality import (
     NATIVE_BINDING_POLICY,
+    NATIVE_SLOT_COUNTS_POLICY,
     require_reference_transcript,
 )
 from .video_editing_planning_store import (
@@ -107,6 +114,8 @@ from .video_editing_unified_scenes import (
 from .video_editing_word_bindings import IncompleteDenial, ParallelItemsMismatch
 from .video_editing_yy6_scenes import yy6_scene_inputs
 from .video_editing_yy_openings import require_clean_yy_source
+
+logger = logging.getLogger(__name__)
 
 
 def hypit_template_blockers(
@@ -260,6 +269,7 @@ def process(
     factory: sessionmaker[Session],
     provider: VideoAssistanceProvider | None = None,
 ) -> None:
+    settings = editing_planner_settings(settings)
     token, now = str(uuid4()), datetime.now(UTC)
     with factory() as session:
         claimed = session.execute(
@@ -673,6 +683,7 @@ def process(
                 if profile is not None:
                     runtime["template_style"] = profile
                     runtime["native_binding_policy"] = NATIVE_BINDING_POLICY
+                    runtime["native_slot_counts"] = NATIVE_SLOT_COUNTS_POLICY
                 # New requests perform material/sentence retrieval once at preparation.
                 # Generated requests replay this immutable runtime snapshot.
                 runtime["material_alignment_version"] = "tengli.material-alignment/1"
@@ -823,6 +834,18 @@ def process(
                     prepared_request=prepared_request,
                 )
                 atomic_json(root / "provider" / FILES["request_evidence"], evidence)
+                recovery_file = root / "provider" / "plan-recovery.json"
+                if recovery_file.is_file():
+                    recovery = {
+                        k: v
+                        for k, v in read_json(recovery_file).items()
+                        if k != "effective_content"
+                    }
+                    result.update(
+                        repairs=recovery.get("repairs", []),
+                        fallback_layout=bool(recovery.get("fallback_layout")),
+                        plan_recovery=recovery,
+                    )
                 result.update(
                     semantic=plan.model_dump(mode="json"),
                     semantic_content_sha256=content_digest(
@@ -868,6 +891,10 @@ def process(
                 ]
                 status = "completed"
         guard("storing")
+        if isinstance(result.get("plan_recovery"), dict):
+            from .video_editing_plan_recovery import log_outcome
+
+            log_outcome(task_id, result["plan_recovery"])
         result["artifacts"] = artifacts(root, attempt, mode)
         with factory() as session:
             saved = session.execute(
@@ -916,7 +943,28 @@ def process(
             if isinstance(error, (ValueError, KeyError, TypeError))
             else "EDITING_PLANNING_INTERNAL_ERROR"
         )
+        if isinstance(error, SoftTimeLimitExceeded):
+            code = "EDITING_PLAN_TIME_LIMIT_EXCEEDED"
+        if isinstance(getattr(error, "violations", None), list):
+            code = str(getattr(error, "code", code))
         status = "cancelled" if code == "EDITING_PLAN_CANCELLED" else "failed"
+        violations = getattr(error, "violations", None)
+        if isinstance(violations, list) and violations:
+            # E1: name the concrete rules (and where) instead of only the type.
+            result["failure_rules"] = list(dict.fromkeys(v.rule for v in violations))
+            result["plan_failure"] = [v.as_dict() for v in violations][:20]
+        elif code == "EDITING_PLAN_CONTRACT_INVALID":
+            result["failure_rules"] = ["contract"]
+            result["plan_failure"] = [
+                {"rule": "contract", "location": "plan", "detail": str(error)[:400]}
+            ]
+        logger.warning(
+            "editing_plan_failed task=%s code=%s rules=%s detail=%s",
+            task_id,
+            code,
+            ",".join(result.get("failure_rules", [])) or "-",
+            str(error).replace("\n", " ")[:300],
+        )
         result["artifacts"] = []
         if attempt is not None:
             with suppress(OSError):
@@ -957,7 +1005,13 @@ def process(
             if attempt is not None and attempt.is_dir():
                 atomic_json(
                     attempt / "failure.json",
-                    {"code": code, "exception_type": type(error).__name__},
+                    {
+                        "code": code,
+                        "exception_type": type(error).__name__,
+                        "message": str(error)[:2000],
+                        "failure_rules": result.get("failure_rules", []),
+                        "violations": result.get("plan_failure", []),
+                    },
                 )
     else:
         if status == "completed":
@@ -1034,7 +1088,7 @@ def enqueue(task_id: str, factory: sessionmaker[Session]) -> bool:
 )
 def process_editing_planning_task(task_id: str) -> None:
     settings = Settings()
-    engine, factory = build_database(settings.database_url)
+    engine, factory = build_database_for(settings)
     try:
         process(task_id, settings, factory)
     finally:

@@ -1,0 +1,62 @@
+/* 极光换肤：石膏灰白 + 墨色强调，取值与主站 app/plaster.css 的 --ps-* 一致；不用蓝紫。
+   画布的颜色都读 --canvas-* 变量（packages/workbench/src/lib/canvas-theme.ts），界面组件读 shadcn 变量。 */
+:root {
+    --ps-bg: #eeedea;
+    --ps-panel: #ffffff;
+    --ps-sunk: #f5f4f1;
+    --ps-sel: #e7e6e2;
+    --ps-hair: rgb(30 28 24 / 8%);
+    --ps-hair-2: rgb(30 28 24 / 14%);
+    --ps-text: #1a1a19;
+    --ps-muted: #5d5c59;
+    --ps-dim: #73726e;
+
+    --background: var(--ps-bg);
+    --foreground: var(--ps-text);
+    --card: var(--ps-panel);
+    --card-foreground: var(--ps-text);
+    --popover: var(--ps-panel);
+    --popover-foreground: var(--ps-text);
+    --primary: var(--ps-text);
+    --primary-foreground: #fafaf8;
+    --secondary: var(--ps-sunk);
+    --secondary-foreground: var(--ps-text);
+    --muted: var(--ps-sunk);
+    --muted-foreground: var(--ps-dim);
+    --accent: var(--ps-sel);
+    --accent-foreground: var(--ps-text);
+    --border: #dcdad5;
+    --input: #dcdad5;
+    --ring: #8f8d88;
+    --workbench-elevated-panel: var(--ps-panel);
+    --workbench-button-hover: #2c2b29;
+
+    --canvas-canvas-background: var(--ps-bg);
+    --canvas-canvas-dot: rgb(30 28 24 / 22%);
+    --canvas-canvas-line: rgb(30 28 24 / 7%);
+    --canvas-canvas-selectionStroke: var(--ps-text);
+    --canvas-canvas-selectionFill: rgb(26 26 25 / 5%);
+    --canvas-node-label: var(--ps-muted);
+    --canvas-node-fill: #e6e5e1;
+    --canvas-node-panel: var(--ps-panel);
+    --canvas-node-stroke: #d8d6d1;
+    --canvas-node-activeStroke: var(--ps-text);
+    --canvas-node-placeholder: #8f8d88;
+    --canvas-node-text: var(--ps-text);
+    --canvas-node-muted: var(--ps-dim);
+    --canvas-node-faint: #a9a7a2;
+    --canvas-toolbar-panel: rgb(255 255 255 / 96%);
+    --canvas-toolbar-border: #dcdad5;
+    --canvas-toolbar-item: var(--ps-muted);
+    --canvas-toolbar-itemHover: var(--ps-sel);
+    --canvas-toolbar-activeBg: var(--ps-sel);
+    --canvas-toolbar-activeText: var(--ps-text);
+}
+
+body { font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif; }
+
+.polaris-startup-error { display: grid; place-content: center; justify-items: center; gap: 12px; height: 100dvh; color: var(--ps-text); font-size: 14px; background: var(--ps-bg); }
+.polaris-startup-error button { border: 1px solid var(--ps-hair-2); border-radius: 6px; padding: 6px 14px; background: var(--ps-panel); cursor: pointer; }
+
+/* 节点上的失败原因：上游按深色节点配的浅红，在石膏灰白上看不清，换成主站的警示色 */
+:root .text-red-300 { color: #a4391f; }

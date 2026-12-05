@@ -1,0 +1,56 @@
+/* ember-dark:skip — 墨夜极光专用组件，取值来自 design/DESIGN.md，不走主题生成器 */
+.rail {
+  position: fixed;
+  z-index: 60;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  width: 88px;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 18px 0;
+  background: #fff;
+}
+.logo { display: block; width: 44px; height: 44px; margin-bottom: 14px; }
+.logo img { display: block; width: 44px; height: 44px; }
+.item {
+  display: flex;
+  width: 68px;
+  height: 64px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-radius: 14px;
+  color: #555a66;
+  font-size: 12px;
+  line-height: 1.5;
+  text-decoration: none;
+  transition: background-color 160ms cubic-bezier(.22, .8, .2, 1), color 160ms cubic-bezier(.22, .8, .2, 1);
+}
+.item:hover { background: #f4f5f7; color: #14161c; }
+.item[data-active] { background: #eceef2; color: #14161c; font-weight: 600; }
+.item:focus-visible { outline: 2px solid #14161c; outline-offset: 2px; }
+.gap { flex: 1; }
+.tabbar { display: none; }
+
+@media (max-width: 640px) {
+  .rail { display: none; }
+  .tabbar {
+    position: fixed;
+    z-index: 60;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: grid;
+    height: calc(64px + env(safe-area-inset-bottom));
+    grid-template-columns: repeat(5, 1fr);
+    padding-bottom: env(safe-area-inset-bottom);
+    background: #fff;
+    box-shadow: 0 -6px 20px rgb(15 25 40 / 6%);
+  }
+  .tabbar .item { width: auto; height: 64px; border-radius: 0; background: transparent; }
+  .tabbar .item[data-active] { background: transparent; }
+}

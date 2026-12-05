@@ -19,34 +19,10 @@ import {
   type ReactNode,
 } from "react";
 import Link from "next/link";
-import {
-  ArrowDownToLine,
-  ArrowRight,
-  ArrowUpRight,
-  Bell,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  CircleHelp,
-  Clock3,
-  Coins,
-  Crown,
-  FileText,
-  FolderOpen,
-  Image as ImageIcon,
-  Layers3,
-  LayoutDashboard,
-  Menu,
-  Plus,
-  Search,
-  RefreshCw,
-  Settings2,
-  ShieldCheck,
-  Sparkles,
-  X,
-  Zap,
-  type LucideIcon,
-} from "lucide-react";
+import { ChevronDown, ShieldCheck, Zap, type LucideIcon } from "lucide-react";
+import { ArrowUpRight } from "@/components/aurora/filled-icons";
+import { LayoutDashboard, Settings2 } from "@/components/aurora/filled-icons";
+import { ArrowDownToLine, ArrowRight, Bell, Check, ChevronRight, CircleHelp, Clock3, Coins, Crown, FileText, FolderOpen, Image as ImageIcon, Layers3, Menu, Plus, Search, RefreshCw, Sparkles, X } from "@/components/aurora/filled-icons";
 import { AppShell } from "@/components/app-shell";
 import { AccountPanel } from "@/features/auth/components/account-panel";
 import { authUserLabel, useCurrentAuthUser } from "@/features/auth/api/me";
@@ -78,6 +54,9 @@ import {
   jobTypeLabel,
 } from "@/lib/jobs/presentation";
 import styles from "./account-center.module.css";
+import { withBasePath } from "@/lib/base-path";
+import { brandImage } from "@/lib/brand-images";
+import { AuroraIcon } from "@/components/aurora/aurora-icon";
 
 type Page =
   | "overview"
@@ -357,12 +336,12 @@ function AccountCenter({ workspaceId }: { workspaceId: string }) {
       <header className="topbar">
         <div className="topbar-inner">
           <Link className="brand" href="/" aria-label="极光商绘首页">
-            <img src="/polaris-mark.svg" alt="" />
+            <img src={withBasePath("/aurora/mark.svg")} alt="" />
             <span>
               极光商绘<small>POLARIS STUDIO</small>
             </span>
           </Link>
-          <div className="topbar-right"><RewardsNavigation /><Link className="account-button" href="/jobs">任务中心</Link><AccountStatusMenu />
+          <div className="topbar-right"><RewardsNavigation /><Link className="account-button aurora-task-link" href="/jobs"><AuroraIcon name="list" size={18} />任务中心</Link><AccountStatusMenu />
             {process.env.NODE_ENV !== "production" && (
               <span className="local-badge">
                 <span />
@@ -392,7 +371,7 @@ function AccountCenter({ workspaceId }: { workspaceId: string }) {
       <div className="app-layout">
         <aside className={`sidebar ${mobileOpen ? "mobile-open" : ""}`}>
           <div className="sidebar-title">
-            个人中心<span>MY SPACE</span>
+            个人中心<span>我的空间</span>
           </div>
           <nav aria-label="个人中心导航">
             {pages.map((item) => (
@@ -500,7 +479,7 @@ function Overview({
         <div className="welcome-content">
           <div className="eyebrow">
             <span className="hello-dot" />
-            YOUR CREATIVE SPACE
+            你的创作空间
           </div>
           <h2>
             你好，{name}
@@ -526,12 +505,7 @@ function Overview({
           </div>
         </div>
         <div className="hero-art" aria-hidden="true">
-          <span className="orbit one" />
-          <span className="orbit two" />
-          <span className="hero-star">✦</span>
-          <span className="tiny-star a">✦</span>
-          <span className="tiny-star b">✦</span>
-          <span className="hero-tag">MAKE IT SHINE.</span>
+          <img src={brandImage("kv-glass2")} alt="" />
         </div>
       </section>
       <section className="stats-grid">
@@ -736,7 +710,7 @@ function Membership({
     <div className="page-content membership-page">
       <div className="pricing-intro">
         <div>
-          <span className="eyebrow">MORE ROOM FOR YOUR IDEAS</span>
+          <span className="eyebrow">给想法更多空间</span>
           <h2>给创作，留足发挥空间。</h2>
           <p>创作积分全站通用，单图、套图、详情页随心创作。</p>
         </div>

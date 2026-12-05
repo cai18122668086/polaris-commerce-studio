@@ -15,6 +15,19 @@ from integrated_release import (
 
 os.umask(0o077)
 ROLES = ("video-api", "editing-worker", "editing-maintenance", "frontend")
+PORTRAIT_FONT_DIR = "/editing-portrait-fonts"
+PORTRAIT_FONT_COMMAND = (
+    "python", "-B", "-c",
+    "import subprocess, sys; "
+    "from app.config import Settings; "
+    "from app.video_editing_pipeline import environment; "
+    "subprocess.run([sys.executable, '-B', '-c', sys.argv[1]], "
+    "env=environment(Settings()), check=True)",
+    "from app.bihuo_suite.kaipai.fonts import contract, ready; "
+    "missing = [template for template in contract()['styles'] if not ready(template)]; "
+    "raise SystemExit('Portrait font or recipe check failed: ' + ', '.join(missing) "
+    "if missing else 0)",
+)
 
 
 def name(role):
@@ -32,8 +45,8 @@ def require_idle():
             raise ValueError("Active work must finish before cutover: " + table)
 
 
-def services_for(live, images, revision, examples):
-    """Keep observed runtime, identities, queues and mounts; change images and examples only."""
+def services_for(live, images, revision, examples, portrait_fonts=None):
+    """Keep observed runtime, identities, queues and durable mounts."""
     services = {role: observed(live[name(role)]) for role in ROLES}
     rollback = composition(copy.deepcopy(services))
     for role, service in services.items():
@@ -51,23 +64,49 @@ def services_for(live, images, revision, examples):
             if len(matches) != 1 or not matches[0]["read_only"]:
                 raise ValueError("One read-only examples mount is required")
             matches[0]["source"] = str(examples)
+            if portrait_fonts is not None:
+                service["environment"]["POLARIS_KAIPAI_FONTS_DIR"] = PORTRAIT_FONT_DIR
+                service["volumes"] = [
+                    mount for mount in service["volumes"] if mount["target"] != PORTRAIT_FONT_DIR
+                ]
+                service["volumes"].append({
+                    "type": "bind",
+                    "source": str(portrait_fonts),
+                    "target": PORTRAIT_FONT_DIR,
+                    "read_only": True,
+                    "bind": {"create_host_path": False},
+                })
     return composition(services), rollback
 
 
-def prepare(root, revision, backend, frontend, examples):
+def check_portrait_fonts(image, path):
+    run([
+        "docker", "run", "--rm", "--network", "none", "--read-only",
+        "--security-opt", "no-new-privileges", "--cap-drop", "ALL",
+        "--env", f"POLARIS_KAIPAI_FONTS_DIR={PORTRAIT_FONT_DIR}",
+        "--env", "PYTHONDONTWRITEBYTECODE=1",
+        "--mount", f"type=bind,source={path},target={PORTRAIT_FONT_DIR},readonly",
+        "--entrypoint", PORTRAIT_FONT_COMMAND[0], image, *PORTRAIT_FONT_COMMAND[1:],
+    ])
+
+
+def prepare(root, revision, backend, frontend, examples, portrait_fonts=None):
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise ValueError("Full merged revision required")
     if not all(re.fullmatch(r"sha256:[0-9a-f]{64}", image) for image in (backend, frontend)):
         raise ValueError("Immutable image IDs required")
     if not (examples / "manifest.json").is_file():
         raise ValueError("Versioned examples manifest required")
+    if portrait_fonts is not None:
+        portrait_fonts = portrait_fonts.resolve(strict=True)
+        check_portrait_fonts(backend, portrait_fonts)
     live = baseline()
     for role in ROLES:
         item = live[name(role)]
         if not item["State"]["Running"] or (role != "editing-maintenance" and item["State"].get("Health", {}).get("Status") != "healthy"):
             raise ValueError("Existing release is not healthy: " + role)
     images = {role: frontend if role == "frontend" else backend for role in ROLES}
-    active, rollback = services_for(live, images, revision, examples)
+    active, rollback = services_for(live, images, revision, examples, portrait_fonts)
     root.mkdir(parents=True, exist_ok=False)
     save(root / "active.compose.private.json", active)
     save(root / "rollback.compose.private.json", rollback)
@@ -76,6 +115,7 @@ def prepare(root, revision, backend, frontend, examples):
         "baseline": {key: {"id": value["Id"], "image": value["Image"]} for key, value in live.items()},
         "schema_before": query("select version_num from alembic_version;"),
         "examples": str(examples), "examples_manifest_sha256": digest(examples / "manifest.json"),
+        "portrait_fonts": str(portrait_fonts) if portrait_fonts is not None else None,
         "schema_changes": False, "paid_generation_submissions": 0,
     })
     run(["docker", "compose", "-f", str(root / "active.compose.private.json"), "config", "--quiet"])
@@ -98,6 +138,12 @@ def verify(root, *, rollback=False):
             wait_healthy(role)
         if role != "frontend" and environment(current)["POLARIS_AUTH_MODE"] != "external":
             raise ValueError("Authentication changed")
+        if (
+            not rollback
+            and role != "frontend"
+            and "POLARIS_KAIPAI_FONTS_DIR" in environment(current)
+        ):
+            run(["docker", "exec", name(role), *PORTRAIT_FONT_COMMAND])
     if query("select version_num from alembic_version;") != manifest["schema_before"]:
         raise ValueError("Unexpected schema change")
     result = {
@@ -117,6 +163,8 @@ def apply(root):
             raise ValueError("Service changed since preparation: " + role)
     if digest(Path(manifest["examples"]) / "manifest.json") != manifest["examples_manifest_sha256"]:
         raise ValueError("Examples changed since preparation")
+    if portrait_fonts := manifest.get("portrait_fonts"):
+        check_portrait_fonts(manifest["images"]["video-api"], Path(portrait_fonts))
     require_idle()
     backup(root)
     media = environment(inspect(name("video-api")))["POLARIS_VIDEO_MEDIA_DIR"]
@@ -145,9 +193,12 @@ def main():
     parser.add_argument("--backend")
     parser.add_argument("--frontend")
     parser.add_argument("--examples", type=Path)
+    parser.add_argument("--portrait-fonts", type=Path)
     args = parser.parse_args()
     if args.phase == "prepare":
-        prepare(args.root, args.revision, args.backend, args.frontend, args.examples)
+        prepare(
+            args.root, args.revision, args.backend, args.frontend, args.examples, args.portrait_fonts
+        )
     elif args.phase == "apply":
         apply(args.root)
     else:

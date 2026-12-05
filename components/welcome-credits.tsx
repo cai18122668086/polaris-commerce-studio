@@ -1,7 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import { ArrowUpRight, Check, Clock3, Gift, MessageCircle, X } from "lucide-react";
+import { MessageCircle } from "lucide-react";
+import { ArrowUpRight } from "@/components/aurora/filled-icons";
+import { Check, Clock3, Gift, X } from "@/components/aurora/filled-icons";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBodyScrollLock } from "@/lib/hooks/use-body-scroll-lock";
@@ -80,7 +82,7 @@ export function WelcomeCreditsBanner({ compact = false }: { compact?: boolean })
         </button></div>}
       </section>
     </div>
-    {open && eligible && <dialog ref={dialog} className={styles.dialog} aria-labelledby="welcome-credits-title" onCancel={event => { event.preventDefault(); setOpen(false); }}>
+    {open && eligible && <dialog ref={dialog} className={styles.dialog} data-welcome-dialog aria-labelledby="welcome-credits-title" onCancel={event => { event.preventDefault(); setOpen(false); }}>
       <header className={styles.modalTop}>
         <button type="button" className={styles.close} aria-label="关闭注册福利" onClick={() => setOpen(false)}><X size={23} /></button>
         <h2 id="welcome-credits-title">注册就送 50 积分</h2>

@@ -7,6 +7,7 @@ the preserved 132-group motion catalog and never makes per-frame model calls.
 import hashlib
 import json
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -37,7 +38,6 @@ from .video_editing_transcript_store import read_transcript_artifact
 from .video_planner_policy import (
     json_planning_options,
     normalize_suite_output,
-    require_planning_content,
 )
 
 TEMPLATE_ID = "apple-minimal-v1"
@@ -209,6 +209,17 @@ def material_placement(plan: dict, transcript: Transcript, cards: list[dict]) ->
     }
 
 
+def apple_probe(settings: Settings) -> Any:
+    """Render-capacity probe with the template fonts; None if fonts are missing
+    (the render would then stop on its own font check, as before)."""
+    from .video_editing_plan_recovery import apple_capacity_probe
+
+    try:
+        return apple_capacity_probe(suite_fonts(settings))
+    except (ApiError, OSError, KeyError, ValueError):
+        return None
+
+
 def plan_suite(
     root: Path,
     attempt: Path,
@@ -221,6 +232,8 @@ def plan_suite(
     guard: Callable[..., None],
     prepared_request: dict | None = None,
 ) -> tuple[str, dict]:
+    from .bihuo_suite.kaipai import planning as kaipai_planning
+    from .bihuo_suite.kaipai.fonts import style_number
     from .video_editing_apple_contracts import build_request, verify_plan
 
     assert_bundle(snapshot, settings)
@@ -265,13 +278,25 @@ def plan_suite(
         snapshot.get("tutorial_shared_plan"),
         adaptive=snapshot.get("adaptive_tutorial_playback", False),
     )
-    if snapshot.get("material_layout_version") and not any(
-        card["kind"] == "image" for card in snapshot["asset_cards"]
+    portrait_id = snapshot.get("template_id")
+    portrait = isinstance(portrait_id, str) and style_number(portrait_id) is not None
+    bilingual = portrait and kaipai_planning.bilingual(portrait_id)
+    if (
+        not portrait
+        and snapshot.get("material_layout_version")
+        and not any(card["kind"] == "image" for card in snapshot["asset_cards"])
     ):
         body["messages"][0]["content"] += (
             "\n本期没有静态配图。正文用真实口播词点组织points，materials留空。"
             "如有教程录屏，只通过tutorial_steps绑定，不占用配图槽。"
         )
+    from .video_editing_plan_recovery import keywords_only_request
+
+    if bilingual:
+        body = kaipai_planning.augment_request(body)
+    else:
+        # E1: full-script captions are cut by code; the model only picks keywords.
+        body = keywords_only_request(body, transcript)
     if prepared_request is None or "thinking" in prepared_request:
         body = {**body, **json_planning_options(model)}
     if prepared_request is not None:
@@ -329,13 +354,16 @@ def plan_suite(
             ) from None
         atomic_json(folder / "semantic-request.json", body)
         guard()
-        data = provider.request(
-            "planner",
-            "POST",
-            "/v1/chat/completions",
-            json=body,
-            read_timeout=min(210, settings.video_editing_lease_seconds - 5),
-        )
+        from .video_editing_plan_recovery import lease_heartbeat
+
+        with lease_heartbeat(guard):
+            data = provider.request(
+                "planner",
+                "POST",
+                "/v1/chat/completions",
+                json=body,
+                read_timeout=settings.video_editing_plan_read_timeout_seconds,
+            )
         choices = data.get("choices")
         message = (
             choices[0].get("message")
@@ -363,9 +391,30 @@ def plan_suite(
             409, "EDITING_PLAN_RESPONSE_MISMATCH", "已保存响应与本次规划不一致。"
         )
     guard()
-    raw = json.loads(require_planning_content(response))
+    from .video_editing_plan_recovery import (
+        CAPTION_REQUEST_MARK,
+        SuiteContext,
+        feedback_request,
+        paid_call,
+        recover_suite,
+    )
+
     tutorial = None
-    if snapshot.get("tutorial_context") is not None:
+    tutorial_state: dict[str, Any] = {}
+
+    def preprocess(raw: Any) -> Any:
+        # Shared tutorial steps are accepted once, from the first usable answer.
+        nonlocal tutorial
+        if bilingual and isinstance(raw, dict):
+            raw = {
+                key: value for key, value in raw.items() if key != "kaipai_translations"
+            }
+        if snapshot.get("tutorial_context") is None or not isinstance(raw, dict):
+            return raw
+        if tutorial_state.get("done"):
+            raw = dict(raw)
+            raw.pop("tutorial_steps", None)
+            return raw
         from .video_editing_tutorial_plan import accept_output
 
         raw, tutorial = accept_output(
@@ -376,15 +425,46 @@ def plan_suite(
             {"response_sha256": sha256(response_path)},
         )
         atomic_json(folder / "tutorial-plan.json", tutorial)
-    raw, adaptations = normalize_suite_output(raw, transcript)
-    plan = verify_plan(
-        raw,
-        transcript,
-        snapshot["asset_cards"],
-        require_semantic_captions=True,
-        allow_mixed_body=snapshot.get("engine")
-        in {"bihuo-full-suite", EDITORIAL_ENGINE},
+        tutorial_state["done"] = True
+        return raw
+
+    engine = snapshot.get("engine", ENGINE)
+    ctx = SuiteContext(
+        transcript=transcript,
+        cards=snapshot["asset_cards"],
+        engine=engine,
+        verify=verify_plan,
+        normalize=normalize_suite_output,
+        mixed_body=engine in {"bihuo-full-suite", EDITORIAL_ENGINE},
+        independent_features=engine == "bihuo-full-suite",
+        code_captions=CAPTION_REQUEST_MARK in str(body["messages"][0].get("content")),
+        probe=apple_probe(settings) if engine == ENGINE else None,
     )
+
+    def retry_call(violations: list, content: Any) -> dict | None:
+        if not settings.video_editing_plan_feedback_retry:
+            return None
+        return paid_call(
+            folder,
+            "semantic-retry",
+            feedback_request(body, content, violations),
+            provider,
+            gateway=planner_endpoint(settings),
+            read_timeout=settings.video_editing_plan_read_timeout_seconds,
+            guard=guard,
+        )
+
+    plan, recovery = recover_suite(
+        response.get("content"),
+        ctx,
+        retry_call=None if bilingual else retry_call,
+        first_usage=response.get("usage"),
+        preprocess=preprocess,
+    )
+    if bilingual:
+        kaipai_planning.from_saved_response(response, plan)
+    adaptations = recovery.pop("_adaptations", None) or []
+    atomic_json(folder / "plan-recovery.json", recovery)
     path = folder / "suite-plan.json"
     atomic_json(path, plan)
     if adaptations:
@@ -419,6 +499,9 @@ def plan_suite(
         suite_plan=plan,
         suite_plan_sha256=sha256(path),
         native_render_state="not_compiled",
+        repairs=recovery["repairs"],
+        fallback_layout=recovery["fallback_layout"],
+        plan_recovery=recovery,
     )
     if tutorial:
         result["tutorial_plan_sha256"] = tutorial["sha256"]
@@ -542,23 +625,60 @@ def render_suite(
     # hold a database transaction through preparation, inference and encoding.
     session.rollback()
     compiler = None
+    mg_resolved: list[dict] = []
     selected_fonts = None
+    source_reframe: dict | None = None
     render_module = "app.apple_minimal.render"
     if frozen.get("engine") == "bihuo-full-suite":
-        from .bihuo_suite.planning import compile_render_input
+        from .bihuo_suite.kaipai import planning as kaipai_planning
+        from .bihuo_suite.planning import compile_render_input as bihuo_compile
         from .bihuo_suite.registry import compile_request, definition, fonts
         from .bihuo_suite.source import prepare as prepare_suite_source
 
         template_id = frozen["template_id"]
+        compile_render_input = partial(
+            bihuo_compile,
+            template_id=template_id,
+            sync_policy=settings.video_editing_sync_policy,
+            frame_policy=settings.video_editing_frame_policy,
+        )
         selected_fonts = fonts(template_id)
         render_module = "app.video_editing_bihuo_cached_render"
         creative_options = dict(frozen.get("creative_options") or {})
+        translations = None
+        if kaipai_planning.bilingual(template_id):
+            response = (
+                settings.video_editing_tasks_dir
+                / "_planning"
+                / row.id
+                / "provider"
+                / "semantic-response.json"
+            )
+            translations = kaipai_planning.from_saved_response(
+                read_json(response), plan
+            )
         stage("preparing_source", engine=frozen["engine"])
         source_path = str(
             prepare_suite_source(
                 Path(source_path), transcript.duration_ms / 1000, root, settings, guard
             )
         )
+        from .video_editing_suite_source_hold import hold_tail
+
+        # A lipsync video may end a frame or two before its audio.
+        source_path = str(
+            hold_tail(
+                Path(source_path), transcript.duration_ms / 1000, root, settings, guard
+            )
+        )
+        if settings.video_editing_frame_policy != "off":
+            from .bihuo_suite.reframe import prepare as reframe_source
+
+            # Static face framing for windowed templates (bihuo-reframe/1).
+            reframed, source_reframe = reframe_source(
+                Path(source_path), root, settings, guard
+            )
+            source_path = str(reframed)
         if definition(template_id).get("requires_foreground"):
             from .bihuo_suite.foreground import prepare as prepare_foreground
 
@@ -568,14 +688,24 @@ def render_suite(
             )
 
         def compiler(resolved: dict, **kwargs: Any) -> dict:
+            # E3: the timed plan sections, for MG card-time avoidance only.
+            mg_resolved[:] = [resolved]
+            from .bihuo_suite.title_fit import fitted_compiler
             from .bihuo_suite.video_materials import compile_request as compile_media
 
             kwargs.pop("fonts", None)
             kwargs.pop("music", None)
+            if translations is not None:
+                kwargs["creative_options"] = {
+                    **kwargs["creative_options"],
+                    "kaipai_translations": translations,
+                }
             return compile_media(
                 template_id,
                 resolved,
-                compile_request,
+                # Fit the planned title to this suite's width before compiling;
+                # rendering must never fail on title width after paid planning.
+                fitted_compiler(compile_request, lambda tid: definition(tid)["bundle"]),
                 root=root,
                 settings=settings,
                 guard=guard,
@@ -611,6 +741,26 @@ def render_suite(
         recipe_compiler=compiler,
     )
     session.rollback()
+    if source_reframe is not None and isinstance(config.get("config"), dict):
+        config["config"]["source_reframe"] = source_reframe
+    if frozen.get("engine") in ("bihuo-full-suite", ENGINE) and (
+        frozen.get("supplement") or {}
+    ).get("mg"):
+        # W4: MG cues from the actual transcript, overlaid after the suite render.
+        # E3 (11-29): also apple-minimal, through a wrapper outside the frozen
+        # apple bundle files so the template identity stays unchanged.
+        from .mg.plan import supplement_mg_payload
+
+        if mg := supplement_mg_payload(
+            settings, frozen["supplement"]["mg"], transcript
+        ):
+            if mg_resolved:
+                from .mg.windows import card_plan
+
+                mg["card_plan"] = card_plan(mg_resolved[-1])
+            config["supplement_mg"] = mg
+            if frozen.get("engine") == ENGINE:
+                render_module = "app.mg.apple_render"
     config_path = root / "suite-input.json"
     atomic_json(config_path, config)
     atomic_json(root / "suite-plan.json", plan)
@@ -678,6 +828,18 @@ def render_suite(
         "visual_review": "unreviewed",
         "listening_review": "unreviewed",
     }
+    if receipt.get("supplement_mg"):
+        from .mg.windows import note as mg_note
+
+        mg_receipt = receipt["supplement_mg"]
+        validation["supplement_mg"] = {
+            "status": mg_receipt.get("status"),
+            "requested": mg_receipt.get("requested"),
+            "applied": len(mg_receipt.get("applied") or []),
+            "timing": (mg_receipt.get("timing") or {}).get("status"),
+            "free_ms": (mg_receipt.get("timing") or {}).get("free_ms"),
+            "note": mg_note(mg_receipt),
+        }
     from .video_editing_suite_actions import SUITE_FAMILIES
 
     bihuo_mix = (

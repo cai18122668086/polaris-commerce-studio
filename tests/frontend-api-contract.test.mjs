@@ -62,11 +62,14 @@ test("business UI is API-backed and runtime capability is fail-closed", async ()
 });
 
 test("browser API client defaults to the same-origin edge proxy", async () => {
+  // 接口前缀统一在 lib/api/base-url.ts 解析，openapi 客户端和直接 fetch 共用
   const client = await utf8("lib/api/client.ts");
-  assert.ok(client.includes(
+  const base = await utf8("lib/api/base-url.ts");
+  assert.ok(base.includes(
     'process.env.NEXT_PUBLIC_API_BASE_URL?.trim() || ""',
   ));
-  assert.equal(client.includes("localhost:8000"), false);
+  assert.match(client, /const baseUrl = API_BASE_URL;/);
+  assert.equal(client.includes("localhost:8000") || base.includes("localhost:8000"), false);
 });
 
 test("development auth bypass is explicit and skips SuperTokens initialization", async () => {
@@ -88,8 +91,12 @@ test("runtime sources allow only loopback URLs and the approved customer service
       const url = new URL(match[0]);
       const isCustomerSupportLink = file === path.join(root, "lib", "customer-support.ts") &&
         url.href === "https://work.weixin.qq.com/kfid/kfcafc67d7093bbfeba";
+      // 页脚备案查询（工信部、公安部）和站点地图里的正式域名是公开固定地址
+      const isFilingOrSiteLink =
+        (file === path.join(root, "lib", "site-filing.ts") && ["beian.miit.gov.cn", "beian.mps.gov.cn"].includes(url.hostname)) ||
+        (file === path.join(root, "lib", "site-seo.ts") && url.href === "https://www.jgshai.cn/");
       assert.ok(
-        isCustomerSupportLink || ["localhost", "127.0.0.1", "app.local"].includes(url.hostname),
+        isCustomerSupportLink || isFilingOrSiteLink || ["localhost", "127.0.0.1", "app.local"].includes(url.hostname),
         `${path.relative(root, file)} contains an unapproved URL ${url.origin}`,
       );
     }
@@ -178,7 +185,10 @@ test("upload inputs match the backend image contract and recover from file-level
   assert.match(uploadContract, /"image\/jpeg",\s*"image\/png",\s*"image\/webp"/);
   const dropZone = await utf8("components/image-drop-zone.tsx");
   assert.match(dropZone, /accept=\{IMAGE_UPLOAD_ACCEPT\}/);
-  for (const source of [assets, detail, commerce, localEdit, product]) assert.match(source, /<ImageDropZone/);
+  // 2026-12-04 墨夜极光：单图工作台的上传格收进共用的 AssetTiles（components/aurora/tool/tool-ui.tsx），里面仍是 ImageDropZone。
+  const toolUi = await utf8("components/aurora/tool/tool-ui.tsx");
+  for (const source of [assets, detail, commerce, localEdit, toolUi]) assert.match(source, /<ImageDropZone/);
+  assert.match(product, /<AssetTiles/);
   for (const source of [assets, detail, localEdit, commerce, product, dropZone]) assert.doesNotMatch(source, /accept="image\/\*"/);
   assert.match(dropZone, /event\.currentTarget\.value = ""/);
   assert.match(assets, /await upload\.mutateAsync\(\{ file \}\)/);

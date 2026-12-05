@@ -17,6 +17,7 @@ dependencies = [
   "kombu>=5.6,<5.7",
   "fastapi>=0.115,<1",
   "jsonschema==4.26.0",
+  "numpy==2.5.4",
   "pillow>=11,<13",
   "psycopg[binary]>=3.2,<4",
   "pydantic-settings>=2.7,<3",
@@ -34,7 +35,6 @@ browser = [
 editing = [
   "jieba==0.42.1",
   "pypinyin==0.55.0",
-  "numpy==2.5.4",
   "opencv-python-headless==5.0.0.93",
   "fonttools==4.68.0",
   "playwright==1.64.1",
@@ -55,7 +55,6 @@ editing-zh = [
 dev = [
   "jieba==0.42.1",
   "pypinyin==0.55.0",
-  "numpy==2.5.4",
   "opencv-python-headless==5.0.0.93",
   "fonttools==4.68.0",
   "fakeredis[lua]>=2.40,<3",

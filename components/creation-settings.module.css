@@ -68,3 +68,68 @@
   .choices[data-variant="cards"] .choice:has(.price) .price { flex-direction:row;align-self:flex-start;align-items:baseline;margin-top:3px; }
 }
 @media(prefers-reduced-motion:reduce){.choice{transition:none}}
+
+/* ember-dark:start — 由 scripts/ember-dark-gen.py 生成，请勿手改 */
+:global(.theme-ember) .heading h3{font-weight:500}
+:global(.theme-ember) .choice{background:rgb(255 250 244 / 0.04);border-radius:11px}
+:global(.theme-ember) .choice[data-selected]{border-color:#383531;background:rgb(255 250 244 / 0.025)}
+:global(.theme-ember) .choiceTitle{font-weight:500}
+:global(.theme-ember) .check{color:#a5a099}
+:global(.theme-ember) .recommendation{background:rgb(255 250 244 / 0.04)}
+:global(.theme-ember) .price{font-weight:500}
+:global(.theme-ember) .quantity{background:rgb(255 250 244 / 0.04);border-radius:11px}
+:global(.theme-ember) .quantity>button:disabled{color:#47443f;background:rgb(255 250 244 / 0.025)}
+/* ember-dark:end */
+
+/* plaster:start — 由 scripts/plaster-gen.py 生成，请勿手改 */
+:global(.theme-plaster) .heading h3{font-weight:500}
+:global(.theme-plaster) .choice{background:#ffffff;border-radius:11px}
+:global(.theme-plaster) .choice[data-selected]{border-color:#c9c8c4;background:#f2f2f1}
+:global(.theme-plaster) .choiceTitle{font-weight:500}
+:global(.theme-plaster) .check{color:#1a1a19}
+:global(.theme-plaster) .recommendation{background:#ffffff}
+:global(.theme-plaster) .price{font-weight:500}
+:global(.theme-plaster) .quantity{background:#ffffff;border-radius:11px}
+:global(.theme-plaster) .quantity>button:disabled{color:#bab8b2;background:#f3f3f2}
+/* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .heading>span{font-size:12px}
+:global(.theme-aurora) .hint{font-size:12px}
+:global(.theme-aurora) .choice{background:#ffffff;border-radius:14px}
+:global(.theme-aurora) .choice[data-selected]{border-color:#cdcfd4;background:#f2f2f4}
+:global(.theme-aurora) .check{color:#14161c}
+:global(.theme-aurora) .recommendation{background:#ffffff;font-size:12px}
+:global(.theme-aurora) .description{font-size:12px}
+:global(.theme-aurora) .price{font-size:20px}
+:global(.theme-aurora) .price small{font-size:12px}
+:global(.theme-aurora) .quantity{background:#ffffff;border-radius:14px}
+:global(.theme-aurora) .quantity>button:disabled{color:#bbbec5;background:#f2f3f4}
+:global(.theme-aurora) .quantity>label{font-size:12px}
+:global(.theme-aurora) .quantity[data-compact] input{font-size:14px}
+@media(max-width:640px){:global(.theme-aurora) .heading>span{font-size:12px}}
+/* aurora:end */
+
+/* aurora-hand:start — 墨夜极光手调（app 层写不到的模块内样式），各主题生成器都不读、不改，原样保留 */
+/* aurora 手调（2026-12-04 工作台两栏）：窄面板里字段整行排，选项按内容宽度换行 */
+:global(html.theme-aurora) :global(.aurora-ws-panel) .section { margin-top: 4px; padding-top: 0; border: 0; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .heading { display: none; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .grid { grid-template-columns: 1fr; gap: 16px; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .grid > * { grid-column: 1 / -1 !important; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .label { color: #14161c; font-size: 14px; font-weight: 700; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .choices:not([data-variant]) , :global(html.theme-aurora) :global(.aurora-ws-panel) .choices[data-variant="segments"] { flex-wrap: wrap; min-height: 0; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .choices:not([data-variant]) .choice, :global(html.theme-aurora) :global(.aurora-ws-panel) .choices[data-variant="segments"] .choice { flex: 0 0 auto; min-height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: #f4f5f7; white-space: nowrap; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .choice[data-selected] { background: #14161c; color: #fff; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .choice[data-selected] .check { display: none; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .choices[data-variant="ratios"] { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .choices[data-variant="ratios"] .choice { min-height: 64px; gap: 4px; padding: 8px; border: 0; border-radius: 14px; background: #f4f5f7; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .choices[data-variant="ratios"] .choice[data-selected] { background: #14161c; color: #fff; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .choices[data-variant="ratios"] .choice[data-selected] .description { color: rgb(255 255 255 / 70%); }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .choices[data-variant="ratios"] .description { font-size: 12px; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .visual { height: 20px; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .ratioShape { max-height: 18px; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .choices[data-variant="cards"] { flex-direction: column; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .quantity { min-height: 44px; border: 0; border-radius: 999px; background: #f4f5f7; }
+
+:global(html.theme-aurora) :global(.aurora-ws-panel) .choices:not([data-variant]) .choice[data-selected], :global(html.theme-aurora) :global(.aurora-ws-panel) .choices[data-variant="segments"] .choice[data-selected] { background: #14161c; color: #fff; }
+/* aurora-hand:end */

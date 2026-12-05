@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>金句口播 · 文字层</title>
+<style>
+@font-face { font-family: "Cap";   src: url("__CAP__"); }
+@font-face { font-family: "Label"; src: url("__LABEL__"); }
+@font-face { font-family: "Num";   src: url("__NUM__"); font-weight: 400 900; }
+html, body { margin: 0; background: transparent; }
+#stage { position: relative; width: 1080px; height: 1920px; overflow: hidden; }
+.el { position: absolute; white-space: nowrap; display: none; transform-origin: 50% 50%; z-index: 2; }
+.scrim { z-index: 1; left: 0; top: 960px; width: 1080px; height: 820px; background: linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.32) 26%, rgba(0,0,0,.32) 62%, rgba(0,0,0,0)); }
+.sh { text-shadow: 0 3px 8px rgba(0,0,0,.62), 0 0 3px rgba(0,0,0,.5); }
+.cap, .accent { z-index: 5; }
+.cap { left: 0; width: 1080px; text-align: center; top: 1112px; font: 60px/1.25 "Cap"; letter-spacing: .14em; color: #fff; }
+.gold, .red, .cream { display: inline-block; }
+.gold { background: linear-gradient(180deg, #FFEDB5 0%, #FFC83D 48%, #F09A00 100%); -webkit-background-clip: text; background-clip: text;
+        color: transparent; text-shadow: none; filter: drop-shadow(0 0 9px rgba(255,170,0,.42)) drop-shadow(0 3px 4px rgba(0,0,0,.6)); }
+.red { color: #FF4B4B; }
+.cream { color: #F7E9C6; }
+.cap .gold, .cap .red { font-size: 1.1em; }
+.cap.allred { color: #FF4B4B; }
+.hookblock { right: 44px; text-align: right; white-space: nowrap; }
+.hookblock .hl { font-family: "Cap"; line-height: 1.2; color: #fff; letter-spacing: .04em; }
+.hookblock .hs { margin-top: 14px; font: 46px/1.25 "Label"; color: #F7E9C6; letter-spacing: .06em; }
+.accent { left: 0; width: 1080px; text-align: center; top: 1214px; font: 64px/1.25 "Cap"; letter-spacing: .1em; }
+.it { display: inline-block; transform: skewX(-10deg); }
+.hooklead { left: 56px; top: 440px; font: 190px/1.1 "Label"; color: #fff; }
+.hookline { right: 40px; top: 258px; font: 76px/1.2 "Cap"; color: #fff; letter-spacing: .04em; }
+.hookline .red { color: #FF6A75; }
+.label { left: 40px; top: 156px; height: 126px; padding: 0 46px; background: rgba(52,52,52,.56); font: 76px/126px "Label"; }
+.label .it { background: linear-gradient(180deg, #FFFFFF 0%, #F3E3B5 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+             filter: drop-shadow(0 2px 3px rgba(0,0,0,.45)); }
+.num { left: 88px; top: 96px; font: italic 500 232px/1 "Num"; color: #fff; }
+.numtext { left: 236px; top: 250px; font: 60px/1.2 "Label"; color: #FAEFD2; }
+.numtext .star { color: #FFC83D; font-style: normal; margin-left: 14px; }
+.li { font: 56px/1.2 "Label"; color: #fff; transform-origin: 50% 50%; }
+.bar { left: 0; top: 232px; width: 1080px; height: 112px;
+       background: linear-gradient(90deg, rgba(20,20,20,.18), rgba(20,20,20,.5) 12%, rgba(20,20,20,.5) 88%, rgba(20,20,20,.18)); }
+.baritem { top: 258px; font: 54px/1.1 "Label"; color: #fff; }
+.bigtitle { left: 60px; top: 236px; font: 150px/1.1 "Label"; }
+.note { left: 0; width: 1080px; text-align: center; top: 1318px; font: 40px/1.2 "Label"; color: rgba(255,255,255,.62); letter-spacing: .08em; }
+.corner { right: 44px; top: 150px; font: 72px/1.1 "Cap"; }
+.cornernote { left: 60px; top: 262px; font: 40px/1.2 "Label"; color: rgba(255,255,255,.62); }
+.kw { font: 60px/1.2 "Cap"; }
+.bracket { left: 80px; top: 946px; font: 62px/1.2 "Label"; color: #FF7A7A; }
+.versus { left: 0; width: 1080px; text-align: center; top: 200px; font: 62px/1.2 "Label"; color: #F7E9C6; }
+.versus i { font: italic 600 58px "Num"; margin: 0 18px; color: #fff; }
+.dark { left: 0; top: 900px; width: 1080px; height: 1020px; background: linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.66) 34%, rgba(0,0,0,.78)); }
+.darkline { font: 60px/1.2 "Label"; color: #F7E9C6; }
+.card { left: 56px; width: 420px; border-radius: 16px; overflow: hidden; box-shadow: 0 14px 40px rgba(0,0,0,.45); background: #fff; }
+.card img { display: block; width: 100%; }
+.cqmask { z-index: 1; left: 0; top: 0; width: 1080px; height: 1920px; background: #000;
+  -webkit-mask-image: radial-gradient(circle 281px at 540px 1000px, transparent 279px, #000 281px); mask-image: radial-gradient(circle 281px at 540px 1000px, transparent 279px, #000 281px); }
+.cqring { left: 256px; top: 716px; width: 568px; height: 568px; box-sizing: border-box; border-radius: 50%; border: 6px solid #F8DE8A;
+  box-shadow: 0 0 34px 10px rgba(255,196,70,.55), inset 0 0 26px rgba(255,196,70,.4); }
+.cqarc { left: 0; top: 480px; width: 1080px; height: 420px; }
+.zoombox { overflow: hidden; border: 5px solid #fff; border-radius: 12px; box-shadow: 0 12px 34px rgba(0,0,0,.5); background: #fff; z-index: 4; }
+.zoombox img { display: block; max-width: none; }
+.vignette { left: 0; top: 0; width: 1080px; height: 1920px; background: radial-gradient(ellipse at 50% 42%, rgba(0,0,0,0) 30%, rgba(0,0,0,.62) 100%); }
+.arc { left: 0; top: 150px; width: 1080px; height: 420px; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+// 运行合同：init(inputs) 建好所有元素；renderFrame(frame) 只按时间算状态，任意帧可独立渲染，
+// 返回这一帧的状态签名（签名相同 = 画面相同，宿主可以跳过截图）。
+const stage = document.getElementById("stage");
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const easeOut = (x) => 1 - Math.pow(1 - clamp01(x), 3);
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+let FPS = 25;
+const els = [];
+
+function add(cls, html, style, state) {
+  const d = document.createElement("div");
+  d.className = "el " + cls;
+  d.innerHTML = html;
+  Object.assign(d.style, style || {});
+  stage.appendChild(d);
+  els.push({ d, state, last: null });
+  return d;
+}
+// 由虚到实：返回 {o, blur, s}；dout=0 表示硬切退出
+function fadeIn(t, start, end, din = 0.3, dout = 0.12) {
+  if (t < start || t >= end) return null;
+  const p = easeOut((t - start) / din);
+  const q = dout > 0 ? clamp01((end - t) / dout) : 1;
+  return { o: p * q, blur: (1 - p) * 14, s: 1 + (1 - p) * 0.06 };
+}
+function markEmphasis(text, em) {
+  if (!em) return esc(text);
+  const i = text.indexOf(em.text);
+  if (i < 0) return esc(text);
+  return esc(text.slice(0, i)) + `<span class="${em.tone}">` + esc(em.text) + "</span>" + esc(text.slice(i + em.text.length));
+}
+
+// 全屏素材出现时，给字幕区垫一层很淡的暗底，保证亮色画面上白字也看得清
+function scrim(e) {
+  add("scrim", "", {}, (t) => { const f = fadeIn(t, e.start, e.end, 0.12, 0.12); if (f) { f.blur = 0; f.s = 1; } return f; });
+}
+const preloads = [];
+const builders = {
+  // 动效库渲染好的透明字幕动效：按帧号把对应的那张图画到画布上
+  library_overlay(e) {
+    const [rx, ry, rw, rh] = e.rect, W = Math.round(rw * 1080), H = Math.round(rh * 1920);
+    const imgs = Array.from({ length: e.frames }, (_, i) => { const im = new Image(); im.src = `${e.dirUrl}/${String(i).padStart(6, "0")}.png`; preloads.push(im.decode()); return im; });
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    const d = add("", "", { left: Math.round(rx * 1080) + "px", top: Math.round(ry * 1920) + "px", width: W + "px", height: H + "px", zIndex: 6 }, (t) => {
+      const i = e.map[Math.round(t * FPS) - e.startFrame];
+      if (i === undefined || i < 0) return null;
+      return { o: 1, blur: 0, s: 1, key: "f" + i, draw: () => { const c = cv.getContext("2d"); c.clearRect(0, 0, W, H); c.imageSmoothingQuality = "high"; c.drawImage(imgs[i], 0, 0, W, H); } };
+    });
+    d.appendChild(cv);
+  },
+  // 开场标题：一到两行大字靠右，下面一行小字副标题
+  hook_block(e) {
+    const html = e.lines.map((l) => `<div class="hl" style="font-size:${e.size}px">${esc(l)}</div>`).join("") + (e.sub ? `<div class="hs">${esc(e.sub)}</div>` : "");
+    add("hookblock sh", html, { top: e.top + "px" }, (t) => fadeIn(t, e.start, e.end, 0.35, 0.15));
+  },
+  hook_title(e) {
+    if (e.lead) add("hooklead sh", `<span class="it">${esc(e.lead)}</span>`, {}, (t) => fadeIn(t, e.start, e.end, 0.35, 0));
+    const em = e.emphasis ? { text: e.emphasis, tone: e.tone || "red" } : null;
+    add("hookline sh", markEmphasis(e.line, em), e.lineTop ? { top: e.lineTop + "px" } : {}, (t) => fadeIn(t, e.lineAt ?? e.start + 0.15, e.end, 0.35, 0));
+  },
+  accent_line(e) {
+    add("accent sh", `<span class="${e.tone}">${esc(e.text)}</span>`, e.atCaption ? { top: "1108px" } : {}, (t) => {
+      const f = fadeIn(t, e.start, e.end, 0.25, 0);
+      if (f) f.s = 1 + (1 - easeOut((t - e.start) / 0.25)) * 0.22;
+      return f;
+    });
+  },
+  section_label(e) {
+    add("label", `<span class="it">${esc(e.text)}</span>`, {}, (t) => fadeIn(t, e.start, e.end, 0.4, 0.15));
+  },
+  numbered_point(e) {
+    add("num sh", `${e.index}.`, {}, (t) => fadeIn(t, e.start, e.end, 0.22, 0.15));
+    const chars = [...e.text];
+    const d = add("numtext sh", "", {}, (t) => {
+      const f = fadeIn(t, e.start + 0.25, e.end, 0.12, 0.15);
+      if (!f) return null;
+      const n = Math.min(chars.length, Math.floor((t - e.start - 0.25) / 0.085) + 1);
+      f.html = `<span class="it">${esc(chars.slice(0, n).join(""))}</span>` + (e.star && n >= chars.length ? `<span class="star">★</span>` : "");
+      return f;
+    });
+    d.dataset.dynamic = "1";
+  },
+  side_list(e) {
+    const low = e.slot === "lower";
+    e.items.forEach((it, i) => {
+      const x = low ? 250 : 235, y = low ? 1345 + i * 112 : 190 + i * 132;
+      add("li sh", esc(it.text), { left: x + "px", top: y + "px", marginLeft: "-300px", width: "600px", textAlign: "center" },
+        (t) => fadeIn(t, it.at, e.end, 0.3, 0.15));
+    });
+  },
+  top_bar_list(e) {
+    const by = e.slot === "lower" ? 1330 : 232;
+    add("bar", "", { top: by + "px" }, (t) => fadeIn(t, e.start, e.end, 0.3, 0.15));
+    const n = e.items.length;
+    e.items.forEach((it, i) => {
+      const cx = 1080 * (0.1 + 0.8 * (i + 0.5) / n);
+      add("baritem sh", esc(it.text), { left: cx + "px", top: by + 26 + "px", marginLeft: "-200px", width: "400px", textAlign: "center" },
+        (t) => fadeIn(t, it.at, e.end, 0.28, 0.15));
+    });
+  },
+  big_title(e) {
+    add("bigtitle", `<span class="it gold">${esc(e.text)}</span>`, {}, (t) => fadeIn(t, e.start, e.end, 0.3, 0.18));
+  },
+  note(e) {
+    add("note sh", esc(e.text), {}, (t) => fadeIn(t, e.start, e.end, 0.3, 0.12));
+  },
+  corner_tag(e) {
+    add("corner sh", `<span class="${e.tone}">${esc(e.text)}</span>`, {}, (t) => fadeIn(t, e.start, e.end, 0.3, 0));
+    if (e.note) add("cornernote sh", esc(e.note), {}, (t) => fadeIn(t, e.start + 0.6, e.end, 0.3, 0));
+  },
+  side_keyword(e) {
+    const slots = e.slot === "lower" ? [[110, 1330], [270, 1435], [130, 1540]] : [[110, 800], [270, 905], [130, 1010]];
+    e.items.forEach((it, i) => {
+      const [x, y] = slots[i];
+      add("kw sh", `<span class="it ${e.tone}">${esc(it.text)}</span>`, { left: x + "px", top: y + "px" }, (t) => fadeIn(t, it.at, e.end, 0.28, 0.12));
+    });
+  },
+  bracket_label(e) {
+    add("bracket sh", "「" + esc(e.text) + "」", {}, (t) => fadeIn(t, e.start, e.end, 0.3, 0.12));
+  },
+  versus_title(e) {
+    add("versus sh", `${esc(e.left)}<i>VS</i>${esc(e.right)}`, {}, (t) => fadeIn(t, e.start, e.end, 0.35, 0.15));
+  },
+  dark_stack(e) {
+    add("dark", "", {}, (t) => { const f = fadeIn(t, e.start, e.end, 0.35, 0.2); if (f) { f.blur = 0; f.s = 1; } return f; });
+    const slots = [{ left: "130px", top: "1240px" }, { left: "350px", top: "1370px" }, { right: "150px", top: "1500px" }];
+    e.lines.forEach((ln, i) => add("darkline sh", `<span class="it">${esc(ln.text)}</span>`, slots[i], (t) => fadeIn(t, ln.at, e.end, 0.3, 0.2)));
+  },
+  screenshot_card(e) {
+    const h = Math.round(420 * (e.assetHeight / e.assetWidth));
+    const top = Math.max(330, Math.min(1920 - h - 120, 1180 - h / 2));
+    add("card", `<img src="${e.assetUrl}">`, { top: top + "px" }, (t) => {
+      const f = fadeIn(t, e.start, e.end, 0.32, 0.15);
+      if (f) { const p = easeOut((t - e.start) / 0.32); f.ty = (1 - p) * 90; f.blur = (1 - p) * 6; f.s = 0.96 + 0.04 * p; }
+      return f;
+    });
+    if (e.focus) { // 局部放大：把卡片里的一块放大 1.9 倍，盖在卡片右上方
+      const F = e.focus, K = 1.9, bw = F.w * 420 * K, bh = F.h * h * K;
+      const left = Math.min(1080 - bw - 40, Math.max(40, 56 + (F.x + F.w / 2) * 420 - bw / 2 + 90)), ztop = top + (F.y + F.h / 2) * h - bh / 2;
+      add("zoombox", `<img src="${e.assetUrl}" style="width:${420 * K}px;margin-left:${-F.x * 420 * K}px;margin-top:${-F.y * h * K}px">`,
+        { left: left + "px", top: ztop + "px", width: bw + "px", height: bh + "px" }, (t) => { const f = fadeIn(t, F.at, e.end, 0.25, 0.15); if (f) f.s = 0.8 + 0.2 * easeOut((t - F.at) / 0.25); return f; });
+    }
+  },
+  // 全屏素材本身在 FFmpeg 里合成；这里只管素材上的金色标题
+  broll(e) {
+    scrim(e);
+    if (e.title) add("accent sh", `<span class="gold">${esc(e.title)}</span>`, { top: "690px" }, (t) => fadeIn(t, e.start + 0.3, e.end, 0.3, 0));
+  },
+  screenshot_burst(e) { scrim(e); },
+  circle_quote(e) {
+    const hard = (t) => (t >= e.start && t < e.end ? { o: 1, blur: 0, s: 1 } : null);
+    add("cqmask", "", {}, hard);
+    add("cqring", "", {}, hard);
+    const svg = `<svg width="1080" height="420" viewBox="0 0 1080 420"><defs><path id="cq${e.start}" d="M 150 400 A 430 430 0 0 1 930 400"/></defs>
+      <text font-family="Cap" font-size="66" fill="#F8C544" text-anchor="middle" letter-spacing="6" style="filter:drop-shadow(0 0 8px rgba(255,180,40,.5))">
+      <textPath href="#cq${e.start}" startOffset="50%">${esc(e.text)}</textPath></text></svg>`;
+    add("cqarc", svg, {}, (t) => fadeIn(t, e.start + 0.08, e.end, 0.25, 0));
+  },
+  warn_arc(e) {
+    add("vignette", "", {}, (t) => { const f = fadeIn(t, e.start, e.end, 0.15, 0.1); if (f) { f.blur = 0; f.s = 1; } return f; });
+    const svg = `<svg width="1080" height="420" viewBox="0 0 1080 420"><defs><path id="arc${e.start}" d="M 250 330 Q 540 90 830 330"/></defs>
+      <text font-family="Cap" font-size="96" fill="#E0161F" stroke="#5A0508" stroke-width="5" paint-order="stroke" text-anchor="middle" letter-spacing="10">
+      <textPath href="#arc${e.start}" startOffset="50%">${esc(e.text)}</textPath></text></svg>`;
+    add("arc", svg, {}, (t) => { const f = fadeIn(t, e.start, e.end, 0.18, 0); if (f) f.s = 1 + (1 - easeOut((t - e.start) / 0.18)) * 0.35; return f; });
+  },
+};
+
+window.init = async (inputs) => {
+  FPS = inputs.fps;
+  for (const c of inputs.captions) {
+    if (c.hidden) continue;
+    add("cap sh" + (c.tone === "red" ? " allred" : ""), c.tone === "gold" ? `<span class="gold">${esc(c.text)}</span>` : markEmphasis(c.text, c.emphasis), {}, (t) => (t >= c.start && t < c.end ? { o: 1, blur: 0, s: 1 } : null));
+  }
+  for (const e of inputs.events) {
+    if (!builders[e.component]) throw new Error("组件未实现: " + e.component);
+    builders[e.component](e);
+  }
+  await document.fonts.load('60px "Cap"', "金句口播");
+  await document.fonts.load('60px "Label"', "金句口播");
+  await document.fonts.load('italic 500 60px "Num"', "123.");
+  await document.fonts.ready;
+  await Promise.all(preloads);
+  await Promise.all([...document.images].map((im) => im.decode().catch(() => { throw new Error("图片加载失败: " + im.src); })));
+  return els.length;
+};
+
+window.renderFrame = (frame) => {
+  const t = frame / FPS;
+  const sig = [];
+  els.forEach((el, i) => {
+    const st = el.state(t);
+    if (!st || st.o <= 0.002) {
+      if (el.last !== null) { el.d.style.display = "none"; el.last = null; }
+      return;
+    }
+    const key = [st.o.toFixed(3), st.blur.toFixed(2), st.s.toFixed(4), (st.ty || 0).toFixed(1), st.html || "", st.key || ""].join("|");
+    sig.push(i + ":" + key);
+    if (el.last === key) return;
+    el.last = key;
+    el.d.style.display = "block";
+    el.d.style.opacity = st.o.toFixed(3);
+    el.d.style.filter = st.blur > 0.05 ? `blur(${st.blur.toFixed(2)}px)` : "none";
+    el.d.style.transform = `translateY(${(st.ty || 0).toFixed(1)}px) scale(${st.s.toFixed(4)})`;
+    if (st.html !== undefined && el.d.innerHTML !== st.html) el.d.innerHTML = st.html;
+    if (st.draw) st.draw();
+  });
+  return sig.join(";");
+};
+</script>
+</body>
+</html>

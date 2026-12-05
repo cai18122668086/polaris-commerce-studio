@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, Globe2, ShoppingBag } from "lucide-react";
+import { ArrowUpRight } from "@/components/aurora/filled-icons";
+import { ArrowRight, Globe2, ShoppingBag } from "@/components/aurora/filled-icons";
 import { COMMERCE_ENTRIES } from "@/lib/commerce-entrypoints";
 import styles from "./commerce-entry-groups.module.css";
 
@@ -13,7 +14,7 @@ export function CommerceEntryGroups() {
     <section className={styles.section} aria-label="按电商市场选择创作">
       <header className={styles.heading}>
         <div>
-          <span className="commerce-eyebrow">CREATE FOR YOUR MARKET</span>
+          <span className="commerce-eyebrow">按销售市场创作</span>
           <h2>为你的销售平台做图。</h2>
           <p>已确定销售平台？选择对应工作台，直接上传商品。</p>
         </div>

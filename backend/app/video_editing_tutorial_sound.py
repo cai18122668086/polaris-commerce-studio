@@ -11,6 +11,7 @@ import numpy as np
 from .motion_library import inside, read_json, sha256
 from .video_editing_pipeline import run
 from .video_editing_screen_clicks import detect_screen_clicks
+from .video_editing_sfx_rights import own_assets, own_file, playable
 from .video_editing_template_audio import SCREEN_CLICK, SoundSlice
 from .video_editing_tutorial_plan import frame_at, playback_elapsed_ms
 
@@ -22,12 +23,15 @@ def _cue_wave(
     cue: SoundSlice, root: Path, settings: Any, guard: Callable[[], None]
 ) -> np.ndarray:
     asset_id, start, duration, target = cue
-    package = settings.video_editing_library_dir
-    assets = read_json(package / "asset-manifest.json")["assets"]
-    item = next(row for row in assets if row["id"] == asset_id)
-    source = inside(package, item["path"])
-    if item["kind"] != "sfx" or sha256(source) != item["sha256"]:
-        raise ValueError("Recording cue asset changed")
+    if asset_id in own_assets():
+        source = own_file(asset_id)  # E3: platform-own CC0 sound
+    else:
+        package = settings.video_editing_library_dir
+        assets = read_json(package / "asset-manifest.json")["assets"]
+        item = next(row for row in assets if row["id"] == asset_id)
+        source = inside(package, item["path"])
+        if item["kind"] != "sfx" or sha256(source) != item["sha256"]:
+            raise ValueError("Recording cue asset changed")
     target_file = root / f"{asset_id}.f32"
     run(
         [
@@ -74,6 +78,10 @@ def write_cue_track(
     settings: Any,
     guard: Callable[[], None],
 ) -> None:
+    # E3 (decision 5): only CC0 / own sounds are published; others are silent.
+    events = [
+        (at, played) for at, cue in events if (played := playable(cue)) is not None
+    ]
     sounds = {
         cue: _cue_wave(cue, output.parent, settings, guard)
         for cue in dict.fromkeys(cue for _, cue in events)

@@ -3,20 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { CreationQuickStartLinks } from "@/components/creation-start-hub";
-import {
-  ArrowLeft,
-  ArrowRight,
-  BookOpen,
-  CheckCircle2,
-  ChevronDown,
-  CircleHelp,
-  MessageCircle,
-  MousePointer2,
-  Search,
-  Sparkles,
-  UploadCloud,
-  X,
-} from "lucide-react";
+import { ChevronDown, MessageCircle, MousePointer2, UploadCloud } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, CircleHelp, Search, Sparkles, X } from "@/components/aurora/filled-icons";
 import { AppShell } from "@/components/app-shell";
 import { WECHAT_SUPPORT_QR, WECHAT_SUPPORT_URL } from "@/lib/customer-support";
 import { useBodyScrollLock } from "@/lib/hooks/use-body-scroll-lock";

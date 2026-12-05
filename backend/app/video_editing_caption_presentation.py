@@ -19,22 +19,86 @@ KEY = "caption_presentation"
 MAX_DISPLAY_GAP = 0.8
 
 
-def readable_caption_rows(transcript: Transcript) -> list[dict]:
-    try:
-        rows = measured_caption_rows(transcript, max_chars=12)
-    except CaptionFailure as error:
-        if error.code != "EDITING_CAPTION_CAPACITY_REVIEW_REQUIRED":
-            raise
-        # An indivisible measured token can require the original two-line layout.
-        rows = measured_caption_rows(transcript)
+# Clause punctuation hidden by single-line templates; number-internal points,
+# percent signs and hyphens inside words stay.
+_HIDDEN_PUNCTUATION = re.compile(
+    r"(?<![0-9０-９])[.．]|[.．](?![0-9０-９])|"
+    r"[，,。！!？?；;：:、“”\"‘’'「」『』（）()《》〈〉【】\[\]…—～~·]"
+)
+
+
+def strip_caption_punctuation(text: str) -> str:
+    return _HIDDEN_PUNCTUATION.sub("", text).strip()
+
+
+def _script_lines(transcript: Transcript) -> list[Transcript]:
+    """The transcript cut at the line breaks of the confirmed script."""
+    if not any("\n" in token.text for token in transcript.tokens):
+        return [transcript]
+    parts: list[list] = [[]]
+    for token in transcript.tokens:
+        text = token.text.replace("\n", "")
+        if text:
+            parts[-1].append(
+                token if text == token.text else token.model_copy(update={"text": text})
+            )
+        if "\n" in token.text and parts[-1]:
+            parts.append([])
+    return [
+        transcript.model_copy(update={"tokens": tokens}) for tokens in parts if tokens
+    ]
+
+
+def readable_caption_rows(
+    transcript: Transcript, *, max_chars: int = 12, single_line: bool = False
+) -> list[dict]:
+    """Caption pages for public templates.
+
+    ``single_line`` (combination templates): pages of at most ``max_chars``
+    characters that fit one line, shown without clause punctuation.
+    """
+    rows: list[dict] = []
+    # One-line captions page each line of the confirmed script on its own: a
+    # page never joins the end of one written line to the start of the next.
+    for part in _script_lines(transcript) if single_line else [transcript]:
+        try:
+            rows += measured_caption_rows(part, max_chars=max_chars)
+        except CaptionFailure as error:
+            if error.code != "EDITING_CAPTION_CAPACITY_REVIEW_REQUIRED":
+                raise
+            # An indivisible measured token can require the original two-line layout.
+            rows += measured_caption_rows(part)
+    line_ends = (
+        {t.id for t in transcript.tokens if "\n" in t.text} if single_line else set()
+    )
     merged: list[dict] = []
     for row in rows:
         previous = merged[-1] if merged else None
         if (
+            single_line
+            and previous
+            and previous["token_ids"][-1] not in line_ends
+            and len(_plain(row["text"])) <= 2
+            and len(previous["text"] + row["text"]) <= max_chars
+        ):
+            # A one- or two-character tail of the same written line (a late
+            # final syllable) stays on the page it finishes.
+            previous.update(
+                text=previous["text"] + row["text"],
+                end_seconds=row["end_seconds"],
+                token_ids=previous["token_ids"] + row["token_ids"],
+            )
+        elif (
             previous
-            and len(previous["text"] + row["text"]) <= 12
+            and previous["token_ids"][-1] not in line_ends
+            and len(previous["text"] + row["text"]) <= max_chars
             and len(previous["text"]) < 6
-            and not re.search(r"[。！？!?；;][”’\"']?$", previous["text"])
+            and not re.search(
+                r"(?:[，,、：:。！？!?；;][”’\"']?|\n)\s*$"
+                if single_line
+                else r"[。！？!?；;][”’\"']?$",
+                previous["text"],
+            )
             and row["start_seconds"] - previous["end_seconds"] <= MAX_DISPLAY_GAP
             and row["end_seconds"] - previous["start_seconds"] <= 3.5
         ):
@@ -58,6 +122,14 @@ def readable_caption_rows(transcript: Transcript) -> list[dict]:
             if 0 <= gap <= MAX_DISPLAY_GAP and i + 1 < len(merged)
             else min(following, row["end_seconds"] + 0.2)
         )
+    if single_line:
+        for row in merged:
+            # Script line breaks never reach a one-line caption: the original
+            # caption engine would lay the two halves out as two lines.
+            row["text"] = strip_caption_punctuation(
+                re.sub(r"\s*\n\s*", "", row["text"])
+            )
+        merged = [row for row in merged if row["text"]]
     return merged
 
 
@@ -150,7 +222,11 @@ def bridge_scene_gaps(episode: dict, bindings: dict | None = None) -> list[dict]
             continue
         old_end = shot["end_seconds"]
         end = following["start_seconds"]
-        frames = math.ceil(end * 30 - 1e-6) - math.floor(
+        # Both scenes start at their floored output frame (setpts truncates the
+        # origin), so this one only has to reach the frame where the next begins.
+        # Ceiling the end overshot the episode interval by up to two frames and
+        # the export rejected the rendered length (adjacent chapter cards).
+        frames = math.floor(end * 30 + 1e-6) - math.floor(
             shot["start_seconds"] * 30 + 1e-6
         )
         duration = frames / 30
@@ -301,6 +377,18 @@ def verify_reserved_caption_lane(
     scenes = {row["shot_index"]: row for row in presentation["scenes"]}
     for index in indices:
         shot = episode["shots"][index]
+        if index not in scenes:
+            # reserve_caption_lane keeps a scene full-frame when no main caption
+            # is shown during it (its native caption owns the text): verify that.
+            if any(
+                row["start"] < shot["end_seconds"]
+                and shot["start_seconds"] < row["end"]
+                for row in ink
+            ):
+                raise ValueError(
+                    "A full-frame native scene must not show main captions"
+                )
+            continue
         expected = scenes[index]
         area = presentation["scene_area_bottom_ratio"]
         original = expected["original_rect"]

@@ -57,10 +57,16 @@ from .video_editing_caption_presentation import (
 )
 from .video_editing_captioning import write_caption_receipt
 from .video_editing_collage_scene import COLLAGE_GROUP, COLLAGE_TEMPLATE_ID
+from .video_editing_combo_templates import (
+    COMBO_CAPTION_CHARS,
+    apply_combo_fonts,
+    hide_captions_under_native_text,
+    write_picture_inserts,
+)
 from .video_editing_contracts import NativeRenderEdits, SemanticPlan, Transcript
 from .video_editing_cut_scenes import CUT_TEMPLATE_ID
 from .video_editing_cxbr import CXBR_CAPTION_INTENT, CXBR_PURPOSES, CXBR_TEMPLATE_ID
-from .video_editing_first_groups import PRODUCT_GROUP_ID
+from .video_editing_first_groups import COMBO_TEMPLATE_IDS, PRODUCT_GROUP_ID
 from .video_editing_handoff_scenes import HANDOFF_TEMPLATE_ID
 from .video_editing_highlights import apply_highlight_edits
 from .video_editing_hypit import (
@@ -418,7 +424,12 @@ def compile_episode(
         and options["source_subtitles"] == "none"
     )
     if readable:
-        captions = readable_caption_rows(transcript)
+        single_line = authoring.overlay_template_id in COMBO_TEMPLATE_IDS
+        captions = readable_caption_rows(
+            transcript,
+            max_chars=COMBO_CAPTION_CHARS if single_line else 12,
+            single_line=single_line,
+        )
         episode["captions"] = [
             {key: row[key] for key in ("text", "start_seconds", "end_seconds")}
             for row in captions
@@ -451,9 +462,10 @@ def compile_episode(
     original_caption_size = None
     if authoring.typography is not None:
         episode["typography"] = copy.deepcopy(authoring.typography)
-    elif readable:
+    elif readable and authoring.overlay_template_id not in COMBO_TEMPLATE_IDS:
         # The standard type for public oral templates needs a small lift at
         # phone width. Authored type and native motion text keep their sizes.
+        # Combination templates keep the standard size: one 12-character line.
         caption = episode["typography"]["caption"]
         original_caption_size = caption["size_px"]
         caption["size_px"] = round(original_caption_size * 13 / 12)
@@ -668,6 +680,18 @@ def compile_episode(
                         "body": "保持原字色和字号，仅对白字加原生细描边。",
                         "clear": "保持原字色和字号，沿用无描边排版。",
                     }[profile]
+                if authoring.overlay_template_id in COMBO_TEMPLATE_IDS and isinstance(
+                    recipe.get("config", {}).get("fonts"), dict
+                ):
+                    # Combination templates render with their four open fonts.
+                    recipe = copy.deepcopy(recipe)
+                    combo_fonts = apply_combo_fonts(
+                        authoring.overlay_template_id, recipe["config"]
+                    )
+                    if combo_fonts:
+                        recipe.setdefault("parameter_decisions", {})["combo_fonts"] = (
+                            combo_fonts
+                        )
                 job = compile_native_job(
                     package,
                     directory,
@@ -1149,6 +1173,7 @@ def compile_episode(
                         PANEL_TEMPLATE_ID,
                         HANDOFF_TEMPLATE_ID,
                         PRODUCT_GROUP_ID,
+                        *COMBO_TEMPLATE_IDS,
                     }
                     and asset.get("kind") == "original_video"
                     and asset["sha256"] == transcript.source_sha256
@@ -1206,6 +1231,7 @@ def compile_episode(
                 sync_azl_entries=authoring.overlay_template_id == AZL_TEMPLATE_ID,
                 sync_cxbr_entries=authoring.overlay_template_id == CXBR_TEMPLATE_ID,
                 sync_unified_entries=authoring.overlay_template_id in UNIFIED_TEMPLATES,
+                own_replacements=authoring.overlay_template_id in COMBO_TEMPLATE_IDS,
             )
         except (ValueError, KeyError, IndexError, TypeError, OSError):
             issues.append({"code": "EDITING_SOUND_INPUTS_REQUIRED"})
@@ -1218,6 +1244,16 @@ def compile_episode(
             for row in captions
         ]
         removed = remove_duplicate_captions(episode, captions)
+        if authoring.overlay_template_id in COMBO_TEMPLATE_IDS:
+            removed.extend(hide_captions_under_native_text(episode))
+            write_picture_inserts(
+                root,
+                episode,
+                semantic,
+                transcript,
+                asset_files,
+                authoring.overlay_template_id,
+            )
         display = copy.deepcopy(episode["captions"])
         layout_captions(episode, display, settings)
         reserve_caption_lane(episode, removed, bridges)

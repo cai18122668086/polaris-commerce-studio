@@ -23,14 +23,14 @@ def test_catalog_retains_all_templates_without_changing_snapshots(tmp_path):
     before = overlay_templates()
     all_cards = template_catalog(settings, "ws_test")
     cards = [card for card in all_cards if card.get("engine") != "bihuo-full-suite"]
-    assert len(before) == 46
-    assert len(cards) == 8
+    assert len(before) == 48
+    assert len(cards) == 10
     assert {c["id"] for c in cards} < {t["id"] for t in before}
     assert all(template_snapshot_matches(t) for t in before)
     assert overlay_templates() == before
-    assert len([c for c in cards if c["featured"]]) == 8
+    assert len([c for c in cards if c["featured"]]) == 10
     assert next(c for c in cards if c["id"] == "rotation-cards-v1")["featured"]
-    assert len({tuple(c["visual_features"]) for c in cards}) == 8
+    assert len({tuple(c["visual_features"]) for c in cards}) == 10
     assert all(set(c["signature_group_ids"]) <= set(c["group_ids"]) for c in cards)
     assert all(c["business_review"] == "pending" for c in cards)
     assert all(c["sampled_group_count"] == 0 for c in cards)
@@ -39,8 +39,12 @@ def test_catalog_retains_all_templates_without_changing_snapshots(tmp_path):
 
 @pytest.mark.parametrize("all_installed", [False, True])
 def test_bihuo_catalog_only_offers_music_when_a_default_is_installed(
-    tmp_path, all_installed
+    tmp_path, all_installed, monkeypatch
 ):
+    monkeypatch.setattr(
+        "app.video_editing_template_capabilities.foreground_available",
+        lambda settings: True,
+    )
     settings = Settings(_env_file=None, video_editing_tasks_dir=tmp_path)
     installed = (
         SUITE_MUSIC if all_installed else {"bihuo-33-v1": SUITE_MUSIC["bihuo-33-v1"]}

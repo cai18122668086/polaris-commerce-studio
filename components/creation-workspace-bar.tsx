@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, FolderOpen, Lightbulb } from "lucide-react";
+import { Lightbulb } from "lucide-react";
+import { ArrowLeft, FolderOpen } from "@/components/aurora/filled-icons";
 import { useEffect, useRef, useState } from "react";
 import { ALL_TOOLS_MENU } from "@/lib/navigation-registry";
 import { FEATURE_REGISTRY } from "@/lib/feature-registry";

@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from app import video_writing_routes
+from app import video_benchmark_platforms, video_writing_routes
 from app.main import create_app
 from app.video_assistance_models import VideoAssistanceRecord
 from app.video_assistance_provider import VideoAssistanceProvider
@@ -44,7 +44,10 @@ def item(post_id, **changes):
 
 
 @pytest.fixture
-def benchmark(tmp_path):
+def benchmark(tmp_path, monkeypatch):
+    # 这组用例测的是站内「再看一页」的链路：让第一页就算够数，供应商自动续翻
+    # 另见 test_video_benchmark_search_paging.py。
+    monkeypatch.setattr(video_benchmark_platforms, "DOUYIN_SEARCH_TARGET_ROWS", 1)
     auth = FakeExternalAuthBackend(identity=verified_identity(email=EMAIL))
     settings = external_settings(tmp_path).model_copy(
         update={
@@ -191,7 +194,6 @@ def test_search_pages_are_separately_submitted_deduplicated_and_private(benchmar
             "page_token": "",
             "sort": "most_liked",
             "publish_time": "one_week",
-            "limit": 10,
         },
     }
     assert calls[1] == {
@@ -202,7 +204,7 @@ def test_search_pages_are_separately_submitted_deduplicated_and_private(benchmar
     assert page["previous_task_id"] == first_id and page["page"] == 2
     assert page["duplicate_count"] == 1 and not page["has_more"]
     assert page["unknown_author_count"] == 1
-    missing, zero = page["items"]
+    zero, missing = page["items"]  # by likes: a known 0 ranks above unknown
     assert missing["collect_like_ratio"] is None and missing["like_count"] is None
     assert zero["like_count"] == 0 and zero["collect_like_ratio"] is None
     assert zero["posted_at"] is None and zero["duration_seconds"] is None

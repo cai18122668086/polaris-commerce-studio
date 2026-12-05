@@ -2,13 +2,20 @@
 
 from pathlib import Path
 
-from .video_editing_first_groups import KNOWLEDGE_GROUP_ID, PRODUCT_GROUP_ID
+from .video_editing_first_groups import (
+    COMBO_TEMPLATE_IDS,
+    KNOWLEDGE_GROUP_ID,
+    PRODUCT_GROUP_ID,
+)
 
 MUSIC_SUBDIRECTORY = "_template-audio"
 VISIBLE_SHOT_START = "/tengli/visible-shot-start"
 TEMPLATE_TRACKS = {
     KNOWLEDGE_GROUP_ID: "bgm-cdcabd54d1be8cce",
     PRODUCT_GROUP_ID: "bgm-67e34c31810aa039",
+    # Combination templates reuse the product entrance-sound palette; their
+    # recipes carry no music track (负责人 11-29：不加背景音乐，只加音效).
+    **dict.fromkeys(sorted(COMBO_TEMPLATE_IDS), "bgm-67e34c31810aa039"),
 }
 _TRACKS = {
     TEMPLATE_TRACKS[KNOWLEDGE_GROUP_ID]: (

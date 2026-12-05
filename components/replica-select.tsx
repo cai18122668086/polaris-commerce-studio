@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, Search } from "lucide-react";
+import { ChevronDown } from "lucide-react";
+import { Check, Search } from "@/components/aurora/filled-icons";
 import styles from "./replica-select.module.css";
 
 type Choice = readonly [value: string, label: string];

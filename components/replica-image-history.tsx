@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, LoaderCircle, Paintbrush2, X } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
+import { Check, Paintbrush2, X } from "@/components/aurora/filled-icons";
 import { useAssetAccessUrl } from "@/features/assets/api/assets";
 import { useReplicaImageHistory, useSelectReplicaImage } from "@/features/jobs/api/jobs";
 import { errorMessage } from "@/lib/api/request";

@@ -6,6 +6,11 @@ silently replaced by shared subtitles. Historical captures have no style policy.
 
 from copy import deepcopy
 
+from .video_editing_combo_templates import (
+    COMBO_DEFINITIONS,
+    owner_image_blocker,
+    validate_combo_plan,
+)
 from .video_editing_contracts import SemanticPlan, SemanticRelationItem, Transcript
 
 STYLE_POLICY_VERSION = "tengli.template-style/1"
@@ -104,6 +109,22 @@ STYLES = {
         "clips",
         "workflow",
     ),
+    "combo-goods-v1": _style(
+        "好物种草",
+        "组合动效",
+        " ".join(COMBO_DEFINITIONS["combo-goods-v1"][1]),
+        "人物钩子 / 蒙版抠像强调 / 商品图穿插 / 单行无标点字幕",
+        "建议 2–3 张商品或使用场景图（可选）；无图时只用文字与人物动效",
+        "images",
+    ),
+    "combo-ganhuo-v1": _style(
+        "干货拆解",
+        "组合动效",
+        " ".join(COMBO_DEFINITIONS["combo-ganhuo-v1"][1]),
+        "文字接管讲框架 / 资料放大摆证据 / 暗角收束 / 单行无标点字幕",
+        "建议 2–4 张聊天记录、主页或数据截图（可选）；无图时只用文字与人物动效",
+        "images",
+    ),
 }
 
 # Product choices are deliberately smaller than the engine combination catalog.
@@ -120,6 +141,10 @@ COHESIVE_MEMBERS = {
     "unified-chapter-v1": "Z-M15",
     "unified-paper-typewriter-v1": "Z-M11",
     "chenxi-broll-v1": "CXBR01 CXBR02 CXBR03 CXBR04 CXBR05",
+    **{
+        template_id: " ".join(members)
+        for template_id, (_, _, members) in COMBO_DEFINITIONS.items()
+    },
 }
 
 
@@ -129,7 +154,8 @@ def style_policy(template: dict | None, *, cohesive: bool = False) -> dict | Non
         or template["id"] not in STYLES
         or (
             not cohesive
-            and template["id"] in {"product-explainer-v1", "knowledge-talk-v1"}
+            and template["id"]
+            in {"product-explainer-v1", "knowledge-talk-v1", *COMBO_DEFINITIONS}
         )
     ):
         return None
@@ -180,6 +206,8 @@ def style_candidate_ids(
 
 
 def style_blockers(snapshot: dict) -> list[str]:
+    if owner := owner_image_blocker(snapshot):
+        return [owner]
     policy = (snapshot.get("planning_runtime") or {}).get("template_style")
     if not policy:
         return []
@@ -215,10 +243,17 @@ def style_blockers(snapshot: dict) -> list[str]:
     return []
 
 
-def validate_template_style(plan: SemanticPlan, runtime: dict | None) -> None:
+def validate_template_style(
+    plan: SemanticPlan,
+    runtime: dict | None,
+    transcript: Transcript | None = None,
+    asset_cards: list[dict] | None = None,
+) -> None:
     policy = (runtime or {}).get("template_style")
     if not policy:
         return
+    if transcript is not None:
+        validate_combo_plan(plan, transcript, policy.get("template_id"), asset_cards)
     if policy["version"] != STYLE_POLICY_VERSION:
         raise ValueError("Unknown template style policy")
     if policy.get("composition_contract"):

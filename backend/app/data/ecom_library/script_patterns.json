@@ -1,0 +1,151 @@
+{
+ "version": "builtin-0",
+ "generated_at": "builtin-0",
+ "scope": "内置占位表：话术库缺失时兜底用，只有类别，没有任何样本例句。",
+ "samples": 0,
+ "dims": [
+  "opening",
+  "structure",
+  "selling",
+  "ending",
+  "persona"
+ ],
+ "opening": [
+  {
+   "key": "result_first",
+   "name": "结论或效果先行",
+   "share": 0.3,
+   "thin": false,
+   "categories": [],
+   "examples": [],
+   "sample_ids": []
+  },
+  {
+   "key": "introduce",
+   "name": "直接介绍商品",
+   "share": 0.3,
+   "thin": false,
+   "categories": [],
+   "examples": [],
+   "sample_ids": []
+  },
+  {
+   "key": "price",
+   "name": "价格福利",
+   "share": 0.2,
+   "thin": false,
+   "categories": [],
+   "examples": [],
+   "sample_ids": []
+  },
+  {
+   "key": "question",
+   "name": "提问",
+   "share": 0.2,
+   "thin": false,
+   "categories": [],
+   "examples": [],
+   "sample_ids": []
+  }
+ ],
+ "structure": [
+  {
+   "key": "show_then_points",
+   "name": "亮相后逐条讲卖点",
+   "share": 0.6,
+   "thin": false,
+   "categories": [],
+   "examples": [],
+   "sample_ids": []
+  },
+  {
+   "key": "try_then_talk",
+   "name": "先上手用给你看再讲",
+   "share": 0.4,
+   "thin": false,
+   "categories": [],
+   "examples": [],
+   "sample_ids": []
+  }
+ ],
+ "selling": [
+  {
+   "key": "detail",
+   "name": "具体细节或参数",
+   "share": 0.3,
+   "thin": false,
+   "categories": [],
+   "examples": [],
+   "sample_ids": []
+  },
+  {
+   "key": "effect",
+   "name": "效果描述",
+   "share": 0.25,
+   "thin": false,
+   "categories": [],
+   "examples": [],
+   "sample_ids": []
+  },
+  {
+   "key": "feeling",
+   "name": "个人感受",
+   "share": 0.25,
+   "thin": false,
+   "categories": [],
+   "examples": [],
+   "sample_ids": []
+  },
+  {
+   "key": "usage_scene",
+   "name": "使用场景",
+   "share": 0.2,
+   "thin": false,
+   "categories": [],
+   "examples": [],
+   "sample_ids": []
+  }
+ ],
+ "ending": [
+  {
+   "key": "urge_try",
+   "name": "劝试或冲",
+   "share": 0.4,
+   "thin": false,
+   "categories": [],
+   "examples": [],
+   "sample_ids": []
+  },
+  {
+   "key": "who_for",
+   "name": "适合谁的提醒",
+   "share": 0.3,
+   "thin": false,
+   "categories": [],
+   "examples": [],
+   "sample_ids": []
+  },
+  {
+   "key": "repurchase",
+   "name": "说自己会回购",
+   "share": 0.3,
+   "thin": false,
+   "categories": [],
+   "examples": [],
+   "sample_ids": []
+  }
+ ],
+ "persona": [
+  {
+   "key": "other",
+   "name": "其他",
+   "share": 1.0,
+   "thin": false,
+   "categories": [],
+   "examples": [],
+   "sample_ids": []
+  }
+ ],
+ "by_group": {},
+ "per_sample": {}
+}

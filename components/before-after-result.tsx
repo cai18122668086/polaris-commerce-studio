@@ -1,6 +1,7 @@
 "use client";
 
-import { Download, LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
+import { Download } from "@/components/aurora/filled-icons";
 import { useState } from "react";
 import { useAssetAccessUrl } from "@/features/assets/api/assets";
 import { errorMessage } from "@/lib/api/request";

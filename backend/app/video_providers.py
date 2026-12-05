@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 
 import httpx
@@ -14,6 +15,7 @@ from .config import Settings
 from .errors import ApiError
 
 YIYUAN_HOST = "yy.shagentai.com"
+RENDERFUL_MEDIA_HOST = "d2w6xqzevsijyc.cloudfront.net"
 MEDIA_HOSTS = {
     "skyhumanapi.pilihu.vip",
     "cdn-oss.pilihu.vip",
@@ -22,6 +24,8 @@ MEDIA_HOSTS = {
     "res.chanjing.cc",
     "cdn.jihuo.pro",
     "sowa.oss-cn-beijing.aliyuncs.com",
+    # 全域数字人的语音合成结果现存放在腾讯云 COS（2026-11 起）
+    "rh-images-1252422369.cos.ap-beijing.myqcloud.com",
     "openpt1.oss-cn-shanghai.aliyuncs.com",
 }
 
@@ -38,18 +42,55 @@ def _yiyuan_model_unavailable(data: dict[str, Any]) -> bool:
     return isinstance(error, dict) and error.get("code") == "model_not_found"
 
 
+_OSS_REGIONAL = re.compile(
+    r"^(?P<bucket>[a-z0-9-]+)\.oss-cn-[a-z0-9-]+\.aliyuncs\.com$"
+)
+_COS_REGIONAL = re.compile(
+    r"^(?P<bucket>[a-z0-9-]+)\.cos\.ap-[a-z0-9-]+\.myqcloud\.com$"
+)
+
+
+def routed_media_url(url: str, routes: dict[str, str]) -> str:
+    """Send a validated OSS/COS URL through the same bucket's acceleration endpoint.
+
+    Only these rewrites are honoured:
+
+    - `<bucket>.oss-cn-<region>.aliyuncs.com -> <bucket>.oss-accelerate.aliyuncs.com`
+    - `<bucket>.cos.ap-<region>.myqcloud.com -> <bucket>.cos.accelerate.myqcloud.com`
+
+    Any other configured target is ignored, so the setting can never point
+    downloads at an arbitrary host. Path, query and signature stay unchanged.
+    """
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    target = routes.get(host)
+    oss, cos = _OSS_REGIONAL.match(host), _COS_REGIONAL.match(host)
+    allowed = (
+        oss["bucket"] + ".oss-accelerate.aliyuncs.com"
+        if oss
+        else cos["bucket"] + ".cos.accelerate.myqcloud.com"
+        if cos
+        else None
+    )
+    if not target or target != allowed:
+        return url
+    return urlunsplit((parts.scheme, target, parts.path, parts.query, parts.fragment))
+
+
 def safe_media_url(url: str, *, vendor: str | None = None) -> str:
     try:
         parts = urlsplit(url)
         port = parts.port
     except (ValueError, TypeError):
         raise ApiError(502, "VIDEO_MEDIA_HOST_REJECTED", "素材地址无效。") from None
+    allowed = parts.hostname in MEDIA_HOSTS or (
+        vendor == "yiyuan" and parts.hostname == YIYUAN_HOST
+    )
+    if vendor == "renderful":
+        allowed = parts.hostname == RENDERFUL_MEDIA_HOST and not parts.fragment
     if (
         parts.scheme != "https"
-        or (
-            parts.hostname not in MEDIA_HOSTS
-            and not (vendor == "yiyuan" and parts.hostname == YIYUAN_HOST)
-        )
+        or not allowed
         or parts.username
         or parts.password
         or port not in {None, 443}
@@ -236,6 +277,7 @@ class VideoProviders:
         vendor: str | None = None,
     ) -> None:
         safe_media_url(url, vendor=vendor)
+        url = routed_media_url(url, self.settings.video_media_host_routes)
         headers = (
             {"Authorization": "Bearer " + self.settings.wuye_api_key.get_secret_value()}
             if vendor == "wuye"
@@ -256,8 +298,11 @@ class VideoProviders:
             for _ in range(4):
                 with client.stream("GET", url, headers=headers) as response:
                     if response.is_redirect:
-                        url = safe_media_url(
-                            str(response.headers.get("location", "")), vendor=vendor
+                        url = routed_media_url(
+                            safe_media_url(
+                                str(response.headers.get("location", "")), vendor=vendor
+                            ),
+                            self.settings.video_media_host_routes,
                         )
                         headers = {}  # Never forward credentials to a media host.
                         continue

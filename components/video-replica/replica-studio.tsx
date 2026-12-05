@@ -1,0 +1,303 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowLeft, Film, FolderOpen, House, Images, Layers, Plus, Upload, CircleHelp } from "lucide-react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useVideoWorkspaceGate } from "@/components/ecom-video/ecom-video-gate";
+import {
+  isReplicaRunning, replicaStatus, videoReplicaApi,
+  type OutputResolution, type ReplicaApi, type ReplicaProject, type ReplicaSummary,
+} from "@/features/video-replica/api";
+import { REPLICA_HOME } from "@/features/video-replica/routes";
+import { errorMessage } from "@/lib/api/request";
+import { ReplicaProjectView, slotLabels } from "./replica-project";
+import { ReplicaResolutionSelect, useReplicaOutputResolutions } from "./replica-resolution";
+import styles from "./replica-studio.module.css";
+
+export type ReplicaScreen = "home" | "projects" | "project" | "materials" | "batches" | "help";
+const projectHref = (id: string) => REPLICA_HOME + "/projects/" + id;
+const acceptVideo = ".mp4,.mov,.m4v,.webm,video/mp4,video/quicktime,video/webm";
+const acceptImage = "image/jpeg,image/png,image/webp";
+
+const navigation = [
+  { screen: "home", label: "首页", icon: House, path: REPLICA_HOME },
+  { screen: "projects", label: "我的项目", icon: FolderOpen, path: REPLICA_HOME + "/projects" },
+  { screen: "materials", label: "素材库", icon: Images, path: REPLICA_HOME + "/materials" },
+  { screen: "help", label: "使用帮助", icon: CircleHelp, path: REPLICA_HOME + "/help" },
+  { screen: "batches", label: "批量复刻", icon: Layers, path: REPLICA_HOME + "/batches" },
+] as const;
+
+export function ReplicaGate(props: { screen: ReplicaScreen; projectId?: string }) {
+  const gate = useVideoWorkspaceGate();
+  if (gate.node) return gate.node;
+  return <ReplicaStudio key={gate.userId + "/" + gate.workspaceId} workspaceId={gate.workspaceId!} {...props} />;
+}
+
+function ReplicaStudio({ workspaceId, screen, projectId }: {
+  workspaceId: string; screen: ReplicaScreen; projectId?: string;
+}) {
+  const api = useMemo(() => videoReplicaApi(workspaceId), [workspaceId]);
+  const router = useRouter();
+  const list = useQuery({
+    queryKey: ["video-replica", workspaceId, "projects"],
+    queryFn: api.projects,
+    enabled: screen === "home" || screen === "projects" || screen === "batches",
+    refetchInterval: query => query.state.data?.some(item => isReplicaRunning(item.status)) ? 4000 : false,
+  });
+  const [filter, setFilter] = useState("");
+  const open = (project: ReplicaSummary) => router.push(projectHref(project.id));
+  const selected = screen === "project" ? "projects" : screen;
+  const listError = list.error && (screen === "projects" || screen === "home" || screen === "batches");
+  const recent = list.data ?? [];
+
+  return <main className={styles.studio}>
+    <header className={styles.top}>
+      <Link href="/" className={styles.brand}>极光商绘</Link>
+      <span>{screen === "project" ? "Agent 制作空间" : "视频复刻"}</span>
+      <Link href="/video" className={styles.back}><ArrowLeft size={16} /> 返回视频创作</Link>
+    </header>
+    <div className={styles.shell}>
+      <aside className={styles.rail}>
+        <Link href={REPLICA_HOME + "#upload"} className={styles.primary}><Plus size={17} /> 新建制作</Link>
+        <nav aria-label="视频复刻导航">
+          {navigation.map(({ screen: item, label, icon: Icon, path }) =>
+            <Link key={item} href={path} aria-current={selected === item ? "page" : undefined}>
+              <Icon size={18} /><span>{label}</span>
+            </Link>
+          )}
+        </nav>
+      </aside>
+      <div className={screen === "project" ? styles.projectContent : styles.content}>
+        {listError && <div className={styles.error} role="alert">
+          {errorMessage(list.error)} <button type="button" onClick={() => void list.refetch()}>重新读取</button>
+        </div>}
+        {screen === "home" && <>
+          <h1>创作工作台</h1>
+          <p className={styles.lead}>上传原片，再和助手讨论想保留什么、改变什么。</p>
+          <UploadPanel api={api} onCreated={open} />
+          <section className={styles.recent} aria-labelledby="recent-title">
+            <header><h2 id="recent-title">最近制作</h2><Link href={REPLICA_HOME + "/projects"}>全部项目 →</Link></header>
+            <ProjectGrid api={api} projects={recent.slice(0, 6)} loading={list.isPending} />
+          </section>
+        </>}
+        {screen === "projects" && <>
+          <header className={styles.listHeading}>
+            <h1>我的项目</h1>
+            <input type="search" value={filter} onChange={event => setFilter(event.target.value)} placeholder="搜索项目" aria-label="搜索项目" />
+          </header>
+          <ProjectGrid api={api} projects={recent.filter(item => item.title.includes(filter.trim()))} loading={list.isPending} />
+        </>}
+        {screen === "project" && projectId &&
+          <ReplicaProjectView key={projectId} api={api} id={projectId} workspaceId={workspaceId} />}
+        {screen === "materials" && <MaterialsPage api={api} workspaceId={workspaceId} />}
+        {screen === "batches" &&
+          <BatchPage api={api} workspaceId={workspaceId} projects={recent} reload={async () => { await list.refetch(); }} />}
+        {screen === "help" && <section className={styles.panel}>
+          <h1>使用帮助</h1>
+          <ol className={styles.hints}>
+            <li>上传你有权使用的原片，支持 60 秒以内的 MP4、MOV 或 WebM，单条最大 200 MB。</li>
+            <li>填写复刻需求，按需补充人物、商品或场景图。继续讨论可以让助手更新镜头方案。</li>
+            <li>核对方案和积分后开始制作。制作进度、成片和历史版本都保存在原项目中。</li>
+            <li>批量复刻会把所选人物图与原片逐一配对，并使用同一份制作要求。</li>
+          </ol>
+        </section>}
+      </div>
+    </div>
+  </main>;
+}
+
+function UploadPanel({ api, onCreated }: { api: ReplicaApi; onCreated: (value: ReplicaProject) => void }) {
+  const [consent, setConsent] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState<{ file: File; requestId: string } | null>(null);
+
+  async function upload(file: File, requestId: string) {
+    setPending(true);
+    setError("");
+    try {
+      onCreated(await api.upload(file, requestId));
+    } catch (reason) {
+      setRetry({ file, requestId });
+      setError(errorMessage(reason));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return <section className={styles.upload} id="upload">
+    <div className={styles.uploadHeading}>
+      <div className={styles.uploadIcon}><Film size={25} /></div>
+      <div><h2>从原片开始复刻</h2><p>60 秒以内，MP4、MOV 或 WebM，最大 200 MB。</p></div>
+    </div>
+    <label className={styles.consent}>
+      <input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} disabled={pending} />
+      我确认有权使用原片和参考素材
+    </label>
+    <div className={styles.actions}>
+      <label className={styles.primary}>
+        <Upload size={17} /> {pending ? "正在上传…" : "上传原片"}
+        <input className={styles.fileInput} type="file" aria-label="上传原片" accept={acceptVideo} disabled={!consent || pending}
+          onChange={event => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) void upload(file, crypto.randomUUID());
+          }} />
+      </label>
+      <Link href={REPLICA_HOME + "/batches"} className={styles.button}><Layers size={16} /> 批量复刻</Link>
+      {retry && !pending && <button type="button" className={styles.button} disabled={!consent}
+        onClick={() => void upload(retry.file, retry.requestId)}>续传这条原片</button>}
+    </div>
+    {error && <p role="alert" className={styles.error}>{error}</p>}
+  </section>;
+}
+
+function ProjectGrid({ api, projects, loading }: { api: ReplicaApi; projects: ReplicaSummary[]; loading?: boolean }) {
+  if (loading) return <p className={styles.empty} role="status">正在读取项目…</p>;
+  if (!projects.length) return <p className={styles.empty}>这里暂无项目。</p>;
+  return <div className={styles.projectGrid}>
+    {projects.map(project => <Link key={project.id} href={projectHref(project.id)} className={styles.card}>
+      <div className={styles.cardImage + " " + styles.projectCover}>
+        {project.has_cover
+          ? <img src={api.cover(project.id)} alt="" loading="lazy" />
+          : <Film size={28} aria-hidden="true" />}
+        <span data-status={project.status}>{replicaStatus[project.status]}</span>
+      </div>
+      <strong>{project.title}</strong>
+    </Link>)}
+  </div>;
+}
+
+function MaterialsPage({ api, workspaceId }: { api: ReplicaApi; workspaceId: string }) {
+  const library = useQuery({ queryKey: ["video-replica", workspaceId, "materials"], queryFn: api.materials });
+  return <>
+    <h1>素材库</h1>
+    <p className={styles.lead}>已在复刻项目里上传的参考图，可以从项目的「选择素材」里再次使用。</p>
+    {library.error && <p role="alert" className={styles.error}>{errorMessage(library.error)}</p>}
+    {!library.isPending && !library.data?.length && <p className={styles.empty}>这里暂无参考图。</p>}
+    <div className={styles.grid}>
+      {(library.data ?? []).map(item => <Link href={projectHref(item.project_id)}
+        key={item.project_id + item.slot} className={styles.card}>
+        <div className={styles.cardImage}>
+          { }
+          <img src={api.material(item.project_id, item.slot)} alt={slotLabels[item.slot]} loading="lazy" />
+        </div>
+        <strong>{item.title} · {slotLabels[item.slot]}</strong>
+      </Link>)}
+    </div>
+  </>;
+}
+
+function BatchPage({ api, workspaceId, projects, reload }: {
+  api: ReplicaApi; workspaceId: string; projects: ReplicaSummary[]; reload: () => Promise<void>;
+}) {
+  const [active, setActive] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [quote, setQuote] = useState<ReplicaProject[] | null>(null);
+  const [resolution, setResolution] = useState<OutputResolution>("720p");
+  const resolutions = useReplicaOutputResolutions(api, workspaceId, quote !== null);
+  const requestId = useRef<string | null>(null);
+  const batches = new Map<string, string>();
+  for (const item of projects) if (item.batch_id) batches.set(item.batch_id, item.batch_name ?? "批量视频复刻");
+  const items = projects.filter(item => active && item.batch_id === active);
+
+  async function run(fn: () => Promise<void>) {
+    setPending(true);
+    setError("");
+    try { await fn(); } catch (reason) { setError(errorMessage(reason)); }
+    finally { setPending(false); }
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    requestId.current ??= crypto.randomUUID();
+    data.set("request_id", requestId.current);
+    void run(async () => {
+      const created = await api.batch(data);
+      requestId.current = null;
+      setActive(created[0]?.batch_id ?? null);
+      setCreating(false);
+      await reload();
+    });
+  }
+
+  async function prepare() {
+    const failed: string[] = [];
+    for (const item of items.filter(item => item.status === "draft")) {
+      try {
+        const project = await api.detail(item.id);
+        await api.discuss(project.id, project.revision, project, "");
+      } catch (reason) { failed.push(item.title + " " + errorMessage(reason)); }
+    }
+    await reload();
+    if (failed.length) setError(failed.join("\n"));
+  }
+
+  async function openQuote() {
+    const revisions = await Promise.all(items.filter(item => item.status === "review").map(item => api.detail(item.id)));
+    setResolution("720p");
+    setQuote(revisions.filter(project => project.version && project.credits !== null));
+  }
+
+  async function produce(revisions: ReplicaProject[]) {
+    setQuote(null);
+    const failed: string[] = [];
+    for (const project of revisions) {
+      if (!project.version || project.credits === null) continue;
+      try { await api.produce(project.id, project.version.id, project.credits, project.revision, resolution); }
+      catch (reason) { failed.push(project.title + " " + errorMessage(reason)); }
+    }
+    await reload();
+    if (failed.length) setError(failed.join("\n"));
+  }
+
+  return <>
+    <header className={styles.listHeading}>
+      <h1>批量复刻</h1>
+      <button type="button" className={styles.primary} disabled={pending}
+        onClick={() => { setCreating(value => !value); setQuote(null); }}>新建批次</button>
+    </header>
+    <p className={styles.lead}>每张人物图与每条参考视频各配对一次，共用同一份制作要求。</p>
+    {batches.size > 0 && <select aria-label="查看批次" value={active ?? ""}
+      onChange={event => { setActive(event.target.value || null); setQuote(null); }}>
+      <option value="">选择已有批次</option>
+      {Array.from(batches, ([id, title]) => <option key={id} value={id}>{title}</option>)}
+    </select>}
+    {creating && <form className={styles.batchForm} onSubmit={submit} onChange={() => { requestId.current = null; }}>
+      <label>批次名称<input name="title" placeholder="未填写时使用「批量视频复刻」" maxLength={120} /></label>
+      <label>参考视频（1–10 条）<input type="file" name="videos" multiple required accept={acceptVideo} /></label>
+      <label>人物照片（1–10 张）<input type="file" name="people" multiple required accept={acceptImage} /></label>
+      <label>制作要求<textarea name="requirement" required maxLength={5000} placeholder="例如，保留原片机位和转身节奏。" /></label>
+      <label>声音<select name="audio"><option value="clips">成片片段原声</option><option value="source">保留原片声音</option><option value="mute">静音</option></select></label>
+      <label className={styles.consent}><input type="checkbox" name="consent" value="true" required />
+        我确认有权使用这批原片和人物素材
+      </label>
+      <button className={styles.primary} disabled={pending}>{pending ? "正在建立批次…" : "创建批次"}</button>
+    </form>}
+    {items.length > 0 && <section className={styles.recent}>
+      <header><h2>{items[0].batch_name} · {items.length} 条</h2><div className={styles.actions}>
+        <button className={styles.button} type="button" disabled={pending || !items.some(item => item.status === "draft")}
+          onClick={() => void run(prepare)}>批量拟定方案</button>
+        <button className={styles.primary} type="button" disabled={pending || !items.some(item => item.status === "review")}
+          onClick={() => void run(openQuote)}>核对批量制作积分</button>
+      </div></header>
+      {quote && <aside className={styles.panel} aria-label="批量制作确认">
+        <p>将制作 {quote.length} 条待确认方案，共 {quote.reduce((sum, item) => sum + (item.credits ?? 0), 0)} 积分。</p>
+        <ReplicaResolutionSelect available={resolutions} value={resolution} onChange={setResolution} />
+        <div className={styles.actions}>
+          <button type="button" className={styles.primary} disabled={pending || !quote.length || !resolutions.includes(resolution)}
+            onClick={() => void run(() => produce(quote))}>确认批量制作</button>
+          <button type="button" className={styles.button} onClick={() => setQuote(null)}>取消</button>
+        </div>
+      </aside>}
+      <ProjectGrid api={api} projects={items} />
+    </section>}
+    {!creating && !items.length && <p className={styles.empty}>选择已有批次，或新建一批。</p>}
+    {error && <p role="alert" className={styles.error}>{error}</p>}
+  </>;
+}

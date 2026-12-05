@@ -1,6 +1,6 @@
 {
   "schema": "tengli.bihuo-runtime-bundle/1",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "runtime": "runtime.py",
   "files": {
     "caption-entry-fit.json": "5066138550a419a81c34ed1599cce432d9db659685c5ad16c62ee9bfabd15846",
@@ -9,7 +9,6 @@
     "primitives.py": "35c3031e7eb43897a5e7b6c08891f6388cdb0ec0aefc56ff63e203d385079c7d",
     "runtime.py": "0444d36dbf447714025ce3a6ffab4714fe59154fea11df60fc52f17db992a308",
     "fonts/caption.otf": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
-    "fonts/live.ttc": "4508821b3dffe01f0ef5e5326a3e60df705a44633858811f67b6982dce3f6ee6",
     "fonts/title.otf": "62383707c086a32f3afd5e293f34c7eff64c7fea31f579fdc6cbe34d920519a6",
     "vendor/media.py": "da8d0c7d127600b8c73a778c9ab5f97b16fcbfe32ce89fbcc3cf911edcd8efed",
     "vendor/pilot.py": "1a2d7f7d2fb4abc6ab8b22ed917925769a2c266e90f87af366e00b2d5335ea42",
@@ -19,7 +18,7 @@
   "fonts": {
     "title": "fonts/title.otf",
     "caption": "fonts/caption.otf",
-    "live": "fonts/live.ttc"
+    "live": "fonts/title.otf"
   },
   "capabilities": {
     "title": true,

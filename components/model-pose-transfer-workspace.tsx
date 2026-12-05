@@ -6,21 +6,8 @@ import { ProductFactsGuidance } from "@/components/product-facts-guidance";
 import { CreditCostHint } from "@/features/billing/components/credit-account";
 
 import { useMutation } from "@tanstack/react-query";
-import {
-  ArrowRight,
-  Check,
-  CheckCircle2,
-  Clock3,
-  Image as ImageIcon,
-  Images,
-  Info,
-  LoaderCircle,
-  RefreshCcw,
-  ShieldCheck,
-  Sparkles,
-  Upload,
-  UserRound,
-} from "lucide-react";
+import { LoaderCircle, ShieldCheck } from "lucide-react";
+import { ArrowRight, Check, CheckCircle2, Clock3, Image as ImageIcon, Images, Info, RefreshCcw, Sparkles, Upload, UserRound } from "@/components/aurora/filled-icons";
 import { useMemo, useRef, useState } from "react";
 
 import { ImageDropZone } from "@/components/image-drop-zone";
@@ -50,6 +37,9 @@ import { IMAGE_UPLOAD_FORMAT_HINT } from "@/lib/image-upload";
 import { jobNote } from "@/lib/jobs/presentation";
 import { selectJobResultAssets } from "@/lib/jobs/results";
 import styles from "./model-pose-transfer-workspace.module.css";
+import { AuroraIcon } from "@/components/aurora/aurora-icon";
+import { brandImage, FEATURE_BRAND_IMAGES } from "@/lib/brand-images";
+import { withBasePath } from "@/lib/base-path";
 
 type PoseGender = "female" | "male";
 type PoseMode = "catalog" | "custom";
@@ -135,11 +125,11 @@ function poseLabel(pose: PoseCatalogItem): string {
 }
 
 function thumbnailUrl(pose: PoseCatalogItem, width: 320 | 640): string {
-  return `/images/model-pose-transfer/thumbs/${pose.slug}-${width}.webp`;
+  return withBasePath(`/images/model-pose-transfer/thumbs/${pose.slug}-${width}.webp`);
 }
 
 function previewUrl(pose: PoseCatalogItem): string {
-  return `/images/model-pose-transfer/previews/${pose.slug}-960.webp`;
+  return withBasePath(`/images/model-pose-transfer/previews/${pose.slug}-960.webp`);
 }
 
 async function materializeCatalogPose(
@@ -488,7 +478,7 @@ export function ModelPoseTransferWorkspace() {
   return (
     <WorkspaceJobGate jobId={jobId} job={job.data} error={job.error} onRetry={() => void job.refetch()} expectedType="model_pose_transfer">
     <AppShell flush sidebar={false}>
-      <div className={styles.workspacePage}>
+      <div className={`${styles.workspacePage} aurora-tool-page`}>
         <WorkspaceHeader
           jobId={jobId}
           eyebrow="AI 商品图 · 服装模特"
@@ -510,8 +500,8 @@ export function ModelPoseTransferWorkspace() {
 
         <JobProgressFeedback pending={createJob.isPending && !jobId} />
 
-        <div className={styles.workspaceGrid}>
-          <main className={styles.mainColumn}>
+        <div className="aurora-ws">
+          <aside className="aurora-ws-panel" aria-label="生成设置">
             <section className={styles.panel}>
               <div className={styles.sectionHeading}>
                 <div><span>01</span><div><h2>上传模特原图</h2><p>请使用服装完整、人物清晰、无遮挡的原始图片。</p></div></div>
@@ -609,32 +599,44 @@ export function ModelPoseTransferWorkspace() {
               />
               <div className={styles.textareaMeta}><span>源图画布优先，默认输出 PNG</span><span>{instruction.length} / 500</span></div>
             </section>
-
-            {jobId ? (
-              <section className={styles.panel}>
-                <div className={styles.sectionHeading}>
-                  <div><span>04</span><div><h2>任务进度</h2><p>任务会自动刷新，完成后可直接查看和下载。</p></div></div>
-                  {job.data && <StatusBadge status={job.data.status} />}
-                </div>
-                <JobProgressFeedback job={job.data} error={job.error} lastSyncedAt={job.dataUpdatedAt}
-                  refreshing={job.isFetching} onRefresh={() => void job.refetch()} />
-              </section>
-            ) : null}
-
-            <ResultGrid
-              workspaceId={workspace?.id}
-              assets={resultAssets}
-              expectedCount={1}
-              title="模特换姿势结果"
-              archiveJobId={
-                job.data?.status === "completed"
-                  ? job.data.id
-                  : undefined
-              }
-            />
-          </main>
-
-          <aside className={styles.previewColumn}>
+            <footer className={`${styles.stickyBar} aurora-ws-submit`}>
+              <div className={styles.stickyContext}>
+                <span>{workspacePending ? <LoaderCircle className="spin" size={17} /> : <Clock3 size={17} />}</span>
+                <p><strong>{workspace?.name ?? "正在连接工作区"}</strong><small>{jobId ? progressText : "固定生成 1 张高清结果"}</small>{!jobId && <CreditCostHint jobType="model_pose_transfer" count={1} />}</p>
+              </div>
+              <div className={styles.stickyActions}>
+                {(uiError || requestError) ? (
+                  <p role="alert"><Info size={15} />{uiError ?? errorMessage(requestError)}</p>
+                ) : !runtimeAllowsGeneration ? null
+                : !modelSource ? (
+                  <p><Info size={15} />请先上传模特服装原图。</p>
+                ) : !selectedPoseReady ? (
+                  <p><Info size={15} />请选择内置姿势或上传自定义姿势。</p>
+                ) : (
+                  <p><CheckCircle2 size={15} />原图和目标姿势已就绪。</p>
+                )}
+                {jobId ? (
+                  <button type="button" className={styles.secondaryAction} onClick={resetTask}>
+                    <RefreshCcw size={16} /> 新建任务
+                  </button>
+                ) : (
+                  <button type="button" className={styles.primaryAction} disabled={!canSubmit} onClick={() => void submit()}>
+                    {isSubmitting ? <LoaderCircle className="spin" size={17} /> : <Sparkles size={17} />}
+                    {materializePose.isPending ? "正在准备高清姿势" : createJob.isPending ? "正在创建任务" : "生成换姿势结果"}
+                    <ArrowRight size={17} />
+                  </button>
+                )}
+              </div>
+            </footer>
+          </aside>
+          <main className="aurora-ws-stage" aria-label="生成结果">
+            {!jobId && !((poseMode === "catalog" && selectedPose) || (poseMode === "custom" && customPose)) && (
+              <>
+                <div className="aurora-ws-empty"><span><AuroraIcon name="user" size={24} /></span><strong>上传模特图，再挑一个目标姿势</strong><p>{feature.description}</p></div>
+                <section className="aurora-ws-example" aria-label="效果示例"><h3>效果示例<small>左边是原图，右边是换完姿势的成品</small></h3><img src={FEATURE_BRAND_IMAGES[feature.id] ?? brandImage("t-pose")} alt="模特换姿势效果示例" loading="lazy" decoding="async" width={1200} height={800} /></section>
+              </>
+            )}
+            {((poseMode === "catalog" && selectedPose) || (poseMode === "custom" && customPose)) ? (
             <section className={styles.previewPanel}>
               <div className={styles.previewHeading}>
                 <span><UserRound size={17} /></span>
@@ -655,7 +657,31 @@ export function ModelPoseTransferWorkspace() {
                 </div>
               )}
             </section>
-          </aside>
+            ) : null}
+            {jobId ? (
+              <section className={styles.panel}>
+                <div className={styles.sectionHeading}>
+                  <div><span>04</span><div><h2>任务进度</h2><p>任务会自动刷新，完成后可直接查看和下载。</p></div></div>
+                  {job.data && <StatusBadge status={job.data.status} />}
+                </div>
+                <JobProgressFeedback job={job.data} error={job.error} lastSyncedAt={job.dataUpdatedAt}
+                  refreshing={job.isFetching} onRefresh={() => void job.refetch()} />
+              </section>
+            ) : null}
+            {jobId ? (
+            <ResultGrid
+              workspaceId={workspace?.id}
+              assets={resultAssets}
+              expectedCount={1}
+              title="模特换姿势结果"
+              archiveJobId={
+                job.data?.status === "completed"
+                  ? job.data.id
+                  : undefined
+              }
+            />
+            ) : null}
+          </main>
         </div>
 
         {sourceLibraryOpen ? (
@@ -682,35 +708,6 @@ export function ModelPoseTransferWorkspace() {
           />
         ) : null}
 
-        <footer className={styles.stickyBar}>
-          <div className={styles.stickyContext}>
-            <span>{workspacePending ? <LoaderCircle className="spin" size={17} /> : <Clock3 size={17} />}</span>
-            <p><strong>{workspace?.name ?? "正在连接工作区"}</strong><small>{jobId ? progressText : "固定生成 1 张高清结果"}</small>{!jobId && <CreditCostHint jobType="model_pose_transfer" count={1} />}</p>
-          </div>
-          <div className={styles.stickyActions}>
-            {(uiError || requestError) ? (
-              <p role="alert"><Info size={15} />{uiError ?? errorMessage(requestError)}</p>
-            ) : !runtimeAllowsGeneration ? null
-            : !modelSource ? (
-              <p><Info size={15} />请先上传模特服装原图。</p>
-            ) : !selectedPoseReady ? (
-              <p><Info size={15} />请选择内置姿势或上传自定义姿势。</p>
-            ) : (
-              <p><CheckCircle2 size={15} />原图和目标姿势已就绪。</p>
-            )}
-            {jobId ? (
-              <button type="button" className={styles.secondaryAction} onClick={resetTask}>
-                <RefreshCcw size={16} /> 新建任务
-              </button>
-            ) : (
-              <button type="button" className={styles.primaryAction} disabled={!canSubmit} onClick={() => void submit()}>
-                {isSubmitting ? <LoaderCircle className="spin" size={17} /> : <Sparkles size={17} />}
-                {materializePose.isPending ? "正在准备高清姿势" : createJob.isPending ? "正在创建任务" : "生成换姿势结果"}
-                <ArrowRight size={17} />
-              </button>
-            )}
-          </div>
-        </footer>
       </div>
     </AppShell>
     </WorkspaceJobGate>

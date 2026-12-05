@@ -2,24 +2,15 @@
 import { CreationSettings, SettingField, ChoiceControl, GenerationVersionField, QuantityControl, RatioControl } from "@/components/creation-settings";
 import { splitProductFacts } from "@/lib/product-facts";
 
+import { AutoGrowTextarea } from "@/components/auto-grow-textarea";
+import { useCreationBriefHandoff } from "@/lib/creation-brief";
 import { useDraftState } from "@/lib/hooks/use-creation-draft";
 import { ProductFactsGuidance } from "@/components/product-facts-guidance";
 
 import { CreditCostHint } from "@/features/billing/components/credit-account";
 
-import {
-  ArrowRight,
-  CheckCircle2,
-  Clock3,
-  ImagePlus,
-  Images,
-  Info,
-  LoaderCircle,
-  RefreshCcw,
-  ShieldCheck,
-  Sparkles,
-  Upload,
-} from "lucide-react";
+import { LoaderCircle, ShieldCheck } from "lucide-react";
+import { ArrowRight, CheckCircle2, Clock3, ImagePlus, Images, Info, RefreshCcw, Sparkles, Upload } from "@/components/aurora/filled-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ImageDropZone } from "@/components/image-drop-zone";
@@ -54,6 +45,8 @@ import { amazonSuiteSpeedConfiguration, amazonSuiteSpeedDraftKey, readAmazonSuit
 import { selectJobResultAssets } from "@/lib/jobs/results";
 import amazonStyles from "./amazon-visual-suite-form.module.css";
 import styles from "./product-image-workspace.module.css";
+import { AuroraIcon } from "@/components/aurora/aurora-icon";
+import { COMPARISON_FEATURE_IDS, FEATURE_BRAND_IMAGES } from "@/lib/brand-images";
 
 type WorkspaceFeatureId =
   | "reference-remix"
@@ -411,6 +404,8 @@ export function CommerceSkillWorkspace({
   const listingDescription = "";
   const aPlusCopy = "";
   const [draftProductFacts, setProductFacts] = useDraftState(workspace?.id, featureId, "draftProductFacts", "");
+  // 亚马逊套图从创作首页进来时，把首页写的描述带进「商品卖点与参数」（拆成多行，已有内容则接在后面）
+  useCreationBriefHandoff(featureId === "amazon-visual-suite" && Boolean(workspace?.id) && !jobId, draftProductFacts, setProductFacts);
   const parameters = "";
   const certificationsOrEvidence = "";
   const forbiddenClaims = "";
@@ -793,7 +788,7 @@ export function CommerceSkillWorkspace({
   return (
     <WorkspaceJobGate jobId={jobId} job={job.data} error={job.error} onRetry={() => void job.refetch()} expectedType={feature.jobType}>
     <AppShell flush sidebar={false}>
-      <div className={`${styles.workspacePage} ${isAmazon ? amazonStyles.amazonWorkspace : ""}`}>
+      <div className={`${styles.workspacePage} ${isAmazon ? amazonStyles.amazonWorkspace : ""} aurora-tool-page`}>
         <WorkspaceHeader
           jobId={jobId}
           eyebrow={`${feature.shortTitle} · 独立工作台`}
@@ -815,8 +810,8 @@ export function CommerceSkillWorkspace({
 
         <JobProgressFeedback pending={createJob.isPending && !jobId} />
 
-        <div className={styles.workspaceGrid} data-single-column>
-          <main className={styles.mainColumn}>
+        <div className="aurora-ws">
+          <aside className="aurora-ws-panel" aria-label="生成设置">
             <section className={styles.card}>
               <div className={styles.sectionHeading}>
                 <div>
@@ -942,7 +937,7 @@ export function CommerceSkillWorkspace({
 
                   <label className={amazonStyles.simpleField}>
                     <span>商品卖点与参数</span><ProductFactsGuidance />
-                    <textarea
+                    <AutoGrowTextarea
                       value={productFacts}
                       onChange={(event) => setProductFacts(event.target.value)}
                       rows={4}
@@ -1000,6 +995,57 @@ export function CommerceSkillWorkspace({
                 </>
               )}
             </section>
+        <footer className={`${styles.stickyBar} aurora-ws-submit`}>
+            <div>
+              <span>{workspacePending ? <LoaderCircle className="spin" size={17} /> : <Clock3 size={17} />}</span>
+              <p>
+                <strong>{workspace?.name ?? "正在连接工作区"}</strong>
+                <small>{jobId ? progressText : isAmazon ? "预计生成 21 张套图" : `预计生成 ${imageCount} 张图片`}</small>
+                {!jobId && <CreditCostHint jobType={feature.jobType} count={expectedCount} variant={(isAmazon && amazonSpeed === "fast") || featureId === "reference-remix" ? "fast" : undefined} />}
+              </p>
+            </div>
+            <div className={styles.stickyActions}>
+              {(uiError || requestError || createJob.error) ? (
+                <p role="alert"><Info size={15} />{uiError ?? errorMessage(requestError ?? createJob.error)}</p>
+              ) : !workflow.canSubmit ? (
+                <p role="alert"><Info size={15} />{workflow.message}</p>
+              ) : featureId === "reference-remix" && !jobId && splitList(sellingPoints).length === 0 ? (
+                <p><Info size={15} />请填写真实商品事实与不可变特征。</p>
+              ) : missingRequiredRole ? (
+                <p><Info size={15} />请先选择：{missingRequiredRole.title}。</p>
+              ) : (
+                <p><CheckCircle2 size={15} />素材与参数已就绪。</p>
+              )}
+              {jobId ? (
+                <button type="button" className={styles.secondaryAction} onClick={resetTask}>
+                  <RefreshCcw size={16} />新建任务
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={styles.primaryAction}
+                  disabled={!canSubmit}
+                  onClick={() => void submit()}
+                >
+                  {createJob.isPending ? <LoaderCircle className="spin" size={17} /> : <Sparkles size={17} />}
+                  {createJob.isPending
+                    ? "正在创建"
+                    : isAmazon
+                      ? "创建 21 项套图任务"
+                      : `生成 ${imageCount} 张`}
+                  <ArrowRight size={17} />
+                </button>
+              )}
+            </div>
+          </footer>
+          </aside>
+          <main className="aurora-ws-stage" aria-label="生成结果">
+            {!jobId && (
+              <>
+                <div className="aurora-ws-empty"><span><AuroraIcon name="image" size={24} /></span><strong>{isAmazon ? "上传商品图，一次出 21 张亚马逊套图" : `上传素材，就能开始${feature.shortTitle}`}</strong><p>{feature.description}</p></div>
+                <section className="aurora-ws-example" aria-label="效果示例"><h3>效果示例<small>{COMPARISON_FEATURE_IDS.has(feature.id) ? "左边是原图，右边是生成的成品" : "用这个工具做出来的成品"}</small></h3><img src={FEATURE_BRAND_IMAGES[feature.id]} alt={`${feature.title}效果示例`} loading="lazy" decoding="async" width={1200} height={800} /></section>
+              </>
+            )}
 
             {jobId ? (
               <section className={styles.card}>
@@ -1117,15 +1163,14 @@ export function CommerceSkillWorkspace({
               </section>
             ) : null}
 
-            <ResultGrid
+            {jobId && <ResultGrid
               workspaceId={workspace?.id}
               assets={resultAssets}
               expectedCount={expectedCount}
               title={`${feature.title}结果`}
               archiveJobId={canDownloadAmazonArchive ? job.data?.id : undefined}
-            />
+            />}
           </main>
-
         </div>
 
         {activeLibraryRole ? (
@@ -1152,49 +1197,6 @@ export function CommerceSkillWorkspace({
           />
         ) : null}
 
-        <footer className={styles.stickyBar}>
-          <div>
-            <span>{workspacePending ? <LoaderCircle className="spin" size={17} /> : <Clock3 size={17} />}</span>
-            <p>
-              <strong>{workspace?.name ?? "正在连接工作区"}</strong>
-              <small>{jobId ? progressText : isAmazon ? "预计生成 21 张套图" : `预计生成 ${imageCount} 张图片`}</small>
-              {!jobId && <CreditCostHint jobType={feature.jobType} count={expectedCount} variant={(isAmazon && amazonSpeed === "fast") || featureId === "reference-remix" ? "fast" : undefined} />}
-            </p>
-          </div>
-          <div className={styles.stickyActions}>
-            {(uiError || requestError || createJob.error) ? (
-              <p role="alert"><Info size={15} />{uiError ?? errorMessage(requestError ?? createJob.error)}</p>
-            ) : !workflow.canSubmit ? (
-              <p role="alert"><Info size={15} />{workflow.message}</p>
-            ) : featureId === "reference-remix" && !jobId && splitList(sellingPoints).length === 0 ? (
-              <p><Info size={15} />请填写真实商品事实与不可变特征。</p>
-            ) : missingRequiredRole ? (
-              <p><Info size={15} />请先选择：{missingRequiredRole.title}。</p>
-            ) : (
-              <p><CheckCircle2 size={15} />素材与参数已就绪。</p>
-            )}
-            {jobId ? (
-              <button type="button" className={styles.secondaryAction} onClick={resetTask}>
-                <RefreshCcw size={16} />新建任务
-              </button>
-            ) : (
-              <button
-                type="button"
-                className={styles.primaryAction}
-                disabled={!canSubmit}
-                onClick={() => void submit()}
-              >
-                {createJob.isPending ? <LoaderCircle className="spin" size={17} /> : <Sparkles size={17} />}
-                {createJob.isPending
-                  ? "正在创建"
-                  : isAmazon
-                    ? "创建 21 项套图任务"
-                    : `生成 ${imageCount} 张`}
-                <ArrowRight size={17} />
-              </button>
-            )}
-          </div>
-        </footer>
       </div>
     </AppShell>
     </WorkspaceJobGate>

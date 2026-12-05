@@ -10,6 +10,7 @@ from sqlalchemy import select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
+from . import video_credit_billing as video_credits
 from .auth import SessionDependency, WorkspaceContext, require_workspace_write
 from .config import Settings
 from .errors import ApiError
@@ -35,6 +36,7 @@ from .video_editing_planning_preview import gateway_candidate, persist_planning_
 from .video_editing_planning_store import (
     create_planning_task,
     execution_available,
+    hold_planning,
     own_planning_task,
     planning_response,
     planning_root,
@@ -89,20 +91,30 @@ def list_template_catalog(request: Request, workspace: VideoWorkspace) -> list[d
 def get_template_example(
     template_id: str, kind: str, request: Request, workspace: VideoWorkspace
 ) -> FileResponse:
+    from .bihuo_suite.kaipai.fonts import ready as kaipai_ready
     from .bihuo_suite.registry import available as bihuo_available
 
     if (
         template_id != APPLE_TEMPLATE_ID
-        and not bihuo_available(template_id)
+        and not (bihuo_available(template_id) and kaipai_ready(template_id))
         and template_id not in {item["id"] for item in overlay_templates()}
     ):
         raise ApiError(
             404, "EDITING_TEMPLATE_EXAMPLE_UNAVAILABLE", "此模板的示例暂不可用。"
         )
-    _, path = example_file(enabled(request), template_id, kind)
+    _, path = example_file(
+        enabled(request),
+        template_id,
+        kind,
+        collection="covers" if kind == "cover" else "examples",
+    )
     return FileResponse(
         path,
-        media_type="video/mp4" if kind == "video" else "image/jpeg",
+        media_type={
+            "video": "video/mp4",
+            "poster": "image/jpeg",
+            "cover": "image/webp",
+        }[kind],
         headers={"Cache-Control": "private, no-cache"},
     )
 
@@ -354,6 +366,8 @@ def cancel_task(
             409, "EDITING_PLANNING_CHANGED", "规划状态已变化，请刷新后重试。"
         )
     session.commit()
+    video_credits.reconcile_owner(session, "video_planning", row.id)
+    session.commit()
     session.refresh(row)
     return planning_response(row, settings)
 
@@ -374,6 +388,7 @@ def retry_task(
     if row.status not in {"failed", "cancelled"}:
         raise ApiError(409, "EDITING_PLANNING_NOT_RETRYABLE", "规划任务不需要重试。")
     require_active_planning_template(row.snapshot.get("overlay_template", {}).get("id"))
+    require_active_planning_template(row.snapshot.get("template_id"), settings)
     provider = planning_root(settings, row.id) / "provider"
     if row.mode == "generate" and saved_response_empty(provider):
         raise ApiError(
@@ -413,6 +428,8 @@ def retry_task(
         raise ApiError(
             409, "EDITING_PLANNING_CHANGED", "规划状态已变化，请刷新后重试。"
         )
+    session.refresh(row)
+    hold_planning(session, settings, row)
     session.commit()
     session.refresh(row)
     dispatch(request, row.id)

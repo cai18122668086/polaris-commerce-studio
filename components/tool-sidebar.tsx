@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight, CircleHelp, Clock3, FolderOpen, Grid2X2, Home, Lightbulb, Plus, X } from "lucide-react";
+import { Home, Lightbulb } from "lucide-react";
+import { ArrowUpRight } from "@/components/aurora/filled-icons";
+import { CircleHelp, Clock3, FolderOpen, Grid2X2, Plus, X } from "@/components/aurora/filled-icons";
 import { PRIMARY_CREATION_ENTRIES } from "@/lib/creation-entrypoints";
 import { useJobs } from "@/features/jobs/api/jobs";
 import { useWorkspace } from "@/features/workspaces/api/workspaces";
@@ -81,7 +83,7 @@ export function ToolSidebar({
             </nav>
             <section className="commerce-sidebar-primary"><p>优先体验</p>{PRIMARY_CREATION_ENTRIES.slice(0, 3).map(entry => <Link key={entry.id} href={entry.href} onClick={onClose}><span>{entry.label}</span><ArrowUpRight size={14} /></Link>)}</section>
             <div className="sidebar-tip">
-              <span>POLARIS</span>
+              <span>极光商绘</span>
               <strong>让创作流程更顺畅</strong>
               <p>从商品原图，到心动视觉</p>
             </div>

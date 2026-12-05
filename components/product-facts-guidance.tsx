@@ -1,4 +1,4 @@
-import { CircleHelp } from "lucide-react";
+import { CircleHelp } from "@/components/aurora/filled-icons";
 import styles from "./product-facts-guidance.module.css";
 
 export const PRODUCT_FACTS_HINT = "建议尽可能完整、详细地填写真实商品卖点与资料，例如材质、规格、功能、使用场景、适用人群和差异化特点。资料越完整，越有助于 AI 理解商品，规划贴合商品的画面与文案。可直接粘贴已有商品介绍，请只填写可确认的信息。";

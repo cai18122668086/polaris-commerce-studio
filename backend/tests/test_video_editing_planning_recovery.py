@@ -122,5 +122,6 @@ def test_uncertain_or_invalid_result_never_blindly_bills_again(
     for _ in range(2):
         with pytest.raises((ApiError, ValueError)):
             generate(root, transcript, settings, provider)
-    assert provider.calls == 1
+    # E1: an invalid answer gets exactly one feedback retry, saved and reused.
+    assert provider.calls == (2 if malformed else 1)
     assert (root / "semantic-submit-intent.json").is_file()

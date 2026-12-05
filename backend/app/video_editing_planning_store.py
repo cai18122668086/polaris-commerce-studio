@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from . import video_credit_billing as video_credits
 from .auth import WorkspaceContext
 from .bihuo_suite.registry import ENGINE as BIHUO_ENGINE
 from .bihuo_suite.registry import definition as bihuo_definition
@@ -16,7 +17,11 @@ from .bihuo_suite.registry import is_template as bihuo_template
 from .config import Settings
 from .errors import ApiError
 from .motion_library import MOTION_SHA256
-from .video_assistance_provider import planner_configured, planner_endpoint
+from .video_assistance_provider import (
+    editing_planner_settings,
+    planner_configured,
+    planner_endpoint,
+)
 from .video_editing_apple_pipeline import (
     ENGINE as APPLE_ENGINE,
 )
@@ -31,7 +36,9 @@ from .video_editing_apple_pipeline import (
     suite_engine,
 )
 from .video_editing_browser_clocks import FRUIT_LIST_TEMPLATE_ID
+from .video_editing_combo_templates import trusted_material
 from .video_editing_contracts import EditingPlanningTaskCreate
+from .video_editing_first_groups import COMBO_TEMPLATE_IDS
 from .video_editing_library_choice_store import stored_choice_snapshot
 from .video_editing_materials import PREFIX, material_cards, project_material_files
 from .video_editing_native_plans import content_digest, source_assets
@@ -47,6 +54,7 @@ from .video_editing_task_models import (
     EditingSourceRecord,
     EditingTaskRecord,
 )
+from .video_editing_template_capabilities import suite_template_blocker
 from .video_editing_template_styles import style_blockers
 from .video_editing_transcript_store import (
     read_transcript_artifact,
@@ -78,15 +86,25 @@ def planning_root(settings: Settings, task_id: str) -> Path:
 
 
 def execution_available(settings: Settings) -> bool:
-    return settings.video_editing_planning_enabled and planner_configured(settings)
+    return settings.video_editing_planning_enabled and planner_configured(
+        editing_planner_settings(settings)
+    )
 
 
-def require_active_planning_template(template_id: str | None) -> None:
+def require_active_planning_template(
+    template_id: str | None, settings: Settings | None = None
+) -> None:
+    if settings is not None:
+        # Fail before the paid planning call, not at render after paying.
+        blocker = suite_template_blocker(template_id, settings)
+        if blocker:
+            raise ApiError(409, "EDITING_TEMPLATE_CAPABILITY_UNAVAILABLE", blocker)
     if bihuo_template(template_id):
+        from .bihuo_suite.kaipai.fonts import ready
         from .bihuo_suite.registry import available
 
         assert template_id is not None
-        if not available(template_id):
+        if not available(template_id) or not ready(template_id):
             raise ApiError(
                 409, "EDITING_TEMPLATE_INSTALLING", "此模板正在更新，请稍后重试。"
             )
@@ -260,13 +278,87 @@ def planning_response(
     }
 
 
+def hold_planning(
+    session: Session, settings: Settings, row: EditingPlanningTaskRecord
+) -> None:
+    """Hold the paid model call and, for auto preview, the preview render."""
+    if row.mode != "generate":
+        return
+    # Column defaults are applied on insert; a new row still has None here.
+    checkpoint, result = row.checkpoint or {}, row.result or {}
+    if not video_credits.planning_waives(checkpoint, "editing_planning"):
+        video_credits.hold(
+            session,
+            settings,
+            row.workspace_id,
+            "editing_planning",
+            "video_planning",
+            row.id,
+        )
+    if (
+        checkpoint.get("auto_preview")
+        and not result.get("preview_task_id")
+        and not video_credits.planning_waives(checkpoint, "editing_render")
+    ):
+        video_credits.hold(
+            session,
+            settings,
+            row.workspace_id,
+            "editing_render",
+            "video_planning",
+            row.id,
+        )
+
+
+def same_request_generate(
+    session: Session,
+    workspace: WorkspaceContext,
+    prepared: EditingPlanningTaskRecord,
+) -> EditingPlanningTaskRecord | None:
+    """The newest live/finished paid planning of exactly this prepared request.
+
+    Same request hash (speech, template, materials, settings) and the same
+    supplement choice (MG etc. is frozen in the snapshot, outside the model
+    request). Without a supplement this is the plain request-hash match.
+    """
+    request_sha = prepared.result.get("request_sha256")
+    if not request_sha:
+        return None
+    rows = session.scalars(
+        select(EditingPlanningTaskRecord)
+        .where(
+            EditingPlanningTaskRecord.workspace_id == workspace.workspace_id,
+            EditingPlanningTaskRecord.owner_user_id == workspace.principal.user_id,
+            EditingPlanningTaskRecord.project_id == prepared.project_id,
+            EditingPlanningTaskRecord.mode == "generate",
+            EditingPlanningTaskRecord.status.in_(("queued", "running", "completed")),
+            EditingPlanningTaskRecord.snapshot["expected_request_sha256"].as_string()
+            == request_sha,
+        )
+        .order_by(EditingPlanningTaskRecord.created_at.desc())
+        .limit(20)
+    )
+    supplement = prepared.snapshot.get("supplement")
+    return next(
+        (row for row in rows if row.snapshot.get("supplement") == supplement), None
+    )
+
+
 def create_planning_task(
     session: Session,
     workspace: WorkspaceContext,
     base: EditingTaskRecord,
     body: EditingPlanningTaskCreate,
     settings: Settings,
+    billing: str | None = None,
 ) -> EditingPlanningTaskRecord:
+    """Create (or find, by request id) a planning task.
+
+    ``billing`` is set only by server code (``platform_retry`` / ``free_redo``,
+    see ``video_credit_billing.WAIVED_ACTIONS``); it is stored on the row's
+    checkpoint and decides which holds are skipped, here and for the preview.
+    """
+    assert billing is None or billing in video_credits.WAIVED_ACTIONS, billing
     fingerprint = content_digest(
         {
             "base_task_id": base.id,
@@ -289,7 +381,7 @@ def create_planning_task(
                 409, "EDITING_PLANNING_REQUEST_REUSED", "此请求编号已用于其他规划输入。"
             )
         return previous
-    require_active_planning_template(body.template_id)
+    require_active_planning_template(body.template_id, settings)
     if base.status != "completed" or base.library_release != MOTION_SHA256:
         raise ApiError(
             409,
@@ -324,8 +416,17 @@ def create_planning_task(
         source,
         {PREFIX + str(key) for key in body.material_ids or []},
     )
+    skipped: list[str] = []
+    if body.template_id in COMBO_TEMPLATE_IDS:
+        # Combination templates show pictures where things are said: only
+        # merchant photos and pictures whose content was looked at are used.
+        skipped = sorted(
+            key for key, asset in selected.items() if not trusted_material(asset)
+        )
+        selected = {key: asset for key, asset in selected.items() if key not in skipped}
     snapshot: dict[str, Any] = {
-        "gateway": planner_endpoint(settings),
+        "gateway": planner_endpoint(editing_planner_settings(settings)),
+        **({"unverified_materials_skipped": skipped} if skipped else {}),
         "public_copy_only": True,
         "source_sha256": source.media_sha256,
         "choice_snapshot": choices,
@@ -335,6 +436,12 @@ def create_planning_task(
         ),
         "source_subtitles": base.options["source_subtitles"],
         **({"music": body.music} if body.music is not None else {}),
+        # W4: frozen only when chosen, so older snapshots stay byte-identical.
+        **(
+            {"supplement": body.supplement.model_dump(mode="json")}
+            if body.supplement is not None and body.supplement.mg is not None
+            else {}
+        ),
     }
     if body.template_id == APPLE_TEMPLATE_ID or bihuo_template(body.template_id):
         if base.options["source_subtitles"] != "none":
@@ -378,6 +485,7 @@ def create_planning_task(
         snapshot["overlay_template"] = template
     model = settings.video_editing_plan_model
     if body.mode == "prepare":
+        from .bihuo_suite.kaipai.fonts import style_number
         from .video_editing_editorial_suite import ENGINE as EDITORIAL_ENGINE
         from .video_editing_editorial_suite import bundle as editorial_bundle
         from .video_editing_editorial_suite import use_editorial
@@ -394,11 +502,14 @@ def create_planning_task(
                 engine_bundle=editorial_bundle(template_id, suite_bundle(settings)),
                 creative_options={},
             )
-        # Selected recordings have one owner: the source tutorial timeline.
-        # Native picture slots retain the caller's chosen still images.
+        # Kaipai places recordings in its own word-bound material scenes.
+        # Other styles let the tutorial timeline take ownership of recordings.
         cards = snapshot["asset_cards"]
         snapshot["material_layout_version"] = 1
-        if any(card["kind"] == "video" for card in cards):
+        native_recording = (
+            template_id is not None and style_number(template_id) is not None
+        )
+        if not native_recording and any(card["kind"] == "video" for card in cards):
             tutorial_transcript = read_transcript_artifact(
                 artifact, base, settings.video_editing_tasks_dir
             )
@@ -435,9 +546,22 @@ def create_planning_task(
         )
         if existing:
             return existing
+        # The same request (same speech, template, materials and settings gives
+        # the same request hash, and the same supplement, which is not part of
+        # the model request) already has a live or finished paid planning in
+        # this project. A refreshed page or a second check must join that result
+        # instead of paying again; a failed run may still be retried, and the
+        # user may confirm a deliberate re-plan (replan=true, charged again).
+        if not body.replan and same_request_generate(session, workspace, prepared):
+            raise ApiError(
+                409,
+                "EDITING_PLAN_ALREADY_GENERATED",
+                "这条口播已用同样的模板和素材剪过，请在结果区确认或下载，不会重复扣费。",
+            )
         require_active_planning_template(
             prepared.snapshot.get("overlay_template", {}).get("id")
         )
+        require_active_planning_template(prepared.snapshot.get("template_id"), settings)
         if not execution_available(settings):
             raise ApiError(
                 503,
@@ -508,10 +632,14 @@ def create_planning_task(
         mode=body.mode,
         model=model,
         snapshot=snapshot,
-        checkpoint={"auto_preview": True} if body.auto_preview else {},
+        checkpoint={
+            **({"auto_preview": True} if body.auto_preview else {}),
+            **({"billing": billing} if billing and body.mode == "generate" else {}),
+        },
     )
     session.add(row)
     try:
+        hold_planning(session, settings, row)
         session.commit()
     except IntegrityError:
         session.rollback()

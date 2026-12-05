@@ -106,3 +106,76 @@
   .formActions { flex-direction: column-reverse; align-items: stretch; gap: 5px; }
   .counter { align-self: flex-end; }
 }
+
+/* ember-dark:start — 由 scripts/ember-dark-gen.py 生成，请勿手改 */
+:global(.theme-ember) .panel{border:1px solid #272523;background:rgb(255 250 244 / 0.04);color:#e9e8e6;border-radius:22px}
+:global(.theme-ember) .header p,:global(.theme-ember) .panel .empty{color:#aaa6a0}
+:global(.theme-ember) .panel .contact,:global(.theme-ember) .panel .submit,:global(.theme-ember) .historyError button{border:1px solid #312e2b;background:rgb(255 250 244 / 0.025);color:#d9d7d4}
+:global(.theme-ember) .panel .contact:hover,:global(.theme-ember) .historyError button:hover:not(:disabled){background:rgb(255 250 244 / 0.06)}
+:global(.theme-ember) .panel .submit{border-color:#d9d7d4;background:#e6e2db;color:#0f0e0d}
+:global(.theme-ember) .panel .submit:hover:not(:disabled){background:#e6e2db}
+:global(.theme-ember) .panel :is(a, button, input, textarea):focus-visible{outline:2px solid #9a948d}
+:global(.theme-ember) .panel label{font-weight:500}
+:global(.theme-ember) .panel label small,:global(.theme-ember) .counter{color:#aaa6a0}
+:global(.theme-ember) .panel :is(input, textarea){border:1px solid #312f2c;background:rgb(255 250 244 / 0.04);border-radius:11px}
+:global(.theme-ember) .panel .success{background:rgb(255 250 244 / 0.025);color:#c1bdb9}
+:global(.theme-ember) .panel .error{background:rgb(255 250 244 / 0.025);color:#fa682a}
+:global(.theme-ember) .history{border-top:1px solid #23211f}
+:global(.theme-ember) .record{border:1px solid #23211f;background:rgb(255 250 244 / 0.025);border-radius:14px}
+:global(.theme-ember) .record p{color:#c7c4c0}
+:global(.theme-ember) .record .resolution{background:rgb(255 250 244 / 0.06);border-radius:8px}
+:global(.theme-ember) .record footer small{color:#aaa6a0}
+:global(.theme-ember) .record footer a{color:#cfccc9}
+:global(.theme-ember) .recordStatus{background:rgb(255 250 244 / 0.06);color:#c5c2be}
+:global(.theme-ember) .recordStatus[data-status="open"]{background:rgb(255 250 244 / 0.025);color:#dc7f06}
+:global(.theme-ember) .recordStatus[data-status="resolved"]{background:rgb(255 250 244 / 0.06);color:#c1bdb9}
+/* ember-dark:end */
+
+/* plaster:start — 由 scripts/plaster-gen.py 生成，请勿手改 */
+:global(.theme-plaster) .panel{border:1px solid #dcdbd8;background:#ffffff;color:#353330;border-radius:22px}
+:global(.theme-plaster) .header p,:global(.theme-plaster) .panel .empty{color:#615f58}
+:global(.theme-plaster) .panel .contact,:global(.theme-plaster) .panel .submit,:global(.theme-plaster) .historyError button{border:1px solid #d1d0cc;background:#efeeed;color:#1a1a19}
+:global(.theme-plaster) .panel .contact:hover,:global(.theme-plaster) .historyError button:hover:not(:disabled){background:#e5e4e2}
+:global(.theme-plaster) .panel .submit{border-color:#1a1a19;background:#1a1a19;color:#ffffff}
+:global(.theme-plaster) .panel .submit:hover:not(:disabled){background:#1a1a19}
+:global(.theme-plaster) .panel :is(a, button, input, textarea):focus-visible{outline:2px solid #1a1a19}
+:global(.theme-plaster) .panel label{font-weight:500}
+:global(.theme-plaster) .panel label small,:global(.theme-plaster) .counter{color:#615f58}
+:global(.theme-plaster) .panel :is(input, textarea){border:1px solid #d0cfcb;background:#ffffff;border-radius:11px}
+:global(.theme-plaster) .panel .success{background:#edeceb;color:#255b3e}
+:global(.theme-plaster) .panel .error{background:#ededec;color:#b23a0e}
+:global(.theme-plaster) .history{border-top:1px solid #e3e2e0}
+:global(.theme-plaster) .record{border:1px solid #e3e2e0;background:#f3f3f2;border-radius:14px}
+:global(.theme-plaster) .record p{color:#4c4a45}
+:global(.theme-plaster) .record .resolution{background:#e8e8e6;border-radius:8px}
+:global(.theme-plaster) .record footer small{color:#615f58}
+:global(.theme-plaster) .record footer a{color:#1a1a19}
+:global(.theme-plaster) .recordStatus{background:#e6e6e4;color:#4d4b46}
+:global(.theme-plaster) .recordStatus[data-status="open"]{background:#edeceb;color:#97510c}
+:global(.theme-plaster) .recordStatus[data-status="resolved"]{background:#ebeae8;color:#255b3e}
+/* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .panel{border:1px solid #e1e2e5;background:#ffffff;color:#32353b;border-radius:20px}
+:global(.theme-aurora) .header h2{font-size:20px}
+:global(.theme-aurora) .header p,:global(.theme-aurora) .panel .empty{color:#5d626d}
+:global(.theme-aurora) .panel .contact,:global(.theme-aurora) .panel .submit,:global(.theme-aurora) .historyError button{border:1px solid #d5d7db;background:#f0f1f2;color:#14161c}
+:global(.theme-aurora) .panel .contact:hover,:global(.theme-aurora) .historyError button:hover:not(:disabled){background:#eaebed}
+:global(.theme-aurora) .panel .submit{border-color:#14161c;background:#14161c;color:#ffffff}
+:global(.theme-aurora) .panel .submit:hover:not(:disabled){background:#14161c}
+:global(.theme-aurora) .panel :is(a, button, input, textarea):focus-visible{outline:2px solid #14161c}
+:global(.theme-aurora) .panel label small,:global(.theme-aurora) .counter{color:#5d626d;font-size:14px}
+:global(.theme-aurora) .panel :is(input, textarea){border:1px solid #d4d6db;background:#ffffff;border-radius:14px}
+:global(.theme-aurora) .panel .success{background:#eff0f1;color:#255b3e}
+:global(.theme-aurora) .panel .error{background:#eff0f2;color:#932b22}
+:global(.theme-aurora) .history{border-top:1px solid #e9eaec}
+:global(.theme-aurora) .history h3{font-size:16px}
+:global(.theme-aurora) .record{border:1px solid #e9eaec;background:#f2f3f4;border-radius:20px}
+:global(.theme-aurora) .record p{color:#484c55}
+:global(.theme-aurora) .record .resolution{background:#ecedef;border-radius:14px}
+:global(.theme-aurora) .record footer small{color:#5d626d}
+:global(.theme-aurora) .record footer a{color:#14161c;font-size:14px}
+:global(.theme-aurora) .recordStatus{background:#ebecee;color:#4a4e57}
+:global(.theme-aurora) .recordStatus[data-status="open"]{background:#eff0f1;color:#755014}
+:global(.theme-aurora) .recordStatus[data-status="resolved"]{background:#eeeef0;color:#255b3e}
+/* aurora:end */

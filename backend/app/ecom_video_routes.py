@@ -35,6 +35,7 @@ from .ecom_video_engine import get_engine
 from .ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
 from .ecom_video_provider import EcomVideoError
 from .errors import ApiError
+from .video_replica_models import VIDEO_REPLICA_MODE
 from .video_studio_routes import VideoWorkspace
 from .video_studio_schemas import StrictVideoModel
 
@@ -265,6 +266,7 @@ def _own_project(
             EcomVideoProjectRecord.id == str(project_id),
             EcomVideoProjectRecord.workspace_id == workspace.workspace_id,
             EcomVideoProjectRecord.owner_user_id == workspace.principal.user_id,
+            EcomVideoProjectRecord.mode != VIDEO_REPLICA_MODE,
         )
     )
     if row is None:
@@ -1100,6 +1102,7 @@ def list_projects(
         .where(
             EcomVideoProjectRecord.workspace_id == workspace.workspace_id,
             EcomVideoProjectRecord.owner_user_id == workspace.principal.user_id,
+            EcomVideoProjectRecord.mode != VIDEO_REPLICA_MODE,
         )
         .order_by(EcomVideoProjectRecord.updated_at.desc())
         .limit(60)

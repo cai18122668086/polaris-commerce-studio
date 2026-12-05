@@ -12,3 +12,11 @@ The video business API has a single server-side verified-email gate for `1474953
 8. Run main health checks; check video APIs reject anonymous access, authenticate the gray user normally, and confirm the existing voice and cached preview appear online. Verify the public main, API transit, and payment routes still respond. Do not trigger paid video generation as an availability probe.
 
 Application rollback uses `rollback.compose.private.json` for the previous frontend and Caddy, stops only the new video service if needed, and retains the new tables and media. Keep all credentials, paired backups and media outside Git and outside publicly served directories. `prepare.py` does not itself apply Compose or run migrations.
+
+## Video replica workbench
+
+Build the `video-api` and `frontend` targets of `replica-workbench.Dockerfile` from the merged release tree using the current immutable images as their bases. Apply the additive replica migrations after a database backup. Switch only those two services, using the existing video media volume and retaining the previous images and runtime configuration for rollback.
+
+Configure the media issuer on `video-api`. Set `POLARIS_VIDEO_REPLICA_DELIVERY_ORIGIN=https://www.jgshai.cn`, `POLARIS_VIDEO_REPLICA_DELIVERY_UPLOAD_ORIGIN=http://127.0.0.1:8000`, and `POLARIS_VIDEO_REPLICA_DELIVERY_STORAGE_DIR` to a private directory within the existing writable video media volume. Mount the publisher credential and the two replica service credentials as read-only files, then set the corresponding `POLARIS_VIDEO_REPLICA_*_KEY_FILE` values in the server-local configuration. Caddy's existing `/api/v1/ecom-video/*` matcher forwards the replica media route.
+
+Check a short-lived test asset from outside the server, including the complete bytes and a byte range. Verify normal authenticated project creation and film download. The workbench displays the requested and delivered resolution, with the service credentials and material URLs available only to the backend.

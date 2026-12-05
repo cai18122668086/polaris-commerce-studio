@@ -180,6 +180,17 @@ class Settings(BaseSettings):
     ecom_video_wuye_base_url: str = "https://www.wuyeai.cn"
     ecom_video_wuye_api_key: SecretStr = SecretStr("")
     ecom_video_wuye_api_key_file: Path | None = None
+    # The standalone replica workbench uses its own Wuye video token.
+    video_replica_wuye_api_key: SecretStr = SecretStr("")
+    video_replica_wuye_api_key_file: Path | None = None
+    video_replica_delivery_origin: str = ""
+    video_replica_delivery_upload_origin: str = ""
+    video_replica_delivery_key: SecretStr = SecretStr("")
+    video_replica_delivery_key_file: Path | None = None
+    video_replica_delivery_storage_dir: Path | None = None
+    video_replica_delivery_ttl_seconds: int = Field(default=3600, ge=120, le=7200)
+    video_replica_renderful_api_key: SecretStr = SecretStr("")
+    video_replica_renderful_api_key_file: Path | None = None
     # 启用的视频模型：逗号分隔的登记表 id（POLARIS_GEN_ENABLED_VIDEO_MODELS）；
     # 不配置 = gen_catalog.DEFAULT_ENABLED_VIDEO（主通道验收过的型号）。
     # 登记表没有的 id 启动时告警并忽略（gen_catalog.configure）

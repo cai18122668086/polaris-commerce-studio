@@ -15,6 +15,7 @@ from .config import Settings
 from .errors import ApiError
 
 YIYUAN_HOST = "yy.shagentai.com"
+RENDERFUL_MEDIA_HOST = "d2w6xqzevsijyc.cloudfront.net"
 MEDIA_HOSTS = {
     "skyhumanapi.pilihu.vip",
     "cdn-oss.pilihu.vip",
@@ -65,8 +66,10 @@ def routed_media_url(url: str, routes: dict[str, str]) -> str:
     target = routes.get(host)
     oss, cos = _OSS_REGIONAL.match(host), _COS_REGIONAL.match(host)
     allowed = (
-        oss["bucket"] + ".oss-accelerate.aliyuncs.com" if oss
-        else cos["bucket"] + ".cos.accelerate.myqcloud.com" if cos
+        oss["bucket"] + ".oss-accelerate.aliyuncs.com"
+        if oss
+        else cos["bucket"] + ".cos.accelerate.myqcloud.com"
+        if cos
         else None
     )
     if not target or target != allowed:
@@ -80,12 +83,14 @@ def safe_media_url(url: str, *, vendor: str | None = None) -> str:
         port = parts.port
     except (ValueError, TypeError):
         raise ApiError(502, "VIDEO_MEDIA_HOST_REJECTED", "素材地址无效。") from None
+    allowed = parts.hostname in MEDIA_HOSTS or (
+        vendor == "yiyuan" and parts.hostname == YIYUAN_HOST
+    )
+    if vendor == "renderful":
+        allowed = parts.hostname == RENDERFUL_MEDIA_HOST and not parts.fragment
     if (
         parts.scheme != "https"
-        or (
-            parts.hostname not in MEDIA_HOSTS
-            and not (vendor == "yiyuan" and parts.hostname == YIYUAN_HOST)
-        )
+        or not allowed
         or parts.username
         or parts.password
         or port not in {None, 443}

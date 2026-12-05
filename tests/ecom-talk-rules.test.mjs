@@ -260,6 +260,8 @@ test("成片页：个别镜头上的一句提示，只在成片后、这一镜�
 
 test("左栏：手持讲解、功能演示、开箱合成一个桌拍带货，旧地址都打开桌拍带货；口播带货、穿搭上身不动", async () => {
   const { ECOM_SECTIONS, SOON_FEATURES, currentFeature } = await import("../components/ecom-video/sections.ts");
+  assert.deepEqual(ECOM_SECTIONS.map(section => section.id), ["ecom", "free", "canvas"]);
+  assert.ok(ECOM_SECTIONS.every(section => section.items.every(item => item.route !== "/ecom-video/reference")));
   const items = ECOM_SECTIONS.find(section => section.id === "ecom").items;
   assert.deepEqual(items.map(item => item.id), ["desk", "koubo", "wear"]);
   assert.equal(items[0].title, "桌拍带货");

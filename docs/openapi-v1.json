@@ -2257,6 +2257,68 @@
         "title": "Body_create_avatar_api_v1_video_studio_workspaces__workspace_id__avatar_clones_post",
         "type": "object"
       },
+      "Body_create_batch_api_v1_ecom_video_workspaces__workspace_id__replica_batches_post": {
+        "properties": {
+          "audio": {
+            "default": "clips",
+            "enum": [
+              "clips",
+              "source",
+              "mute"
+            ],
+            "title": "Audio",
+            "type": "string"
+          },
+          "consent": {
+            "default": false,
+            "title": "Consent",
+            "type": "boolean"
+          },
+          "people": {
+            "items": {
+              "contentMediaType": "application/octet-stream",
+              "format": "binary",
+              "type": "string"
+            },
+            "title": "People",
+            "type": "array"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "requirement": {
+            "maxLength": 5000,
+            "minLength": 1,
+            "title": "Requirement",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 120,
+            "title": "Title",
+            "type": "string"
+          },
+          "videos": {
+            "items": {
+              "contentMediaType": "application/octet-stream",
+              "format": "binary",
+              "type": "string"
+            },
+            "title": "Videos",
+            "type": "array"
+          }
+        },
+        "required": [
+          "videos",
+          "people",
+          "request_id",
+          "title",
+          "requirement"
+        ],
+        "title": "Body_create_batch_api_v1_ecom_video_workspaces__workspace_id__replica_batches_post",
+        "type": "object"
+      },
       "Body_create_clone_api_v1_video_studio_workspaces__workspace_id__voice_clones_post": {
         "properties": {
           "consent": {
@@ -2769,6 +2831,97 @@
           "images"
         ],
         "title": "Body_image_roles_api_v1_ecom_video_workspaces__workspace_id__talk_image_roles_post",
+        "type": "object"
+      },
+      "Body_replace_source_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__source_post": {
+        "properties": {
+          "consent": {
+            "default": false,
+            "title": "Consent",
+            "type": "boolean"
+          },
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "video_file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "Video File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "video_file",
+          "revision"
+        ],
+        "title": "Body_replace_source_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__source_post",
+        "type": "object"
+      },
+      "Body_set_material_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__materials__slot__put": {
+        "properties": {
+          "image": {
+            "anyOf": [
+              {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "library_project": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library Project"
+          },
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "title": "Body_set_material_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__materials__slot__put",
+        "type": "object"
+      },
+      "Body_upload_api_v1_ecom_video_workspaces__workspace_id__replica_projects_post": {
+        "properties": {
+          "consent": {
+            "default": false,
+            "title": "Consent",
+            "type": "boolean"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "video_file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "Video File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "video_file",
+          "request_id"
+        ],
+        "title": "Body_upload_api_v1_ecom_video_workspaces__workspace_id__replica_projects_post",
         "type": "object"
       },
       "Body_upload_asset_api_v1_gen_workspaces__workspace_id__assets_post": {
@@ -6467,6 +6620,45 @@
           "configuration"
         ],
         "title": "DomesticMainImageJobCreate",
+        "type": "object"
+      },
+      "DraftChange": {
+        "additionalProperties": false,
+        "properties": {
+          "audio": {
+            "default": "clips",
+            "enum": [
+              "clips",
+              "source",
+              "mute"
+            ],
+            "title": "Audio",
+            "type": "string"
+          },
+          "requirement": {
+            "maxLength": 5000,
+            "title": "Requirement",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "title": {
+            "maxLength": 120,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "title",
+          "requirement"
+        ],
+        "title": "DraftChange",
         "type": "object"
       },
       "DraftJobUpdate": {
@@ -15316,6 +15508,35 @@
         "title": "LibraryEntry",
         "type": "object"
       },
+      "LibraryMaterial": {
+        "additionalProperties": false,
+        "properties": {
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "slot": {
+            "enum": [
+              "person",
+              "product",
+              "scene"
+            ],
+            "title": "Slot",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "title",
+          "slot"
+        ],
+        "title": "LibraryMaterial",
+        "type": "object"
+      },
       "LibraryPage": {
         "additionalProperties": false,
         "properties": {
@@ -16705,6 +16926,51 @@
         "title": "PlanConfirmRequest",
         "type": "object"
       },
+      "PlanRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "audio": {
+            "default": "clips",
+            "enum": [
+              "clips",
+              "source",
+              "mute"
+            ],
+            "title": "Audio",
+            "type": "string"
+          },
+          "message": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Message",
+            "type": "string"
+          },
+          "requirement": {
+            "maxLength": 5000,
+            "title": "Requirement",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "title": {
+            "maxLength": 120,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "title",
+          "requirement"
+        ],
+        "title": "PlanRequest",
+        "type": "object"
+      },
       "PlanResponse": {
         "properties": {
           "confirmed_at": {
@@ -16897,6 +17163,44 @@
           "aiTraining"
         ],
         "title": "ProcessingConsentChoice",
+        "type": "object"
+      },
+      "ProduceRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "credits": {
+            "minimum": 0.0,
+            "title": "Credits",
+            "type": "integer"
+          },
+          "output_resolution": {
+            "anyOf": [
+              {
+                "enum": [
+                  "720p",
+                  "1080p",
+                  "2k",
+                  "4k"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Resolution"
+          },
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "credits"
+        ],
+        "title": "ProduceRequest",
         "type": "object"
       },
       "ProductGroupInput": {
@@ -18733,6 +19037,424 @@
         "title": "ReplicaOutputBinding",
         "type": "object"
       },
+      "ReplicaProject": {
+        "additionalProperties": false,
+        "properties": {
+          "analysis_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analysis Stage"
+          },
+          "audio": {
+            "enum": [
+              "clips",
+              "source",
+              "mute"
+            ],
+            "title": "Audio",
+            "type": "string"
+          },
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "batch_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Name"
+          },
+          "credits": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "has_cover": {
+            "title": "Has Cover",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "latest_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Version"
+          },
+          "materials": {
+            "items": {
+              "enum": [
+                "person",
+                "product",
+                "scene"
+              ],
+              "type": "string"
+            },
+            "title": "Materials",
+            "type": "array"
+          },
+          "requirement": {
+            "title": "Requirement",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "shots": {
+            "items": {
+              "$ref": "#/components/schemas/ReplicaShot"
+            },
+            "title": "Shots",
+            "type": "array"
+          },
+          "source_duration": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Duration"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "planning",
+              "review",
+              "producing",
+              "composing",
+              "ready",
+              "failed",
+              "reconciliation"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReplicaVersion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/ReplicaVersion"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "status",
+          "has_cover",
+          "batch_id",
+          "batch_name",
+          "updated_at",
+          "revision",
+          "requirement",
+          "audio",
+          "materials",
+          "analysis_stage",
+          "error",
+          "source_id",
+          "source_duration",
+          "latest_version",
+          "version",
+          "versions",
+          "shots",
+          "credits"
+        ],
+        "title": "ReplicaProject",
+        "type": "object"
+      },
+      "ReplicaShot": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "image_prompt": {
+            "title": "Image Prompt",
+            "type": "string"
+          },
+          "image_status": {
+            "title": "Image Status",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          },
+          "video_prompt": {
+            "title": "Video Prompt",
+            "type": "string"
+          },
+          "video_status": {
+            "title": "Video Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "position",
+          "start",
+          "end",
+          "note",
+          "image_prompt",
+          "video_prompt",
+          "image_status",
+          "video_status",
+          "error"
+        ],
+        "title": "ReplicaShot",
+        "type": "object"
+      },
+      "ReplicaSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "batch_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Name"
+          },
+          "has_cover": {
+            "title": "Has Cover",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "planning",
+              "review",
+              "producing",
+              "composing",
+              "ready",
+              "failed",
+              "reconciliation"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "status",
+          "has_cover",
+          "batch_id",
+          "batch_name",
+          "updated_at"
+        ],
+        "title": "ReplicaSummary",
+        "type": "object"
+      },
+      "ReplicaVersion": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "film_resolution": {
+            "anyOf": [
+              {
+                "enum": [
+                  "720p",
+                  "1080p",
+                  "2k",
+                  "4k"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Film Resolution"
+          },
+          "has_film": {
+            "title": "Has Film",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "instruction": {
+            "title": "Instruction",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "output_resolution": {
+            "enum": [
+              "720p",
+              "1080p",
+              "2k",
+              "4k"
+            ],
+            "title": "Output Resolution",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "planning",
+              "review",
+              "producing",
+              "composing",
+              "ready",
+              "failed",
+              "reconciliation"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "status",
+          "instruction",
+          "message",
+          "summary",
+          "has_film",
+          "output_resolution",
+          "film_resolution",
+          "created_at"
+        ],
+        "title": "ReplicaVersion",
+        "type": "object"
+      },
       "RetryRequest": {
         "properties": {
           "confirm_missing_pages": {
@@ -19735,6 +20457,35 @@
           }
         },
         "title": "SessionStartRequest",
+        "type": "object"
+      },
+      "ShotChange": {
+        "additionalProperties": false,
+        "properties": {
+          "image_prompt": {
+            "maxLength": 1500,
+            "minLength": 1,
+            "title": "Image Prompt",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "video_prompt": {
+            "maxLength": 1500,
+            "minLength": 1,
+            "title": "Video Prompt",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "image_prompt",
+          "video_prompt"
+        ],
+        "title": "ShotChange",
         "type": "object"
       },
       "SourceClaim": {
@@ -32297,6 +33048,1133 @@
         "summary": "Create Replicate",
         "tags": [
           "ecom-reference"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/replica/batches": {
+      "post": {
+        "operationId": "create_batch_api_v1_ecom_video_workspaces__workspace_id__replica_batches_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_create_batch_api_v1_ecom_video_workspaces__workspace_id__replica_batches_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReplicaSummary"
+                  },
+                  "title": "Response Create Batch Api V1 Ecom Video Workspaces  Workspace Id  Replica Batches Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Create Batch",
+        "tags": [
+          "video-replica"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/replica/materials": {
+      "get": {
+        "operationId": "library_api_v1_ecom_video_workspaces__workspace_id__replica_materials_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LibraryMaterial"
+                  },
+                  "title": "Response Library Api V1 Ecom Video Workspaces  Workspace Id  Replica Materials Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Library",
+        "tags": [
+          "video-replica"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/replica/output-resolutions": {
+      "get": {
+        "operationId": "output_resolutions_api_v1_ecom_video_workspaces__workspace_id__replica_output_resolutions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "enum": [
+                      "720p",
+                      "1080p",
+                      "2k",
+                      "4k"
+                    ],
+                    "type": "string"
+                  },
+                  "title": "Response Output Resolutions Api V1 Ecom Video Workspaces  Workspace Id  Replica Output Resolutions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Output Resolutions",
+        "tags": [
+          "video-replica"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/replica/projects": {
+      "get": {
+        "operationId": "projects_api_v1_ecom_video_workspaces__workspace_id__replica_projects_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "batch_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Batch Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReplicaSummary"
+                  },
+                  "title": "Response Projects Api V1 Ecom Video Workspaces  Workspace Id  Replica Projects Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Projects",
+        "tags": [
+          "video-replica"
+        ]
+      },
+      "post": {
+        "operationId": "upload_api_v1_ecom_video_workspaces__workspace_id__replica_projects_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_api_v1_ecom_video_workspaces__workspace_id__replica_projects_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplicaProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Upload",
+        "tags": [
+          "video-replica"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/replica/projects/{project_id}": {
+      "get": {
+        "operationId": "get_project_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplicaProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Get Project",
+        "tags": [
+          "video-replica"
+        ]
+      },
+      "patch": {
+        "operationId": "save_draft_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplicaProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Save Draft",
+        "tags": [
+          "video-replica"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/replica/projects/{project_id}/materials/{slot}": {
+      "delete": {
+        "operationId": "remove_material_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__materials__slot__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slot",
+            "required": true,
+            "schema": {
+              "enum": [
+                "person",
+                "product",
+                "scene"
+              ],
+              "title": "Slot",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "title": "Revision",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplicaProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Remove Material",
+        "tags": [
+          "video-replica"
+        ]
+      },
+      "get": {
+        "operationId": "material_file_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__materials__slot__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slot",
+            "required": true,
+            "schema": {
+              "enum": [
+                "person",
+                "product",
+                "scene"
+              ],
+              "title": "Slot",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Material File",
+        "tags": [
+          "video-replica"
+        ]
+      },
+      "put": {
+        "operationId": "set_material_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__materials__slot__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slot",
+            "required": true,
+            "schema": {
+              "enum": [
+                "person",
+                "product",
+                "scene"
+              ],
+              "title": "Slot",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_set_material_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__materials__slot__put"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplicaProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Set Material",
+        "tags": [
+          "video-replica"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/replica/projects/{project_id}/plans": {
+      "post": {
+        "operationId": "discuss_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__plans_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplicaProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Discuss",
+        "tags": [
+          "video-replica"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/replica/projects/{project_id}/source": {
+      "get": {
+        "operationId": "source_file_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__source_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cover",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Cover",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Source File",
+        "tags": [
+          "video-replica"
+        ]
+      },
+      "post": {
+        "operationId": "replace_source_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__source_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_replace_source_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__source_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplicaProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Replace Source",
+        "tags": [
+          "video-replica"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/replica/projects/{project_id}/versions/{version_id}/film": {
+      "get": {
+        "operationId": "film_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__versions__version_id__film_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "download",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Download",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Film",
+        "tags": [
+          "video-replica"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/replica/projects/{project_id}/versions/{version_id}/produce": {
+      "post": {
+        "operationId": "produce_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__versions__version_id__produce_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProduceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplicaProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Produce",
+        "tags": [
+          "video-replica"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/replica/projects/{project_id}/versions/{version_id}/shots/{shot_id}": {
+      "patch": {
+        "operationId": "edit_shot_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__versions__version_id__shots__shot_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Version Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "shot_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Shot Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShotChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplicaProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Edit Shot",
+        "tags": [
+          "video-replica"
         ]
       }
     },

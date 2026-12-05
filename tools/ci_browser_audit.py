@@ -68,7 +68,7 @@ with sync_playwright() as p:
     try:
         for width in [320,360,390,768,960,1280,1440]:
             page.set_viewport_size({'width':width,'height':1000})
-            for path,expected in [('/','先选一件'),('/tools','全部工具'),('/style-replica','商品原图'),('/workspace/detail-pack','生成版本'),('/account#settings','图片处理与授权')]:
+            for path,expected in [('/','常用工具'),('/tools','全部工具'),('/style-replica','商品原图'),('/workspace/detail-pack','生成版本'),('/account#settings','图片处理与授权')]:
                 print('CHECK',width,path,flush=True)
                 visit(path,expected)
                 assert not page.evaluate('document.documentElement.scrollWidth>innerWidth'),(width,path,'overflow')
@@ -80,7 +80,8 @@ with sync_playwright() as p:
                         page.evaluate('y=>window.scrollTo(0,y)',offset);page.wait_for_timeout(70)
                     page.wait_for_timeout(400)
                     assert page.evaluate('Array.from(document.images).filter(i=>i.complete&&i.naturalWidth===0).map(i=>i.src)')==[]
-                    assert page.evaluate('Array.from(document.images).some(i=>i.currentSrc.includes("/images/display/"))')
+                    # 墨夜极光（12-05）的效果图在 /brand/，旧版在 /images/display/：两种都算真实效果图
+                    assert page.evaluate('Array.from(document.images).some(i=>/\\/(images\\/display|brand)\\//.test(i.currentSrc))')
                     page.evaluate('window.scrollTo(0,0)')
                 observations.append({'width':width,'path':path,'passed':True})
             menu=page.locator('button[aria-controls="polaris-account-summary"]')

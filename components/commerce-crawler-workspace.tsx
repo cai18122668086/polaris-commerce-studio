@@ -1,23 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import {
-  AlertCircle,
-  CheckCircle2,
-  ChevronDown,
-  CircleDot,
-  Clock3,
-  ExternalLink,
-  Image as ImageIcon,
-  LoaderCircle,
-  Plus,
-  RefreshCw,
-  RotateCcw,
-  ShieldCheck,
-  Square,
-  Store,
-  XCircle,
-} from "lucide-react";
+import { ChevronDown, CircleDot, ExternalLink, LoaderCircle, ShieldCheck, Square, XCircle } from "lucide-react";
+import { AlertCircle, CheckCircle2, Clock3, Image as ImageIcon, Plus, RefreshCw, RotateCcw, Store } from "@/components/aurora/filled-icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 

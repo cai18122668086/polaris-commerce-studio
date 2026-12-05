@@ -1,7 +1,8 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { LogOut, Mail, ShieldCheck, UserRound } from "lucide-react";
+import { LogOut, ShieldCheck } from "lucide-react";
+import { Mail, UserRound } from "@/components/aurora/filled-icons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";

@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, RotateCcw } from "lucide-react";
+import { AlertTriangle, RotateCcw } from "@/components/aurora/filled-icons";
 import { StatusBadge } from "@/components/status-badge";
 import type { JobDetail, JobStatus } from "@/lib/api/types";
 import { allowsJobAction } from "@/lib/jobs/actions";

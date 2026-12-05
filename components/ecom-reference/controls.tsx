@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, Film, X } from "lucide-react";
+import { ChevronDown } from "lucide-react";
+import { Film, X } from "@/components/aurora/filled-icons";
 import styles from "./ecom-reference.module.css";
 
 export function useObjectUrls(files: File[]) {

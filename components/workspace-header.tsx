@@ -3,7 +3,7 @@ import { clearCreationDraft } from "@/lib/hooks/use-creation-draft";
 import { useWorkspace } from "@/features/workspaces/api/workspaces";
 import { getFeatureByRoute } from "@/lib/feature-registry";
 import Link from "next/link";
-import { ChevronLeft, Plus } from "lucide-react";
+import { ChevronLeft, Plus } from "@/components/aurora/filled-icons";
 import styles from "./workspace-header.module.css";
 
 export function WorkspaceHeader({

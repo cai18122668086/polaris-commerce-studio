@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { LoaderCircle, RefreshCw, Trash2, X } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
+import { RefreshCw, Trash2, X } from "@/components/aurora/filled-icons";
 import { analysisBusy, failureText, STAGE_LABEL, type ReferenceApi } from "@/features/ecom-reference/api";
 import type { RefAnalysisSummary, RefProjectSummary } from "@/features/ecom-reference/types";
 import { FEATURE_GROUPS, type FeatureId } from "./features";

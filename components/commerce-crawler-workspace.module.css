@@ -291,3 +291,89 @@
 :global(.theme-plaster) .loginPreview span{color:#1a1a19}
 :global(.theme-plaster) .accountAction:hover{color:#1a1a19;border-color:#c4c2bd}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .page{color:#1e2024}
+:global(.theme-aurora) .eyebrow{color:#14161c}
+:global(.theme-aurora) .hero p{color:#6d7380}
+:global(.theme-aurora) .heroNote{border:1px solid #e7e9eb;color:#14161c;background:#f2f2f4;border-radius:20px;font-size:14px}
+:global(.theme-aurora) .heroNote small{color:#14161c;font-size:12px}
+:global(.theme-aurora) .card{border:1px solid #eaebed;background:#ffffff;box-shadow:0 8px 28px rgb(15 25 40 / 0.05);border-radius:20px}
+:global(.theme-aurora) .step{color:#14161c;background:#eeeef0;border-radius:20px;font-size:12px}
+:global(.theme-aurora) .card h2{font-size:20px}
+:global(.theme-aurora) .cardHeading p{color:#808793}
+:global(.theme-aurora) .headingIcon{color:#14161c}
+:global(.theme-aurora) .liveBadge,:global(.theme-aurora) .resultCount{color:#1d7b55;background:#f1f2f3;font-size:12px}
+:global(.theme-aurora) .liveBadge span{background:#27ae70;box-shadow:0 0 0 4px rgb(15 25 40 / 0.13)}
+:global(.theme-aurora) .form label,:global(.theme-aurora) .inlineForm label{color:#14161c}
+:global(.theme-aurora) .form select,:global(.theme-aurora) .form input,:global(.theme-aurora) .inlineForm select,:global(.theme-aurora) .inlineForm input{border:1px solid #dedfe3;color:#1e2024;background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .form select:focus,:global(.theme-aurora) .form input:focus,:global(.theme-aurora) .inlineForm select:focus,:global(.theme-aurora) .inlineForm input:focus{border-color:#14161c;box-shadow:0 0 0 3px rgb(15 25 40 / 0.1)}
+:global(.theme-aurora) .urlInput span{color:#9da2ac;font-size:12px}
+:global(.theme-aurora) .outlineButton{color:#14161c;border:1px solid #dee0e3;background:#f2f2f4}
+:global(.theme-aurora) .outlineButton:hover{border-color:#14161c;background:#eff0f1}
+:global(.theme-aurora) .iconButton{color:#6d7380;border:1px solid #dedfe3;background:#ffffff}
+:global(.theme-aurora) .iconButton:hover{color:#14161c;background:#f3f3f4}
+:global(.theme-aurora) .primaryButton{color:#ffffff;background:#14161c;box-shadow:0 6px 15px rgb(15 25 40 / 0.18)}
+:global(.theme-aurora) .primaryButton:hover{background:#14161c}
+:global(.theme-aurora) .inlineForm{border:1px solid #e9eaec;background:#f3f3f4;border-radius:20px}
+:global(.theme-aurora) .accountHint{color:#14161c;background:#f1f2f3;border-radius:20px}
+:global(.theme-aurora) .checkbox input{accent-color:#14161c}
+:global(.theme-aurora) .successMessage{color:#1d7b55;background:#f1f2f3}
+:global(.theme-aurora) .errorMessage{color:#aa3026;background:#f0f1f2}
+:global(.theme-aurora) .taskRow{color:#1e2024;background:#f3f3f4;border-radius:20px}
+:global(.theme-aurora) .taskRow:hover,:global(.theme-aurora) .taskRowActive{border-color:#cdd0d5;background:#f1f2f3}
+:global(.theme-aurora) .taskRowMain small{color:#898f9b;font-size:12px}
+:global(.theme-aurora) .statusPill{font-size:12px}
+:global(.theme-aurora) .tone-blue{color:#14161c;background:#eeeef0}
+:global(.theme-aurora) .tone-green{color:#1d7b55;background:#f0f1f2}
+:global(.theme-aurora) .tone-amber{color:#a96812;background:#f1f1f3}
+:global(.theme-aurora) .tone-red{color:#b42318;background:#eff0f2}
+:global(.theme-aurora) .tone-muted{color:#707683;background:#eeeff1}
+:global(.theme-aurora) .rowChevron{color:#a1a5af}
+:global(.theme-aurora) .empty{color:#9ea3ad}
+:global(.theme-aurora) .empty strong{color:#646a76;font-size:14px}
+:global(.theme-aurora) .empty span{font-size:12px}
+:global(.theme-aurora) .statusHeader > span{color:#14161c}
+:global(.theme-aurora) .statusHeader strong{color:#757c8a;font-size:12px}
+:global(.theme-aurora) .progress{background:#eeeef0}
+:global(.theme-aurora) .progress span{background:linear-gradient(90deg,#14161c,#14161c)}
+:global(.theme-aurora) .metaGrid{border-top:1px solid #eeeef0;border-bottom:1px solid #eeeef0}
+:global(.theme-aurora) .metaGrid dt{color:#9a9fa9;font-size:12px}
+:global(.theme-aurora) .metaGrid dd{color:#14161c}
+:global(.theme-aurora) .taskError{color:#b42318;background:#f1f1f3;border-radius:20px}
+:global(.theme-aurora) .taskError strong{font-size:12px}
+:global(.theme-aurora) .taskError span{color:#91504b;font-size:12px}
+:global(.theme-aurora) .subsection h3{color:#5d626d}
+:global(.theme-aurora) .timeline li:not(:last-child)::before{background:#eaebed}
+:global(.theme-aurora) .timelineIcon{color:#14161c;background:#ffffff}
+:global(.theme-aurora) .timeline li strong{color:#14161c;font-size:12px}
+:global(.theme-aurora) .timeline li small{color:#a1a5af;font-size:12px}
+:global(.theme-aurora) .mutedText{color:#a1a5af;font-size:12px}
+:global(.theme-aurora) .productSummary{background:#f3f3f4;border-radius:20px}
+:global(.theme-aurora) .resultPlatform{color:#14161c;font-size:12px}
+:global(.theme-aurora) .productSummary h2{font-size:16px}
+:global(.theme-aurora) .productSummary p{color:#797f8c}
+:global(.theme-aurora) .productSummary code{color:#6e7581;background:#eeeff1;border-radius:14px;font-size:12px}
+:global(.theme-aurora) .warningList span{color:#97621f;background:#f2f3f4;border-radius:14px;font-size:12px}
+:global(.theme-aurora) .assetCard{border:1px solid #eaebed;color:#14161c;background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .assetCard:hover{border-color:#14161c;box-shadow:0 4px 14px rgb(15 25 40 / 0.08)}
+:global(.theme-aurora) .assetMedia{color:#a8acb4;background:#f0f0f2}
+:global(.theme-aurora) .assetCard > span{font-size:12px}
+:global(.theme-aurora) .assetCard > small{color:#a1a5af;font-size:12px}
+:global(.theme-aurora) .noAssets{color:#9297a2;background:#f3f3f4}
+:global(.theme-aurora) .resultLink{color:#14161c}
+:global(.theme-aurora) .imageGroup{border-top:1px solid #eeeef0}
+:global(.theme-aurora) .imageGroup h3,:global(.theme-aurora) .skuGroup h3{color:#3d4047}
+:global(.theme-aurora) .imageGroup h3 span{color:#808793}
+:global(.theme-aurora) .skuGroup{background:#f3f3f4;border-radius:20px}
+:global(.theme-aurora) .skuOptions span{border:1px solid #e8e9ec;background:#ffffff;border-radius:14px}
+:global(.theme-aurora) .skuGroup p{color:#6d7380}
+:global(.theme-aurora) .accountList{border:1px solid #eeeef0;background:#f4f4f5;border-radius:20px}
+:global(.theme-aurora) .accountItem strong{color:#5d626d;font-size:12px}
+:global(.theme-aurora) .accountItem span,:global(.theme-aurora) .accountItem small{color:#a1a5af;font-size:12px}
+:global(.theme-aurora) .accountAction{border:1px solid #dedfe3;color:#6e7481;background:#ffffff;border-radius:14px;font-size:12px}
+:global(.theme-aurora) .loginPreview{border:1px solid #e9eaec;background:#f2f3f4;border-radius:14px}
+:global(.theme-aurora) .loginPreview img{background:#ffffff}
+:global(.theme-aurora) .loginPreview span{color:#14161c;font-size:12px}
+:global(.theme-aurora) .accountAction:hover{color:#14161c;border-color:#c6c9cf}
+/* aurora:end */

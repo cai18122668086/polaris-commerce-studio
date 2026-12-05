@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Check, ChevronDown, LoaderCircle, RotateCcw, ScanLine } from "lucide-react";
+import { ChevronDown, LoaderCircle } from "lucide-react";
+import { Check, RotateCcw, ScanLine } from "@/components/aurora/filled-icons";
 import { useCancelJob, useLocalEditDecision, useLocalEditHistory, useRetryJob } from "@/features/jobs/api/jobs";
 import type { JobDetail, ReplicaOutputBinding } from "@/lib/api/types";
 import { errorMessage } from "@/lib/api/request";

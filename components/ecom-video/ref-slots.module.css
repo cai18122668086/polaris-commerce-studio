@@ -10,3 +10,10 @@
 .row figure[data-pending] img { opacity: .55; }
 /* 项目页左栏：人物照、场景照的小标签 */
 .thumbTag { position: absolute; left: 4px; bottom: 4px; padding: 0 5px; border-radius: 5px; background: rgb(26 26 25 / 62%); color: #fff; font-size: 10.5px; line-height: 16px; }
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .label small{font-size:12px}
+:global(.theme-aurora) .role{background:rgb(25 26 29 / 0.62);color:#ffffff;border-radius:14px;font-size:12px}
+:global(.theme-aurora) .role:focus-visible{outline:1px solid #ffffff}
+:global(.theme-aurora) .thumbTag{background:rgb(25 26 29 / 0.62);color:#ffffff;font-size:12px}
+/* aurora:end */

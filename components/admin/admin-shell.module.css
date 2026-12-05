@@ -17,3 +17,9 @@
 :global(.theme-plaster) .link:hover,:global(.theme-plaster) .back:hover,:global(.theme-plaster) .active{border-color:#1a1a19;color:#1a1a19;background:#f0efee}
 :global(.theme-plaster) .back{color:#1a1a19}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .link,:global(.theme-aurora) .back{border:1px solid #e9eaed;color:#6c737f;background:#ffffff;border-radius:20px;font-size:14px}
+:global(.theme-aurora) .link:hover,:global(.theme-aurora) .back:hover,:global(.theme-aurora) .active{border-color:#14161c;color:#14161c;background:#f1f1f3}
+:global(.theme-aurora) .back{color:#14161c}
+/* aurora:end */

@@ -1,16 +1,8 @@
 "use client";
 import { JobCreditSettlement } from "@/components/job-credit-settlement";
 
-import {
-  Ban,
-  Check,
-  FileWarning,
-  LoaderCircle,
-  RefreshCw,
-  RotateCcw,
-  ShieldAlert,
-  X,
-} from "lucide-react";
+import { Ban, LoaderCircle, ShieldAlert } from "lucide-react";
+import { Check, FileWarning, RefreshCw, RotateCcw, X } from "@/components/aurora/filled-icons";
 
 import { JobAssetPreview } from "@/components/job-asset-preview";
 import { JobDeliverablesDownload } from "@/components/job-deliverables-download";

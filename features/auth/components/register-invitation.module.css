@@ -15,3 +15,11 @@
 :global(.theme-plaster) .field label>span{color:#8c8980}
 :global(.theme-plaster) .field input{border:1px solid #d5d4d0;background:#ffffff;color:#1a1a19;border-radius:9px}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .field{color:#757c8a;font-size:14px}
+:global(.theme-aurora) .field summary:after{color:#8e939f}
+:global(.theme-aurora) .field summary>span{background:#eaebed;color:#14161c;font-size:12px}
+:global(.theme-aurora) .field label>span{color:#888e9a}
+:global(.theme-aurora) .field input{border:1px solid #d9dbdf;background:#ffffff;color:#14161c;border-radius:14px}
+/* aurora:end */

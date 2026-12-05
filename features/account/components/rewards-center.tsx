@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowUpRight, CalendarCheck2, Check, Gift, LoaderCircle, UsersRound } from "lucide-react";
+import { CalendarCheck2, LoaderCircle } from "lucide-react";
+import { ArrowUpRight } from "@/components/aurora/filled-icons";
+import { Check, Gift, UsersRound } from "@/components/aurora/filled-icons";
 import { useNewcomerOffer } from "@/features/billing/api/growth-center";
 import { useCheckin, useRewards } from "@/features/billing/api/rewards";
 import { SupportWelcomeReward } from "@/components/welcome-credits";

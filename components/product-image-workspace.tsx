@@ -1,28 +1,15 @@
 "use client";
-import { CreationSettings, SettingField, QuantityControl, RatioControl } from "@/components/creation-settings";
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { LoaderCircle } from "lucide-react";
 
 import { useDraftState } from "@/lib/hooks/use-creation-draft";
-import { ProductFactsGuidance } from "@/components/product-facts-guidance";
-
 import { CreditCostHint } from "@/features/billing/components/credit-account";
-
 import {
-  ArrowRight,
-  CheckCircle2,
-  Clock3,
-  ImagePlus,
-  Info,
-  Images,
-  LoaderCircle,
-  Palette,
-  RefreshCcw,
-  Sparkles,
-  Upload,
-} from "lucide-react";
-import { useMemo, useState } from "react";
-
-import { ImageDropZone } from "@/components/image-drop-zone";
-import { ReplicaSelect } from "@/components/replica-select";
+  presentWorkflow,
+  resolveRuntimeCapability,
+  useRuntimeStatus,
+} from "@/features/runtime/api/runtime";
 import { JobProgressFeedback } from "@/components/job-progress-feedback";
 import { AppShell } from "@/components/app-shell";
 import { WorkspaceJobGate, WorkspaceJobInputs } from "@/components/workspace-job-gate";
@@ -32,30 +19,36 @@ import { AssetLibraryDialog } from "@/components/asset-library-picker";
 import { ResultGrid } from "@/components/result-grid";
 import { StatusBadge } from "@/components/status-badge";
 import { WorkspaceHeader } from "@/components/workspace-header";
+import { TaskWorkspaceLink } from "@/components/task-workspace-link";
+import { AuroraIcon } from "@/components/aurora/aurora-icon";
+import {
+  AssetTiles, BeforeAfterExample, ChipChoice, PromptPresets, StageEmpty, StageHead,
+  SubmitBar, ToolField, ToolLayout, ToolPanel, toolStyles as ui,
+} from "@/components/aurora/tool/tool-ui";
+import { JobRecordCover } from "@/features/jobs/components/job-record-cover";
 import { useUploadAsset } from "@/features/assets/api/assets";
-import { useCreateJob, useJob, useRetryJob } from "@/features/jobs/api/jobs";
+import { useCreateJob, useJob, useJobs, useRetryJob } from "@/features/jobs/api/jobs";
 import { useWorkspace } from "@/features/workspaces/api/workspaces";
 import { errorMessage } from "@/lib/api/request";
-import { IMAGE_UPLOAD_FORMAT_HINT } from "@/lib/image-upload";
 import type { ProductImageJobCreate } from "@/lib/api/types";
-import {
-  getProductImageFeatureByPresetSlug
-} from "@/lib/feature-registry";
+import { getProductImageFeatureByPresetSlug } from "@/lib/feature-registry";
 import { selectJobResultAssets } from "@/lib/jobs/results";
 import { allowsJobAction } from "@/lib/jobs/actions";
-import {
-  presentWorkflow,
-  resolveRuntimeCapability,
-  useRuntimeStatus,
-} from "@/features/runtime/api/runtime";
-import styles from "./product-image-workspace.module.css";
+import { jobWorkspaceHref } from "@/lib/jobs/workspace-link";
+import { COMPARISON_FEATURE_IDS, FEATURE_BRAND_IMAGES } from "@/lib/brand-images";
+import { PRODUCT_INPUT_EXAMPLES } from "@/lib/workspace-input-examples";
+import { COLOR_SWATCHES, PROMPT_PRESETS } from "@/lib/tool-presets";
 import { PRODUCT_IMAGE_INPUT_GUIDES, productImageInputIssue } from "@/lib/product-image-input-guide";
-import { ProductInputExamples } from "./product-input-examples";
 
+/**
+ * 单图工具工作台（8 个预设共用，2026-12-04 墨夜极光按画布 t3–t5 重做）：
+ * 左边一列设置（素材 → 快捷描述 → 补充描述 → 平台/尺寸/张数 → 生成），右边结果区
+ * （未开始：效果示例和原图要求；生成中：进度和占位；完成：结果、下一步、历史记录）。
+ */
 type AspectRatio = "1:1" | "3:4" | "4:3" | "9:16" | "16:9";
 
 const aspectRatios: { value: AspectRatio; label: string; note: string }[] = [
-  { value: "1:1", label: "1:1", note: "方形主图" },
+  { value: "1:1", label: "1:1 主图", note: "方形主图" },
   { value: "3:4", label: "3:4", note: "电商竖图" },
   { value: "4:3", label: "4:3", note: "横向展示" },
   { value: "9:16", label: "9:16", note: "短视频封面" },
@@ -71,71 +64,12 @@ const platforms = [
   { value: "generic", label: "通用渠道" },
 ];
 
-function UploadPanel({
-  title,
-  description,
-  count,
-  required,
-  uploading,
-  disabled = false,
-  uploadLabel = "本地上传",
-  onFiles,
-  onOpenLibrary,
-}: {
-  title: string;
-  description: string;
-  count: number;
-  required?: boolean;
-  uploading: boolean;
-  disabled?: boolean;
-  uploadLabel?: string;
-  onFiles: (files: File[]) => void | Promise<void>;
-  onOpenLibrary?: () => void;
-}) {
-  return (
-    <ImageDropZone label={title} className={styles.uploadPanel} multiple maxFiles={Math.max(0, 8 - count)}
-      disabled={disabled} busy={uploading} onFiles={onFiles}>
-      {({ openFileDialog, disabled: uploadDisabled, busy: uploadingFile }) => <>
-        <div className={styles.uploadIcon}><ImagePlus size={22} /></div>
-        <div className={styles.uploadCopy}>
-          <div>
-            <strong>{title}</strong>
-            {required ? <span>必填</span> : <span data-optional>可选</span>}
-          </div>
-          <p>{description}</p>
-          <small>{count ? `已选择 ${count} 张素材` : IMAGE_UPLOAD_FORMAT_HINT}</small>
-        </div>
-        <div className={styles.uploadActions} data-has-library={Boolean(onOpenLibrary) || undefined}>
-          <button
-            type="button"
-            onClick={openFileDialog}
-            disabled={uploadDisabled}
-          >
-            {uploadingFile ? <LoaderCircle className="spin" size={16} /> : <Upload size={16} />}
-            {uploadLabel}
-          </button>
-          {onOpenLibrary ? (
-            <button
-              type="button"
-              data-library
-              aria-haspopup="dialog"
-              onClick={onOpenLibrary}
-              disabled={disabled || uploadingFile}
-            >
-              <Images size={16} />
-              从素材库选择
-            </button>
-          ) : null}
-        </div>
-      </>}
-    </ImageDropZone>
-  );
-}
+const imageCounts = [1, 2, 3, 4] as const;
 
 export function ProductImageWorkspace({ preset }: { preset: string }) {
   const feature = getProductImageFeatureByPresetSlug(preset);
   const [jobId, setJobId] = useWorkspaceJobId(feature?.route ?? `/workspace/product-image/${preset}`);
-  const { workspace, isPending: workspacePending, error: workspaceError } = useWorkspace();
+  const { workspace, error: workspaceError } = useWorkspace();
   const upload = useUploadAsset(workspace?.id);
   const [draftProductAssetIds, setProductAssetIds] = useDraftState<string[]>(workspace?.id, feature?.id ?? "product-image", "draftProductAssetIds", []);
   const [draftReferenceAssetIds, setReferenceAssetIds] = useDraftState<string[]>(workspace?.id, feature?.id ?? "product-image", "draftReferenceAssetIds", []);
@@ -162,6 +96,8 @@ export function ProductImageWorkspace({ preset }: { preset: string }) {
   const instruction = jobId ? saved.text("instruction") : draftInstruction;
   const targetColor = jobId ? saved.text("target_color") : draftTargetColor;
   const resultAssets = selectJobResultAssets(job.data);
+  const recentJobs = useJobs(workspace?.id, { type: "product_image", limit: 30 });
+  const history = (recentJobs.data?.items ?? []).filter((item) => item.task_preset === feature?.taskPreset).slice(0, 8);
   const requestError = workspaceError ?? upload.error ?? job.error ?? retryJob.error;
 
   const progressText = useMemo(() => {
@@ -273,171 +209,148 @@ export function ProductImageWorkspace({ preset }: { preset: string }) {
     retryJob.reset();
   };
 
+  const presets = PROMPT_PRESETS[feature.taskPreset];
+  const examples = PRODUCT_INPUT_EXAMPLES[feature.taskPreset];
+  const busy = Boolean(jobId);
+  const failure = uiError ?? (requestError || createJob.error ? errorMessage(requestError ?? createJob.error) : undefined);
+  const note = failure ?? (!workflow.canSubmit ? workflow.message : inputIssue ?? (targetColorMissing ? "商品换色必须填写目标颜色。" : undefined));
+  const percent = job.data?.expected_item_count ? Math.round((job.data.succeeded_item_count / job.data.expected_item_count) * 100) : 0;
+  const running = Boolean(job.data && ["queued", "planning", "processing", "awaiting_confirmation"].includes(job.data.status));
+
+  const panel = (
+    <ToolPanel footer={busy ? (
+      <SubmitBar note={progressText} action={
+        <button type="button" className={ui.secondary} onClick={resetTask}><AuroraIcon name="add" size={18} />新建任务</button>
+      } />
+    ) : (
+      <SubmitBar
+        tone={failure || !workflow.canSubmit ? "error" : note ? "info" : "ready"}
+        note={note ?? "素材与参数已就绪。"}
+        cost={<CreditCostHint jobType="product_image" taskPreset={feature.taskPreset} count={imageCount} />}
+        action={
+          <button type="button" className={ui.primary} disabled={!canSubmit} onClick={() => void submit()}>
+            {createJob.isPending ? <LoaderCircle className="spin" size={18} /> : <AuroraIcon name="magic" size={18} />}
+            {createJob.isPending ? "正在创建" : `生成 ${imageCount} 张`}
+          </button>
+        } />
+    )}>
+      <ToolField label={inputGuide.product.title} required hint={inputGuide.product.description}>
+        <AssetTiles workspaceId={workspace?.id} title={inputGuide.product.title} ids={productAssetIds} uploading={upload.isPending}
+          disabled={!workspace || busy} onFiles={(files) => addUploadedAssets(files, "product")}
+          onRemove={(id) => setProductAssetIds((current) => current.filter((item) => item !== id))}
+          onOpenLibrary={() => setProductLibraryOpen(true)} />
+      </ToolField>
+      <ToolField label={inputGuide.reference.title} required={inputGuide.referenceRequired} optional={!inputGuide.referenceRequired} hint={inputGuide.reference.description}>
+        <AssetTiles workspaceId={workspace?.id} title={inputGuide.reference.title} ids={referenceAssetIds} uploading={upload.isPending}
+          disabled={!workspace || busy} onFiles={(files) => addUploadedAssets(files, "reference")}
+          onRemove={(id) => setReferenceAssetIds((current) => current.filter((item) => item !== id))}
+          onOpenLibrary={() => setReferenceLibraryOpen(true)} />
+      </ToolField>
+      {feature.taskPreset === "change_color" ? (
+        <ToolField label="目标颜色" required hint="可输入色名、色号或颜色描述，例如 Pantone 186 C、#B31942。">
+          <div className={ui.chips} role="group" aria-label="常用颜色">
+            {COLOR_SWATCHES.map((swatch) => (
+              <button key={swatch.value} type="button" aria-pressed={targetColor === swatch.value} disabled={busy} onClick={() => setTargetColor(swatch.value)}>
+                <i style={{ display: "inline-block", width: 12, height: 12, marginRight: 6, borderRadius: "50%", background: swatch.hex, verticalAlign: -1, boxShadow: "inset 0 0 0 1px rgb(0 0 0 / 12%)" }} />{swatch.label}
+              </button>
+            ))}
+          </div>
+          <input className={ui.input} style={{ marginTop: 10 }} value={targetColor} onChange={(event) => setTargetColor(event.target.value)}
+            placeholder="或输入颜色，例如：哑光酒红色" disabled={busy} aria-label="目标颜色" aria-invalid={targetColorMissing} />
+        </ToolField>
+      ) : null}
+      {presets ? (
+        <ToolField label={presets.title} optional>
+          <PromptPresets label={presets.title} presets={presets.presets} text={instruction} onChange={setInstruction} disabled={busy} />
+        </ToolField>
+      ) : null}
+      <ToolField label="补充描述" optional action={<span className={ui.count}>{instruction.length} / 4000</span>}>
+        <textarea className={ui.textarea} value={instruction} onChange={(event) => setInstruction(event.target.value)}
+          placeholder={feature.guidance} rows={4} maxLength={4000} disabled={busy} aria-label="补充描述" />
+      </ToolField>
+      <ToolField label="目标平台">
+        <ChipChoice label="目标平台" value={platformCode} options={platforms} onChange={setPlatformCode} disabled={busy} />
+      </ToolField>
+      <ToolField label="尺寸">
+        <ChipChoice label="画面比例" value={aspectRatio} options={aspectRatios} onChange={(value) => setAspectRatio(value)} disabled={busy} />
+      </ToolField>
+      <ToolField label="张数">
+        <ChipChoice label="生成数量" value={imageCount} options={imageCounts.map((value) => ({ value, label: String(value) }))} onChange={setImageCount} disabled={busy} />
+      </ToolField>
+    </ToolPanel>
+  );
+
   return (
     <WorkspaceJobGate jobId={jobId} job={job.data} error={job.error} onRetry={() => void job.refetch()} expectedType="product_image" expectedPreset={feature.taskPreset}>
     <AppShell flush sidebar={false}>
-      <div className={styles.workspacePage}>
-        <WorkspaceHeader
-          jobId={jobId}
-          eyebrow="万能生图 · 统一工作台"
-          title={feature.title}
-          description={feature.description}
-        />
-
-        <nav className={styles.stepBar} aria-label="创作步骤">
-          {[
-            ["01", "选择素材"],
-            ["02", "生成设置"],
-            ["03", "开始生成"],
-            ["04", "生成结果"],
-          ].map(([number, label], index) => (
-            <span
-              key={number}
-              data-active={
-                index === 0 ||
-                (index === 1 && productAssetIds.length > 0) ||
-                (index >= 2 && Boolean(jobId)) ||
-                undefined
-              }
-            >
-              <i>{number}</i>{label}
-            </span>
-          ))}
-        </nav>
-
+      <div className="aurora-tool-page">
+        <WorkspaceHeader jobId={jobId} eyebrow="单图工具" title={feature.title} description={feature.description} />
         <JobProgressFeedback pending={createJob.isPending && !jobId} />
-
-        <div className={styles.workspaceGrid} data-single-column>
-          <main className={styles.mainColumn}>
-            <section className={styles.card}>
-              <div className={styles.sectionHeading}>
-                <div>
-                  <span>01</span>
-                  <div><h2>选择创作素材</h2><p>{inputGuide.change}</p></div>
+        <ToolLayout panel={panel}>
+          {!jobId ? (
+            <>
+              <StageEmpty title={`上传${inputGuide.product.title}，就能开始${feature.shortTitle}`} text={inputGuide.change} />
+              <div className={ui.showcase}>
+              <section className={ui.section} aria-label="效果示例">
+                <h3>效果示例<small>{COMPARISON_FEATURE_IDS.has(feature.id) ? "左边是原图，右边是生成的成品" : "用这个工具做出来的成品"}</small></h3>
+                <BeforeAfterExample image={FEATURE_BRAND_IMAGES[feature.id]} caption={`${feature.title} · ${feature.description}`} comparison={COMPARISON_FEATURE_IDS.has(feature.id)} />
+              </section>
+              <section className={ui.section} aria-label="原图怎么准备">
+                <h3>原图怎么准备<small>示例只帮你判断图片放哪一格，请上传自己的素材</small></h3>
+                <div className={ui.guide}>
+                  <figure><img src={examples.product} alt={`${inputGuide.product.title}示例`} loading="lazy" /><figcaption><strong>{inputGuide.product.title} · 必填</strong><span>{inputGuide.product.description}</span></figcaption></figure>
+                  {examples.reference ? <figure><img src={examples.reference} alt={`${inputGuide.reference.title}示例`} loading="lazy" /><figcaption><strong>{inputGuide.reference.title} · {inputGuide.referenceRequired ? "必填" : "选填"}</strong><span>{inputGuide.reference.description}</span></figcaption></figure> : null}
                 </div>
-                <strong>{productAssetIds.length + referenceAssetIds.length} 张已选</strong>
+              </section>
               </div>
-
-              <div className={styles.uploadGrid}>
-                <UploadPanel
-                  title={inputGuide.product.title}
-                  description={inputGuide.product.description}
-                  count={productAssetIds.length}
-                  required
-                  uploading={upload.isPending}
-                  disabled={!workspace || Boolean(jobId)}
-                  uploadLabel="上传图片"
-                  onFiles={(files) => addUploadedAssets(files, "product")}
-                  onOpenLibrary={() => setProductLibraryOpen(true)}
-                />
-                <UploadPanel
-                  title={inputGuide.reference.title}
-                  description={inputGuide.reference.description}
-                  required={inputGuide.referenceRequired}
-                  count={referenceAssetIds.length}
-                  uploading={upload.isPending}
-                  disabled={!workspace || Boolean(jobId)}
-                  uploadLabel="上传图片"
-                  onFiles={(files) => addUploadedAssets(files, "reference")}
-                  onOpenLibrary={() => setReferenceLibraryOpen(true)}
-                />
-              </div>
-              {!jobId && <ProductInputExamples preset={feature.taskPreset} />}
-              {jobId && <WorkspaceJobInputs workspaceId={workspace?.id} job={job.data} />}
-            </section>
-
-            <section className={styles.card}>
-              <div className={styles.sectionHeading}>
-                <div>
-                  <span>02</span>
-                  <div><h2>配置生成任务</h2><p>选择创作参数，快速生成符合电商平台需求的商品图片。</p></div>
-                </div>
-                <strong>{feature.shortTitle}</strong>
-              </div>
-
-              <CreationSettings summary={`${platforms.find(item => item.value === platformCode)?.label ?? "目标平台"} · ${aspectRatio} · ${imageCount} 张`}>
-                <SettingField label="目标平台" span="half"><ReplicaSelect label="目标平台" value={platformCode} onChange={setPlatformCode} disabled={Boolean(jobId)} options={platforms.map(platform => [platform.value, platform.label] as const)} /></SettingField>
-                <SettingField label="生成数量" span="half"><QuantityControl value={imageCount} onChange={setImageCount} allowedValues={[1, 2, 3, 4]} disabled={Boolean(jobId)} /></SettingField>
-                <SettingField label="画面比例" span="full"><RatioControl name="aspect-ratio" value={aspectRatio} onChange={value => setAspectRatio(value as typeof aspectRatio)} options={aspectRatios} disabled={Boolean(jobId)} /></SettingField>
-              </CreationSettings>
-              {feature.taskPreset === "change_color" ? (
-                <label className={styles.colorField}>
-                  <span><Palette size={16} />目标颜色 <i>必填</i></span>
-                  <input
-                    value={targetColor}
-                    onChange={(event) => setTargetColor(event.target.value)}
-                    placeholder="例如：Pantone 186 C、哑光酒红色、#B31942"
-                    disabled={Boolean(jobId)}
-                    aria-invalid={targetColorMissing}
-                  />
-                  <small>可输入色名、色号或颜色描述；为空时不会创建任务。</small>
-                </label>
-              ) : null}
-
-              <label className={styles.instructionField}>
-                <span>详细描述你的要求</span><ProductFactsGuidance editing />
-                <textarea
-                  value={instruction}
-                  onChange={(event) => setInstruction(event.target.value)}
-                  placeholder={feature.guidance}
-                  rows={5}
-                  maxLength={4000}
-                  disabled={Boolean(jobId)}
-                />
-                <small>{instruction.length} / 4000 · {feature.guidance}</small>
-              </label>
-            </section>
-
-            {jobId ? (
-              <section className={styles.card}>
-                <div className={styles.sectionHeading}>
-                  <div>
-                    <span>03</span>
-                    <div><h2>生成进度</h2><p>生成进度会自动更新。</p></div>
-                  </div>
-                  {job.data ? <StatusBadge status={job.data.status} /> : null}
-                </div>
-                {job.isPending ? (
-                  <div className={styles.jobState}><LoaderCircle className="spin" />正在读取任务…</div>
-                ) : job.error && !job.data ? (
-                  <div className={styles.jobError} role="alert">{errorMessage(job.error)}</div>
-                ) : job.data ? (
-                  <div className={styles.jobPanel}>
-                    <JobProgressFeedback job={job.data} error={job.error} lastSyncedAt={job.dataUpdatedAt}
-                      refreshing={job.isFetching} onRefresh={() => void job.refetch()} />
-                    <div className={styles.itemGrid}>
-                      {job.data.items.map((item, index) => (
-                        <span key={item.id} data-status={item.status}>
-                          <i /> 图片 {index + 1}
-                        </span>
-                      ))}
+            </>
+          ) : (
+            <>
+              <StageHead title="本次结果"
+                meta={job.data ? <>{progressText}{job.data.cost?.actual_credits ? ` · 消耗 ${job.data.cost.actual_credits} 积分` : ""}</> : "正在读取任务…"}
+                action={job.data ? <StatusBadge status={job.data.status} /> : null} />
+              {job.isPending ? (
+                <StageEmpty icon="time" title="正在读取任务…" text="稍等片刻，结果会显示在这里。" />
+              ) : job.error && !job.data ? (
+                <StageEmpty icon="alert" title="任务读取失败" text={errorMessage(job.error)} />
+              ) : job.data ? (
+                <>
+                  {running && <div className={ui.progress} role="progressbar" aria-label="生成进度" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${Math.max(6, percent)}%` }} /></div>}
+                  <JobProgressFeedback job={job.data} error={job.error} lastSyncedAt={job.dataUpdatedAt} refreshing={job.isFetching} onRefresh={() => void job.refetch()} />
+                  {resultAssets.length ? (
+                    <ResultGrid workspaceId={workspace?.id} assets={resultAssets} expectedCount={job.data.expected_item_count} title={`${feature.title}结果`} />
+                  ) : (
+                    <div className={ui.slots}>
+                      {job.data.items.map((item, index) => <span key={item.id} data-status={item.status}>{item.status === "failed" ? <AuroraIcon name="alert" size={20} /> : <AuroraIcon name="image" size={20} />}第 {index + 1} 张</span>)}
                     </div>
-                    {allowsJobAction(job.data.allowed_actions, "retry") &&
-                    ["failed", "partial", "completed"].includes(job.data.status) ? (
-                      <button
-                        type="button"
-                        className={styles.secondaryAction}
-                        onClick={() => void retryFailedImages()}
-                        disabled={retryJob.isPending}
-                      >
-                        {retryJob.isPending ? <LoaderCircle className="spin" size={16} /> : <RefreshCcw size={16} />}
-                        保留原素材与 Skill 约束重试失败项
+                  )}
+                  <div className={ui.actions}>
+                    {allowsJobAction(job.data.allowed_actions, "retry") && ["failed", "partial", "completed"].includes(job.data.status) ? (
+                      <button type="button" className={ui.pill} onClick={() => void retryFailedImages()} disabled={retryJob.isPending}>
+                        {retryJob.isPending ? <LoaderCircle className="spin" size={16} /> : <AuroraIcon name="redo" size={16} />}重试失败的图片
                       </button>
                     ) : null}
+                    {resultAssets.length ? <Link className={ui.pill} href="/workspace/detail-pack"><AuroraIcon name="detail" size={16} />用这组做详情页</Link> : null}
+                    {resultAssets.length ? <Link className={ui.pill} href="/ecom-video"><AuroraIcon name="video" size={16} />做成商品视频</Link> : null}
                   </div>
-                ) : null}
-              </section>
-            ) : null}
-
-            <ResultGrid
-              workspaceId={workspace?.id}
-              assets={resultAssets}
-              expectedCount={job.data?.expected_item_count ?? imageCount}
-              title={`${feature.title}结果`}
-            />
-          </main>
-
-        </div>
+                  <section className={ui.section} aria-label="本次任务的素材"><WorkspaceJobInputs workspaceId={workspace?.id} job={job.data} /></section>
+                </>
+              ) : null}
+            </>
+          )}
+          {history.length ? (
+            <section className={ui.section} aria-label="历史记录">
+              <StageHead title="历史记录" action={<Link href="/jobs">全部<AuroraIcon name="right" size={16} /></Link>} />
+              <div className={ui.history}>
+                {history.map((item) => (
+                  <TaskWorkspaceLink key={item.id} href={jobWorkspaceHref(item)} aria-label={`查看 ${item.display_name ?? feature.title} 的结果`} aria-current={item.id === jobId || undefined}>
+                    {workspace ? <JobRecordCover workspaceId={workspace.id} job={item} /> : null}
+                  </TaskWorkspaceLink>
+                ))}
+              </div>
+            </section>
+          ) : null}
+        </ToolLayout>
 
         {productLibraryOpen ? (
           <AssetLibraryDialog
@@ -452,7 +365,7 @@ export function ProductImageWorkspace({ preset }: { preset: string }) {
               setReferenceAssetIds((current) => current.filter((id) => !assetIds.includes(id)));
               setProductLibraryOpen(false);
             }}
-            disabled={Boolean(jobId)}
+            disabled={busy}
           />
         ) : null}
 
@@ -469,49 +382,9 @@ export function ProductImageWorkspace({ preset }: { preset: string }) {
               setProductAssetIds((current) => current.filter((id) => !assetIds.includes(id)));
               setReferenceLibraryOpen(false);
             }}
-            disabled={Boolean(jobId)}
+            disabled={busy}
           />
         ) : null}
-
-        <footer className={styles.stickyBar}>
-          <div>
-            <span>{workspacePending ? <LoaderCircle className="spin" size={17} /> : <Clock3 size={17} />}</span>
-            <p>
-              <strong>{workspace?.name ?? "正在连接工作区"}</strong>
-              <small>{jobId ? progressText : `预计生成 ${imageCount} 张图片`}</small>
-              {!jobId && <CreditCostHint jobType="product_image" taskPreset={feature.taskPreset} count={imageCount} />}
-            </p>
-          </div>
-          <div className={styles.stickyActions}>
-            {(uiError || requestError || createJob.error) ? (
-              <p role="alert"><Info size={15} />{uiError ?? errorMessage(requestError ?? createJob.error)}</p>
-            ) : !workflow.canSubmit ? (
-              <p role="alert"><Info size={15} />{workflow.message}</p>
-            ) : inputIssue ? (
-              <p><Info size={15} />{inputIssue}</p>
-            ) : targetColorMissing ? (
-              <p><Info size={15} />商品换色必须填写目标颜色。</p>
-            ) : (
-              <p><CheckCircle2 size={15} />素材与参数已就绪。</p>
-            )}
-            {jobId ? (
-              <button type="button" className={styles.secondaryAction} onClick={resetTask}>
-                <RefreshCcw size={16} />新建任务
-              </button>
-            ) : (
-              <button
-                type="button"
-                className={styles.primaryAction}
-                disabled={!canSubmit}
-                onClick={() => void submit()}
-              >
-                {createJob.isPending ? <LoaderCircle className="spin" size={17} /> : <Sparkles size={17} />}
-                {createJob.isPending ? "正在创建" : `生成 ${imageCount} 张`}
-                <ArrowRight size={17} />
-              </button>
-            )}
-          </div>
-        </footer>
       </div>
     </AppShell>
     </WorkspaceJobGate>

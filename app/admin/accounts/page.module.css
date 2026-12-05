@@ -68,3 +68,23 @@ td small { margin-top: 5px; color: #85899a; }
 :global(.theme-plaster) .center{color:#6a6860}
 :global(.theme-plaster) .center h1{color:#232320}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .page{color:#222427}
+:global(.theme-aurora) .eyebrow{color:#14161c}
+:global(.theme-aurora) .header p,:global(.theme-aurora) .sectionHeader p,:global(.theme-aurora) .center p{color:#7b828f}
+:global(.theme-aurora) .card{border:1px solid #eaebed;background:#ffffff;box-shadow:0 12px 40px rgb(15 25 40 / 0.05);border-radius:20px}
+:global(.theme-aurora) .primary{color:#ffffff;background:#14161c}
+:global(.theme-aurora) .secondary,:global(.theme-aurora) .action{color:#14161c;border:1px solid #e0e2e5;background:#ffffff}
+:global(.theme-aurora) .form{background:#f1f2f3;border-radius:20px}
+:global(.theme-aurora) .form label{color:#656b77;font-size:14px}
+:global(.theme-aurora) .form input,:global(.theme-aurora) .form select{border:1px solid #e0e1e4;background:#ffffff;border-radius:14px}
+:global(.theme-aurora) th,:global(.theme-aurora) td{border-bottom:1px solid #eeeff0}
+:global(.theme-aurora) th{color:#848a96}
+:global(.theme-aurora) td small{color:#848a96}
+:global(.theme-aurora) .success{color:#18794e;background:#f2f3f4}
+:global(.theme-aurora) .error{color:#b42318;background:#f0f0f2}
+:global(.theme-aurora) .empty{color:#848a96}
+:global(.theme-aurora) .center{color:#666c77}
+:global(.theme-aurora) .center h1{color:#222427}
+/* aurora:end */

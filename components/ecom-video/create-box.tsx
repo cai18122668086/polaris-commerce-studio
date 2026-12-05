@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowUpRight, ChevronDown, Film, ImagePlus, LoaderCircle, Wand2, X } from "lucide-react";
+import { ChevronDown, LoaderCircle } from "lucide-react";
+import { ArrowUpRight, Film, ImagePlus, Wand2, X } from "@/components/aurora/filled-icons";
 import { type EcomCatalog, type EcomFreePlan, type EcomProject, type EcomScenario, type EcomVideoApi } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
 import { acceptImages, aspectBlock, aspectFor, audioBlock, capsText, freeDurations, freePlanText, frameless, missingInput, modelBlock, modelLine, nearest, referenceHint, secondsBlock, secondsFor, secondsHint, shotCountFor, takesReferences, uploadFrameBlock } from "@/features/ecom-video/rules";

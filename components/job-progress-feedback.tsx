@@ -1,6 +1,7 @@
 "use client";
 
-import { CheckCircle2, Clock3, Info, LoaderCircle, RefreshCw } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
+import { CheckCircle2, Clock3, Info, RefreshCw } from "@/components/aurora/filled-icons";
 import { useSyncExternalStore } from "react";
 import { errorMessage } from "@/lib/api/request";
 import { formatJobElapsed, jobElapsedMilliseconds, presentJobProgress, type ProgressJob } from "@/lib/jobs/progress-feedback";

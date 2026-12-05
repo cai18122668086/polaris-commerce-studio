@@ -2,14 +2,8 @@
 
 import Link from "next/link";
 
-import {
-  AlertTriangle,
-  BookOpen,
-  CheckCircle2,
-  ChevronRight,
-  Lightbulb,
-  ShieldCheck,
-} from "lucide-react";
+import { Lightbulb, ShieldCheck } from "lucide-react";
+import { AlertTriangle, BookOpen, CheckCircle2, ChevronRight } from "@/components/aurora/filled-icons";
 
 import {
   presentWorkflow,

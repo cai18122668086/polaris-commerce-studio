@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, ImagePlus, LoaderCircle, X } from "lucide-react";
+import { ChevronDown, LoaderCircle } from "lucide-react";
+import { ImagePlus, X } from "@/components/aurora/filled-icons";
 import type { EcomCatalog, EcomFeature, EcomProject, EcomVideoApi } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
 import { acceptImages, CTA_CHOICES, ctaName, genderName, narrationName, personFrom, personNote, TALK_GENDERS, TALK_NAME_MAX, TALK_NARRATIONS, TALK_POINTS_MAX, TALK_PRICE_MAX, TALK_SILENT_NOTE, TALK_SILENT_SECONDS, talkCopy, talkLengthLabel, talkMissing, TALK_TITLE_BARS, titleBarName, type PersonChoice, type TalkCta, type TalkGender, type TalkNarration, type TalkTitleBar } from "@/features/ecom-video/rules";

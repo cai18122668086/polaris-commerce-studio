@@ -7,7 +7,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { assetHandoffKey } from "@/lib/assets/creation-handoff";
 import { useAssetHandoff } from "@/features/assets/hooks/use-asset-handoff";
-import { AlertCircle, Images, LoaderCircle, ShieldCheck, Sparkles, Upload } from "lucide-react";
+import { LoaderCircle, ShieldCheck } from "lucide-react";
+import { AlertCircle, Images, Sparkles, Upload } from "@/components/aurora/filled-icons";
 
 import { ImageDropZone } from "@/components/image-drop-zone";
 import { AppShell } from "@/components/app-shell";

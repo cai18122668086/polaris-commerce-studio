@@ -23,7 +23,9 @@ SCOPE = '.theme-ember'
 GLOBAL_EXCLUDE = ':where(:not([data-video-studio]))'
 START, END = '/* ember-dark:start — 由 scripts/ember-dark-gen.py 生成，请勿手改 */', '/* ember-dark:end */'
 # 每个 *.module.css 末尾可能依次挂着多套主题的生成块（熔光暗色、石膏灰白），各生成器只改自己那一块，别的原样保留
-THEME_BLOCKS = [(START, END), ('/* plaster:start — 由 scripts/plaster-gen.py 生成，请勿手改 */', '/* plaster:end */')]
+THEME_BLOCKS = [(START, END), ('/* plaster:start — 由 scripts/plaster-gen.py 生成，请勿手改 */', '/* plaster:end */'),
+                ('/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */', '/* aurora:end */'),
+                ('/* aurora-hand:start — 墨夜极光手调（app 层写不到的模块内样式），各主题生成器都不读、不改，原样保留 */', '/* aurora-hand:end */')]  # 墨夜极光的生成块和手调块：别的主题生成时也当作已有块跳过
 THEME_SCOPES = ('.theme-ember', '.theme-plaster')
 HEADER = ('/* 全站暗色（熔光）——由 scripts/ember-dark-gen.py 从现有浅色样式自动映射生成，请勿手改。\n'
           '   手调覆盖写在 app/ember-dark.css（全站）和 app/home-ember-dark.css（首页）。 */\n')

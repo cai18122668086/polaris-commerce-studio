@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight, CircleHelp, Clock3, FolderOpen, Grid2X2, Home, Lightbulb, Plus, X } from "lucide-react";
+import { Home, Lightbulb } from "lucide-react";
+import { ArrowUpRight } from "@/components/aurora/filled-icons";
+import { CircleHelp, Clock3, FolderOpen, Grid2X2, Plus, X } from "@/components/aurora/filled-icons";
 import { PRIMARY_CREATION_ENTRIES } from "@/lib/creation-entrypoints";
 import { useJobs } from "@/features/jobs/api/jobs";
 import { useWorkspace } from "@/features/workspaces/api/workspaces";

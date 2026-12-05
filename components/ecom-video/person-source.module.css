@@ -9,3 +9,8 @@
 .item[aria-pressed="true"] img { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
 .item[aria-pressed="true"] span { color: var(--ink); }
 .empty { margin: 0; padding: 0 8px; color: var(--faint); font-size: 12px; line-height: 1.5; }
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .section h4{font-size:12px}
+:global(.theme-aurora) .item span{font-size:12px}
+/* aurora:end */

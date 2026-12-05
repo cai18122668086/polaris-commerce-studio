@@ -1,6 +1,6 @@
 "use client";
 
-import { Sparkles } from "lucide-react";
+import { Sparkles } from "@/components/aurora/filled-icons";
 import { DETAIL_SKILLS, type DetailSkill } from "@/lib/detail-skills";
 import styles from "./detail-skill-choice.module.css";
 

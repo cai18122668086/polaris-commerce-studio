@@ -90,3 +90,25 @@
 :global(.theme-plaster) .entry:hover .entryArrow,:global(.theme-plaster) .entry:focus-visible .entryArrow{border-color:#cfcdca;background:#eeedec;color:#2c2b28}
 :global(.theme-plaster) .entry:focus-visible,:global(.theme-plaster) .guide:focus-visible{outline:2px solid #1a1a19}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .section{color:var(--accent-text-on-light, #2a2d32)}
+:global(.theme-aurora) .heading p{color:var(--accent-text-muted, #646a75);font-size:14px}
+:global(.theme-aurora) .guide{color:var(--violet-700, #14161c)}
+:global(.theme-aurora) .group{border:1px solid #dee0e3;background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .group[data-market="international"]{border-color:#e7e8eb}
+:global(.theme-aurora) .marketHeading{background:#f0f1f2}
+:global(.theme-aurora) .group[data-market="international"] .marketHeading{background:#f1f2f3}
+:global(.theme-aurora) .marketHeading p{color:var(--accent-text-muted, #646a75)}
+:global(.theme-aurora) .marketIcon{background:#e8e9ec;color:var(--violet-700, #14161c);border-radius:20px}
+:global(.theme-aurora) .group[data-market="international"] .marketIcon{background:#ebecee;color:#14161c}
+:global(.theme-aurora) .entry{border-top:1px solid #ecedef}
+:global(.theme-aurora) .entry small{color:var(--accent-text-muted, #646a75)}
+:global(.theme-aurora) .entryArrow{border:1px solid #e1e2e5;color:#14161c;background:#f2f3f4}
+:global(.theme-aurora) .entry:hover{background:#f3f4f5}
+:global(.theme-aurora) .entry:hover .entryArrow,:global(.theme-aurora) .entry:focus-visible .entryArrow{border-color:#d2d5d9;background:#eff0f2;color:#2a2d32}
+:global(.theme-aurora) .entry:focus-visible,:global(.theme-aurora) .guide:focus-visible{outline:2px solid #14161c}
+@media (max-width: 640px){:global(.theme-aurora) .marketHeading h3{font-size:20px}}
+@media (max-width: 640px){:global(.theme-aurora) .marketHeading p{font-size:12px}}
+@media (max-width: 640px){:global(.theme-aurora) .entry strong{font-size:16px}}
+/* aurora:end */

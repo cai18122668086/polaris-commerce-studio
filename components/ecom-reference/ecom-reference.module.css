@@ -266,3 +266,74 @@ a.fnItem:hover { background: var(--soft); }
   .dock { position: fixed; flex-wrap: wrap; justify-content: center; border-radius: 22px; }
 }
 @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } .popover { animation: none; } .history { transition: none; } }
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .page{--ink:#191a1d;--muted:#636874;--faint:#999ea8;--line:rgb(27 28 31 / 0.1);--panel:#ffffff;--soft:#efeff1;--bg:#f0f0f2;--stage:#e9eaec;--warn:#a4391f}
+:global(.theme-aurora) .linkButton{font-size:14px}
+:global(.theme-aurora) .page .primary{color:#ffffff}
+:global(.theme-aurora) .page .primary:hover:not(:disabled){background:#2f3238}
+:global(.theme-aurora) .page .ghost{font-size:14px}
+:global(.theme-aurora) .error{font-size:14px}
+:global(.theme-aurora) .functions h2{font-size:14px}
+:global(.theme-aurora) .subItems .fnItem strong{font-size:14px}
+:global(.theme-aurora) .createHead .steps{font-size:14px}
+:global(.theme-aurora) .box{box-shadow:0 1px 1px rgb(15 25 40 / 0.04), 0 14px 40px rgb(15 25 40 / 0.06)}
+:global(.theme-aurora) .box:focus-within{border-color:rgb(27 28 31 / 0.22)}
+:global(.theme-aurora) .slot figcaption{color:#ffffff;background:rgb(25 26 29 / 0.62);border-radius:14px;font-size:12px}
+:global(.theme-aurora) .page .slot > button{background:rgb(25 26 29 / 0.66);color:#ffffff}
+:global(.theme-aurora) .slotAdd{border-color:rgb(27 28 31 / 0.24)}
+:global(.theme-aurora) .slotAdd small{font-size:12px}
+:global(.theme-aurora) .consent{font-size:14px}
+:global(.theme-aurora) .page .describe textarea{font-size:16px}
+:global(.theme-aurora) .count{font-size:12px}
+:global(.theme-aurora) .page .pill{font-size:14px}
+:global(.theme-aurora) .page .pill:hover,:global(.theme-aurora) .page .pill[aria-expanded="true"]{border-color:rgb(27 28 31 / 0.3)}
+:global(.theme-aurora) .popover{box-shadow:0 18px 48px rgb(15 25 40 / 0.14);border-radius:20px}
+:global(.theme-aurora) .page .options button{font-size:14px}
+:global(.theme-aurora) .range{font-size:14px}
+:global(.theme-aurora) .range div{font-size:12px}
+:global(.theme-aurora) .boxNote{font-size:14px}
+:global(.theme-aurora) .reuse{font-size:14px}
+:global(.theme-aurora) .history{box-shadow:-18px 0 48px rgb(15 25 40 / 0.12)}
+:global(.theme-aurora) .page .tabs button{font-size:14px}
+:global(.theme-aurora) .page .tabs button[aria-pressed="true"]{box-shadow:0 1px 2px rgb(15 25 40 / 0.1)}
+:global(.theme-aurora) .historyEmpty{font-size:14px}
+:global(.theme-aurora) .cardText strong{font-size:14px}
+:global(.theme-aurora) .scrim{background:rgb(25 26 29 / 0.18)}
+:global(.theme-aurora) .bar{background:rgb(240 240 242 / 0.86)}
+:global(.theme-aurora) .barTitle h1{font-size:16px}
+:global(.theme-aurora) .barTitle p{font-size:14px}
+:global(.theme-aurora) .progress{font-size:14px}
+:global(.theme-aurora) .page .barButton{font-size:14px}
+:global(.theme-aurora) .notice{box-shadow:0 10px 28px rgb(15 25 40 / 0.07);border-radius:20px}
+:global(.theme-aurora) .notice p{font-size:14px}
+:global(.theme-aurora) .overview dl{font-size:14px}
+:global(.theme-aurora) .overview video{background:#101113;border-radius:20px}
+:global(.theme-aurora) .page .columns{font-size:14px}
+:global(.theme-aurora) .side{box-shadow:0 1px 1px rgb(15 25 40 / 0.05), 0 8px 22px rgb(15 25 40 / 0.06);border-radius:20px}
+:global(.theme-aurora) .theirs{background:rgb(255 255 255 / 0.62)}
+:global(.theme-aurora) .media video{background:#101113}
+:global(.theme-aurora) .blank{font-size:12px}
+:global(.theme-aurora) .veil{background:rgb(240 240 242 / 0.8);border-radius:20px;font-size:12px}
+:global(.theme-aurora) .media figcaption{font-size:12px}
+:global(.theme-aurora) .info{font-size:14px}
+:global(.theme-aurora) .quote{font-size:14px}
+:global(.theme-aurora) .mapNote{font-size:14px}
+:global(.theme-aurora) .page .field textarea{font-size:14px}
+:global(.theme-aurora) .final video{background:#101113;border-radius:20px}
+:global(.theme-aurora) .final h2{font-size:16px}
+:global(.theme-aurora) .dock{background:rgb(25 26 29 / 0.94);color:#ffffff;box-shadow:0 14px 40px rgb(15 25 40 / 0.26)}
+:global(.theme-aurora) .dock button,:global(.theme-aurora) .dock label{color:rgb(255 255 255 / 0.86);font-size:14px}
+:global(.theme-aurora) .dock button:hover:not(:disabled),:global(.theme-aurora) .dock label:hover{background:rgb(255 255 255 / 0.1);color:#ffffff}
+:global(.theme-aurora) .dock input{accent-color:#ffffff}
+:global(.theme-aurora) .dock select{border:1px solid rgb(255 255 255 / 0.22);color:#ffffff;font-size:14px}
+:global(.theme-aurora) .page .dock .dockPrimary{background:#ffffff}
+:global(.theme-aurora) .page .dock .dockPrimary:hover:not(:disabled){background:#ebecee}
+:global(.theme-aurora) .dockError{color:#ffb9a3;font-size:14px}
+:global(.theme-aurora) .player video{background:#101113;border-radius:20px}
+:global(.theme-aurora) .player dl{font-size:14px}
+:global(.theme-aurora) .words{font-size:14px}
+:global(.theme-aurora) .page .words button[data-on]{color:#ffffff}
+:global(.theme-aurora) .page .promptBlock textarea{font-size:14px}
+:global(.theme-aurora) .promptActions .primary,:global(.theme-aurora) .promptActions .secondary{font-size:14px}
+/* aurora:end */

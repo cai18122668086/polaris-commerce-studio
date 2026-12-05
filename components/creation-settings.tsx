@@ -1,7 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Check, Minus, Plus, Sparkles } from "lucide-react";
+import { Minus } from "lucide-react";
+import { Check, Plus, Sparkles } from "@/components/aurora/filled-icons";
 import styles from "./creation-settings.module.css";
 
 export function CreationSettings({ children, summary, title = "输出设置", balanced = false }: { children: ReactNode; summary?: ReactNode; title?: string; balanced?: boolean }) {

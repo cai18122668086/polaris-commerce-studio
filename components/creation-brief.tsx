@@ -4,7 +4,8 @@
    首页首屏输入的文字通过 ?prompt= 带进来预填；同一标签页内切换市场时保留（sessionStorage）。 */
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, Sparkles } from "lucide-react";
+import { ArrowDown } from "lucide-react";
+import { Sparkles } from "@/components/aurora/filled-icons";
 
 import { CREATION_BRIEF_KEY as STORAGE_KEY } from "@/lib/creation-brief";
 

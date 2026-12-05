@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { LoaderCircle, RefreshCcw } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
+import { RefreshCcw } from "@/components/aurora/filled-icons";
 import { useQuery } from "@tanstack/react-query";
 
 import { useCloneJob } from "@/features/jobs/api/jobs";

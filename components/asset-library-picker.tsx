@@ -2,7 +2,8 @@
 
 import { usePreviewVisibility } from "@/features/assets/hooks/use-preview-visibility";
 
-import { Check, FileWarning, Image as ImageIcon, LoaderCircle, X } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
+import { Check, FileWarning, Image as ImageIcon, X } from "@/components/aurora/filled-icons";
 import { useEffect, useState } from "react";
 
 import { useAssetAccessUrl, useAssets } from "@/features/assets/api/assets";

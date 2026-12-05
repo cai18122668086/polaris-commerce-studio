@@ -26,3 +26,7 @@
 /* plaster:start — 由 scripts/plaster-gen.py 生成，请勿手改 */
 :global(.theme-plaster) .badge.badge{border:1px solid #f4d5c0;color:#a75a0e;background:#f1f1ef;border-radius:999px;font-weight:500}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .badge.badge{border:1px solid #eed9a1;color:#946516;background:#f1f2f3;border-radius:999px;font-size:12px}
+/* aurora:end */

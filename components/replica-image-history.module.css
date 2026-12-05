@@ -54,3 +54,25 @@
 :global(.theme-plaster) .error{color:#b23a0e}
 :global(.theme-plaster) .loading{color:#8c887f}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .dialog{border:1px solid #e8eaec;background:#ffffff;color:#222428;box-shadow:0 24px 100px rgb(15 25 40 / 0.22);border-radius:20px}
+:global(.theme-aurora) .dialog::backdrop{background:rgb(22 24 26 / 0.408)}
+:global(.theme-aurora) .header{border-bottom:1px solid #ecedef}
+:global(.theme-aurora) .header p{color:#878d99}
+:global(.theme-aurora) .header>button{background:#f0f1f2;color:#717785;border-radius:999px}
+:global(.theme-aurora) .preview{border:1px solid #e9eaec;background:#f2f2f4;color:#898e9a;border-radius:20px}
+:global(.theme-aurora) .version{border:1px solid #eaebed;background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .version[aria-pressed=true]{border-color:#42464e;box-shadow:0 0 0 1px #0f1928}
+:global(.theme-aurora) .version>img,:global(.theme-aurora) .placeholder{background:#eff0f2;border-radius:14px}
+:global(.theme-aurora) .version strong{font-size:14px}
+:global(.theme-aurora) .version .status{color:#878d99;font-size:12px}
+:global(.theme-aurora) .version small{color:#878d99;font-size:12px}
+:global(.theme-aurora) .version time{color:#9ea3ad;font-size:12px}
+:global(.theme-aurora) .primary,:global(.theme-aurora) .detail{font-size:14px}
+:global(.theme-aurora) .primary{background:#222428;color:#ffffff}
+:global(.theme-aurora) .primary:hover:not(:disabled){background:#edeef0;color:#222428}
+:global(.theme-aurora) .detail{color:#7b818e}
+:global(.theme-aurora) .error{color:#a3422f}
+:global(.theme-aurora) .loading{color:#878d99;font-size:14px}
+/* aurora:end */

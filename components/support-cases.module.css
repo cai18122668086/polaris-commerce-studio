@@ -154,3 +154,28 @@
 :global(.theme-plaster) .recordStatus[data-status="open"]{background:#edeceb;color:#97510c}
 :global(.theme-plaster) .recordStatus[data-status="resolved"]{background:#ebeae8;color:#255b3e}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .panel{border:1px solid #e1e2e5;background:#ffffff;color:#32353b;border-radius:20px}
+:global(.theme-aurora) .header h2{font-size:20px}
+:global(.theme-aurora) .header p,:global(.theme-aurora) .panel .empty{color:#5d626d}
+:global(.theme-aurora) .panel .contact,:global(.theme-aurora) .panel .submit,:global(.theme-aurora) .historyError button{border:1px solid #d5d7db;background:#f0f1f2;color:#14161c}
+:global(.theme-aurora) .panel .contact:hover,:global(.theme-aurora) .historyError button:hover:not(:disabled){background:#eaebed}
+:global(.theme-aurora) .panel .submit{border-color:#14161c;background:#14161c;color:#ffffff}
+:global(.theme-aurora) .panel .submit:hover:not(:disabled){background:#14161c}
+:global(.theme-aurora) .panel :is(a, button, input, textarea):focus-visible{outline:2px solid #14161c}
+:global(.theme-aurora) .panel label small,:global(.theme-aurora) .counter{color:#5d626d;font-size:14px}
+:global(.theme-aurora) .panel :is(input, textarea){border:1px solid #d4d6db;background:#ffffff;border-radius:14px}
+:global(.theme-aurora) .panel .success{background:#eff0f1;color:#255b3e}
+:global(.theme-aurora) .panel .error{background:#eff0f2;color:#932b22}
+:global(.theme-aurora) .history{border-top:1px solid #e9eaec}
+:global(.theme-aurora) .history h3{font-size:16px}
+:global(.theme-aurora) .record{border:1px solid #e9eaec;background:#f2f3f4;border-radius:20px}
+:global(.theme-aurora) .record p{color:#484c55}
+:global(.theme-aurora) .record .resolution{background:#ecedef;border-radius:14px}
+:global(.theme-aurora) .record footer small{color:#5d626d}
+:global(.theme-aurora) .record footer a{color:#14161c;font-size:14px}
+:global(.theme-aurora) .recordStatus{background:#ebecee;color:#4a4e57}
+:global(.theme-aurora) .recordStatus[data-status="open"]{background:#eff0f1;color:#755014}
+:global(.theme-aurora) .recordStatus[data-status="resolved"]{background:#eeeef0;color:#255b3e}
+/* aurora:end */

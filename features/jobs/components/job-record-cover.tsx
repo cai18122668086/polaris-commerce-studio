@@ -1,6 +1,7 @@
 "use client";
 
-import { AlertTriangle, LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
+import { AlertTriangle } from "@/components/aurora/filled-icons";
 import { useState } from "react";
 import { usePreviewVisibility } from "@/features/assets/hooks/use-preview-visibility";
 import { useAssetAccessUrl } from "@/features/assets/api/assets";

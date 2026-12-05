@@ -16,3 +16,8 @@
 :global(.theme-plaster) .diagnostic{color:#737168}
 :global(.theme-plaster) .diagnostic button{border:1px solid #d4d3d0;background:#ffffff;border-radius:999px}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .diagnostic{color:#6e7581}
+:global(.theme-aurora) .diagnostic button{border:1px solid #d9dbdf;background:#ffffff;border-radius:999px}
+/* aurora:end */

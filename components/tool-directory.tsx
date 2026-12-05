@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Check, Flame, Search, Sparkles, type LucideIcon } from "lucide-react";
+import { type LucideIcon } from "lucide-react";
+import { ArrowRight, Check, Flame, Search, Sparkles } from "@/components/aurora/filled-icons";
 
 import { HomeAiToolbox } from "@/components/home-ai-toolbox";
 import { WelcomeCreditsBanner } from "@/components/welcome-credits";

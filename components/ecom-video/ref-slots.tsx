@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ImagePlus, X } from "lucide-react";
+import { ImagePlus, X } from "@/components/aurora/filled-icons";
 import type { EcomVideoApi } from "@/features/ecom-video/api";
 import { acceptImages } from "@/features/ecom-video/rules";
 import { applyGuesses, countRole, REF_ROLES, refRoles, settleGuesses, type RefLabels, type RefPick, type RefRole } from "@/features/ecom-video/refs";

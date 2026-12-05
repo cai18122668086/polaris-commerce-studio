@@ -63,7 +63,8 @@ test("asset picker prevents cross-role duplication and result grid uses delivera
 test("tools directory is registry driven and keeps one primary action per card", async () => {
   const page = await utf8("app/tools/page.tsx");
   assert.match(page, /FEATURE_REGISTRY\.filter/);
-  assert.match(page, /FEATURE_CATEGORY_LABELS\[category\]/);
+  // 2026-12-04 墨夜极光：工具按「套图 / 单图 / 模特 / 修图和创意」分组（画布 t1），不再按旧的三类。
+  assert.match(page, /const TOOL_GROUPS = \[/);
   assert.match(page, /立即制作/);
   assert.match(page, /href=\{feature\.route\}/);
 });

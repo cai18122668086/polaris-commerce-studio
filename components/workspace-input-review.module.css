@@ -36,3 +36,22 @@
 :global(.theme-plaster) .legacyImages img{background:#ebeae9}
 :global(.theme-plaster) .legacyImages figcaption{color:#87847b}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .audit{border:1px solid #d8dade;background:#f0f1f2;color:#474b53;border-radius:20px}
+:global(.theme-aurora) .audit p{color:#737a88}
+:global(.theme-aurora) .selector select{border:1px solid #d1d3d8;background:#ffffff;color:#474b53;border-radius:14px}
+:global(.theme-aurora) .selected{border:1px solid #e0e2e5;background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .selected>a{color:#14161c}
+:global(.theme-aurora) .roles strong{color:#474b53}
+:global(.theme-aurora) .inputExamples{border:1px solid #e0e1e4;background:#f2f3f4;border-radius:20px}
+:global(.theme-aurora) .inputExamples>summary{color:#14161c}
+:global(.theme-aurora) .inputExamples>p{color:#838995;font-size:12px}
+:global(.theme-aurora) .roleExamples img{background:#ecedef;border-radius:14px}
+:global(.theme-aurora) .roleExamples figcaption{color:#7b818e;font-size:12px}
+:global(.theme-aurora) .roleExamples strong{color:#5b606a}
+:global(.theme-aurora) .legacyGrid>section{border:1px solid #dee0e3;background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .legacyGrid h4{font-size:14px}
+:global(.theme-aurora) .legacyImages img{background:#eeeff0}
+:global(.theme-aurora) .legacyImages figcaption{color:#838995;font-size:12px}
+/* aurora:end */

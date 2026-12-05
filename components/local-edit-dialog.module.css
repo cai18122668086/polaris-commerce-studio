@@ -87,3 +87,29 @@
 :global(.theme-plaster) .footer{border-top:1px solid #e7e6e4;color:#838077}
 :global(.theme-plaster) .loadState{color:#87847a}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .dialog{border:1px solid #e0e1e5;background:#ffffff;color:#26282c;box-shadow:0 24px 100px rgb(15 25 40 / 0.22);border-radius:20px}
+:global(.theme-aurora) .dialog::backdrop{background:rgb(22 24 26 / 0.408)}
+:global(.theme-aurora) .header{border-bottom:1px solid #ebecee}
+:global(.theme-aurora) .header p{color:#757c89}
+:global(.theme-aurora) .close{background:#eff0f2;color:#666c78;border-radius:20px}
+:global(.theme-aurora) .canvas{border:1px solid #e8e9eb;background:#f2f3f4;border-radius:20px}
+:global(.theme-aurora) .editor :global(.card-toolbar > strong){font-size:12px}
+:global(.theme-aurora) .editor :global(.canvas-status){font-size:12px}
+:global(.theme-aurora) .controls h3{font-size:16px}
+:global(.theme-aurora) .hint{color:#757c89}
+:global(.theme-aurora) .form label{color:#4e535c}
+:global(.theme-aurora) .form textarea{border:1px solid #dddfe2;background:#f2f3f4;color:#35383f;border-radius:20px;font-size:14px}
+:global(.theme-aurora) .form textarea:disabled{color:#747a88}
+:global(.theme-aurora) .examples button,:global(.theme-aurora) .footer button,:global(.theme-aurora) .loadState button{border:1px solid #e0e2e5;background:#ffffff;color:#575c66;border-radius:999px}
+:global(.theme-aurora) .count{color:#8e949f;font-size:12px}
+:global(.theme-aurora) .cost{border-top:1px solid #ebecee;color:#5d626d}
+:global(.theme-aurora) .primary{background:#222428;color:#ffffff;border-radius:999px;font-size:14px}
+:global(.theme-aurora) .primary:hover:not(:disabled){background:#edeef0;color:#222428}
+:global(.theme-aurora) .primary:disabled{background:#ecedef;color:#a0a5ae}
+:global(.theme-aurora) .error{background:#f0f1f3;color:#a3422f;border-radius:14px}
+:global(.theme-aurora) .taskLink{color:#14161c}
+:global(.theme-aurora) .footer{border-top:1px solid #ebecee;color:#7e8591}
+:global(.theme-aurora) .loadState{color:#828895;font-size:14px}
+/* aurora:end */

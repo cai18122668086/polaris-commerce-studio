@@ -235,3 +235,19 @@
 :global(.theme-plaster) .advancedSection > summary > small{font-weight:500}
 :global(.theme-plaster) .advancedSection > summary::after{background:#ffffff;border-radius:11px;font-weight:500}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .simpleField input,:global(.theme-aurora) .simpleField textarea{background:#ffffff;border-radius:20px;font-size:14px}
+:global(.theme-aurora) .advancedSection{background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .advancedSection[open]{background:linear-gradient(180deg, var(--ink-50), #ffffff 88px)}
+:global(.theme-aurora) .advancedSection > summary::after{background:#ffffff;border-radius:14px}
+/* aurora:end */
+
+/* aurora-hand:start — 墨夜极光手调（app 层写不到的模块内样式），各主题生成器都不读、不改，原样保留 */
+/* aurora 手调（2026-12-04 工作台两栏） */
+:global(html.theme-aurora) :global(.aurora-ws-panel) .primaryUploadGrid { grid-template-columns: 1fr; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .advancedSection { border: 0; border-radius: 16px; background: #f4f5f7; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .advancedSection > summary small { display: none; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .simpleField > span:first-child { color: #14161c; font-size: 14px; font-weight: 700; }
+:global(html.theme-aurora) :global(.aurora-ws-panel) .amazonForm .simpleField input, :global(html.theme-aurora) :global(.aurora-ws-panel) .amazonForm .simpleField textarea { border: 0; border-radius: 14px; background: #f4f5f7; }
+/* aurora-hand:end */

@@ -19,34 +19,10 @@ import {
   type ReactNode,
 } from "react";
 import Link from "next/link";
-import {
-  ArrowDownToLine,
-  ArrowRight,
-  ArrowUpRight,
-  Bell,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  CircleHelp,
-  Clock3,
-  Coins,
-  Crown,
-  FileText,
-  FolderOpen,
-  Image as ImageIcon,
-  Layers3,
-  LayoutDashboard,
-  Menu,
-  Plus,
-  Search,
-  RefreshCw,
-  Settings2,
-  ShieldCheck,
-  Sparkles,
-  X,
-  Zap,
-  type LucideIcon,
-} from "lucide-react";
+import { ChevronDown, ShieldCheck, Zap, type LucideIcon } from "lucide-react";
+import { ArrowUpRight } from "@/components/aurora/filled-icons";
+import { LayoutDashboard, Settings2 } from "@/components/aurora/filled-icons";
+import { ArrowDownToLine, ArrowRight, Bell, Check, ChevronRight, CircleHelp, Clock3, Coins, Crown, FileText, FolderOpen, Image as ImageIcon, Layers3, Menu, Plus, Search, RefreshCw, Sparkles, X } from "@/components/aurora/filled-icons";
 import { AppShell } from "@/components/app-shell";
 import { AccountPanel } from "@/features/auth/components/account-panel";
 import { authUserLabel, useCurrentAuthUser } from "@/features/auth/api/me";
@@ -79,6 +55,8 @@ import {
 } from "@/lib/jobs/presentation";
 import styles from "./account-center.module.css";
 import { withBasePath } from "@/lib/base-path";
+import { brandImage } from "@/lib/brand-images";
+import { AuroraIcon } from "@/components/aurora/aurora-icon";
 
 type Page =
   | "overview"
@@ -358,12 +336,12 @@ function AccountCenter({ workspaceId }: { workspaceId: string }) {
       <header className="topbar">
         <div className="topbar-inner">
           <Link className="brand" href="/" aria-label="极光商绘首页">
-            <img src={withBasePath("/polaris-mark.svg")} alt="" />
+            <img src={withBasePath("/aurora/mark.svg")} alt="" />
             <span>
               极光商绘<small>POLARIS STUDIO</small>
             </span>
           </Link>
-          <div className="topbar-right"><RewardsNavigation /><Link className="account-button" href="/jobs">任务中心</Link><AccountStatusMenu />
+          <div className="topbar-right"><RewardsNavigation /><Link className="account-button aurora-task-link" href="/jobs"><AuroraIcon name="list" size={18} />任务中心</Link><AccountStatusMenu />
             {process.env.NODE_ENV !== "production" && (
               <span className="local-badge">
                 <span />
@@ -527,12 +505,7 @@ function Overview({
           </div>
         </div>
         <div className="hero-art" aria-hidden="true">
-          <span className="orbit one" />
-          <span className="orbit two" />
-          <span className="hero-star">✦</span>
-          <span className="tiny-star a">✦</span>
-          <span className="tiny-star b">✦</span>
-          <span className="hero-tag">让它出彩。</span>
+          <img src={brandImage("kv-glass2")} alt="" />
         </div>
       </section>
       <section className="stats-grid">

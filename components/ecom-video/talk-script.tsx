@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { LoaderCircle, RefreshCw } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
+import { RefreshCw } from "@/components/aurora/filled-icons";
 import type { EcomProject, TalkLine, TalkQuote, TalkScript } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
 import { actionBlock, lineBlock, QUOTE_NOTE, quoteDetail, quoteLabel, rewriteBlock, scriptNotes, speakOnlyNote, TALK_ACTION_MAX, TALK_LINE_MAX, TALK_REWRITE_LIMIT, talkGroups, talkLength } from "@/features/ecom-video/rules";

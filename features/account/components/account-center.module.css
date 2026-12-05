@@ -5584,3 +5584,642 @@
 :global(.theme-plaster) .root :global(.asset-image){background:#eae9e8}
 :global(.theme-plaster) .root :global(.account-error){color:#b23a0e}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .root{color:#272a2e;background:#f2f3f4;--purple:#14161c;--deep:#14161c;--lime:#ecedef;--lilac:#e0e2e5;--muted:#858b97;--line:#eaebed;--paper:#ffffff}
+:global(.theme-aurora) .root :global(button:focus-visible),:global(.theme-aurora) .root :global(a:focus-visible){outline:3px solid #14161c}
+:global(.theme-aurora) .root :global(input:focus-visible),:global(.theme-aurora) .root :global(select:focus-visible){outline:2px solid #14161c}
+:global(.theme-aurora) .root :global(::selection){background:#e0e2e5}
+:global(.theme-aurora) .root :global(.positive-text){color:#568258 !important}
+:global(.theme-aurora) .root :global(.button.primary){color:#ffffff}
+:global(.theme-aurora) .root :global(.button.primary:hover){background:#14161c;box-shadow:0 4px 12px rgb(15 25 40 / 0.125)}
+:global(.theme-aurora) .root :global(.button.outline){background:#ffffff;border:1px solid #dddee2}
+:global(.theme-aurora) .root :global(.button.outline:hover){border-color:#14161c;background:#f3f4f5}
+:global(.theme-aurora) .root :global(.button.lime-button){color:#32353b}
+:global(.theme-aurora) .root :global(.button.lime-button:hover){background:#e0e1e4}
+:global(.theme-aurora) .root :global(.icon-button){color:#737986;border-radius:999px}
+:global(.theme-aurora) .root :global(.icon-button:hover){background:#eeeff1}
+:global(.theme-aurora) .root :global(.text-link:hover){color:#14161c}
+:global(.theme-aurora) .root :global(.topbar){background:#ffffff}
+:global(.theme-aurora) .root :global(.brand > span){color:#32353b;font-size:20px}
+:global(.theme-aurora) .root :global(.brand small){color:#868c98;font-size:12px}
+:global(.theme-aurora) .root :global(.business-nav button){color:#646a76;font-size:14px}
+:global(.theme-aurora) .root :global(.local-badge){color:#848a96;font-size:12px}
+:global(.theme-aurora) .root :global(.local-badge > span){background:#14161c}
+:global(.theme-aurora) .root :global(.account-button){background:#f1f2f3;border:1px solid #ecedef;border-radius:999px}
+:global(.theme-aurora) .root :global(.account-button.open),:global(.theme-aurora) .root :global(.account-button:hover){background:#ecedef;border-color:#d9dade}
+:global(.theme-aurora) .root :global(.avatar){font-size:16px}
+:global(.theme-aurora) .root :global(.account-dropdown){border:1px solid #e9eaec;background:#ffffff;box-shadow:0 15px 55px rgb(15 25 40 / 0.102);border-radius:20px}
+:global(.theme-aurora) .root :global(.dropdown-profile strong){font-size:14px}
+:global(.theme-aurora) .root :global(.dropdown-profile div > span){font-size:12px}
+:global(.theme-aurora) .root :global(.dropdown-balance){background:#f0f1f2;border-radius:14px}
+:global(.theme-aurora) .root :global(.dropdown-balance > span){color:#7d8490;font-size:12px}
+:global(.theme-aurora) .root :global(.dropdown-balance strong){font-size:20px}
+:global(.theme-aurora) .root :global(.dropdown-balance button){font-size:12px}
+:global(.theme-aurora) .root :global(.dropdown-link:hover){background:#f0f1f2}
+:global(.theme-aurora) .root :global(.dropdown-link small){color:#898f9a;font-size:12px}
+:global(.theme-aurora) .root :global(.sidebar){background:#f3f4f5}
+:global(.theme-aurora) .root :global(.sidebar-title span){color:#a2a6af;font-size:12px}
+:global(.theme-aurora) .root :global(.side-link){color:#707683}
+:global(.theme-aurora) .root :global(.side-link:hover){background:#ecedef;color:#42464d}
+:global(.theme-aurora) .root :global(.side-link.active){background:#edeef0;color:#454951}
+:global(.theme-aurora) .root :global(.nav-group){color:#9ea3ac;font-size:12px}
+:global(.theme-aurora) .root :global(.nav-count){background:#ededef;color:#818793;font-size:12px}
+:global(.theme-aurora) .root :global(.notification-dot){background:#14161c}
+:global(.theme-aurora) .root :global(.sidebar-note){background:linear-gradient(140deg, #ecedef, #f0f1f2);border:1px solid #e9eaec;border-radius:20px}
+:global(.theme-aurora) .root :global(.sidebar-note p){color:#8e939e;font-size:12px}
+:global(.theme-aurora) .root :global(.sidebar-note button){border-top:1px solid #dee0e3;font-size:12px}
+:global(.theme-aurora) .root :global(.sidebar-footer){color:#a4a9b2;font-size:12px}
+:global(.theme-aurora) .root :global(.mini-star){color:#14161c;font-size:16px}
+:global(.theme-aurora) .root :global(.breadcrumb){color:#a4a9b2;font-size:12px}
+:global(.theme-aurora) .root :global(.breadcrumb > span){color:#787f8c}
+:global(.theme-aurora) .root :global(.page-heading h1){font-size:20px}
+:global(.theme-aurora) .root :global(.page-heading p){color:#878d99;font-size:12px}
+:global(.theme-aurora) .root :global(.welcome-card){background:linear-gradient(110deg, #ededef 0%, #e8e9eb 62%, #dee0e3 100%);border:1px solid #dbdde0;border-radius:20px}
+:global(.theme-aurora) .root :global(.eyebrow){color:#8e949f;font-size:12px}
+:global(.theme-aurora) .root :global(.hello-dot){background:#14161c}
+:global(.theme-aurora) .root :global(.welcome-card h2){color:#444850}
+:global(.theme-aurora) .root :global(.welcome-card h2 > span){font-size:20px}
+:global(.theme-aurora) .root :global(.welcome-card p){color:#8b909c;font-size:12px}
+:global(.theme-aurora) .root :global(.member-line > span){color:#14161c;background:rgb(255 255 255 / 0.451);border:1px solid rgb(255 255 255 / 0.502);font-size:12px}
+:global(.theme-aurora) .root :global(.member-line > small){color:#9398a3;font-size:12px}
+:global(.theme-aurora) .root :global(.member-line > button){color:#14161c;border-left:1px solid #c7c9cf;font-size:12px}
+:global(.theme-aurora) .root :global(.hero-star){color:#14161c;text-shadow:5px 8px 0 #ffffff}
+:global(.theme-aurora) .root :global(.orbit){border:1px solid rgb(153 158 168 / 0.369)}
+:global(.theme-aurora) .root :global(.orbit.two){border-color:rgb(185 188 195 / 0.345)}
+:global(.theme-aurora) .root :global(.hero-tag){color:#9196a1;font-size:12px}
+:global(.theme-aurora) .root :global(.balance-stat){background:#14161c;color:#ffffff;border-radius:20px}
+:global(.theme-aurora) .root :global(.balance-stat:after){border:1px solid rgb(255 255 255 / 0.043)}
+:global(.theme-aurora) .root :global(.stat-top){color:#dadcdf;font-size:12px}
+:global(.theme-aurora) .root :global(.stat-top button){color:#c6c9cf;font-size:12px}
+:global(.theme-aurora) .root :global(.balance-value > span){color:#c9ccd1;font-size:12px}
+:global(.theme-aurora) .root :global(.balance-bottom > span){color:#b7bac1;font-size:12px}
+:global(.theme-aurora) .root :global(.balance-bottom > button){color:#14161c;border-radius:999px;font-size:12px}
+:global(.theme-aurora) .root :global(.stat-card){background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .root :global(.stat-card:hover){border-color:#bfc3c9;box-shadow:0 6px 18px rgb(15 25 40 / 0.027)}
+:global(.theme-aurora) .root :global(.stat-icon.lime),:global(.theme-aurora) .root :global(.tool-icon.mint){background:#eff0f1;color:#14161c}
+:global(.theme-aurora) .root :global(.stat-icon.lilac),:global(.theme-aurora) .root :global(.tool-icon.lilac){background:#ecedef;color:#14161c}
+:global(.theme-aurora) .root :global(.tool-icon.peach){background:#efeff1;color:#ba9b82}
+:global(.theme-aurora) .root :global(.stat-label){color:#79808d;font-size:12px}
+:global(.theme-aurora) .root :global(.stat-card > strong > span){color:#989da7;font-size:12px}
+:global(.theme-aurora) .root :global(.stat-card > small){color:#9ba0aa;font-size:12px}
+:global(.theme-aurora) .root :global(.live-dot){background:#14161c}
+:global(.theme-aurora) .root :global(.panel){background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .root :global(.panel-heading p){color:#9398a3;font-size:12px}
+:global(.theme-aurora) .root :global(.task-row){border-top:1px solid #eeeff0}
+:global(.theme-aurora) .root :global(.task-name strong){font-size:12px}
+:global(.theme-aurora) .root :global(.task-name > span){color:#9ca1ab;font-size:12px}
+:global(.theme-aurora) .root :global(.task-name i),:global(.theme-aurora) .root :global(.credit-summary p i){background:#bdc1c7}
+:global(.theme-aurora) .root :global(.status){font-size:12px}
+:global(.theme-aurora) .root :global(.status.running){background:#edeeef;color:#14161c}
+:global(.theme-aurora) .root :global(.status.complete){background:#eff0f2;color:#14161c}
+:global(.theme-aurora) .root :global(.status.neutral){background:#eff0f1;color:#9297a2}
+:global(.theme-aurora) .root :global(.panel-bottom-note){border-top:1px solid #eeeff1;color:#a4a9b2;background:#f4f5f6;font-size:12px}
+:global(.theme-aurora) .root :global(.wallet-row){color:#9398a3;font-size:12px}
+:global(.theme-aurora) .root :global(.wallet-row strong){color:#50545e;font-size:16px}
+:global(.theme-aurora) .root :global(.source-dot.purple){background:#9ba0aa}
+:global(.theme-aurora) .root :global(.source-dot.lime){background:#e8e9ec}
+:global(.theme-aurora) .root :global(.wallet-bar){background:#eaebed}
+:global(.theme-aurora) .root :global(.wallet-bar > span){background:#949aa4}
+:global(.theme-aurora) .root :global(.wallet-panel > p){color:#abafb7;font-size:12px}
+:global(.theme-aurora) .root :global(.wallet-divider){background:#edeef0}
+:global(.theme-aurora) .root :global(.wallet-footer small){color:#9fa4ae;font-size:12px}
+:global(.theme-aurora) .root :global(.wallet-footer strong){color:#575c66;font-size:16px}
+:global(.theme-aurora) .root :global(.wallet-footer strong > span){color:#9ca1ab;font-size:12px}
+:global(.theme-aurora) .root :global(.quick-tools small){color:#9ca1ab;font-size:12px}
+:global(.theme-aurora) .root :global(.quick-tools > button > svg){color:#9da1ab}
+:global(.theme-aurora) .root :global(.demo-footnote){color:#acb0b8;font-size:12px}
+:global(.theme-aurora) .root :global(.pricing-intro h2){font-size:20px}
+:global(.theme-aurora) .root :global(.pricing-intro p){color:#8f949f;font-size:12px}
+:global(.theme-aurora) .root :global(.pricing-balance){background:#ededef;border:1px solid #dfe1e4;color:#808793;border-radius:20px}
+:global(.theme-aurora) .root :global(.pricing-balance > div){font-size:12px}
+:global(.theme-aurora) .root :global(.pricing-balance strong){font-size:20px}
+:global(.theme-aurora) .root :global(.pricing-balance strong span){font-size:12px}
+:global(.theme-aurora) .root :global(.purchase-tabs){border-bottom:1px solid #e9eaec}
+:global(.theme-aurora) .root :global(.purchase-tabs button){color:#9a9fa9;font-size:14px}
+:global(.theme-aurora) .root :global(.billing-switch){background:#ecedef;border:1px solid #e9eaec;border-radius:14px}
+:global(.theme-aurora) .root :global(.billing-switch button){color:#8a909c;border-radius:999px;font-size:12px}
+:global(.theme-aurora) .root :global(.billing-switch button.active){background:#ffffff;color:#14161c;box-shadow:0 1px 5px rgb(15 25 40 / 0.027)}
+:global(.theme-aurora) .root :global(.billing-switch button > span){color:#14161c;background:#edeef0;font-size:12px}
+:global(.theme-aurora) .root :global(.purchase-hint){color:#9a9fa9;font-size:12px}
+:global(.theme-aurora) .outputEstimates>span{font-size:12px}
+:global(.theme-aurora) .outputEstimates dt{font-size:12px}
+:global(.theme-aurora) .outputEstimates dt small{font-size:12px}
+:global(.theme-aurora) .outputEstimates dd b{font-size:20px}
+:global(.theme-aurora) .outputEstimates dd span{font-size:12px}
+:global(.theme-aurora) .currentPlan{font-size:12px}
+:global(.theme-aurora) .root :global(.featured) .outputEstimates{border-color:rgb(255 255 255 / 0.149)}
+:global(.theme-aurora) .root :global(.featured) .outputEstimates>span,:global(.theme-aurora) .root :global(.featured) .outputEstimates dt,:global(.theme-aurora) .root :global(.featured) .outputEstimates dd span{color:#ebecee}
+:global(.theme-aurora) .root :global(.featured) .outputEstimates dt small{color:#d6d8dc}
+:global(.theme-aurora) .root :global(.featured) .outputEstimates dl>div+div{border-color:rgb(255 255 255 / 0.149)}
+:global(.theme-aurora) .root :global(.plan-card){background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .root :global(.plan-symbol){color:#838995;background:#eff0f1;border-radius:20px}
+:global(.theme-aurora) .root :global(.plan-card h3){font-size:20px}
+:global(.theme-aurora) .root :global(.plan-desc){color:#999ea8;font-size:12px}
+:global(.theme-aurora) .root :global(.plan-price > span){font-size:16px}
+:global(.theme-aurora) .root :global(.plan-price small){color:#9fa4ad;font-size:12px}
+:global(.theme-aurora) .root :global(.annual-note){color:#9499a4;font-size:12px}
+:global(.theme-aurora) .root :global(.plan-credit){color:#8f95a0;border-top:1px solid #edeeef;font-size:12px}
+:global(.theme-aurora) .root :global(.plan-credit strong){color:#5a5f6a}
+:global(.theme-aurora) .root :global(.plan-features){color:#838996;font-size:12px}
+:global(.theme-aurora) .root :global(.plan-features svg){color:#8e949f}
+:global(.theme-aurora) .root :global(.plan-footer){color:#a3a7b1;background:#f3f4f5;border-top:1px solid #edeeef;font-size:12px}
+:global(.theme-aurora) .root :global(.plan-badge){background:#e8e9eb;color:#717885;font-size:12px}
+:global(.theme-aurora) .root :global(.plan-card.featured){background:#14161c;border-color:#14161c;color:#ffffff;box-shadow:0 8px 20px rgb(15 25 40 / 0.075)}
+:global(.theme-aurora) .root :global(.featured .plan-symbol){background:rgb(255 255 255 / 0.078);color:#dddfe2}
+:global(.theme-aurora) .root :global(.featured .plan-desc){color:#b8bbc2}
+:global(.theme-aurora) .root :global(.featured .plan-price small){color:#b6bac1}
+:global(.theme-aurora) .root :global(.featured .plan-credit){border-color:rgb(255 255 255 / 0.098);color:#c4c7cd}
+:global(.theme-aurora) .root :global(.featured .plan-credit strong){color:#ecedef}
+:global(.theme-aurora) .root :global(.featured .plan-features){color:#cfd2d6}
+:global(.theme-aurora) .root :global(.featured .plan-features svg){color:#cfd1d6}
+:global(.theme-aurora) .root :global(.featured .plan-footer){background:#14161c;color:#b3b7be;border-color:rgb(255 255 255 / 0.055)}
+:global(.theme-aurora) .root :global(.featured .plan-badge){color:#14161c}
+:global(.theme-aurora) .root :global(.featured .annual-note){color:#b4b8bf}
+:global(.theme-aurora) .root :global(.draft-label){background:#ecedef;color:#9196a1;font-size:12px}
+:global(.theme-aurora) .root :global(.pricing-disclaimer p){color:#a0a5ae;font-size:12px}
+:global(.theme-aurora) .root :global(.comparison-toggle){color:#9398a3;font-size:12px}
+:global(.theme-aurora) .root :global(.tool-options button){border:1px solid #eaebed;color:#818794;background:#ffffff;border-radius:999px;font-size:12px}
+:global(.theme-aurora) .root :global(.tool-options button > span){color:#a2a6b0;font-size:12px}
+:global(.theme-aurora) .root :global(.tool-options button.selected){background:#f0f0f2;border-color:#14161c;color:#606570}
+:global(.theme-aurora) .root :global(.tool-options button.selected > span){color:#8c929d}
+:global(.theme-aurora) .root :global(.calculator-bottom label){color:#979ca6;font-size:12px}
+:global(.theme-aurora) .root :global(.count-control){border:1px solid #dee0e3;background:#ffffff;border-radius:14px}
+:global(.theme-aurora) .root :global(.count-control button){color:#9196a1;font-size:16px}
+:global(.theme-aurora) .root :global(.count-control button:hover){background:#f0f1f2}
+:global(.theme-aurora) .root :global(.count-control > span){color:#a6aab3;font-size:12px}
+:global(.theme-aurora) .root :global(.count-shortcuts button){border:1px solid #eaebed;color:#959aa5;background:#ffffff;border-radius:999px;font-size:12px}
+:global(.theme-aurora) .root :global(.count-shortcuts button.selected){border-color:#b2b6be;background:#f1f1f3;color:#6d737f}
+:global(.theme-aurora) .root :global(.calculation-total small){color:#9a9fa9;font-size:12px}
+:global(.theme-aurora) .root :global(.calculation-total strong){color:#14161c}
+:global(.theme-aurora) .root :global(.calculation-total strong span){font-size:12px}
+:global(.theme-aurora) .root :global(.calculation-total > span){color:#a0a4ae;font-size:12px}
+:global(.theme-aurora) .root :global(.subtle-note){border-top:1px solid #edeef0;color:#9fa4ad;font-size:12px}
+:global(.theme-aurora) .root :global(.faq-item){border-top:1px solid #edeeef}
+:global(.theme-aurora) .root :global(.faq-item > button){color:#707784;font-size:12px}
+:global(.theme-aurora) .root :global(.faq-item svg){color:#a4a9b2}
+:global(.theme-aurora) .root :global(.faq-item > p){color:#979ca6;font-size:12px}
+:global(.theme-aurora) .root :global(.credit-summary){background:#ecedef;border:1px solid #dedfe3;border-radius:20px}
+:global(.theme-aurora) .root :global(.credit-summary > div > span){color:#8f949f;font-size:12px}
+:global(.theme-aurora) .root :global(.credit-summary strong > small){color:#9298a2;font-size:12px}
+:global(.theme-aurora) .root :global(.credit-summary p){color:#949aa4;font-size:12px}
+:global(.theme-aurora) .root :global(.expiry-notice){color:#959aa5;font-size:12px}
+:global(.theme-aurora) .root :global(.expiry-notice svg){color:#9ea3ad}
+:global(.theme-aurora) .root :global(.table-toolbar){border-bottom:1px solid #edeeef}
+:global(.theme-aurora) .root :global(.filter-tabs button){color:#969ba6;font-size:12px}
+:global(.theme-aurora) .root :global(.filter-tabs button.active){color:#14161c}
+:global(.theme-aurora) .root :global(.filter-tabs button.active:after){background:#14161c;border-radius:999px}
+:global(.theme-aurora) .root :global(.filter-tabs button > span){background:#eaebed;color:#14161c;font-size:12px}
+:global(.theme-aurora) .root :global(.search-box){border:1px solid #e9eaec;background:#ffffff;color:#a8adb5;border-radius:14px}
+:global(.theme-aurora) .root :global(.search-box input){color:#6e7581;font-size:12px}
+:global(.theme-aurora) .root :global(.search-box input::placeholder){color:#abafb8}
+:global(.theme-aurora) .root :global(.search-box:focus-within){border-color:#a7abb4}
+:global(.theme-aurora) .root :global(table){font-size:12px}
+:global(.theme-aurora) .root :global(th){color:#9ea3ad;background:#f4f5f6;border-bottom:1px solid #edeef0;font-size:12px}
+:global(.theme-aurora) .root :global(td){border-bottom:1px solid #eeeef0;color:#828894}
+:global(.theme-aurora) .root :global(td strong){color:#656b77;font-size:12px}
+:global(.theme-aurora) .root :global(.ledger-icon){background:#eeeff1;color:#999ea8;border-radius:14px}
+:global(.theme-aurora) .root :global(.ledger-icon.positive){background:#eff0f2;color:#14161c}
+:global(.theme-aurora) .root :global(.ledger-title small){color:#a7acb4;font-size:12px}
+:global(.theme-aurora) .root :global(.type-label){color:#999ea8;font-size:12px}
+:global(.theme-aurora) .root :global(.number){color:#5f6570;font-size:14px}
+:global(.theme-aurora) .root :global(.table-date){color:#9ea3ac;font-size:12px}
+:global(.theme-aurora) .root :global(.table-footer){border-top:1px solid #eeeef0;color:#a4a9b2;font-size:12px}
+:global(.theme-aurora) .root :global(.table-footer button){color:#828894;font-size:12px}
+:global(.theme-aurora) .root :global(.empty-state){color:#a8acb5}
+:global(.theme-aurora) .root :global(.empty-state strong){color:#8c929d;font-size:14px}
+:global(.theme-aurora) .root :global(.empty-state span){color:#abb0b8;font-size:12px}
+:global(.theme-aurora) .root :global(.info-banner){background:#ecedef;border:1px solid #e0e1e4;color:#858b97;border-radius:20px}
+:global(.theme-aurora) .root :global(.info-banner strong){color:#6f7683}
+:global(.theme-aurora) .root :global(.info-banner p){color:#969ba5;font-size:12px}
+:global(.theme-aurora) .root :global(.order-id){color:#a9adb5;font-size:12px}
+:global(.theme-aurora) .root :global(.row-actions button){color:#818894;font-size:12px}
+:global(.theme-aurora) .root :global(.creation-card){background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .root :global(.creation-card:hover),:global(.theme-aurora) .root :global(.asset-card:hover){border-color:#bec1c7;box-shadow:0 8px 25px rgb(15 25 40 / 0.047)}
+:global(.theme-aurora) .root :global(.creation-image){background:#ebecee}
+:global(.theme-aurora) .root :global(.creation-image .status){box-shadow:0 2px 8px rgb(15 25 40 / 0.027)}
+:global(.theme-aurora) .root :global(.creation-progress){background:#eaebed}
+:global(.theme-aurora) .root :global(.creation-progress > span){background:#888d99}
+:global(.theme-aurora) .root :global(.creation-card p){color:#a4a8b1;font-size:12px}
+:global(.theme-aurora) .root :global(.creation-card-body > div){border-top:1px solid #edeef0;color:#a7abb4;font-size:12px}
+:global(.theme-aurora) .root :global(.creation-card-body > div > span:last-child){color:#8c919d}
+:global(.theme-aurora) .root :global(.asset-card){background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .root :global(.asset-card > img){background:#edeeef}
+:global(.theme-aurora) .root :global(.asset-card small){color:#a3a8b1;font-size:12px}
+:global(.theme-aurora) .root :global(.asset-upload){border:1px dashed #ccced3;background:#f0f1f2;color:#9ea3ad;border-radius:20px}
+:global(.theme-aurora) .root :global(.asset-upload:hover){background:#ebecee;border-color:#a7abb4}
+:global(.theme-aurora) .root :global(.asset-upload strong){color:#808793}
+:global(.theme-aurora) .root :global(.asset-upload > span){font-size:12px}
+:global(.theme-aurora) .root :global(.asset-upload > small){color:#aaaeb6;font-size:12px}
+:global(.theme-aurora) .root :global(.help-hero){border:1px solid #e0e2e5;background:linear-gradient(120deg, #ecedef, #eff0f1);color:#9ca1ab;border-radius:20px}
+:global(.theme-aurora) .root :global(.help-hero h2){color:#707784;font-size:20px}
+:global(.theme-aurora) .root :global(.help-hero p){color:#a1a6af;font-size:12px}
+:global(.theme-aurora) .root :global(.notice){border-bottom:1px solid #edeeef}
+:global(.theme-aurora) .root :global(.notice h3){color:#737a87}
+:global(.theme-aurora) .root :global(.notice p){color:#9fa4ad;font-size:12px}
+:global(.theme-aurora) .root :global(.notice small){color:#acb0b8;font-size:12px}
+:global(.theme-aurora) .root :global(.notice .text-link){font-size:12px}
+:global(.theme-aurora) .root :global(.settings-avatar div > span){color:#9a9fa9;font-size:12px}
+:global(.theme-aurora) .root :global(.settings-form > label),:global(.theme-aurora) .root :global(.invoice-form > label){color:#868c98;font-size:12px}
+:global(.theme-aurora) .root :global(.settings-form input),:global(.theme-aurora) .root :global(.invoice-form input),:global(.theme-aurora) .root :global(.invoice-form select){border:1px solid #e0e2e5;background:#ffffff;color:#747b89;border-radius:14px}
+:global(.theme-aurora) .root :global(.settings-form input[readonly]){background:#f1f1f3;color:#a2a7b0}
+:global(.theme-aurora) .root :global(.settings-form label > small){color:#aeb2ba;font-size:12px}
+:global(.theme-aurora) .root :global(.notification-settings > label){border-top:1px solid #edeef0}
+:global(.theme-aurora) .root :global(.notification-settings strong){color:#868c98;font-size:12px}
+:global(.theme-aurora) .root :global(.notification-settings small){color:#afb3bb;font-size:12px}
+:global(.theme-aurora) .root :global(.modal-overlay){background:rgb(34 36 40 / 0.369)}
+:global(.theme-aurora) .root :global(.modal){background:#ffffff;border:1px solid #eaebed;box-shadow:0 25px 100px rgb(15 25 40 / 0.149);border-radius:20px}
+:global(.theme-aurora) .root :global(.modal-heading h2){color:#5c616c;font-size:20px}
+:global(.theme-aurora) .root :global(.modal-heading p){color:#9a9fa9;font-size:12px}
+:global(.theme-aurora) .root :global(.modal .subtle-note){font-size:12px}
+:global(.theme-aurora) .root :global(.modal-actions){border-top:1px solid #edeef0}
+:global(.theme-aurora) .root :global(.checkout-product){background:#eeeff1;border:1px solid #e7e9eb;border-radius:20px}
+:global(.theme-aurora) .root :global(.checkout-icon){background:#e0e1e4;color:#14161c;border-radius:20px}
+:global(.theme-aurora) .root :global(.checkout-product h3){color:#6d7480;font-size:16px}
+:global(.theme-aurora) .root :global(.checkout-product h3 > small){background:#ffffff;color:#9ca1ab;font-size:12px}
+:global(.theme-aurora) .root :global(.checkout-product p){color:#14161c;font-size:12px}
+:global(.theme-aurora) .root :global(.receipt > div){color:#979ca6;font-size:12px}
+:global(.theme-aurora) .root :global(.receipt > div > span:first-child){color:#a8acb5}
+:global(.theme-aurora) .root :global(.receipt strong){color:#838995}
+:global(.theme-aurora) .root :global(.checkout-total){border-top:1px solid #ebecee}
+:global(.theme-aurora) .root :global(.checkout-total > span){color:#8c919d;font-size:12px}
+:global(.theme-aurora) .root :global(.checkout-total small){background:#eeeff0;color:#baa68d;font-size:12px}
+:global(.theme-aurora) .root :global(.checkout-total > strong){color:#14161c}
+:global(.theme-aurora) .root :global(.checkout-note){color:#9da2ac;background:#f1f2f3;border-radius:14px;font-size:12px}
+:global(.theme-aurora) .root :global(.checkout-demo){color:#a5a9b2;font-size:12px}
+:global(.theme-aurora) .root :global(.invoice-form input::placeholder){color:#b1b5bd}
+:global(.theme-aurora) .root :global(.form-note){color:#a1a6af;font-size:12px}
+:global(.theme-aurora) .root :global(.invoice-success > span){background:#eeeff0;color:#14161c}
+:global(.theme-aurora) .root :global(.invoice-success h3){color:#838a96;font-size:16px}
+:global(.theme-aurora) .root :global(.invoice-success p){color:#a6abb3;font-size:12px}
+:global(.theme-aurora) .root :global(.order-detail-status){background:#eff0f2;color:#14161c;border-radius:20px}
+:global(.theme-aurora) .root :global(.order-detail-status > span){font-size:20px}
+:global(.theme-aurora) .root :global(.task-detail h3){color:#14161c;font-size:16px}
+:global(.theme-aurora) .root :global(.task-detail p){color:#a1a5af;font-size:12px}
+:global(.theme-aurora) .root :global(.task-detail dl > div){color:#8d929e;font-size:12px}
+:global(.theme-aurora) .root :global(.task-detail dt){color:#a9adb6}
+:global(.theme-aurora) .root :global(.partial-note){color:#b3a37d;background:#eff0f2;border-radius:14px;font-size:12px}
+:global(.theme-aurora) .root :global(.toast){background:#ffffff;border:1px solid #dedfe3;box-shadow:0 10px 35px rgb(15 25 40 / 0.102);color:#828895;border-radius:20px;font-size:12px}
+:global(.theme-aurora) .root :global(.toast > span){background:#eeeff1;color:#14161c}
+:global(.theme-aurora) .root :global(.toast > button){color:#a8acb5}
+@media (max-width: 1250px){:global(.theme-aurora) .root :global(.welcome-card h2){font-size:20px}}
+@media (max-width: 1250px){:global(.theme-aurora) .root :global(.task-name > span){font-size:12px}}
+@media (max-width: 1250px){:global(.theme-aurora) .root :global(.panel-bottom-note){font-size:12px}}
+@media (max-width: 1250px){:global(.theme-aurora) .root :global(.quick-tools small){font-size:12px}}
+@media (max-width: 1250px){:global(.theme-aurora) .root :global(.plan-price small){font-size:12px}}
+@media (max-width: 1250px){:global(.theme-aurora) .root :global(.plan-footer){font-size:12px}}
+@media (max-width: 1250px){:global(.theme-aurora) .root :global(.plan-features){font-size:12px}}
+@media (max-width: 1250px){:global(.theme-aurora) .root :global(.pricing-intro h2){font-size:20px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.business-nav button){font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.side-link){font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.sidebar-title){font-size:16px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.sidebar-note strong){font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.sidebar-note p){font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.sidebar-footer){font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.welcome-card h2){font-size:20px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.welcome-card h2 > span){font-size:20px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.member-line > small){font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.member-line > button){font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.stat-label){font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.balance-bottom > button){font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.balance-bottom > span){font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.stat-card > strong > span){font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.stat-card > small){font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.quick-tools strong){font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.pricing-intro p){font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.pricing-intro .eyebrow){font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.pricing-balance strong){font-size:20px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.plan-card h3){font-size:16px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.plan-desc){font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.plan-price > span){font-size:14px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.plan-price small){font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.plan-credit strong){font-size:16px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.plan-credit > span){font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.plan-card > .button){font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.plan-features){font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.plan-footer){font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.plan-badge){font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.billing-switch button){font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.tool-options button){font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.tool-options button > span){font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.filter-tabs button){font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .root :global(.page-heading h1){font-size:20px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.brand small){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.account-label){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.sidebar-title){font-size:16px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.sidebar-scrim){background:rgb(39 42 46 / 0.278)}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.sidebar-note p){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.sidebar-footer){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.breadcrumb){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.page-heading h1){font-size:20px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.page-heading p){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.page-heading > .button){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.welcome-card h2){font-size:20px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.welcome-card h2 > span){font-size:20px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.welcome-card p){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.member-line > span){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.member-line > small){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.member-line > button){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.balance-bottom > span){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.balance-bottom > button){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.stat-top){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.stat-label){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.stat-card > strong > span){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.stat-card > small){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.task-name strong){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.task-name > span){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.status){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.panel-bottom-note){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.quick-tools > button){border-bottom:1px solid #eeeff1}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.quick-tools small){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.demo-footnote){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.pricing-intro h2){font-size:20px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.pricing-intro p){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.pricing-intro .eyebrow){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.pricing-balance > div){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.pricing-balance strong){font-size:20px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.billing-switch button){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.purchase-hint){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.plan-card h3){font-size:20px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.plan-desc){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.plan-price > span){font-size:16px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.plan-price small){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.annual-note){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.plan-credit){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.plan-credit strong){font-size:20px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.plan-credit > span){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.plan-features){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.plan-footer){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.plan-badge){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.pricing-disclaimer p){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.draft-label){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.panel-heading h2){font-size:14px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.panel-heading p){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.tool-options button){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.tool-options button > span){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.calculator-bottom label){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.count-shortcuts button){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.calculation-total small),:global(.theme-aurora) .root :global(.calculation-total > span){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.subtle-note){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.faq-item > button){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.faq-item > p){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.filter-tabs button){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.search-box input){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.table-footer){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.table-date){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.credit-summary p){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.credit-summary > .button){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.expiry-notice){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.info-banner p){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.creation-card h3){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.creation-card p){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.creation-card-body > div){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.asset-card strong){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.asset-card small){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.asset-upload strong){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.asset-upload > span),:global(.theme-aurora) .root :global(.asset-upload small){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.help-hero h2){font-size:16px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.help-hero p){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.notice h3){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.notice p){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.notice .text-link){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.settings-avatar strong){font-size:14px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.settings-avatar div > span){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.settings-form > label){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.settings-form input){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.notification-settings strong){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.notification-settings small){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.modal-heading h2){font-size:16px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.modal-heading p){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.modal .tool-options button){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.modal .calculation-total strong){font-size:20px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.modal-actions .button){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.receipt > div){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.checkout-product p){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.checkout-demo){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.checkout-note){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.invoice-form > label){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.invoice-form input),:global(.theme-aurora) .root :global(.invoice-form select){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.form-note){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.task-detail h3){font-size:16px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.toast){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.brand > span){font-size:16px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.account-label){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.page-heading > .button){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.page-heading p){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.welcome-card h2){font-size:20px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.welcome-card h2 > span){font-size:16px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.member-line > small){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.member-line > button){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.stat-card > small){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.task-name strong){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.task-name > span){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.task-row .status){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.panel-bottom-note){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.count-control > span){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.calculation-total strong){font-size:20px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.tool-options button){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.tool-options button > span){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.creation-card h3){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.creation-card-body > div){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.plan-features){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.plan-desc){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.modal .calculation-total strong){font-size:20px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.help-hero h2){font-size:14px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.credit-summary p){font-size:12px}}
+:global(.theme-aurora) .root :global(.plan-output){color:#7d8390;background:#f0f1f2;border-radius:14px}
+:global(.theme-aurora) .root :global(.plan-output strong){color:#5e646f;font-size:16px}
+:global(.theme-aurora) .root :global(.featured .plan-output){background:rgb(255 255 255 / 0.055);color:#d0d3d7}
+:global(.theme-aurora) .root :global(.featured .plan-output strong){color:#ecedef}
+:global(.theme-aurora) .root :global(.usage-entry > div){color:#8c929d}
+:global(.theme-aurora) .root :global(.usage-entry strong){color:#707784;font-size:14px}
+:global(.theme-aurora) .root :global(.usage-entry small){color:#9da2ac;font-size:12px}
+@media (max-width: 1000px) and (min-width: 761px){:global(.theme-aurora) .root :global(.plan-output){font-size:12px}}
+@media (max-width: 1000px) and (min-width: 761px){:global(.theme-aurora) .root :global(.plan-output strong){font-size:14px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.plan-output){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.plan-output strong){font-size:16px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.usage-entry small){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.usage-entry .text-link){font-size:12px}}
+:global(.theme-aurora) .root :global(.breadcrumb){font-size:12px}
+:global(.theme-aurora) .root :global(.page-heading p){color:#7f8592}
+:global(.theme-aurora) .root :global(.side-link){font-size:14px}
+:global(.theme-aurora) .root :global(.account-button){font-size:14px}
+:global(.theme-aurora) .root :global(.nav-group){font-size:12px}
+:global(.theme-aurora) .root :global(.local-badge){font-size:12px}
+:global(.theme-aurora) .root :global(.sidebar-note p){font-size:12px}
+:global(.theme-aurora) .root :global(.sidebar-note strong){font-size:14px}
+:global(.theme-aurora) .root :global(.sidebar-footer){font-size:12px}
+:global(.theme-aurora) .root :global(.eyebrow){font-size:12px}
+:global(.theme-aurora) .root :global(.welcome-card p){color:#79808d}
+:global(.theme-aurora) .root :global(.member-line > span){font-size:12px}
+:global(.theme-aurora) .root :global(.member-line > small){color:#7e8491;font-size:12px}
+:global(.theme-aurora) .root :global(.member-line > button){font-size:12px}
+:global(.theme-aurora) .root :global(.stat-top button){font-size:12px}
+:global(.theme-aurora) .root :global(.balance-bottom > span){color:#c2c5cb;font-size:12px}
+:global(.theme-aurora) .root :global(.balance-bottom > button){font-size:12px}
+:global(.theme-aurora) .root :global(.stat-card > strong > span){font-size:12px}
+:global(.theme-aurora) .root :global(.stat-card > small){color:#8a909b;font-size:12px}
+:global(.theme-aurora) .root :global(.panel-heading h2){font-size:16px}
+:global(.theme-aurora) .root :global(.panel-heading p){color:#868c98}
+:global(.theme-aurora) .root :global(.task-name > span){color:#8f95a0;font-size:12px}
+:global(.theme-aurora) .root :global(.status){font-size:12px}
+:global(.theme-aurora) .root :global(.panel-bottom-note){color:#8c929d;font-size:12px}
+:global(.theme-aurora) .root :global(.wallet-row){color:#7f8692}
+:global(.theme-aurora) .root :global(.wallet-panel > p){color:#9499a4;font-size:12px}
+:global(.theme-aurora) .root :global(.wallet-footer small){color:#8d929e;font-size:12px}
+:global(.theme-aurora) .root :global(.wallet-footer strong > span){color:#8d929e;font-size:12px}
+:global(.theme-aurora) .root :global(.quick-tools strong){font-size:14px}
+:global(.theme-aurora) .root :global(.quick-tools small){color:#8c929d;font-size:12px}
+:global(.theme-aurora) .root :global(.demo-footnote){color:#9ba0aa;font-size:12px}
+:global(.theme-aurora) .root :global(.pricing-intro p){color:#7f8592}
+:global(.theme-aurora) .root :global(.pricing-balance > div){font-size:12px}
+:global(.theme-aurora) .root :global(.pricing-balance strong span){font-size:12px}
+:global(.theme-aurora) .root :global(.billing-switch button){font-size:12px}
+:global(.theme-aurora) .root :global(.billing-switch button > span){font-size:12px}
+:global(.theme-aurora) .root :global(.purchase-hint){font-size:12px}
+:global(.theme-aurora) .root :global(.plan-desc){color:#848a96}
+:global(.theme-aurora) .root :global(.plan-footer){color:#898f9b;font-size:12px}
+:global(.theme-aurora) .root :global(.plan-features){color:#747b88}
+:global(.theme-aurora) .root :global(.plan-card > .button){font-size:14px}
+:global(.theme-aurora) .root :global(.plan-badge){font-size:12px}
+:global(.theme-aurora) .root :global(.annual-note){font-size:12px}
+:global(.theme-aurora) .root :global(.featured .plan-desc){color:#cbcdd3}
+:global(.theme-aurora) .root :global(.featured .plan-price small){color:#c4c7cd}
+:global(.theme-aurora) .root :global(.featured .plan-footer){color:#c8cbd0}
+:global(.theme-aurora) .root :global(.featured .plan-features){color:#dddfe2}
+:global(.theme-aurora) .root :global(.featured .annual-note){color:#c7cacf}
+:global(.theme-aurora) .root :global(.pricing-disclaimer p){color:#8d929e;font-size:12px}
+:global(.theme-aurora) .root :global(.draft-label){font-size:12px}
+:global(.theme-aurora) .root :global(.tool-options button > span){color:#8a909b;font-size:12px}
+:global(.theme-aurora) .root :global(.calculator-bottom label){font-size:12px}
+:global(.theme-aurora) .root :global(.count-shortcuts button){font-size:12px}
+:global(.theme-aurora) .root :global(.calculation-total small),:global(.theme-aurora) .root :global(.calculation-total > span){font-size:12px}
+:global(.theme-aurora) .root :global(.subtle-note){color:#8d939e;font-size:12px}
+:global(.theme-aurora) .root :global(.faq-item > button){color:#707683;font-size:14px}
+:global(.theme-aurora) .root :global(.faq-item > p){color:#8d939e}
+:global(.theme-aurora) .root :global(.credit-summary p){font-size:12px}
+:global(.theme-aurora) .root :global(.expiry-notice){color:#878d99;font-size:12px}
+:global(.theme-aurora) .root :global(th){font-size:12px}
+:global(.theme-aurora) .root :global(.ledger-title small),:global(.theme-aurora) .root :global(.table-date),:global(.theme-aurora) .root :global(.order-id){font-size:12px}
+:global(.theme-aurora) .root :global(.type-label){font-size:12px}
+:global(.theme-aurora) .root :global(.table-footer){font-size:12px}
+:global(.theme-aurora) .root :global(.creation-card h3){font-size:14px}
+:global(.theme-aurora) .root :global(.creation-card p){font-size:12px}
+:global(.theme-aurora) .root :global(.creation-card-body > div){font-size:12px}
+:global(.theme-aurora) .root :global(.asset-card strong){font-size:14px}
+:global(.theme-aurora) .root :global(.asset-card small){font-size:12px}
+:global(.theme-aurora) .root :global(.asset-upload > small){font-size:12px}
+:global(.theme-aurora) .root :global(.notice h3){font-size:14px}
+:global(.theme-aurora) .root :global(.notice small){font-size:12px}
+:global(.theme-aurora) .root :global(.settings-form label > small){font-size:12px}
+:global(.theme-aurora) .root :global(.settings-avatar div > span){font-size:12px}
+:global(.theme-aurora) .root :global(.notification-settings small){font-size:12px}
+:global(.theme-aurora) .root :global(.receipt > div){color:#848a96}
+:global(.theme-aurora) .root :global(.receipt > div > span:first-child){color:#9196a1}
+:global(.theme-aurora) .root :global(.checkout-note){font-size:12px}
+:global(.theme-aurora) .root :global(.checkout-demo){font-size:12px}
+:global(.theme-aurora) .root :global(.form-note){font-size:12px}
+:global(.theme-aurora) .root :global(.partial-note){font-size:12px}
+@media (min-width: 1001px){:global(.theme-aurora) .root :global(.welcome-card h2 > span){font-size:20px}}
+@media (min-width: 1001px){:global(.theme-aurora) .root :global(.plan-credit strong){font-size:20px}}
+@media (min-width: 761px) and (max-width: 1100px){:global(.theme-aurora) .root :global(.welcome-card p){font-size:12px}}
+@media (min-width: 761px) and (max-width: 1100px){:global(.theme-aurora) .root :global(.member-line > small){font-size:12px}}
+@media (min-width: 761px) and (max-width: 1100px){:global(.theme-aurora) .root :global(.balance-bottom > span){font-size:12px}}
+@media (min-width: 761px) and (max-width: 1100px){:global(.theme-aurora) .root :global(.balance-bottom > button){font-size:12px}}
+@media (min-width: 761px) and (max-width: 1100px){:global(.theme-aurora) .root :global(.stat-card > strong > span){font-size:12px}}
+@media (min-width: 761px) and (max-width: 1100px){:global(.theme-aurora) .root :global(.stat-card > small){font-size:12px}}
+@media (min-width: 761px) and (max-width: 1100px){:global(.theme-aurora) .root :global(.quick-tools small){font-size:12px}}
+@media (min-width: 761px) and (max-width: 1100px){:global(.theme-aurora) .root :global(.plan-features){font-size:12px}}
+@media (min-width: 761px) and (max-width: 1100px){:global(.theme-aurora) .root :global(.plan-desc){font-size:12px}}
+@media (min-width: 761px) and (max-width: 1100px){:global(.theme-aurora) .root :global(.plan-footer){font-size:12px}}
+@media (min-width: 761px) and (max-width: 1100px){:global(.theme-aurora) .root :global(.plan-card > .button){font-size:12px}}
+@media (min-width: 761px) and (max-width: 1100px){:global(.theme-aurora) .root :global(.plan-credit){font-size:12px}}
+@media (min-width: 761px) and (max-width: 1100px){:global(.theme-aurora) .root :global(.plan-credit > span){font-size:12px}}
+@media (min-width: 761px) and (max-width: 1100px){:global(.theme-aurora) .root :global(.plan-price small){font-size:12px}}
+@media (min-width: 761px) and (max-width: 1100px){:global(.theme-aurora) .root :global(.pricing-balance > div){font-size:12px}}
+@media (min-width: 761px) and (max-width: 1100px){:global(.theme-aurora) .root :global(.tool-options button){font-size:12px}}
+@media (min-width: 761px) and (max-width: 1100px){:global(.theme-aurora) .root :global(.tool-options button > span){font-size:12px}}
+@media (min-width: 761px) and (max-width: 1100px){:global(.theme-aurora) .root :global(.task-name > span){font-size:12px}}
+@media (min-width: 761px) and (max-width: 1100px){:global(.theme-aurora) .root :global(.panel-bottom-note){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.breadcrumb){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.page-heading p){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.page-heading h1){font-size:20px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.side-link){font-size:14px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.welcome-card p){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.member-line > span){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.member-line > small){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.member-line > button){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.stat-label){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.balance-bottom > span){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.balance-bottom > button){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.stat-card > strong > span){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.stat-card > small){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.task-name strong){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.task-name > span){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.status){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.panel-bottom-note){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.quick-tools small){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.demo-footnote){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.pricing-intro p){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.pricing-intro .eyebrow){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.billing-switch button){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.plan-desc){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.plan-features){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.plan-footer){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.plan-price small){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.plan-credit > span){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.annual-note){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.pricing-disclaimer p){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.draft-label){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.purchase-hint){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.pricing-balance > div){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.tool-options button),:global(.theme-aurora) .root :global(.modal .tool-options button){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.tool-options button > span){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.calculator-bottom label){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.count-shortcuts button){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.calculation-total small),:global(.theme-aurora) .root :global(.calculation-total > span){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.subtle-note),:global(.theme-aurora) .root :global(.modal .subtle-note){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.faq-item > p){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.credit-summary p){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.expiry-notice){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.table-footer){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.creation-card p){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.creation-card-body > div){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.asset-card small){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.asset-upload > span){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.asset-upload > small){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.help-hero p){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.help-hero h2){font-size:16px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.notice p){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.notification-settings small){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.modal-heading p){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.receipt > div){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.checkout-note){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.checkout-demo){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.task-detail p){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.task-detail dl > div){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.form-note){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.account-label){font-size:12px}}
+@media (max-width: 760px){:global(.theme-aurora) .root :global(.toast){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.task-row .status){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.task-name > span){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.member-line > small){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.member-line > button){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.welcome-card p){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.plan-features){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.plan-desc){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.plan-footer){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.tool-options button),:global(.theme-aurora) .root :global(.modal .tool-options button){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.tool-options button > span){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.count-shortcuts button){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.calculation-total small),:global(.theme-aurora) .root :global(.calculation-total > span){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.creation-card h3){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.creation-card-body > div){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.credit-summary p){font-size:12px}}
+@media (max-width: 400px){:global(.theme-aurora) .root :global(.account-label){font-size:12px}}
+:global(.theme-aurora) .root :global(a.primary){color:#ffffff}
+:global(.theme-aurora) .root :global(.task-row .record-cover){background:#eff0f1;border-radius:14px}
+:global(.theme-aurora) .root :global(.record-cover__count){background:rgb(255 255 255 / 0.851)}
+:global(.theme-aurora) .root :global(.asset-image){background:#edeef0}
+:global(.theme-aurora) .root :global(.account-error){color:#a24545;font-size:14px}
+/* aurora:end */

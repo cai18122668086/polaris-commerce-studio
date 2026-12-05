@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Ban, ChevronRight, LoaderCircle, RotateCcw, X } from "lucide-react";
+import { Ban, LoaderCircle } from "lucide-react";
 import { useEffect, useRef, type RefObject } from "react";
 
 import { useCancelJob, useRetryJob } from "@/features/jobs/api/jobs";
@@ -17,6 +17,8 @@ import { errorMessage, isSignedOutError } from "@/lib/api/request";
 import { loginHref } from "@/lib/auth/return-to";
 import { usePathname } from "next/navigation";
 import { TaskWorkspaceLink } from "./task-workspace-link";
+import { AuroraIcon } from "./aurora/aurora-icon";
+import { JobRecordCover } from "@/features/jobs/components/job-record-cover";
 
 const stageLabels: Record<string, string> = {
   draft: "草稿",
@@ -75,6 +77,8 @@ export function TaskDrawer({
   const retry = useRetryJob(workspace?.id);
   const allJobs = jobs.data?.items ?? [];
   const visibleJobs = allJobs.slice(0, 4);
+  const processingCount = allJobs.filter((job) => ["queued", "planning", "processing", "cancelling"].includes(job.status)).length;
+  const attentionCount = allJobs.filter((job) => ["failed", "partial", "awaiting_confirmation", "awaiting_final_review"].includes(job.status)).length;
   const { refetch: refetchJobs } = jobs;
   useEffect(() => {
     if (open) void refetchJobs();
@@ -155,12 +159,12 @@ export function TaskDrawer({
       >
         <div className="drawer-head">
           <div><p>创作进度与历史</p><h2 id="task-drawer-title">任务中心</h2></div>
-          <button ref={closeButtonRef} className="icon-button" onClick={onClose} aria-label="关闭任务抽屉"><X size={19} /></button>
+          <button ref={closeButtonRef} className="icon-button" onClick={onClose} aria-label="关闭任务抽屉"><AuroraIcon name="close" size={18} /></button>
         </div>
         <div className="drawer-summary">
-          <div><span className="live-dot" /><p>正在处理</p><strong>{allJobs.filter((job) => ["queued", "planning", "processing", "cancelling"].includes(job.status)).length}</strong></div>
+          <div>{processingCount > 0 && <span className="live-dot" aria-hidden="true" />}<p>正在处理</p><strong>{processingCount}</strong></div>
           <div><p>已完成</p><strong>{allJobs.filter((job) => job.status === "completed").length}</strong></div>
-          <div><p>需处理</p><strong className="danger-text">{allJobs.filter((job) => ["failed", "partial", "awaiting_confirmation", "awaiting_final_review"].includes(job.status)).length}</strong></div>
+          <div><p>需处理</p><strong className={attentionCount > 0 ? "danger-text" : undefined}>{attentionCount}</strong></div>
         </div>
         <div className="drawer-list">
           {signedOut && <div className="api-state drawer-signed-out"><p><strong>登录后查看任务进度</strong><span>生成记录、进度和结果会保存在你的账户里。</span></p><Link className="primary-button" href={loginHref(pathname)}>登录 / 注册</Link></div>}
@@ -170,19 +174,19 @@ export function TaskDrawer({
           {visibleJobs.map((job) => (
             <article key={job.id} className="drawer-job drawer-job--api">
               <div className="drawer-job__body">
-                <div className="drawer-job__top"><StatusBadge status={job.status} jobType={job.type} /><small>{formatDate(job.created_at)}</small></div>
-                <TaskWorkspaceLink href={jobWorkspaceHref(job)} onClick={onClose} className="drawer-job__link"><strong>{jobTitle(job)}</strong><p>{job.type === "domestic_main_image" && job.status === "completed" && runtime.data?.capabilities.features?.domestic_main_image?.execution === "mock" ? "Mock 流程已结束，没有生成真实图片。" : jobNote(job)}</p></TaskWorkspaceLink>
+                <TaskWorkspaceLink href={jobWorkspaceHref(job)} onClick={onClose} className="drawer-job__link">{workspace && <JobRecordCover workspaceId={workspace.id} job={job} />}<span className="drawer-job__text"><span className="drawer-job__top"><strong>{jobTitle(job)}</strong><small>{formatDate(job.created_at)}</small></span><p>{job.type === "domestic_main_image" && job.status === "completed" && runtime.data?.capabilities.features?.domestic_main_image?.execution === "mock" ? "Mock 流程已结束，没有生成真实图片。" : jobNote(job)}</p></span></TaskWorkspaceLink>
                 {["processing", "queued", "planning"].includes(job.status) && <div className="mini-progress"><i style={{ width: `${job.progress}%` }} /></div>}
                 <div className="drawer-job__meta">
-                  <span>{job.type === "domestic_main_image" && job.status === "completed" && runtime.data?.capabilities.features?.domestic_main_image?.execution === "mock" ? "0 / 6 张图片" : jobCount(job)}</span><span>{job.type === "domestic_main_image" && job.status === "completed" && runtime.data?.capabilities.features?.domestic_main_image?.execution === "mock" ? "未生成图片" : presentJobStage(job.stage, job.status)}</span>
+                  <StatusBadge status={job.status} jobType={job.type} />
+                  <span>{job.type === "domestic_main_image" && job.status === "completed" && runtime.data?.capabilities.features?.domestic_main_image?.execution === "mock" ? "0 / 6 张图片" : jobCount(job)}</span>{(() => { const stage = job.type === "domestic_main_image" && job.status === "completed" && runtime.data?.capabilities.features?.domestic_main_image?.execution === "mock" ? "未生成图片" : presentJobStage(job.stage, job.status); return stage === stageLabels[job.status] ? null : <span>{stage}</span>; })()}
                   {allowsJobAction(job.allowed_actions, "cancel") && <button aria-label={`取消任务 ${jobTitle(job)}`} onClick={() => runCancel(job)}><Ban size={14} /></button>}
-                  {allowsJobAction(job.allowed_actions, "retry") && !(job.type === "local_edit" && job.status === "awaiting_final_review") && <button aria-label={`重试失败项 ${jobTitle(job)}`} onClick={() => runRetry(job)}><RotateCcw size={14} /></button>}
+                  {allowsJobAction(job.allowed_actions, "retry") && !(job.type === "local_edit" && job.status === "awaiting_final_review") && <button aria-label={`重试失败项 ${jobTitle(job)}`} onClick={() => runRetry(job)}><AuroraIcon name="redo" size={16} /></button>}
                 </div>
               </div>
             </article>
           ))}
         </div>
-        <Link href="/jobs" className="drawer-footer-link" onClick={onClose}>查看全部生成记录<ChevronRight size={16} /></Link>
+        <Link href="/jobs" className="drawer-footer-link" onClick={onClose}>查看全部生成记录<AuroraIcon name="right" size={18} /></Link>
       </aside>
     </>
   );

@@ -119,3 +119,39 @@
 :global(.theme-plaster) .loadingText{color:#8c8980}
 :global(.theme-plaster) .reviewNotice{border:1px solid #b23a0e;background:rgb(244 244 243 / 0.025);color:#cdcbc7;border-radius:14px}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .preview{border:1px solid #e9eaec;background:#f2f2f4;border-radius:20px}
+:global(.theme-aurora) .previewBar{border-bottom:1px solid #e9eaec;color:#6c727f}
+:global(.theme-aurora) .versions{font-size:12px}
+:global(.theme-aurora) .versions select{border:1px solid #dedfe3;background:#ffffff;color:#222428;border-radius:14px}
+:global(.theme-aurora) .variantTabs{border:1px solid #e9eaec;background:#eeeef0;border-radius:20px}
+:global(.theme-aurora) .variantTabs button{color:#777d8b;border-radius:999px}
+:global(.theme-aurora) .variantTabs button[aria-pressed=true]{background:#ffffff;color:#222428;box-shadow:0 1px 4px rgb(15 25 40 / 0.071)}
+:global(.theme-aurora) .preview input[type=range]{accent-color:#222428}
+:global(.theme-aurora) .preview a[download]{color:#565b65}
+:global(.theme-aurora) .status{color:#717785;font-size:12px}
+:global(.theme-aurora) .status i{background:#8e939e}
+:global(.theme-aurora) .waiting i{background:#14161c;box-shadow:0 0 0 3px #ffffff}
+:global(.theme-aurora) .heading h3{color:#222428;font-size:20px}
+:global(.theme-aurora) .heading p{color:#898e9a}
+:global(.theme-aurora) .primary{background:#222428;color:#ffffff;border-radius:999px;font-size:14px}
+:global(.theme-aurora) .primary:hover:not(:disabled){background:#edeef0;color:#222428}
+:global(.theme-aurora) .secondaryActions button{border:1px solid #e1e2e5;background:#ffffff;color:#626772;border-radius:999px}
+:global(.theme-aurora) .secondaryActions button:hover:not(:disabled){border-color:#aeb2ba;color:#222428}
+:global(.theme-aurora) .price{color:#9196a1;font-size:12px}
+:global(.theme-aurora) .price strong{color:#565b65}
+:global(.theme-aurora) .abandon{color:#a0a4ae;font-size:12px}
+:global(.theme-aurora) .abandon:hover{color:#626772}
+:global(.theme-aurora) .disclosure{border-top:1px solid #edeeef;color:#7b818e}
+:global(.theme-aurora) .disclosure small{color:#9a9fa9;font-size:12px}
+:global(.theme-aurora) .error{color:#a3422f}
+:global(.theme-aurora) .regeneration label{color:#626772}
+:global(.theme-aurora) .regeneration textarea{border:1px solid #dedfe3;background:#f3f3f4;color:#222428;border-radius:20px}
+:global(.theme-aurora) .regeneration textarea:focus{outline:2px solid #d9dbdf}
+:global(.theme-aurora) .regenerationActions > button:first-child{border:1px solid #e1e2e5;background:#ffffff;color:#626772;border-radius:999px}
+:global(.theme-aurora) .loading{color:#898e9a;font-size:14px}
+:global(.theme-aurora) .loadingText{color:#898e9a}
+@media(max-width:760px){:global(.theme-aurora) .heading h3{font-size:20px}}
+:global(.theme-aurora) .reviewNotice{border:1px solid #591c02;background:rgb(243 244 245 / 0.025);color:#d0d3d7;border-radius:20px}
+/* aurora:end */

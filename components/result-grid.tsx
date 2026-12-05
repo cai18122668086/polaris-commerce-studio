@@ -1,6 +1,6 @@
 "use client";
 
-import { Image as ImageIcon } from "lucide-react";
+import { Image as ImageIcon } from "@/components/aurora/filled-icons";
 
 import { JobResultImage } from "@/components/job-result-image";
 import { JobDeliverablesDownload } from "@/components/job-deliverables-download";

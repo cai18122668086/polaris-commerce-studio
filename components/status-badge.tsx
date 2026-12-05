@@ -1,11 +1,5 @@
-import {
-  Ban,
-  CheckCircle2,
-  CircleDashed,
-  Clock3,
-  LoaderCircle,
-  TriangleAlert,
-} from "lucide-react";
+import { Ban, CircleDashed, LoaderCircle } from "lucide-react";
+import { CheckCircle2, Clock3, TriangleAlert } from "@/components/aurora/filled-icons";
 import type { Job, JobStatus } from "@/lib/api/types";
 import { jobStatusLabel } from "@/lib/jobs/presentation";
 

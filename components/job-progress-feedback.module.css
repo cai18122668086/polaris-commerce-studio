@@ -57,3 +57,18 @@
 :global(.theme-plaster) .feedback .note{border-top:1px solid #e5e4e2}
 :global(.theme-plaster) .details{border-top:1px solid #e5e4e2;color:#6d6a63}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .feedback{border:1px solid var(--ink-150, #e9eaec);background:linear-gradient(125deg, #f3f4f5, #ffffff 60%);color:var(--ink-800, #2a2c31);border-radius:20px}
+:global(.theme-aurora) .icon{color:#14161c;background:#eeeff0;border-radius:20px}
+:global(.theme-aurora) .feedback .copy p,:global(.theme-aurora) .feedback .note{color:#6f7683}
+:global(.theme-aurora) .meta span{color:#7c8390;font-size:12px}
+:global(.theme-aurora) .track{background:#ebecee}
+:global(.theme-aurora) .track i{background:#14161c}
+:global(.theme-aurora) .track[data-moving="true"] i::after{background:linear-gradient(90deg, transparent, rgb(255 255 255 / 0.533), transparent)}
+:global(.theme-aurora) .track[data-indeterminate="true"] i{background:#d9b89e}
+:global(.theme-aurora) .connection{color:#7c8390;font-size:12px}
+:global(.theme-aurora) .connection button{border:1px solid #dbdde0;background:#ffffff;color:#686e7a;border-radius:999px}
+:global(.theme-aurora) .feedback .note{border-top:1px solid #eaebed}
+:global(.theme-aurora) .details{border-top:1px solid #eaebed;color:#686e7a}
+/* aurora:end */

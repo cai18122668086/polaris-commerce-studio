@@ -1,6 +1,6 @@
 "use client";
 
-import { Upload } from "lucide-react";
+import { Upload } from "@/components/aurora/filled-icons";
 import { useId, useRef, useState, type DragEvent, type ReactNode, type RefObject } from "react";
 import { errorMessage } from "@/lib/api/request";
 import { IMAGE_UPLOAD_ACCEPT, imageUploadLimit, isImageFileDrag, validateImageUpload } from "@/lib/image-upload";

@@ -27,6 +27,9 @@ FILE = "usage.jsonl"
 # voice_retries 配音失败后自动重配的次数
 # compose_retries 合成失败后自动重合的次数
 # image_fallbacks 主通道出不了、改走备用线路出的首帧图张数（已含在 images 里）
+# clip_checks 视频抽帧核对的次数（稳定性 full）；clip_redos 核对没过、自动重出的
+# 视频段数（已含在 video_resubmits 里），clip_redo_seconds 重出的视频秒数（平台成本，
+# 不另收积分）
 KEYS = (
     "images",
     "image_refused",
@@ -38,12 +41,15 @@ KEYS = (
     "voice_retries",
     "compose_retries",
     "image_fallbacks",
+    "clip_checks",
+    "clip_redos",
+    "clip_redo_seconds",
 )
 
 
 def note(directory: Path, kind: str, **fields: Any) -> None:
     """记一件事。``kind``：image / image_refused / frame_check / respeak / tempo /
-    video_resubmit / voice_retry / compose_retry。"""
+    video_resubmit / voice_retry / compose_retry / clip_check / clip_redo。"""
     row = {"at": datetime.now(UTC).isoformat(timespec="seconds"), "kind": kind}
     try:
         with (directory / FILE).open("a", encoding="utf-8") as out:
@@ -85,4 +91,9 @@ def totals(directory: Path) -> dict[str, int]:
             result["voice_retries"] += 1
         elif kind == "compose_retry":
             result["compose_retries"] += 1
+        elif kind == "clip_check":
+            result["clip_checks"] += 1
+        elif kind == "clip_redo":
+            result["clip_redos"] += 1
+            result["clip_redo_seconds"] += int(row.get("seconds") or 0)
     return result

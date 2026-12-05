@@ -29,6 +29,7 @@ import io
 import logging
 import re
 import subprocess
+import tempfile
 import threading
 import time
 import wave
@@ -97,6 +98,11 @@ VOICE_IDS = talk_voices.VOICE_IDS
 # 状态都记成它，合成时这一镜和它的句子一起去掉
 SKIPPED = "skipped"
 CUT_EDGE = 0.8  # 一镜里切画面的位置离这一镜的头尾至少这么多秒，太近就不切
+# 视频抽帧核对（稳定性 full）重出 1 次后商品还是变了样：片段照用，这一镜标一句，
+# 页面上给「跳过这一镜，直接合成」
+DRIFT_NOTE = "视频里商品可能变了样（已自动重出过一次），可以跳过这一镜或重做视频"
+# 抽哪几帧：开头（0.2 秒，避开第 0 帧就是首帧图本身）、正中、结尾前 0.25 秒
+CLIP_HEAD, CLIP_TAIL = 0.2, 0.25
 
 
 def _open(rules: features_table.FeatureRules) -> dict[str, Any]:
@@ -126,11 +132,15 @@ def seconds_of(feature: str) -> tuple[int, ...]:
     return rules.seconds if rules else SECONDS
 
 
-def features() -> list[dict[str, Any]]:
+def features(level: str = "") -> list[dict[str, Any]]:
+    """左栏的功能和各自的时长。``level``：稳定性开关（``Settings.ecom_talk_stability``）
+    开着时桌拍 / 口播按新建项目会用的规则给时长（口播 full 标准版「约 28 秒」）。"""
     result = []
     for item in FEATURES:
-        lengths = seconds_of(str(item["id"]))
         rules = features_table.RULES.get(str(item["id"]))
+        if rules is not None and level:
+            rules = features_table.rules_for(rules.id, level)
+        lengths = rules.seconds if rules is not None else seconds_of(str(item["id"]))
         result.append(
             {
                 **item,
@@ -375,9 +385,11 @@ def skip_shot(
             422, "ECOM_TALK_SKIP_FIRST", "第 1 个镜头是整条片子的基准，不能跳过。"
         )
     failed = shot.image_status == "failed" or shot.video_status == "failed"
-    if not failed:
+    if not failed and not drifted(project, shot):
         raise ApiError(
-            409, "ECOM_TALK_SKIP_NOT_FAILED", "只有没生成成功的镜头可以跳过。"
+            409,
+            "ECOM_TALK_SKIP_NOT_FAILED",
+            "只有没生成成功、或视频里商品变了样的镜头可以跳过。",
         )
     if shot.image_status != "ready":
         shot.image_status = SKIPPED
@@ -394,6 +406,140 @@ def skip_shot(
         project.final_started_at = None
     session.flush()
     project_billing.after_change(session, settings, project.id, [shot.id])
+
+
+def drift_of(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -> str | None:
+    """这一镜现在的片段被视频抽帧核对标记过（合成时写在稿子上）：那句问题；
+    没标记、或标记的是换下来的旧片段，返回 None。"""
+    if shot.video_status != "ready" or not shot.video_file:
+        return None
+    specs = script_of(project).get("shots") or []
+    spec = specs[shot.position] if shot.position < len(specs) else {}
+    if spec.get("drift") and spec.get("drift_clip") == shot.video_file:
+        return str(spec["drift"])
+    return None
+
+
+def drifted(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -> bool:
+    return drift_of(project, shot) is not None
+
+
+def can_skip(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -> bool:
+    """页面上这一镜给不给「跳过这一镜，直接合成」：稳定性项目、不是第 1 镜、没生成
+    成功或被视频核对标记了。"""
+    if not features_table.stable_level(project.settings) or shot.position == 0:
+        return False
+    if shot.video_status == SKIPPED:
+        return False
+    failed = shot.image_status == "failed" or shot.video_status == "failed"
+    return failed or drifted(project, shot)
+
+
+def drift_mark(clip: Path) -> Path:
+    """视频抽帧核对重出到头仍有问题的片段留的记号（内容是那句问题）。"""
+    return clip.with_name(clip.name + ".drift")
+
+
+def clip_frames(
+    settings: Settings, clip: Path, seconds: float, folder: Path
+) -> list[Path]:
+    """片段的开头、正中、结尾三帧（JPEG）；取不到的那一帧不要。"""
+    spots: list[tuple[str, list[str]]] = [
+        ("head", ["-ss", f"{CLIP_HEAD:.2f}"]),
+        ("mid", ["-ss", f"{max(CLIP_HEAD, seconds / 2):.2f}"]),
+        ("tail", ["-sseof", f"-{CLIP_TAIL:.2f}"]),
+    ]
+    found: list[Path] = []
+    for name, seek in spots:
+        out = folder / f"{name}.jpg"
+        try:
+            subprocess.run(
+                [
+                    settings.video_editing_ffmpeg,
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-y",
+                    *seek,
+                    "-i",
+                    str(clip),
+                    "-frames:v",
+                    "1",
+                    "-q:v",
+                    "3",
+                    str(out),
+                ],
+                check=True,
+                capture_output=True,
+                timeout=60,
+            )
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if out.is_file() and out.stat().st_size:
+            found.append(out)
+    return found
+
+
+def clip_problem(
+    factory: sessionmaker[Session],
+    settings: Settings,
+    project_id: str,
+    shot_id: str,
+    clip: Path,
+    seconds: float,
+) -> str:
+    """出好的片段抽首 / 中 / 末三帧和标准图比（稳定性 full，``rules.check_clip``）：
+    商品变了样返回一句话，没问题、不用核对、核对不了都返回空串。引擎在把片段记成
+    ready 之前调用；不过就由引擎重提 1 次（同一笔预扣）。"""
+    if settings.ecom_video_mock:
+        return ""
+    with factory() as session:
+        project = session.get(EcomVideoProjectRecord, project_id)
+        if project is None or project.mode != "talk":
+            return ""
+        if not features_table.of(project.settings).check_clip:
+            return ""
+        directory = pipeline.project_dir(settings, project_id)
+        standards = canon_kit.frame_products(project.product, directory)
+    if not standards or not all(path.is_file() for path in standards):
+        return ""
+    with tempfile.TemporaryDirectory(prefix="clipcheck-") as folder:
+        frames = clip_frames(settings, clip, seconds, Path(folder))
+        if len(frames) < 2:
+            logger.warning("ecom talk clip check skipped shot=%s (no frames)", shot_id)
+            return ""
+        problem = canon_kit.clip_check(settings, standards, frames)
+    usage.note(directory, "clip_check", shot=shot_id, passed=not problem)
+    logger.warning(
+        "ecom talk clip check shot=%s problem=%s", shot_id[:8], problem or "-"
+    )
+    return problem
+
+
+def picture_scales(
+    specs: list[dict[str, Any]], details: list[dict[str, Any]]
+) -> list[str]:
+    """成片里一个个画面的景别（稳定性 full 一镜按句切成几个画面，尺子按切开后的
+    画面算）。并过的镜头（桌拍 ``parts``）切出几段就用那几段原来的景别；别的镜头
+    放大过的那段算紧一档（中景 → 近景 → 特写）。"""
+    tighter = {"中景": "近景", "近景": "特写", "特写": "特写"}
+    scales: list[str] = []
+    for index, spec in enumerate(specs):
+        base = str(spec.get("scale"))
+        detail = details[index] if index < len(details) else {}
+        cuts = [list(cut) for cut in detail.get("cuts") or []]
+        labels = [base]
+        for cut in cuts:
+            label = tighter.get(base, base) if float(cut[1]) > 1.0 else base
+            if float(cut[0]) <= 0:
+                labels[-1] = label
+            else:
+                labels.append(label)
+        parts = [part for part in spec.get("parts") or [] if part.get("lines")]
+        if len(parts) > 1 and len(parts) == len(labels):
+            labels = [str(part.get("scale") or base) for part in parts]
+        scales += labels
+    return scales
 
 
 def _quota(error: str | None) -> bool:
@@ -2082,14 +2228,32 @@ def _run_compose(
             if kept.index(position) in refined:
                 spec["lip"] = True
         rules = features_table.of(project.settings)
+        ordered_now = _ordered(session, project_id)
+        for spec, shot in zip(specs, ordered_now, strict=False):
+            # 视频抽帧核对重出到头仍没过的片段（稳定性 full）：记下是哪一段、问题是什么
+            spec.pop("drift", None)
+            spec.pop("drift_clip", None)
+            mark = (
+                drift_mark(directory / str(shot.video_file))
+                if shot.video_file and shot.video_status == "ready"
+                else None
+            )
+            if mark is not None and mark.is_file():
+                spec["drift"] = mark.read_text("utf-8").strip() or DRIFT_NOTE
+                spec["drift_clip"] = shot.video_file
         if rules.shot_note is not None:
             # 这个功能要在个别镜头上给用户一句提示（口型可能没对上、商品可能有出入）
-            for spec, shot in zip(specs, _ordered(session, project_id), strict=False):
+            for spec, shot in zip(specs, ordered_now, strict=False):
                 unsure = (
                     bool(shot.image_file)
                     and unsure_mark(directory / str(shot.image_file)).is_file()
                 )
                 spec["note"] = rules.shot_note(spec, unsure)
+        for spec in specs:
+            if spec.get("drift"):
+                spec["note"] = "；".join(
+                    note for note in (str(spec.get("note") or ""), DRIFT_NOTE) if note
+                )
         script["shots"] = specs
         script["final_clips"] = used_files
         project.analysis = {
@@ -2228,7 +2392,9 @@ def measure(
                 break
             seen += count
     rate = round(chars / duration, 2) if duration else 0.0
-    scales = [str(spec.get("scale")) for spec in specs]
+    details = [dict(item) for item in getattr(composed, "clips", [])]
+    # 稳定性 full 一镜切成几个画面：景别按切开后的画面算
+    scales = picture_scales(specs, details)
     # 镜头末尾有没有静止：除最后一镜外，每镜结束前 1 秒内不能落在静止段里
     frozen = freezes(settings, final)
     cuts: list[float] = []
@@ -2242,7 +2408,6 @@ def measure(
         for cut in cuts
         if float(item[0] or 0) < cut and float(item[1] or 1e9) > cut - 1.0
     ]
-    details = [dict(item) for item in getattr(composed, "clips", [])]
     slow, fast = features_table.get(script.get("feature")).ruler_rate
     checks = {
         "时长与目标相差不超过 3 秒": abs(duration - target) <= 3,
@@ -2271,6 +2436,7 @@ def measure(
             "chars": chars,
             "chars_per_sec": rate,
             "shots": len(specs),
+            "pictures": len(scales),
             "scales": scales,
         },
         "checks": checks,

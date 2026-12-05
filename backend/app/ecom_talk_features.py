@@ -169,6 +169,9 @@ class FeatureRules:
     cuts: (
         Callable[[dict[str, Any], int], list[tuple[int, float, float, float]]] | None
     ) = None
+    # 出片后抽首 / 中 / 末三帧和标准图比，商品变了样自动重出 1 次，还不过就标记
+    # （``ecom_talk_flow.clip_problem``；12-05 用户定，稳定性 full）
+    check_clip: bool = False
 
 
 def _no_options(**_ignored: Any) -> dict[str, Any]:
@@ -357,12 +360,21 @@ def get(feature: str | None) -> FeatureRules:
 STABLE: dict[tuple[str, str], FeatureRules] = {
     (DESK.id, "canon"): replace(DESK, frame_redos=1),
     (KOUBO.id, "canon"): replace(KOUBO, frame_redos=1),
-    (DESK.id, "full"): replace(DESK, frame_redos=1, merge=desk.merge, cuts=desk.cuts),
+    (DESK.id, "full"): replace(
+        DESK,
+        frame_redos=1,
+        merge=desk.merge,
+        cuts=desk.cuts,
+        check_clip=True,
+        system_prompt=desk.full_system_prompt,
+        problems=desk.full_script_problems,
+    ),
     (KOUBO.id, "full"): replace(
         KOUBO,
         frame_redos=1,
         seconds=koubo.FULL_SECONDS,
         cuts=koubo.cuts,
+        check_clip=True,
     ),
 }
 

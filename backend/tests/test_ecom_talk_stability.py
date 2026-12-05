@@ -15,8 +15,9 @@ from app import ecom_talk_features as features
 from app import ecom_talk_flow as flow
 from app import ecom_talk_koubo as koubo
 from app import ecom_talk_lines as lines_kit
+from app import ecom_talk_usage as usage
 from app import ecom_video_provider as provider
-from app import gen_compose
+from app import gen_compose, gen_retry
 from app.ecom_video_models import EcomVideoProjectRecord
 from app.ecom_video_provider import EcomVideoError
 from app.gen_compose import Clip
@@ -201,8 +202,8 @@ def test_same_state_neighbours_are_joined_and_cut_back_on_compose():
     assert [part["scale"] for part in joined["parts"]] == ["特写", "近景"]
     # 句子的镜头号跟着改
     assert [line["shot"] for line in merged["lines"]] == [0, 1, 1, 1, 1, 2, 2, 3, 3, 3]
-    # 特写段从近景放大 1.5 倍，后一段回到整幅
-    assert desk.cuts(merged, 1) == [(1, 1.5, 0.5, 0.55), (3, 1.0, 0.5, 0.55)]
+    # 特写段从近景放大 1.35 倍（12-05 用户定的上限），后一段回到整幅
+    assert desk.cuts(merged, 1) == [(1, 1.35, 0.5, 0.55), (3, 1.0, 0.5, 0.55)]
     # 中景之后的同景别近景段推近 1.3 倍
     assert desk.cuts(merged, 3) == [(8, 1.3, 0.5, 0.55)]
     assert desk.cuts(merged, 0) == [] and desk.cuts(merged, 2) == []
@@ -345,7 +346,7 @@ def test_cut_spans_cover_the_clip():
     spans = gen_compose.cut_spans(((2.0, 1.5, 0.5, 0.55), (3.0, 1.0, 0.5, 0.5)), 4.0)
     assert spans == [
         (0.0, 2.0, 1.0, 0.5, 0.5),
-        (2.0, 3.0, 1.5, 0.5, 0.55),
+        (2.0, 3.0, 1.35, 0.5, 0.55),  # 要 1.5 倍也只放大到上限 1.35
         (3.0, 4.0, 1.0, 0.5, 0.5),
     ]
 
@@ -429,3 +430,247 @@ def test_a_failed_shot_can_be_skipped_and_the_rest_composed(stable, monkeypatch)
         assert script["skipped"] == [2]
         assert script["shots"][2].get("used") is None  # 跳过的镜头没进成片
         assert script["shots"][3].get("used") is not None
+
+
+# ------------------------------------------------------------ 正式接入（12-05 第二轮）
+
+
+def test_a_box_with_sachets_keeps_a_part_picture(made):
+    calls, directory = made
+    raw = json.loads(answer(*MESSY))
+    raw.update(kit="独立的小袋，印着柠檬", part=3)
+    calls["answer"] = json.dumps(raw)
+    canon = canon_kit.prepare(None, directory, NAMES, model="m")  # type: ignore[arg-type]
+    assert canon["standard"] == "front.png" and canon["part"] == "pair.png"
+    product = {"canon": canon}
+    # 首帧和核对：标准图 + 部件图；部件图那张不再算「没用上」
+    assert canon_kit.frame_products(product, directory) == [
+        directory / "front.png",
+        directory / "pair.png",
+    ]
+    shown = canon_kit.public(product)
+    assert shown["part"] == "pair.png" and "pair.png" not in shown["dropped"]
+    assert {row["file"]: row["why"] for row in shown["unused"]} == {
+        "box.png": "外包装",
+        "back.png": "背面或侧面",
+    }
+    # 没说有部件的，part 不算数
+    raw.update(kit="", part=3)
+    calls["answer"] = json.dumps(raw)
+    plain = canon_kit.prepare(None, directory, NAMES, model="m")  # type: ignore[arg-type]
+    assert plain["part"] is None
+
+
+def test_the_clip_check_only_fails_on_a_changed_product(monkeypatch, tmp_path):
+    seen: dict[str, Any] = {}
+
+    def chat(_settings, system, _text, images=None, **_kwargs):
+        seen["system"], seen["images"] = system, [Path(p).name for p in images]
+        return seen["reply"]
+
+    monkeypatch.setattr(provider, "chat", chat)
+    same = {"shape": "一致", "color": "一致", "parts": "看不清", "text": "没有文字"}
+    seen["reply"] = json.dumps({"frames": [same, same, same], "note": "无"})
+    frames = [tmp_path / f"{k}.jpg" for k in ("head", "mid", "tail")]
+    standard = [tmp_path / "front.png"]
+    assert canon_kit.clip_check(None, standard, frames) == ""  # type: ignore[arg-type]
+    assert seen["system"] == canon_kit.CLIP_SYSTEM
+    assert seen["images"] == ["front.png", "head.jpg", "mid.jpg", "tail.jpg"]
+    flat = {**same, "parts": "变了"}
+    seen["reply"] = json.dumps(
+        {"frames": [same, flat, same], "note": "第 2 帧浮雕变平"}
+    )
+    assert canon_kit.clip_check(None, standard, frames) == "第 2 帧浮雕变平"  # type: ignore[arg-type]
+    # 看图失败不拦
+    monkeypatch.setattr(
+        provider,
+        "chat",
+        lambda *a, **k: (_ for _ in ()).throw(EcomVideoError("X", "x")),
+    )
+    assert canon_kit.clip_check(None, standard, frames) == ""  # type: ignore[arg-type]
+
+
+def test_a_drifted_clip_is_redone_once_on_the_same_hold():
+    assert gen_retry.CLASS_OF["drift"] == "drift" and gen_retry.LIMITS["drift"] == 1
+    assert gen_retry.WAITS["drift"] == (0,)
+
+
+def test_two_different_hand_actions_are_not_joined():
+    # 丙组：「送进包」和「擦手」被并进了同一镜
+    script = stored_desk(
+        [
+            ("近景", "hold", 0, [22]),
+            ("特写", "put_in", 1, [11, 12]),
+            ("近景", "result", 1, [12, 11]),
+            ("中景", "result", 2, [20]),
+            ("近景", "point", 2, [12, 10]),
+        ]
+    )
+    assert desk.merge(script)["merged"] == [[0], [1], [2], [3, 4]]
+    assert desk.actions_join("result", "result") and desk.actions_join("hold", "put_in")
+    assert not desk.actions_join("put_in", "result")
+
+
+def test_desk_full_keeps_hands_off_the_product():
+    raw = {
+        "shots": [
+            {"op": "pinch", "lines": [{"action": "手指捏一下包装边"}]},
+            {"op": "point", "lines": [{"action": "手指在旁边指着翻盖"}]},
+            {"op": "result", "lines": [{"action": "手指摸过浮雕"}]},
+        ]
+    }
+    _total, problems = desk.full_script_problems(raw, 30, {})
+    assert any("pinch" in p for p in problems)
+    assert any("镜头 1 的动作里有「捏」" in p for p in problems)
+    assert any("镜头 3 的动作里有「摸」" in p for p in problems)
+    assert not any("镜头 2 的动作里" in p for p in problems)
+    found = {"admit": {"mode": desk.STANDARD}}
+    assert desk.HANDS_OFF in desk.full_system_prompt(35, found)
+    assert desk.HANDS_OFF not in desk.system_prompt(35, found)
+    rules = features.of({"feature": "desk", "stability": "full"})
+    assert rules.system_prompt is desk.full_system_prompt and rules.check_clip
+    assert not features.of({"feature": "desk", "stability": "canon"}).check_clip
+    assert not features.DESK.check_clip and not features.KOUBO.check_clip
+
+
+def test_desk_full_prompts_say_hold_or_point_beside():
+    script = stored_desk(WIPES, light="窗光", hand="一双手", scene={"text": "木桌"})
+    for spec in script["shots"]:
+        spec.update(state="湿巾包放在桌上", view="桌面")
+    for number, line in enumerate(script["lines"]):
+        line.update(action="手在旁边指", start=number * 2.0, end=number * 2.0 + 1.8)
+    old = desk.frame_prompt(script, 1)
+    assert desk.HANDS_OFF_FRAME not in old
+    merged = desk.merge(script)
+    assert desk.HANDS_OFF_FRAME in desk.frame_prompt(merged, 1)
+    assert desk.HANDS_OFF_CLIP in desk.beat_prompt(merged, 1, 8)
+    assert desk.HANDS_OFF_CLIP not in desk.beat_prompt(script, 1, 8)
+
+
+def test_koubo_full_inserts_leave_the_product_on_the_table():
+    found = {**FOUND, "target": 28}
+    raw = full_koubo()
+    raw["shots"][1]["lines"][0]["action"] = "手指摸过盖子上的浮雕"
+    problems = koubo.script_problems(raw, 28, found)[1]
+    assert any("镜头 2 的动作里有「摸」" in p for p in problems)
+    prompt = koubo.system_prompt(28, found)
+    assert "沿表面慢慢滑过" not in prompt and "手指不碰" in prompt
+    assert "沿表面慢慢滑过" in koubo.system_prompt(35, FOUND)  # 旧规格照旧
+    assert "摆弄" not in koubo.FULL_INSERT
+
+
+def test_the_ruler_counts_the_cut_pictures():
+    specs = [
+        {"scale": "中景"},
+        {
+            "scale": "近景",
+            "parts": [{"lines": [1], "scale": "特写"}, {"lines": [2], "scale": "近景"}],
+        },
+        {"scale": "近景"},
+    ]
+    details = [
+        {"cuts": [[2.0, 1.35, 0.5, 0.5]]},
+        {"cuts": [[0.0, 1.35, 0.5, 0.55], [2.5, 1.0, 0.5, 0.55]]},
+        {},
+    ]
+    assert flow.picture_scales(specs, details) == [
+        "中景",
+        "近景",
+        "特写",
+        "近景",
+        "近景",
+    ]
+    # 没切的旧项目：一镜一个画面
+    assert flow.picture_scales([{"scale": "近景"}, {"scale": "特写"}], []) == [
+        "近景",
+        "特写",
+    ]
+
+
+def test_the_catalog_says_about_28_seconds_only_when_the_switch_is_on():
+    off = {item["id"]: item for item in flow.features()}
+    on = {item["id"]: item for item in flow.features("full")}
+    assert off["koubo"]["seconds"] == [35, 18]
+    assert on["koubo"]["seconds"] == [28, 18] and on["koubo"]["about_seconds"]
+    assert on["desk"]["seconds"] == off["desk"]["seconds"]
+    assert on["wear"] == off["wear"]
+
+
+def test_usage_counts_the_clip_checks_and_redos(tmp_path):
+    usage.note(tmp_path, "clip_check", shot="a", passed=False)
+    usage.note(tmp_path, "clip_redo", shot="a", seconds=8)
+    usage.note(tmp_path, "clip_check", shot="a", passed=True)
+    totals = usage.totals(tmp_path)
+    assert totals["clip_checks"] == 2 and totals["clip_redos"] == 1
+    assert totals["clip_redo_seconds"] == 8
+
+
+@needs_ffmpeg
+def test_three_frames_come_out_of_a_clip(tmp_path, talk):  # noqa: F811
+    _client, _root, app, _ = talk
+    clip = make_clip(tmp_path / "clip.mp4", 3.0)
+    frames = flow.clip_frames(app.state.settings, clip, 3.0, tmp_path)
+    assert [p.name for p in frames] == ["head.jpg", "mid.jpg", "tail.jpg"]
+
+
+@needs_ffmpeg
+def test_a_drifted_clip_is_redone_then_marked_and_can_be_skipped(stable, monkeypatch):
+    client, root, app = stable
+    pid = get(client, root, create_desk(client, root).json()["id"])["id"]
+    assert produce(client, root, pid).status_code == 200
+    with app.state.session_factory() as session:
+        shots = flow._ordered(session, pid)
+        target = shots[2].id
+    checked: list[str] = []
+
+    def problem(_factory, _settings, _pid, shot_id, clip, _seconds):
+        checked.append(shot_id)
+        assert clip.is_file()
+        return "第 2 帧盖子上的浮雕变平了" if shot_id == target else ""
+
+    monkeypatch.setattr(flow, "clip_problem", problem)
+    run_clips(app, monkeypatch, pid)
+    # 第 3 镜核对没过：同一笔预扣原样重提了 1 次，还没出片
+    with app.state.session_factory() as session:
+        again = session.get(flow.EcomVideoShotRecord, target)
+        assert again.video_status == "running" and again.video_task_id is None
+    engine = flow_engine(app)
+    engine.step(target)  # 重新提交
+    engine.step(target)  # 出片 → 还是不过 → 留着并标记
+    body = get(client, root, pid)
+    assert checked.count(target) == 2
+    marked = body["shots"][2]
+    assert marked["video_status"] == "ready" and "浮雕变平" in marked["drift"]
+    assert marked["can_skip"] and not body["shots"][1]["can_skip"]
+    assert not body["shots"][0]["can_skip"]  # 第 1 镜是基准，不能跳
+    assert body["final_status"] == "ready"
+    assert flow.DRIFT_NOTE in body["script"]["shot_notes"][2]
+    with app.state.session_factory() as session:
+        record = session.get(EcomVideoProjectRecord, pid)
+        directory = flow.pipeline.project_dir(app.state.settings, pid)
+        totals = usage.totals(directory)
+        assert totals["clip_redos"] == 1 and totals["video_resubmits"] >= 1
+        assert (
+            record.analysis["script"]["shots"][2]["drift_clip"] == marked["video_file"]
+        )
+    skipped = client.post(root + f"/projects/{pid}/shots/{target}/skip")
+    assert skipped.status_code == 200, skipped.text
+    done = get(client, root, pid)
+    assert done["shots"][2]["video_status"] == flow.SKIPPED
+    assert done["final_status"] == "ready" and not done["shots"][2]["can_skip"]
+
+
+def flow_engine(app):
+    from app.ecom_video_engine import EcomVideoEngine
+
+    return EcomVideoEngine(app.state.session_factory, app.state.settings)
+
+
+def test_the_project_carries_its_standard_picture(stable):
+    client, root, app = stable
+    body = get(client, root, create_desk(client, root).json()["id"])
+    canon = body["canon"]
+    assert canon["standard"] == body["product_images"][0]
+    assert canon["source"] == "upload" and canon["confirm"] == "auto"
+    assert canon["unused"] == [] and canon["part"] is None
+    assert all(shot["can_skip"] is False for shot in body["shots"])

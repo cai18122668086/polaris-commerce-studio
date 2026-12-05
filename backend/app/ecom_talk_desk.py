@@ -895,6 +895,8 @@ def frame_prompt(script: dict[str, Any], index: int) -> str:
         )
     if spec.get("op") == "lay_out":
         body += "摆开几件都可以，不用凑具体的数量。"
+    if script.get("merged") is not None:
+        body += HANDS_OFF_FRAME  # 稳定性 full：少碰商品
     if script.get("unbox") and index == 0:
         return f"{STYLE}{body}{PACKAGE_CLOSED}{NOTXT}"
     if script.get("unbox") and index == 1:
@@ -1090,6 +1092,7 @@ def beat_prompt(script: dict[str, Any], index: int, seconds: int) -> str:
             "每一帧里的商品都和第一帧是同一件：颜色、形状比例、部件的数量和位置、上面的文字都不变。"
             "商品不被拿起、不转动、不翻面、不倾斜，保持第一帧里的朝向和位置；扶着它的手不换握法。"
             + (f"这些部位固定不动、不变形：{fixed}。" if fixed else "")
+            + (HANDS_OFF_CLIP if script.get("merged") is not None else "")
         )
     return (
         f"普通人在家里用手机竖拍的真实生活视频，{CAMERA.get(scale, CAMERA['近景'])}，"
@@ -1127,10 +1130,69 @@ MERGE_SECONDS = 11.0
 MERGE_CLIP = 9.9
 MERGE_MAX = 2  # 一个生成镜头最多并几镜
 WIDE = {"中景": 2, "近景": 1, "特写": 0}
-CLOSE_ZOOM = 1.5  # 特写那一段从近景 / 中景放大多少（研究：超过 1.5 倍会糊）
+# 特写那一段从近景 / 中景放大多少：12-05 小样 1.5 倍小字变软，用户定上限 1.35
+CLOSE_ZOOM = 1.35
 STEP_ZOOM = 1.3  # 同景别的两段：后一段推近一点，换个画面
 ZOOM_CENTER = (0.5, 0.55)  # 桌拍商品多在画面中间偏下
 MERGED_REST = "动作做完手就停稳，不要再去做别的动作，商品保持不动。"
+# 手只是拿着、指着的动作：和前后一个动作并成一镜也接得上（手停在原地也说得通）。
+# 两个不同的使用动作并成一镜接不上（12-05 小样把「送进包」和「擦手」并在一起）
+STILL_OPS = frozenset({"hold", "point", "detail", "lay_out"})
+
+# 少碰商品（12-05 用户定，稳定性 full）：视频里手碰着商品、商品被拿着动的镜头最容易
+# 走样（12-04 正式站 7/7），所以不撕盖、不摸浮雕、不转动、不往镜头前送，手托着或在
+# 旁边比划；能放着拍的就放着拍
+HANDS_OFF = """【少碰商品】（这一版的要求，和上面冲突时以这里为准）
+- 手尽量不碰商品本身：不撕封口、不掀盖子、不摸也不抠商品表面的图案、浮雕和文字，不转动、不翻面、不把商品往镜头前送。
+- 要拿的时候手从底部托着商品；更多时候商品放在桌上不动，两只手在旁边比划、指着讲到的地方（手指不碰到商品）。
+- 能放着拍的就放着拍：用的动作做在商品旁边（例如手里拿着已经抽出来的一张、杯子已经冲好放在旁边、手背上已经涂好）。
+- op 不用 pinch（捏一下）；detail 和 point 的手指只指、不碰。
+- action 里不写摸、抚、摩挲、滑过、捏、抠商品表面这类动作。"""  # noqa: E501
+HANDS_OFF_FRAME = (
+    "手不捏、不摸商品表面的图案和文字：要拿就从底部托着，或者商品放在桌上、手在旁边。"
+)
+HANDS_OFF_CLIP = (
+    "手不去摸、抠商品表面的图案、浮雕和文字，不撕、不掀盖子，不转动商品，"
+    "不把商品往镜头前送；要拿就从底部托着，或者手在商品旁边比划。"
+)
+_TOUCH_ACT = re.compile(r"摸|抚|摩挲|滑过|划过|捏|抠|往镜头|递到|凑近镜头")
+
+
+def full_system_prompt(target: int, found: dict[str, Any]) -> str:
+    """稳定性 full 的写稿提示词：原来那份 + 【少碰商品】。"""
+    return system_prompt(target, found) + "\n" + HANDS_OFF
+
+
+def full_script_problems(
+    raw: dict[str, Any], target: int, found: dict[str, Any]
+) -> tuple[int, list[str]]:
+    """稳定性 full：原来的检查 + 少碰商品（不用 pinch，动作里不摸、不捏、不往前送）。"""
+    total, problems = script_problems(raw, target, found)
+    for number, shot in enumerate(raw.get("shots") or [], 1):
+        if not isinstance(shot, dict):
+            continue
+        if shot.get("op") == "pinch":
+            problems.append(
+                f"镜头 {number} 用了 pinch（捏一下）：这一版手不碰商品，换成别的动作"
+            )
+        for line in shot.get("lines") or []:
+            if not isinstance(line, dict):
+                continue
+            touch = _TOUCH_ACT.search(str(line.get("action") or ""))
+            if touch:
+                problems.append(
+                    f"镜头 {number} 的动作里有「{touch.group(0)}」：这一版手不碰商品，"
+                    "改成手托着、放在桌上或在旁边指"
+                )
+    return total, problems
+
+
+def actions_join(before: Any, after: Any) -> bool:
+    """两个镜头的动作并成一镜接不接得上：同一个动作接着做，或者其中一个手只是
+    拿着、指着。两个不同的使用动作不并。"""
+    if not before or not after or before == after:
+        return True
+    return before in STILL_OPS or after in STILL_OPS
 
 
 def _can_join(script: dict[str, Any], group: list[int], index: int) -> bool:
@@ -1144,6 +1206,8 @@ def _can_join(script: dict[str, Any], group: list[int], index: int) -> bool:
         first.get("stage") or 0
     ):
         return False
+    if not actions_join(shots[group[-1]].get("op"), here.get("op")):
+        return False  # 两个动作接不上（例如送进包 → 擦手）
     lines = script.get("lines") or []
     picked = [i for at in (*group, index) for i in shots[at].get("lines") or []]
     chars = sum(len(scripts.plain(str(lines[i].get("text") or ""))) for i in picked)

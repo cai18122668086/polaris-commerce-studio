@@ -113,8 +113,9 @@ class EcomVideoEngine:
                 self._talk_flow("sweep")
                 self.cleanup.tick(self.factory)
 
-    def _talk_flow(self, name: str, *args: Any) -> None:
-        """Call ``ecom_talk_flow.advance`` / ``sweep`` (E3's orchestration).
+    def _talk_flow(self, name: str, *args: Any) -> Any:
+        """Call ``ecom_talk_flow.advance`` / ``sweep`` / ``clip_problem`` (E3's
+        orchestration); returns what it returns (None when it failed).
 
         Imported late and fully guarded: that module may not be deployed yet,
         and whatever goes wrong in it must never reach the clips of other
@@ -126,14 +127,15 @@ class EcomVideoEngine:
         except ModuleNotFoundError as exc:
             if exc.name != module:  # 模块在，是它自己引用的东西缺了
                 logger.exception("ecom talk flow could not be imported")
-            return  # 编排还没合入：引擎照常工作
+            return None  # 编排还没合入：引擎照常工作
         except Exception:
             logger.exception("ecom talk flow could not be imported")
-            return
+            return None
         try:
-            getattr(flow, name)(self.factory, self.settings, *args)
+            return getattr(flow, name)(self.factory, self.settings, *args)
         except Exception:
             logger.exception("ecom talk flow %s%s failed", name, args)
+            return None
 
     # ------------------------------------------------------------ scheduling
 
@@ -313,6 +315,21 @@ class EcomVideoEngine:
                 raise
             if options.get("audio") is False:
                 pipeline.strip_audio(self.settings, directory / name)
+            if talk and usage_dir is not None:
+                # 桌拍 / 口播稳定性 full：抽首 / 中 / 末三帧和标准图比，商品变了样就
+                # 原样重提 1 次（同一笔预扣，不另收积分）；还不过就留着并标记
+                problem = self._talk_flow(
+                    "clip_problem", project_id, shot_id, directory / name, shot_seconds
+                )
+                if problem:
+                    if self._auto_retry(shot_id, task_id, kind="drift", talk=usage_dir):
+                        talk_usage.note(
+                            usage_dir, "clip_redo", shot=shot_id, seconds=shot_seconds
+                        )
+                        (directory / name).unlink(missing_ok=True)
+                        return
+                    mark = directory / f"{name}.drift"
+                    mark.write_text(str(problem), encoding="utf-8")
             if not self._write(
                 shot_id,
                 task_id,
@@ -323,6 +340,7 @@ class EcomVideoEngine:
                 reset_final=True,
             ):
                 (directory / name).unlink(missing_ok=True)  # 用户已重新发起
+                (directory / f"{name}.drift").unlink(missing_ok=True)
                 return
         except EcomVideoError as exc:
             if not self._write(

@@ -851,4 +851,7 @@ def test_the_finished_project_says_what_it_really_used(talk, monkeypatch):  # no
         "voice_retries": 0,
         "compose_retries": 0,
         "image_fallbacks": 0,
+        "clip_checks": 0,
+        "clip_redos": 0,
+        "clip_redo_seconds": 0,
     }

@@ -621,13 +621,20 @@ def ambient_gain(integrated: float, peak: float | None) -> float:
     return round(gain, 2)
 
 
+# 裁切放大的上限（12-05 用户定）：1.5 倍时小字明显变软，1.35 倍在手机上看不出糊
+ZOOM_MAX = 1.35
+
+
 def cut_spans(
     cuts: tuple[tuple[float, float, float, float], ...], need: float
 ) -> list[tuple[float, float, float, float, float]]:
     """切点 → 每段画面 (开始, 结束, 放大倍数, 中心 x, 中心 y)。第一个切点之前是原画面；
-    切点按时间排好，不在 (0, need) 里的丢掉（0 可以：从头就放大）。"""
+    切点按时间排好，不在 (0, need) 里的丢掉（0 可以：从头就放大）；放大最多
+    ``ZOOM_MAX`` 倍。"""
     points = sorted(
-        (max(0.0, at), max(1.0, zoom), cx, cy) for at, zoom, cx, cy in cuts if at < need
+        (max(0.0, at), min(ZOOM_MAX, max(1.0, zoom)), cx, cy)
+        for at, zoom, cx, cy in cuts
+        if at < need
     )
     spans: list[tuple[float, float, float, float, float]] = []
     edge, zoom, cx, cy = 0.0, 1.0, 0.5, 0.5

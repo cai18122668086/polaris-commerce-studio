@@ -22,6 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, object_session
 
 from . import ecom_free_plan as free_plan
+from . import ecom_talk_canon as talk_canon
 from . import ecom_talk_flow as talk_flow
 from . import ecom_talk_script as talk_script
 from . import ecom_video_cleanup as cleanup
@@ -93,6 +94,36 @@ class EcomVideoShot(StrictVideoModel):
     # （和预扣用同一套算法）。算不出来（模型已停用等）为空，页面就不写数字
     image_credits: int | None = None
     video_credits: int | None = None
+    # 桌拍 / 口播稳定性 full：视频抽帧核对自动重出过一次仍不过的那句问题（片段照用）
+    drift: str | None = None
+    # 页面上给不给「跳过这一镜，直接合成」（稳定性项目：没生成成功或被标记的镜头）
+    can_skip: bool = False
+
+
+class EcomTalkUnusedImage(StrictVideoModel):
+    file: str
+    why: str
+
+
+class EcomTalkCanon(StrictVideoModel):
+    """商品定妆（桌拍 / 口播稳定性开关开着时新建的项目才有）。"""
+
+    # 标准图文件名（上传的那张，或合成的 canon-N.*）
+    standard: str
+    # upload 挑中的上传图 / made 用上传图合成的白底图
+    source: str
+    # auto 不用确认 / pending 等用户确认（确认前不能生成）/ confirmed
+    confirm: str
+    # 没有合格的单件正面图时的提示（「建议补一张单件正面图」）
+    hint: str = ""
+    # 合成的标准图还能不能重出（最多 1 次）
+    can_redo: bool = False
+    # 多部件商品（盒 + 内袋）另带的部件图和部件说明
+    part: str | None = None
+    kit: str = ""
+    # 没送进生图的图（背面、整箱多配色、外包装）和原因
+    dropped: list[str] = []
+    unused: list[EcomTalkUnusedImage] = []
 
 
 class EcomTalkScene(StrictVideoModel):
@@ -194,6 +225,8 @@ class EcomVideoProject(StrictVideoModel):
     feature: str | None = None
     script: EcomTalkScript | None = None
     produce: EcomTalkProduce | None = None
+    # 商品定妆（稳定性开关开着时新建的桌拍 / 口播；旧项目为空）
+    canon: EcomTalkCanon | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -417,6 +450,7 @@ def _response(
         produce=(
             EcomTalkProduce(**talk_flow.produce_view(project, shots)) if talk else None
         ),
+        canon=(EcomTalkCanon(**canon) if talk and (canon := _canon(project)) else None),
         id=project.id,
         mode=project.mode,  # type: ignore[arg-type]
         title=project.title,
@@ -479,12 +513,18 @@ def _response(
                 image_credits=image_credits,
                 video_credits=_video_credits(shot),
                 **talk_shots.get(shot.id, {}),
+                drift=talk_flow.drift_of(project, shot) if talk else None,
+                can_skip=talk and talk_flow.can_skip(project, shot),
             )
             for index, shot in enumerate(shots)
         ],
         created_at=project.created_at,
         updated_at=project.updated_at,
     )
+
+
+def _canon(project: EcomVideoProjectRecord) -> dict[str, Any] | None:
+    return talk_canon.public(project.product)
 
 
 def _utc(value: datetime | None) -> datetime | None:
@@ -658,7 +698,7 @@ def catalog(request: Request, workspace: VideoWorkspace) -> dict[str, Any]:
         "aspects": list(provider.ASPECTS),
         "max_product_images": MAX_PRODUCT_IMAGES,
         "max_shots": pipeline.MAX_SHOTS,
-        "features": talk_flow.features(),
+        "features": talk_flow.features(settings.ecom_talk_stability),
         "voices": talk_flow.voices(settings, workspace.workspace_id),
         "reference_enabled": settings.ecom_video_enabled
         and settings.ecom_reference_enabled,

@@ -11,7 +11,11 @@
 - 没有合格的正面图：用上传的图合成一张白底标准图（一次生图），这时才要用户确认
   （``confirm = pending``，确认前不能点生成）；重出最多 1 次（``MAX_REDOS``）；
   页面提示「建议补一张单件正面图」（``HINT``）；
-- 商品本身就是软包装（湿巾、零食袋、面膜）：不排开箱头，外包装照不当包装用。
+- 商品本身就是软包装（湿巾、零食袋、面膜）：不排开箱头，外包装照不当包装用；
+- 多部件商品（盒子 + 里面独立的小袋）：再挑一张看得清部件的图当**部件图**，首帧和
+  核对带上它（12-05 小样：柠檬茶只拿盒子定妆，小袋画成了印着盒子图案的软袋）。
+
+出片后（稳定性 full）抽首 / 中 / 末三帧和标准图比（``clip_check``），只看商品本身。
 
 结果存在项目 ``product["canon"]``；标准图是项目目录里的一个文件（上传的那张，或
 合成的 ``canon-N.*``）。旧项目、开关关着时没有这个键，一切照旧。
@@ -46,14 +50,16 @@ HINT = "建议补一张单件正面图：只拍一件商品，完整入镜，正
 STABILITY = ("canon", "full")
 
 CANON_SYSTEM = """你在帮电商卖家挑一张「标准图」：后面视频里每一个画面的商品都照这张图画。用户上传的商品图按顺序编号。只输出一个 JSON 对象，不要解释：
-{"images": [{"kind": "front|detail|back|multi|in_use|package|other", "single": true或false, "complete": true或false, "front": true或false, "score": 0到10的整数, "note": "一句话：这张图拍的是什么"}], "soft_pack": true或false, "shape": "wide|tall|square", "look": "这件商品的外观要点，60 字以内：主体形状、配色和分布、品牌标志的位置、最容易画错的部件（例如盖子、浮雕、提手）是什么样子"}
+{"images": [{"kind": "front|detail|back|multi|in_use|package|other", "single": true或false, "complete": true或false, "front": true或false, "score": 0到10的整数, "note": "一句话：这张图拍的是什么"}], "soft_pack": true或false, "shape": "wide|tall|square", "look": "这件商品的外观要点，60 字以内：主体形状、配色和分布、品牌标志的位置、最容易画错的部件（例如盖子、浮雕、提手）是什么样子", "kit": "一句话或空串", "part": 图的编号或 null}
 - images：一张图一项，顺序和图片一致。
 - kind：front 单件商品的正面图（白底图、主图、实拍都算）；detail 只拍了商品的一部分（局部、特写、打开的盖子、纹理、材质）；back 背面、侧面、成分表或条码那一面；multi 画面里有不止一件商品，或者有不同颜色、不同款式的同类商品（整箱、两件并排、套装、多配色）；in_use 商品正在用、用出来的效果，商品不是画面主体；package 商品外面另外的包装盒或袋子（不是商品本身）；other 都不是。
 - single：画面里是不是只有一件商品。complete：这件商品是不是整个都在画面里，边缘没有被裁掉。front：是不是正面朝向镜头（看得到品牌标志的那一面）。
 - score：这张图当标准图合不合适。只有 single、complete、front 都是 true 才能给 7 分以上；越清楚、越正、背景越干净分越高。
 - soft_pack：商品本身就是一个软包装（湿巾包、零食袋、面膜袋、洗衣凝珠袋这类，包装就是商品），没有另外可以打开的盒子。
 - shape：商品正面的形状，横长写 wide，竖长写 tall，差不多方写 square。
-- look：只写看得见的，不猜成分和功效。"""  # noqa: E501
+- look：只写看得见的，不猜成分和功效。
+- kit：商品除了主体之外还有单独的部件（例如盒子里装着一个个独立的小袋、一套里另外的配件），一句话写这个部件长什么样（形状、颜色、上面的图案）；没有单独的部件写空串。主体本身的盖子、提手不算。
+- part：kit 不是空串时，写最能看清这个部件的那张图的编号（从 1 开始，可以是整套摆在一起的那张）；没有写 null。"""  # noqa: E501
 
 MAKE_PROMPT = (
     "根据参考图，画一张这件商品的电商白底标准图：只有一件商品，整件完整入镜，"
@@ -136,11 +142,18 @@ def look(settings: Settings, images: list[Path]) -> dict[str, Any]:
     except EcomVideoError:
         raw = {}
     shape = str(raw.get("shape") or "").strip().lower()
+    kit = str(raw.get("kit") or "").strip()[:60]
+    try:
+        part = int(raw.get("part") or 0) if kit else 0
+    except (TypeError, ValueError):
+        part = 0
     return {
         "items": read_answer(raw, len(images)),
         "soft_pack": raw.get("soft_pack") is True,
         "shape": shape if shape in ("wide", "tall", "square") else "tall",
         "look": str(raw.get("look") or "").strip()[:120],
+        "kit": kit,
+        "part": part if 1 <= part <= len(images) else 0,
     }
 
 
@@ -199,7 +212,12 @@ def prepare(
         "shape": seen["shape"],
         "look": seen["look"],
         "redos": 0,
+        "kit": seen["kit"],
+        "part": None,
     }
+    if seen["part"] and names[seen["part"] - 1] != standard:
+        # 多部件商品：看得清部件的那张一起带（整套摆在一起的图也行）
+        result["part"] = names[seen["part"] - 1]
     if standard is not None:
         result.update(standard=standard, source=UPLOAD, confirm=AUTO, hint="")
         return result
@@ -230,6 +248,8 @@ def stand_in(names: list[str]) -> dict[str, Any]:
         "shape": "tall",
         "look": "",
         "redos": 0,
+        "kit": "",
+        "part": None,
         "standard": names[0],
         "source": UPLOAD,
         "confirm": AUTO,
@@ -273,12 +293,15 @@ def redo(
 def frame_products(
     product: dict[str, Any] | None, directory: Path
 ) -> list[Path] | None:
-    """出首帧、核对用的商品图：只有标准图。没定妆（旧项目、开关关着）返回 None，
-    调用方照原来的取法。"""
+    """出首帧、核对用的商品图：标准图，多部件商品再加一张部件图。没定妆（旧项目、
+    开关关着）返回 None，调用方照原来的取法。"""
     canon = canon_of(product)
     if canon is None:
         return None
-    return [directory / str(canon["standard"])]
+    files = [str(canon["standard"])]
+    if canon.get("part") and canon["part"] != canon["standard"]:
+        files.append(str(canon["part"]))
+    return [directory / name for name in files]
 
 
 def write_images(product: dict[str, Any] | None, directory: Path) -> list[Path] | None:
@@ -287,12 +310,14 @@ def write_images(product: dict[str, Any] | None, directory: Path) -> list[Path] 
     canon = canon_of(product)
     if canon is None:
         return None
+    first = frame_products(product, directory) or []
     rest = [
         directory / str(item["file"])
         for item in canon.get("images") or []
-        if item.get("kind") not in DROP and item.get("file") != canon["standard"]
+        if item.get("kind") not in DROP
+        and item.get("file") not in (canon["standard"], canon.get("part"))
     ]
-    return [directory / str(canon["standard"]), *rest]
+    return [*first, *rest]
 
 
 def unbox_allowed(product: dict[str, Any] | None) -> bool:
@@ -307,11 +332,21 @@ def waiting(product: dict[str, Any] | None) -> bool:
     return canon is not None and canon.get("confirm") == PENDING
 
 
+# 页面上每张图一句为什么没用上
+UNUSED_WHY = {
+    BACK: "背面或侧面",
+    MULTI: "不止一件或有别的颜色",
+    PACKAGE: "外包装",
+}
+
+
 def public(product: dict[str, Any] | None) -> dict[str, Any] | None:
-    """给页面看的：标准图文件名、是不是合成的、要不要确认、提示语、还能不能重出。"""
+    """给页面看的：标准图文件名、是不是合成的、要不要确认、提示语、还能不能重出、
+    部件图、没用上的图（为什么没用上）。"""
     canon = canon_of(product)
     if canon is None:
         return None
+    part = canon.get("part") or None
     return {
         "standard": canon["standard"],
         "source": canon.get("source"),
@@ -319,9 +354,60 @@ def public(product: dict[str, Any] | None) -> dict[str, Any] | None:
         "hint": canon.get("hint") or "",
         "can_redo": canon.get("source") == MADE
         and int(canon.get("redos") or 0) < MAX_REDOS,
+        "part": part,
+        "kit": str(canon.get("kit") or ""),
         "dropped": [
             item["file"]
             for item in canon.get("images") or []
-            if item.get("kind") in DROP
+            if item.get("kind") in DROP and item.get("file") != part
+        ],
+        "unused": [
+            {"file": item["file"], "why": UNUSED_WHY[item["kind"]]}
+            for item in canon.get("images") or []
+            if item.get("kind") in DROP and item.get("file") != part
         ],
     }
+
+
+# ------------------------------------------------------------ 视频抽帧核对（full）
+# 12-05 用户定：出片后抽首 / 中 / 末三帧和标准图比，不一致就自动重出 1 次（同一笔
+# 预扣），还不过就标记，让用户决定要不要「跳过这一镜」。只看商品本身，不看手和道具。
+
+CLIP_SYSTEM = """你是电商视频的核对员，只核对视频里的商品本身有没有变样。你会看到：先是这件商品的标准图（可能还有一张部件图），最后 3 张是同一段视频的开头、中间、结尾三帧。只输出一个 JSON 对象，不要解释：
+{"frames": [{"shape": "一致|变了|看不清", "color": "一致|变了|看不清", "parts": "一致|变了|看不清", "text": "一致|变了|看不清|没有文字"}], "note": "一句话：第几帧、商品哪里变了；都没变写「无」"}
+- frames：3 项，顺序和视频的 3 帧一致。
+- 只看商品本身：外形和比例（shape）；颜色和配色的分布（color）；部件（parts：盖子、浮雕、凸起的图案、提手这类部件的样子和数量，多出卡扣、贴标，浮雕变平或变成彩色卡通）；包装上的字和品牌标志（text：字被改了、多了字）。
+- 不看手、手指、道具、背景、桌面、光线明暗、拍摄角度、远近；商品被手挡住一部分、只拍到一部分、有点模糊，写「一致」或「看不清」，不算变了。
+- 商品正常用起来（盖子掀开、抽出一张、挤出一点）不算变了；盖子、部件本身的样子变了才算。
+- 只有看得清、而且和标准图明显不一样才写「变了」。"""  # noqa: E501
+CLIP_FIELDS = ("shape", "color", "parts", "text")
+
+
+def clip_verdict(raw: dict[str, Any]) -> str:
+    """看图回答 → 有问题返回一句话，没问题返回空串。"""
+    frames = raw.get("frames")
+    changed = any(
+        isinstance(frame, dict)
+        and any(frame.get(field) == "变了" for field in CLIP_FIELDS)
+        for frame in (frames if isinstance(frames, list) else [])
+    )
+    if not changed:
+        return ""
+    note = str(raw.get("note") or "").strip()
+    return (note if note and note != "无" else "视频里的商品和标准图不一致")[:80]
+
+
+def clip_check(settings: Settings, standards: list[Path], frames: list[Path]) -> str:
+    """一次看图：视频的三帧里商品和标准图比有没有变样。看图失败不拦（返回空串）。"""
+    try:
+        answer = provider.chat(
+            settings,
+            CLIP_SYSTEM,
+            f"前 {len(standards)} 张是商品的标准图，后 {len(frames)} 张是视频的开头、"
+            "中间、结尾。",
+            [*standards[:2], *frames],
+        )
+        raw = provider.parse_json(answer)
+    except EcomVideoError:
+        return ""
+    return clip_verdict(raw)

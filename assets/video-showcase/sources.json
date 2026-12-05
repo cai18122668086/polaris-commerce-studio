@@ -1,0 +1,38 @@
+[
+  {
+    "id": "avatar-presenter",
+    "source": "用户提供的视频 1（数字人口播）",
+    "source_sha256": "ea6f8cc8fcc16fd198b7a9540b2fd1890b7eef5dc258970472d094e887d213b7",
+    "rendition_sha256": "18c8163938d5e1e3d58e4f6b2379a5cb023cf2d6c13bf4e4a6bccb145610196b",
+    "duration_seconds": 21.8,
+    "width": 1080,
+    "height": 1920
+  },
+  {
+    "id": "ecommerce-try-on",
+    "source": "极光电商视频穿搭上身项目全套衣服已合成成片",
+    "source_sha256": "7907db6371c58ebea5f8bb3136b28e04f11cde365d1715569d6f5df976d72abe",
+    "rendition_sha256": "439cacaf4103c8183adada914de8d89cd125f2cff471fe65f857d9baec22a081",
+    "duration_seconds": 22.0,
+    "width": 540,
+    "height": 960
+  },
+  {
+    "id": "replica-reference",
+    "source": "用户提供的视频 3（复刻原片）",
+    "source_sha256": "ccfeaa09d36c80c7e95eea633cbe52889efe78dab445c777a515202d1c3863c2",
+    "rendition_sha256": "a286064e42b883e1f418b421e536a9f811e36e16881d62e7c9e931c56e0ef271",
+    "duration_seconds": 8.38,
+    "width": 720,
+    "height": 1280
+  },
+  {
+    "id": "replica-edit",
+    "source": "用户提供的视频 2（复刻成片）",
+    "source_sha256": "87b385ecd9de6e4500a7130b613c9775fc10908022eb186517d672843db2b390",
+    "rendition_sha256": "e12bf26ff557edaec94642d835c491cbaaf82792c62bbf8fa59ee25c612298de",
+    "duration_seconds": 8.37,
+    "width": 720,
+    "height": 1282
+  }
+]

@@ -1,11 +1,10 @@
 /* 电商视频生成 · 左栏功能清单（配置）。
-   四块：电商视频、爆款复刻、自由创作、无限画布。页面按这里分组渲染；条目的 route 是站内地址：
+   电商视频、自由创作、无限画布按这里分组渲染；条目的 route 是站内地址：
    - 「/ecom-video?f=…」在本页内切换创作框（f = 功能 id：desk 桌拍带货、koubo 口播带货、wear 穿搭上身、free 自由创作；
      电商视频的功能以后端 catalog.features 为准，没开的自动隐藏）。手持讲解、功能演示、开箱三个入口 12-04 合成了桌拍带货：
      旧地址 ?f=handheld / demo / unbox 都打开桌拍带货（LEGACY_FEATURES），旧的手持讲解项目照常打开、续做；
-   - 其他地址是独立页面（爆款复刻、画布由各自的线实现）。
-   soon = 还没上线：显示「即将上线」，不能点。爆款复刻这次不上线，左栏固定「即将上线」，
-   直达地址 /ecom-video/reference 由后端开关（reference_enabled）决定开不开；无限画布的左栏状态认 canvas_enabled。 */
+   - 无限画布是独立页面，左栏状态认 canvas_enabled。
+   soon = 显示「即将上线」，不能点。 */
 
 export type EcomSectionItem = {
   id: string;
@@ -51,14 +50,6 @@ export const ECOM_SECTIONS: EcomSection[] = [
       local(DESK_FEATURE, "桌拍带货", "不露脸，两只手在桌上上手、演示、开箱"),
       local(KOUBO_FEATURE, "口播带货", "人出镜，拿着商品对镜头讲"),
       local(WEAR_FEATURE, "穿搭上身", "衣服鞋子穿上身展示"),
-    ],
-  },
-  {
-    id: "reference",
-    title: "爆款复刻",
-    tagline: "看中一条视频，照着做",
-    items: [
-      { id: "remake", title: "爆款复刻", summary: "给一条对标视频，换成你的商品", route: "/ecom-video/reference", soon: true },
     ],
   },
   {

@@ -20,6 +20,7 @@ RUN npx --yes pnpm@12.6.0 install --filter "@infinite-canvas/polaris..." --ignor
 FROM dependencies AS build
 COPY .openai/hosting.json .openai/hosting.json
 COPY app app
+COPY assets/video-showcase/sources.json assets/video-showcase/sources.json
 COPY build build
 COPY components components
 COPY db db

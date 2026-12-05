@@ -113,7 +113,7 @@ def decls(body, prelude=''):
 gen.decls = decls
 gen.shape = shape
 gen.weight = lambda body: []
-gen.OWN_DARK_DIRS = ('/components/video-studio/',)
+gen.OWN_DARK_DIRS = ('/components/video-studio/', '/components/video-replica/')  # 视频复刻工作台自带浅色样式（12-05 上线），不映射
 AURORA = ('/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */', '/* aurora:end */')
 if AURORA not in gen.THEME_BLOCKS:
     gen.THEME_BLOCKS.append(AURORA)

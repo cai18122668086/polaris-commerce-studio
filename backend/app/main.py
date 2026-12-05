@@ -99,6 +99,8 @@ from .video_editing_task_routes import router as video_editing_task_router
 from .video_editing_transcript_routes import router as video_editing_transcript_router
 from .video_generation import router as video_generation_router
 from .video_personas import router as video_personas_router
+from .video_replica_delivery import media_router as video_replica_media_router
+from .video_replica_routes import router as video_replica_router
 from .video_script_library import router as video_script_library_router
 from .video_studio_routes import router as video_studio_router
 from .video_voice_cloning import router as video_voice_cloning_router
@@ -672,6 +674,9 @@ def create_app(
     application.include_router(gen_router)
     application.include_router(ecom_canvas_router)
     application.include_router(ecom_ref_router)
+    application.include_router(video_replica_router)
+    if app_settings.video_replica_delivery_storage_dir is not None:
+        application.include_router(video_replica_media_router(app_settings))
     application.include_router(video_editing_router)
     application.include_router(video_editing_native_plan_router)
     application.include_router(video_editing_planning_router)

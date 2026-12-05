@@ -55,6 +55,7 @@ from .gen_catalog import (
 )
 from .gen_models import GenAssetRecord
 from .models import CreditReservationRecord
+from .video_replica_models import REPLICA_VIDEO_MODEL, VIDEO_REPLICA_MODE
 
 logger = logging.getLogger(__name__)
 
@@ -124,8 +125,9 @@ def image_price(project: EcomVideoProjectRecord) -> int:
     return quote(spec, {"count": 1})
 
 
-def video_price(shot: EcomVideoShotRecord) -> int:
-    check_video_model(shot.video_model, stored=True)
+def video_price(shot: EcomVideoShotRecord, *, replica: bool = False) -> int:
+    if not (replica and shot.video_model == REPLICA_VIDEO_MODEL):
+        check_video_model(shot.video_model, stored=True)
     spec = for_upstream("video", shot.video_model)
     assert spec is not None
     seconds = int(shot.seconds or spec.default_seconds or 5)
@@ -153,7 +155,9 @@ def hold(
         wanted.append((shot, IMAGE, image_price(project)))
     for shot in videos:
         reconcile_shot(session, project, shot)
-        wanted.append((shot, VIDEO, video_price(shot)))
+        wanted.append(
+            (shot, VIDEO, video_price(shot, replica=project.mode == VIDEO_REPLICA_MODE))
+        )
     total = sum(price for _, _, price in wanted)
     what = _describe(images, videos)
     spendable = billing.available(session, project.workspace_id)
@@ -277,7 +281,7 @@ def _image_pending(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -
 
 
 def _video_pending(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -> bool:
-    if shot.video_status in {"running", "waiting"}:
+    if shot.video_status in {"running", "waiting", "reconciliation"}:
         return True
     if shot.video_status != "idle":
         return False

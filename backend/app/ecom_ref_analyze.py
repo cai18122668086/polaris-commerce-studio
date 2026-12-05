@@ -31,6 +31,7 @@ from . import ecom_video_provider as provider
 from .config import Settings
 from .ecom_ref_models import EcomRefAnalysisRecord
 from .ecom_video_provider import EcomVideoError
+from .video_replica_models import VIDEO_REPLICA_ANALYSIS_PREFIX
 
 logger = logging.getLogger(__name__)
 
@@ -460,9 +461,29 @@ SUMMARY_SYSTEM = (
     "hooks：开头 3 秒用了什么手法留人，1–3 条，每条 20 字以内。"
 )
 
+REPLICA_SHOT_SYSTEM = (
+    "分析同一段视频中按时间排序的画面和声音，观察可恢复的拍法。"
+    f"scale 使用 {'、'.join(SCALES)} 中的景别，camera 描述可观察的运镜和方向，"
+    "subject 说明主体及其位置，action 按发生顺序记录动作、方向和动作涉及的对象，"
+    "scene 记录空间与光线，onscreen_text 记录可见的字幕或叠加文字。"
+    '只返回 JSON {"scale":"","camera":"","subject":"","action":"","scene":"","'
+    'onscreen_text":""}。'
+)
+
+REPLICA_SUMMARY_SYSTEM = (
+    "概括视频的叙事、动作或画面节奏。为每个镜头写一个简短的用途，"
+    "例如环境建立、步骤展示、动作过渡、细节观察或结尾。"
+    '只返回 JSON {"roles":["与每个镜头对应的用途"],'
+    '"summary":"整片结构概述","hooks":["开头可观察的表现手法"]}。'
+)
+
 
 def describe_shot(
-    settings: Settings, directory: Path, shot: dict[str, Any]
+    settings: Settings,
+    directory: Path,
+    shot: dict[str, Any],
+    *,
+    universal: bool = False,
 ) -> dict[str, str]:
     text = (
         f"镜头 {shot['index'] + 1}：{shot['start']:.1f}–{shot['end']:.1f} 秒"
@@ -471,7 +492,7 @@ def describe_shot(
     )
     answer = provider.chat(
         settings,
-        SHOT_SYSTEM,
+        REPLICA_SHOT_SYSTEM if universal else SHOT_SYSTEM,
         text,
         [directory / name for name in shot["frames"]],
         timeout=150,
@@ -488,7 +509,9 @@ def describe_shot(
     }
 
 
-def summarize(settings: Settings, shots: list[dict[str, Any]]) -> dict[str, Any]:
+def summarize(
+    settings: Settings, shots: list[dict[str, Any]], *, universal: bool = False
+) -> dict[str, Any]:
     listing = "\n".join(
         f"镜头{s['index'] + 1}（{s['start']:.1f}–{s['end']:.1f}秒）{s['scale']}·"
         f"{s['camera']}｜{s['subject']}：{s['action']}｜{s['scene']}"
@@ -496,7 +519,12 @@ def summarize(settings: Settings, shots: list[dict[str, Any]]) -> dict[str, Any]
         for s in shots
     )
     data = provider.parse_json(
-        provider.chat(settings, SUMMARY_SYSTEM, listing, timeout=150)
+        provider.chat(
+            settings,
+            REPLICA_SUMMARY_SYSTEM if universal else SUMMARY_SYSTEM,
+            listing,
+            timeout=150,
+        )
     )
     roles = [str(r).strip()[:12] for r in data.get("roles") or []]
     hooks = [str(h).strip()[:40] for h in data.get("hooks") or [] if str(h).strip()]
@@ -523,6 +551,8 @@ def analyze(
     video: Path,
     directory: Path,
     on_stage: Any = None,
+    *,
+    universal: bool = False,
 ) -> dict[str, Any]:
     """The full breakdown of one reference video (no database access)."""
 
@@ -558,9 +588,13 @@ def analyze(
     for shot in shots:
         shot["speech"] = words_in(words, shot["start"], shot["end"])
 
+    prompt_options = {"universal": True} if universal else {}
     stage("describing")
     with ThreadPoolExecutor(max_workers=4) as pool:
-        futures = [pool.submit(describe_shot, settings, directory, s) for s in shots]
+        futures = [
+            pool.submit(describe_shot, settings, directory, shot, **prompt_options)
+            for shot in shots
+        ]
         failures = 0
         for shot, future in zip(shots, futures, strict=True):
             try:
@@ -583,7 +617,7 @@ def analyze(
 
     stage("summarizing")
     try:
-        overall = summarize(settings, shots)
+        overall = summarize(settings, shots, **prompt_options)
     except EcomVideoError:
         overall = {"roles": [], "summary": "", "hooks": []}
     for shot in shots:
@@ -630,12 +664,18 @@ def run_analysis(
     directory = ref_dir(settings, analysis_id)
     error: str | None = None
     result: dict[str, Any] = {}
+    options = (
+        {"universal": True}
+        if analysis_id.startswith(VIDEO_REPLICA_ANALYSIS_PREFIX)
+        else {}
+    )
     try:
         result = analyze(
             settings,
             directory / video_file,
             directory,
             lambda name: _stage(factory, analysis_id, name),
+            **options,
         )
     except EcomVideoError as exc:
         error = exc.message

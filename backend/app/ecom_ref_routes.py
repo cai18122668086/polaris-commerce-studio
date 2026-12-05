@@ -33,6 +33,7 @@ from .ecom_ref_models import EcomRefAnalysisRecord
 from .ecom_video_engine import get_engine
 from .ecom_video_models import EcomVideoProjectRecord
 from .errors import ApiError
+from .video_replica_models import VIDEO_REPLICA_ANALYSIS_PREFIX
 from .video_studio_routes import VideoWorkspace
 from .video_studio_schemas import StrictVideoModel
 
@@ -280,6 +281,9 @@ def _own_analysis(
             EcomRefAnalysisRecord.id == analysis_id,
             EcomRefAnalysisRecord.workspace_id == workspace.workspace_id,
             EcomRefAnalysisRecord.owner_user_id == workspace.principal.user_id,
+            ~EcomRefAnalysisRecord.id.startswith(
+                VIDEO_REPLICA_ANALYSIS_PREFIX, autoescape=True
+            ),
         )
     )
     if row is None:
@@ -470,6 +474,9 @@ def list_analyses(
         .where(
             EcomRefAnalysisRecord.workspace_id == workspace.workspace_id,
             EcomRefAnalysisRecord.owner_user_id == workspace.principal.user_id,
+            ~EcomRefAnalysisRecord.id.startswith(
+                VIDEO_REPLICA_ANALYSIS_PREFIX, autoescape=True
+            ),
         )
         .order_by(EcomRefAnalysisRecord.updated_at.desc())
         .limit(60)

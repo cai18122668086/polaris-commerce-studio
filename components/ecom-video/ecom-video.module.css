@@ -146,23 +146,6 @@
 .page .dock .dockPrimary:hover:not(:disabled) { background: #eceae5; color: var(--ink); }
 .dock .error { max-width: 360px; overflow: hidden; padding: 0 12px; color: #ffb9a3; text-overflow: ellipsis; white-space: nowrap; }
 
-/* 视频创作入口：两大板块 */
-.hub { max-width: 1080px; margin: 0 auto; padding-top: clamp(40px, 9vh, 96px); }
-.hub h1 { font-size: clamp(28px, 4vw, 44px); font-weight: 300; letter-spacing: -.01em; }
-.hub > p { margin-top: 12px; color: var(--muted); font-size: 15px; }
-.hubGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 44px; }
-.hubCard { display: grid; grid-template-rows: auto 1fr auto; gap: 14px; min-height: 340px; padding: 34px; border: 1px solid var(--line); border-radius: 24px; background: var(--panel); transition: border-color .18s, transform .18s; }
-.hubCard:hover { border-color: var(--ink); transform: translateY(-2px); }
-.hubCard small { color: var(--faint); font-size: 12.5px; letter-spacing: .08em; }
-.hubCard h2 { font-size: 26px; font-weight: 400; }
-.hubCard ul { display: grid; gap: 8px; align-content: start; margin: 6px 0 0; padding: 0; list-style: none; color: var(--muted); }
-.hubCard li { padding-left: 16px; position: relative; }
-.hubCard li::before { content: ""; position: absolute; left: 0; top: .78em; width: 8px; height: 1px; background: var(--faint); }
-.hubCard .enter { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; }
-.hubCard:hover .enter svg { transform: translateX(4px); }
-.hubCard .enter svg { transition: transform .18s; }
-
-
 @media (max-width: 1180px) {
   .workspace { grid-template-columns: 320px minmax(0, 1fr); }
   .canvas:has(.inspector) .stage { padding-right: 36px; }
@@ -180,9 +163,8 @@
   .inspector { position: fixed; inset: auto 0 0; width: auto; max-height: 82dvh; border-radius: 20px 20px 0 0; z-index: 30; }
   .dock { position: fixed; }
   .finalTile { margin-left: 0; padding-left: 0; border-left: 0; }
-  .hubGrid { grid-template-columns: 1fr; }
 }
-@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } .inspector { animation: none; } .mat, .dock, .hubCard, .hubCard .enter svg { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } .inspector { animation: none; } .mat, .dock { transition: none; } }
 
 /* ======================================================================
    创作页：左功能清单｜中创作框｜右生成历史
@@ -467,8 +449,6 @@ a.fnItem:hover { background: var(--soft); }
 :global(.theme-aurora) .page .dock .dockPrimary{background:#ffffff}
 :global(.theme-aurora) .page .dock .dockPrimary:hover:not(:disabled){background:#ebecee}
 :global(.theme-aurora) .dock .error{color:#ffb9a3}
-:global(.theme-aurora) .hub > p{font-size:16px}
-:global(.theme-aurora) .hubCard small{font-size:14px}
 :global(.theme-aurora) .functions h2{font-size:14px}
 :global(.theme-aurora) .fnItem strong em{font-size:12px}
 :global(.theme-aurora) .page .createHead .structure{font-size:14px}
@@ -522,17 +502,6 @@ a.fnItem:hover { background: var(--soft); }
 
 /* aurora-hand:start — 墨夜极光手调（app 层写不到的模块内样式），各主题生成器都不读、不改，原样保留 */
 /* 视频入口页（/video）：卡片顶部配图、标题加粗、进入按钮胶囊 */
-.hubImage { display: none; }
-:global(html.theme-aurora) .hub h1 { color: #14161c; font-size: 40px; font-weight: 700; letter-spacing: 0; }
-:global(html.theme-aurora) .hub > p { color: #555a66; font-size: 16px; }
-:global(html.theme-aurora) .hubCard { overflow: hidden; padding: 0 0 24px; border: 0; border-radius: 24px; background: #fff; box-shadow: none; transition: box-shadow .2s, transform .2s; }
-:global(html.theme-aurora) .hubCard:hover { box-shadow: 0 1px 2px rgb(15 25 40 / 5%), 0 16px 36px -18px rgb(15 25 40 / 30%); transform: translateY(-2px); }
-:global(html.theme-aurora) .hubCard > .hubImage { display: block; width: 100%; aspect-ratio: 16 / 9; margin: 0 0 20px; object-fit: cover; background: #eceef2; }
-:global(html.theme-aurora) .hubCard > :not(.hubImage) { margin-inline: 28px; }
-:global(html.theme-aurora) .hubCard small { color: #8a8f99; font-size: 14px; }
-:global(html.theme-aurora) .hubCard h2 { color: #14161c; font-size: 24px; font-weight: 700; }
-:global(html.theme-aurora) .hubCard li { color: #555a66; font-size: 14px; }
-:global(html.theme-aurora) .hubCard .enter { display: inline-flex; align-items: center; gap: 6px; width: fit-content; min-height: 44px; padding: 0 20px; border-radius: 999px; background: #14161c; color: #fff; font-size: 14px; font-weight: 600; }
 :global(html.theme-aurora) .top > strong { color: #14161c; font-size: 16px; font-weight: 700; }
 /* 电商视频页（/ecom-video）：标题加粗，左栏选中改圆角浅灰块（去掉竖线），输入盒去阴影大圆角，主按钮墨黑胶囊，历史卡大圆角 */
 :global(html.theme-aurora) .page { --stage: #f4f5f7; --soft: #f4f5f7; }

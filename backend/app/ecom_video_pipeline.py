@@ -26,6 +26,7 @@ from . import gen_project_billing as project_billing
 from .config import Settings
 from .ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
 from .ecom_video_provider import EcomVideoError
+from .video_replica_models import VIDEO_REPLICA_MODE
 
 logger = logging.getLogger(__name__)
 
@@ -995,6 +996,11 @@ def clip_prompt(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -> s
         return shot.video_prompt
     if project.mode == "single":
         return free_clip_prompt(project, shot)
+    if project.mode == VIDEO_REPLICA_MODE:
+        return (
+            f"{shot.video_prompt}\n从给定首帧开始，根据本镜的动作和运镜说明延续画面。"
+            "保持已确认的人物、物体和场景细节。"
+        )
     style = str((project.analysis or {}).get("style") or "")
     scenario = (
         scenarios.get((project.settings or {}).get("scenario"))

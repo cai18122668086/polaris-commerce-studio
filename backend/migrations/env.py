@@ -16,6 +16,7 @@ from app import (
     video_editing_task_models,  # noqa: F401
     video_generation_models,  # noqa: F401
     video_persona_models,  # noqa: F401
+    video_replica_models,  # noqa: F401
     video_studio_models,  # noqa: F401
     video_voice_models,  # noqa: F401
     video_work_models,  # noqa: F401

@@ -12,6 +12,7 @@ import base64
 import io
 import logging
 import math
+import re
 import struct
 import time
 import wave
@@ -97,6 +98,23 @@ def _mock_flag(prompt: str) -> str:
 # ------------------------------------------------------------------ 视频
 
 
+def _rejected_video_message(response: httpx.Response, key: str) -> str:
+    """Keep the provider's validation reason without media URLs or credentials."""
+    try:
+        receipt = response.json()
+    except ValueError:
+        return ""
+    if not isinstance(receipt, dict):
+        return ""
+    error = receipt.get("error") or receipt.get("message") or ""
+    if isinstance(error, dict):
+        error = error.get("message") or error.get("code") or ""
+    if not isinstance(error, str):
+        return ""
+    error = error.replace(key, "[redacted]")
+    return re.sub(r"""(?:https?://|data:)[^\s"'<>]+""", "[media redacted]", error)[:240]
+
+
 def submit_video(
     settings: Settings,
     spec: ModelSpec,
@@ -108,6 +126,7 @@ def submit_video(
     first_frame: Path | None,
     first_frame_url: str | None = None,
     extras: dict[str, list[tuple[Path, str | None]]] | None = None,
+    reconcile_uncertain: bool = False,
 ) -> str:
     """Create the provider task; never retried (a timed-out POST may be billed).
 
@@ -169,12 +188,18 @@ def submit_video(
             "视频服务暂时连不上，积分已退回，请稍后重试。",
             kind="connect",
         ) from None
+    if reconcile_uncertain and (
+        response.status_code >= 500 or response.status_code in {408, 409, 425}
+    ):
+        raise legacy.SubmitBusy("GEN_SUBMIT_BUSY", BUSY_MESSAGE, kind="gateway")
     if response.status_code >= 400:
         logger.warning(
             "gen video submit rejected model=%s status=%s body=%s",
             spec.id,
             response.status_code,
-            response.text[:300],
+            _rejected_video_message(response, key)
+            if reconcile_uncertain
+            else response.text.replace(key, "[redacted]")[:300],
         )
         if legacy.says_quota(response.status_code, response.text):
             # 额度用完：不自动重提，立即失败、退积分

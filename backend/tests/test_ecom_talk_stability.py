@@ -514,12 +514,20 @@ def test_the_clip_check_has_two_levels(monkeypatch, tmp_path):
     verdict = check(None, standard, frames)  # type: ignore[arg-type]
     assert verdict.big == "" and "羊脸多了嘴巴" in verdict.small
     # 大变：品牌字、主色、外形、部件数量、换了商品
-    for kind in ("品牌字", "主色", "外形", "部件数量", "换了商品"):
+    for kind in ("品牌字", "主色", "外形", "部件数量", "部件变色", "换了商品"):
         seen["reply"] = reply((2, kind, "变了"), (1, "光影", "反光"))
         verdict = check(None, standard, frames)  # type: ignore[arg-type]
         assert (
             verdict.big == f"{kind}：第2帧变了" and verdict.small == "光影：第1帧反光"
         )
+    # 总控验收收紧：白色单色浮雕盖变成米色、粉色的彩色印刷卡通（第二轮口播第 3 镜）
+    # 是大变；同色浮雕多了嘴、凸片（第二轮桌拍第 1 镜）仍是小变
+    assert "部件变色" in canon_kit.CLIP_BIG and "浮雕图案" in canon_kit.CLIP_SMALL
+    assert "单色浮雕变成彩色图案" in canon_kit.CLIP_SYSTEM
+    seen["reply"] = reply((3, "部件变色", "白色浮雕羊脸盖变成米色粉色彩色卡通"))
+    assert check(None, standard, frames).big  # type: ignore[arg-type]
+    seen["reply"] = reply((2, "浮雕图案", "同色浮雕羊脸多了嘴巴"))
+    assert not check(None, standard, frames).big  # type: ignore[arg-type]
     # 认不出的种类按小变；说明多给的一句带进用户消息
     seen["reply"] = reply((1, "别的", "看着怪"))
     note = "拆开以后不算。"

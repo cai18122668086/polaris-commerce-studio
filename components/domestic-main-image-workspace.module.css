@@ -457,4 +457,10 @@
 :global(html.theme-aurora) :global(.aurora-ws-stage) .identityLock { border: 0; border-radius: 16px; background: #f4f5f7; }
 :global(html.theme-aurora) :global(.aurora-ws-stage) .campaignWorld { border: 0; border-radius: 16px; background: #14161c; }
 :global(html.theme-aurora) :global(.aurora-ws-stage) .worldTitle strong { font-family: inherit; font-weight: 700; color: #fff; }
+/* 补齐缺页卡在提交区里：有它时提交区不再吸底（否则高高一块盖住上面的原图），卡片改浅灰圆角、列表成行 */
+:global(html.theme-aurora) :global(.aurora-ws) .side:global(.aurora-ws-submit):has(> .card) { position: static; }
+:global(html.theme-aurora) :global(.aurora-ws) .side:global(.aurora-ws-submit) > .card { display: grid; gap: 10px; margin: 0; padding: 16px; border: 0; border-radius: 16px; background: #f4f5f7; box-shadow: none; }
+:global(html.theme-aurora) :global(.aurora-ws) .side:global(.aurora-ws-submit) > .card .heading { margin: 0; }
+:global(html.theme-aurora) :global(.aurora-ws) .side:global(.aurora-ws-submit) > .card ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+:global(html.theme-aurora) :global(.aurora-ws) .side:global(.aurora-ws-submit) > .card li { padding: 8px 12px; border-radius: 12px; background: #fff; color: #14161c; font-size: 13px; line-height: 1.55; }
 /* aurora-hand:end */

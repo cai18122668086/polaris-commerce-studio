@@ -555,6 +555,10 @@ html.theme-aurora .announcement-prompt__body { padding: 12px 24px 16px; color: #
 html.theme-aurora .announcement-prompt__footer.announcement-prompt__footer { padding: 12px 24px 24px; border: 0; background: none; }
 html.theme-aurora .announcement-prompt__check { color: #555a66; font-size: 13px; }
 html.theme-aurora .announcement-prompt__check input { accent-color: #14161c; }
+/* 公告弹窗「确认」：全站没有 .button 基础样式，原来是挤在一起的黑色小方块 → 墨黑胶囊主按钮 */
+html.theme-aurora .announcement-prompt__footer .button.primary { flex: none; justify-content: center; gap: 6px; min-width: 112px; min-height: 44px; padding: 0 24px; border: 0; border-radius: 999px; background: #14161c; color: #fff; font-size: 15px; font-weight: 600; line-height: 1; cursor: pointer; transition: background .15s; }
+html.theme-aurora .announcement-prompt__footer .button.primary:hover { background: #2a2d36; }
+html.theme-aurora .announcement-prompt__footer .button.primary:focus-visible { outline: 2px solid #14161c; outline-offset: 2px; }
 @media (max-width: 720px) {
   html.theme-aurora .announcement-center__overlay.announcement-center__overlay { align-items: end; padding: 8px; }
   html.theme-aurora .announcement-center__dialog.announcement-center__dialog { width: 100%; max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); border-radius: 24px; }

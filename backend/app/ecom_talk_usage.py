@@ -26,6 +26,7 @@ FILE = "usage.jsonl"
 # video_resubmits 镜头视频自动重提的次数（网关拒、文字回复式拒绝、超时等，不另收积分）
 # voice_retries 配音失败后自动重配的次数
 # compose_retries 合成失败后自动重合的次数
+# image_fallbacks 主通道出不了、改走备用线路出的首帧图张数（已含在 images 里）
 KEYS = (
     "images",
     "image_refused",
@@ -36,6 +37,7 @@ KEYS = (
     "video_resubmits",
     "voice_retries",
     "compose_retries",
+    "image_fallbacks",
 )
 
 
@@ -67,6 +69,8 @@ def totals(directory: Path) -> dict[str, int]:
             result["images"] += 1
             if row.get("why") == "redraw":
                 result["frame_redraws"] += 1
+            if row.get("route") == "fallback":
+                result["image_fallbacks"] += 1
         elif kind == "image_refused":
             result["image_refused"] += 1
         elif kind == "frame_check":

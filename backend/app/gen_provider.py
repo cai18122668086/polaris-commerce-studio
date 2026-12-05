@@ -472,7 +472,57 @@ def _fetch(url: str) -> bytes:
     raise EcomVideoError("GEN_DOWNLOAD_FAILED", "图片已生成但下载失败。")
 
 
+# 主通道这几种失败可以切首帧备用线路（见 legacy.FALLBACK_CODES）
+FALLBACK_CODES = frozenset({"GEN_IMAGE_UNAVAILABLE", QUOTA_CODE})
+
+
 def _one_image(
+    settings: Settings,
+    spec: ModelSpec,
+    prompt: str,
+    aspect: str,
+    references: list[Path],
+) -> tuple[bytes, str | None]:
+    """One image; on the main channel's quota/5xx/timeout/connect failures,
+    with ``ecom_frame_fallback`` on, one image-to-image on the fallback route.
+
+    The fallback image has no public URL (the job stores ``public_url=None``),
+    so a model that only takes hosted frames refuses it before submitting
+    (``GEN_REFERENCE_URL_REQUIRED`` in the engine, credits returned). Plain
+    text-to-image (no references) has no fallback: the route is image edits.
+    """
+    try:
+        return _main_image(settings, spec, prompt, aspect, references)
+    except EcomVideoError as exc:
+        if not (
+            settings.ecom_frame_fallback
+            and exc.code in FALLBACK_CODES
+            and spec.channel == "main"
+            and references
+            and settings.image_base_url.startswith("https://")
+            and settings.image_api_key.get_secret_value().strip()
+        ):
+            raise
+        logger.warning(
+            "gen image fallback used model=%s main_code=%s", spec.id, exc.code
+        )
+        try:
+            data = legacy.fallback_image(
+                settings,
+                prompt,
+                references,
+                aspect,
+                size=LEGACY_IMAGE_SIZES.get(aspect, LEGACY_IMAGE_SIZES["9:16"]),
+                crop=False,
+            )
+        except EcomVideoError as fallback_exc:
+            raise EcomVideoError(
+                fallback_exc.code.replace("ECOM_VIDEO_", "GEN_"), fallback_exc.message
+            ) from None
+        return data, None
+
+
+def _main_image(
     settings: Settings,
     spec: ModelSpec,
     prompt: str,

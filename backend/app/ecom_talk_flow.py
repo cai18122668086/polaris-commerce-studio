@@ -49,6 +49,7 @@ from . import ecom_talk_features as features_table
 from . import ecom_talk_script as scripts
 from . import ecom_talk_usage as usage
 from . import ecom_talk_voices as talk_voices
+from . import ecom_video_cleanup as cleanup
 from . import ecom_video_pipeline as pipeline
 from . import ecom_video_provider as provider
 from . import gen_billing as billing
@@ -832,6 +833,7 @@ def start(
     then calls ``advance``.
     """
     _require_script(project, shots)
+    cleanup.require_intact(project)
     if busy(project, shots):
         raise ApiError(409, "ECOM_VIDEO_BUSY", "这条视频正在生成。")
     if canon_kit.waiting(project.product):
@@ -926,6 +928,8 @@ def apply_settings(
     changing_lip = lip is not None and lip != (options.get("lip_refine") is True)
     if changing_lip and rules.refine is None:
         raise ApiError(422, "ECOM_TALK_NO_LIP", "这个功能没有口型精修。")
+    if (changing_voice or changing_subtitles or changing_lip) and voiced:
+        cleanup.require_intact(project)
     if (changing_voice or changing_subtitles or changing_lip) and busy(project, shots):
         raise ApiError(409, "ECOM_VIDEO_BUSY", "正在生成，完成后再改。")
     produce = produce_of(project)
@@ -989,6 +993,7 @@ def redo_frame(
         raise ApiError(409, "ECOM_VIDEO_BUSY", "这个镜头正在生成。")
     if project.final_status == "running":
         raise ApiError(409, "ECOM_VIDEO_BUSY", "成片正在合成，完成后再重出。")
+    cleanup.require_intact(project)
     never_made = [
         other
         for other in shots
@@ -1032,6 +1037,7 @@ def redo_clip(
         raise ApiError(422, "ECOM_TALK_NOT_STARTED", "先点「生成视频」。")
     if project.final_status == "running":
         raise ApiError(409, "ECOM_VIDEO_BUSY", "成片正在合成，完成后再重做。")
+    cleanup.require_intact(project)
     if session is not None and position is not None:
         add_lip(session, project, position, settings)
     produce = produce_of(project)
@@ -1045,6 +1051,7 @@ def recompose(
     project: EcomVideoProjectRecord, shots: list[EcomVideoShotRecord]
 ) -> None:
     """「重新合成」: the caller commits and calls ``advance``, which starts it."""
+    cleanup.require_intact(project)
     if not script_of(project).get("voice_track") or not all(
         shot.video_status == "ready" for shot in shots
     ):
@@ -1627,6 +1634,8 @@ def draw_frame(
     references: list[Path],
     aspect: str,
     model: str,
+    *,
+    video_model: str = "",
 ) -> tuple[bytes, str | None]:
     """向通道要一张首帧图，并记账（``why``：first 第一次出 / redraw 核对没过重出）。
 
@@ -1634,6 +1643,11 @@ def draw_frame(
     或服务不可用时，隔 ``FRAME_RETRY_WAIT`` 秒原样再发 1 次，仍不行才算失败。
     提示词一个字不改：不是去绕审核，是这类拒绝多数是偶发的（12-03 两条线共 7 次，
     原样重发都过了）。别的 4xx ``storyboard_image`` 自己已经重发过，这里不再发。
+
+    主通道最后还是额度不足、不可用（5xx、超时、连不上）时，开了
+    ``ecom_frame_fallback`` 就这一张改走备用线路（artflow）。备用出的图没有公网
+    地址，所以只在 ``video_model`` 收 data URI 时切；只收公网地址的型号照原样失败。
+    积分不变：仍是这一镜首帧的那一笔。
     """
     for attempt in range(2):
         try:
@@ -1654,10 +1668,37 @@ def draw_frame(
                 exc.code,
                 again,
             )
-            if not again:
+            if again:
+                time.sleep(FRAME_RETRY_WAIT)
+                continue
+            if not provider.fallback_ready(settings, exc):
                 raise
-            time.sleep(FRAME_RETRY_WAIT)
-            continue
+            if not provider.takes_data_frame(video_model):
+                logger.warning(
+                    "ecom talk frame fallback skipped dir=%s shot=%s video_model=%s "
+                    "(needs a hosted frame)",
+                    directory.name,
+                    position + 1,
+                    video_model,
+                )
+                raise
+            data = provider.fallback_image(settings, prompt, references, aspect)
+            usage.note(
+                directory,
+                "image",
+                shot=position,
+                why=why,
+                retried=bool(attempt),
+                route="fallback",
+                main_code=exc.code,
+            )
+            logger.warning(
+                "ecom talk frame fallback used dir=%s shot=%s main_code=%s",
+                directory.name,
+                position + 1,
+                exc.code,
+            )
+            return data, None
         usage.note(directory, "image", shot=position, why=why, retried=bool(attempt))
         return data, hosted
     raise AssertionError("unreachable")
@@ -1759,6 +1800,7 @@ def _run_frame(
         position = next(
             (index for index, other in enumerate(ordered) if other.id == shot.id), 0
         )
+        video_model = str(shot.video_model or options.get("video_model") or "")
     name: str | None = None
     hosted: str | None = None
     error: str | None = None
@@ -1775,6 +1817,7 @@ def _run_frame(
                 references,
                 aspect,
                 model,
+                video_model=video_model,
             )
         name = f"shot-{shot_id[:8]}-{uuid4().hex[:6]}{provider.image_suffix(data)}"
         (directory / name).write_bytes(data)
@@ -1797,6 +1840,7 @@ def _run_frame(
                     references,
                     aspect,
                     model,
+                    video_model=video_model,
                 ),
                 stem=f"shot-{shot_id[:8]}",
                 redos=rules.frame_redos,

@@ -238,12 +238,13 @@ def full_koubo(**changes: Any) -> dict[str, Any]:
             text = filler(2, slot, size)
             if slot == 0:
                 text = "杯子" + text[2:]
+            talking = beat.kind == koubo.TALK
             lines.append(
                 {
                     "text": text,
-                    "action": "手指点一下杯身",
-                    "point": "杯盖带提手" if slot else None,
-                    "shows": lines_kit.HANDS_ON,
+                    "action": "用手指了指桌上的杯子" if talking else "手指点一下杯身",
+                    "point": None if talking else "杯盖带提手",
+                    "shows": lines_kit.HOLDING if talking else lines_kit.HANDS_ON,
                 }
             )
             slot += 1
@@ -273,7 +274,7 @@ def test_the_four_shot_koubo_is_about_28_seconds_and_holds_still():
     raw["shots"][0]["lines"][1]["shows"] = koubo.SEND
     assert any("shows 只能是" in p for p in koubo.script_problems(raw, 28, found)[1])
     prompt = koubo.system_prompt(28, found)
-    assert "不往镜头前送、不转、不翻" in prompt
+    assert "不拿起、不碰商品" in prompt
     assert "第一个举在胸前" in koubo.system_prompt(35, FOUND)  # 旧规格照旧
 
 
@@ -868,7 +869,9 @@ def test_desk_full_lets_consumables_be_used():
     assert desk.HANDS_OFF_CLIP in desk.beat_prompt(shown, 1, 8)
 
 
-def test_koubo_full_lets_consumables_be_used_in_inserts_only():
+def test_koubo_full_no_longer_opens_consumables():
+    """第四轮（12-05 用户定）：口播插入镜头回到第二轮，不按品类放开；拆开、倒出只留给
+    桌拍。稿子不再记 use，改记 on_desk。"""
     tea = {
         **FOUND,
         "target": 28,
@@ -877,28 +880,155 @@ def test_koubo_full_lets_consumables_be_used_in_inserts_only():
     }
     raw = full_koubo()
     inserts = [n for n, beat in enumerate(koubo.FULL) if beat.kind != koubo.TALK]
-    talks = [n for n, beat in enumerate(koubo.FULL) if beat.kind == koubo.TALK]
     raw["shots"][inserts[0]]["lines"][0]["action"] = "手把小袋撕开倒出"
     problems = koubo.script_problems(raw, 28, tea)[1]
-    assert not any("撕" in p or "倒出" in p for p in problems), problems
-    # 展示类照旧打回
-    cup = {**FOUND, "target": 28}
-    raw_cup = full_koubo()
-    raw_cup["shots"][inserts[0]]["lines"][0]["action"] = "手把小袋撕开倒出"
-    problems = koubo.script_problems(raw_cup, 28, cup)[1]
     assert any("撕" in p for p in problems) and any("倒出" in p for p in problems)
-    # 人物镜头里仍然不做使用动作
-    raw_talk = full_koubo()
-    raw_talk["shots"][talks[0]]["lines"][0]["action"] = "撕开小袋"
-    problems = koubo.script_problems(raw_talk, 28, tea)[1]
-    assert any("撕" in p for p in problems)
     prompt = koubo.system_prompt(28, tea)
-    assert "拆袋、倒出、冲泡" in prompt
-    assert "开盖、拧开、挤出、倒出" not in prompt
-    assert "开盖、拧开、挤出、倒出" in koubo.system_prompt(28, cup)
-    # 稿子记 use（只有 full）；出首帧、出视频、首帧核对按它
-    assert koubo.extras(raw, tea)["use"] == use_kit.FOOD
-    assert "use" not in koubo.extras(raw, {**tea, "target": 35})
+    assert "拆袋、倒出、冲泡" not in prompt and "开盖、拧开、挤出、倒出" in prompt
+    data = koubo.extras(full_koubo(), tea)
+    assert "use" not in data and data["on_desk"] is True
+    assert "on_desk" not in koubo.extras(full_koubo(), {**tea, "target": 35})
+
+
+def koubo_script(**changes: Any) -> dict[str, Any]:
+    """存好的 full 口播稿（出首帧、出视频用）。"""
+    raw = full_koubo()
+    lines, shots = [], []
+    for spec in raw["shots"]:
+        indexes = []
+        for line in spec["lines"]:
+            indexes.append(len(lines))
+            at = len(lines) * 2.0
+            lines.append({**line, "index": len(lines), "start": at, "end": at + 1.8})
+        shots.append({**spec, "lines": indexes})
+    for spec, beat in zip(shots, koubo.FULL, strict=True):
+        spec.update(kind=beat.kind, scale=beat.scale)
+    script = {
+        **raw,
+        "plan": "full",
+        "scene": {"text": raw["scene"]},
+        "shots": shots,
+        "lines": lines,
+        "on_desk": True,
+    }
+    script.update(changes)
+    return script
+
+
+def test_koubo_full_talk_shots_keep_the_product_on_the_desk():
+    found = {**FOUND, "target": 28}
+    talks = [n for n, beat in enumerate(koubo.FULL) if beat.kind == koubo.TALK]
+    prompt = koubo.system_prompt(28, found)
+    assert "不拿起、不碰商品" in prompt and "第一个举在胸前" not in prompt
+    assert "手里拿着商品对着手机镜头讲" in koubo.system_prompt(35, FOUND)  # 旧规格
+    # 主播镜头拿起、碰商品都打回；只指着讲可以
+    for action in ("把杯子拿起来给镜头看", "手指轻点杯盖", "双手捧着杯子"):
+        raw = full_koubo()
+        raw["shots"][talks[0]]["lines"][0]["action"] = action
+        problems = koubo.script_problems(raw, 28, found)[1]
+        assert any("主播不拿起、不碰" in p for p in problems), action
+    # 上手不再是主播镜头的 shows
+    raw = full_koubo()
+    raw["shots"][talks[0]]["lines"][0]["shows"] = lines_kit.HANDS_ON
+    assert any("shows 只能是" in p for p in koubo.script_problems(raw, 28, found)[1])
+    # 旧规格（35 秒）主播照旧可以拿着、摸
+    assert koubo.TALK_SHOWS == (
+        koubo.SEND,
+        lines_kit.HANDS_ON,
+        lines_kit.HOLDING,
+        koubo.JUST_TALK,
+    )
+
+
+def test_koubo_on_desk_prompts_fix_the_camera_and_leave_the_product_alone():
+    script = koubo_script()
+    at_talk, at_insert = 0, 1
+    frame = koubo.frame_prompt(script, at_talk)
+    assert "坐在桌后" in frame and "不拿、不碰商品" in frame
+    assert koubo.HOLD_STEADY not in frame
+    clip = koubo.beat_prompt(script, at_talk, 8)
+    assert koubo.FIXED in clip and "不拿起、不碰它" in clip
+    assert "手里拿着这件商品" not in clip and koubo.STEADY not in clip
+    assert koubo.HANDS_OFF_CLIP in koubo.beat_prompt(script, at_insert, 6)
+    assert "不推近、不拉远" in koubo.beat_prompt(script, at_insert, 6)
+    who = koubo._pronoun(script)
+    assert koubo.FULL_INSERT.format(who=who) in koubo.frame_prompt(script, at_insert)
+    # 第三轮的稿子（没有 on_desk，带 use）照旧：主播拿稳在胸前，插入按品类放开
+    old = koubo_script(on_desk=None, use=use_kit.WIPES)
+    assert koubo.HOLD_STEADY in koubo.frame_prompt(old, at_talk)
+    assert koubo.STEADY in koubo.beat_prompt(old, at_talk, 8)
+    assert koubo.HANDS_OFF_CLIP_USE in koubo.beat_prompt(old, at_insert, 6)
+
+
+def test_koubo_on_desk_frame_check_says_the_product_is_on_the_desk(
+    monkeypatch, tmp_path
+):
+    seen: list[str] = []
+
+    def chat(_settings, system, _text, _images):
+        seen.append(system)
+        return "{}"
+
+    monkeypatch.setattr(provider, "chat", chat)
+    frame = tmp_path / "frame.png"
+    koubo.frame_check(None, koubo_script(), 0, [], frame)  # type: ignore[arg-type]
+    koubo.frame_check(None, koubo_script(on_desk=None), 0, [], frame)  # type: ignore[arg-type]
+    assert "商品摆在面前的桌上" in seen[0] and "手里拿着这件商品" in seen[1]
+
+
+def tea_found(**changes: Any) -> dict[str, Any]:
+    found = {
+        "admit": {"mode": desk.STANDARD, "ops": [{"op": "steps"}, {"op": "result"}]},
+        "category": "饮料冲调",
+        "product": {"name": "冻干柠檬蜂蜜茶"},
+    }
+    found.update(changes)
+    return found
+
+
+def test_brewed_drinks_need_two_steps_shots():
+    one = {
+        "shots": [
+            {"op": "hold", "state": "盒子立在桌上", "lines": []},
+            {"op": "steps", "state": "小袋撕开，料已在杯底", "lines": []},
+            {"op": "result", "state": "两杯冲好并排", "lines": []},
+        ]
+    }
+    problems = desk.full_script_problems(one, 35, tea_found())[1]
+    assert any("至少 2 镜用 steps" in p for p in problems)
+    two = {
+        "shots": [
+            *one["shots"][:2],
+            {"op": "steps", "state": "冲上水，勺子正在搅", "lines": []},
+            one["shots"][2],
+        ]
+    }
+    assert not any(
+        "steps" in p for p in desk.full_script_problems(two, 35, tea_found())[1]
+    )
+    same = {"shots": [*one["shots"][:2], one["shots"][1]]}
+    assert any(
+        "state 要不一样" in p
+        for p in desk.full_script_problems(same, 35, tea_found())[1]
+    )
+    # 准入里没有 steps（例如零食）、不是食品，都不要求
+    snack = tea_found(admit={"mode": desk.STANDARD, "ops": [{"op": "result"}]})
+    assert desk.steps_problems(one, snack) == []
+    cup = tea_found(category="厨具餐具", product={"name": "保温杯"})
+    assert desk.steps_problems(one, cup) == []
+
+
+def test_steps_shots_are_not_merged_into_one():
+    tea = stored_desk(
+        [
+            ("近景", "hold", 0, [12]),
+            ("近景", "steps", 1, [12]),
+            ("近景", "steps", 1, [12]),
+            ("近景", "steps", 1, [12]),
+        ]
+    )
+    # 第三轮柠檬茶：相邻两步同一个 stage 被并成一镜，只画出了第一步
+    assert desk.merge(tea)["merged"] == [[0], [1], [2], [3]]
 
 
 def test_switch_off_and_old_plans_keep_the_old_rules():

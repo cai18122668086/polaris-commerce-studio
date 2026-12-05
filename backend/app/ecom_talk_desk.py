@@ -1217,11 +1217,44 @@ def full_extras(raw: dict[str, Any], found: dict[str, Any]) -> dict[str, Any]:
     return {**extras(raw, found), "use": use_kit.kind_of_found(found)}
 
 
+STEPS_MIN = 2  # 冲饮类桌拍至少几个步骤镜头（12-05 第四轮总控定）
+
+
+def steps_problems(raw: dict[str, Any], found: dict[str, Any]) -> list[str]:
+    """冲饮类（吃喝冲泡组，准入里有 steps）至少 ``STEPS_MIN`` 个步骤镜头，而且每一步
+    的状态都不一样（拆袋或倒出 → 冲水或搅开）。第三轮柠檬茶只拍了 1 步就跳到冲好。"""
+    admitted = {
+        str(item.get("op"))
+        for item in (found.get("admit") or {}).get("ops") or []
+        if isinstance(item, dict)
+    }
+    if use_kit.kind_of_found(found) != use_kit.FOOD or "steps" not in admitted:
+        return []
+    shots = [shot for shot in raw.get("shots") or [] if isinstance(shot, dict)]
+    states = [str(shot.get("state") or "").strip() for shot in shots]
+    steps = [
+        state
+        for shot, state in zip(shots, states, strict=True)
+        if shot.get("op") == "steps"
+    ]
+    if len(steps) < STEPS_MIN:
+        return [
+            f"冲泡、调配类至少 {STEPS_MIN} 镜用 steps 拍过程（例如"
+            "「小袋撕开、料已倒进空杯」→「冲上水、勺子正在搅」），"
+            f"现在只有 {len(steps)} 镜"
+        ]
+    if len(set(steps)) < len(steps):
+        return ["steps 镜头每一步的 state 要不一样，按用的顺序往前走"]
+    return []
+
+
 def full_script_problems(
     raw: dict[str, Any], target: int, found: dict[str, Any]
 ) -> tuple[int, list[str]]:
-    """稳定性 full：原来的检查 + 少碰商品（不用 pinch，动作里不摸、不捏、不往前送）。"""
+    """稳定性 full：原来的检查 + 少碰商品（不用 pinch，动作里不摸、不捏、不往前送）
+    + 冲饮类至少 2 个步骤镜头。"""
     total, problems = script_problems(raw, target, found)
+    problems += steps_problems(raw, found)
     for number, shot in enumerate(raw.get("shots") or [], 1):
         if not isinstance(shot, dict):
             continue
@@ -1262,6 +1295,8 @@ def _can_join(script: dict[str, Any], group: list[int], index: int) -> bool:
         return False
     if not actions_join(shots[group[-1]].get("op"), here.get("op")):
         return False  # 两个动作接不上（例如送进包 → 擦手）
+    if here.get("op") == "steps" and any(shots[i].get("op") == "steps" for i in group):
+        return False  # 过程的每一步状态不同，各出各的（第三轮柠檬茶两步并成了一镜）
     lines = script.get("lines") or []
     picked = [i for at in (*group, index) for i in shots[at].get("lines") or []]
     chars = sum(len(scripts.plain(str(lines[i].get("text") or ""))) for i in picked)

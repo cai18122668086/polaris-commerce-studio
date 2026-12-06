@@ -4,8 +4,8 @@
   grid-template-columns: 196px minmax(0, 1fr);
   gap: 36px;
   align-items: start;
-  max-width: 1400px;
-  margin: 0 auto;
+  max-width: 1600px;
+  margin: 0;
   padding-bottom: 48px;
 }
 .body { min-width: 0; }

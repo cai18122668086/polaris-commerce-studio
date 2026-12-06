@@ -15,6 +15,7 @@ from app import ecom_talk_features as features
 from app import ecom_talk_flow as flow
 from app import ecom_talk_koubo as koubo
 from app import ecom_talk_lines as lines_kit
+from app import ecom_talk_script as scripts
 from app import ecom_talk_usage as usage
 from app import ecom_talk_use as use_kit
 from app import ecom_video_provider as provider
@@ -25,7 +26,7 @@ from app.gen_compose import Clip
 from tests.test_ecom_talk_desk import DeskWriter, create_desk
 from tests.test_ecom_talk_flow import START, get, live, produce, run_clips
 from tests.test_ecom_talk_koubo import FOUND
-from tests.test_ecom_talk_script import filler, talk  # noqa: F401
+from tests.test_ecom_talk_script import create, filler, talk  # noqa: F401
 from tests.test_ecom_video_scenarios import FFMPEG
 from tests.test_gen_compose import SIZE, make_clip
 from tests.test_gen_project_billing import account
@@ -1086,12 +1087,24 @@ def test_koubo_full_talk_shots_keep_the_product_on_the_desk():
     prompt = koubo.system_prompt(28, found)
     assert "不拿起、不碰商品" in prompt and "第一个举在胸前" not in prompt
     assert "手里拿着商品对着手机镜头讲" in koubo.system_prompt(35, FOUND)  # 旧规格
-    # 主播镜头拿起、碰商品都打回；只指着讲可以
-    for action in ("把杯子拿起来给镜头看", "手指轻点杯盖", "双手捧着杯子"):
+    # 主播镜头拿起、碰商品（12-06 起）不打回，由代码改成指向或手势示意；只指着讲照旧
+    for action, fixed in (
+        ("把杯子拿起来给镜头看", koubo.TALK_GESTURE),
+        ("手指轻点杯盖", koubo.TALK_POINT),
+        ("双手捧着杯子", koubo.TALK_GESTURE),
+        ("手摸了摸杯身", koubo.TALK_POINT),
+        ("把杯子往前送到镜头前", koubo.TALK_GESTURE),
+    ):
         raw = full_koubo()
         raw["shots"][talks[0]]["lines"][0]["action"] = action
         problems = koubo.script_problems(raw, 28, found)[1]
-        assert any("主播不拿起、不碰" in p for p in problems), action
+        assert problems == [], action
+        assert raw["shots"][talks[0]]["lines"][0]["action"] == fixed, action
+        assert raw["action_fixes"] == 1
+        assert koubo.extras(raw, found)["action_fixes"] == 1
+    raw = full_koubo()
+    assert koubo.script_problems(raw, 28, found)[1] == []
+    assert "action_fixes" not in raw and "action_fixes" not in koubo.extras(raw, found)
     # 上手不再是主播镜头的 shows
     raw = full_koubo()
     raw["shots"][talks[0]]["lines"][0]["shows"] = lines_kit.HANDS_ON
@@ -1340,3 +1353,188 @@ def test_deleting_a_project_charges_a_marked_clip(stable, monkeypatch):
     assert reserved == price
     assert client.delete(root + f"/projects/{pid}").status_code == 204
     assert live(app) == [] and account(app, root) == (balance - price, 0)
+
+
+# 12-06 dev 走查：项目 a0fb3afc（绵禾婴儿手口柔湿巾 80 抽）写稿时，模型在人物镜头 1、3
+# 的动作里写了「轻点」，整篇被打回、重试 10 分钟后写稿失败。dev 日志只记了打回的原因
+# （下面 DEV_REJECTED），没记稿子原文；这篇按那个项目的商品和卖点、照日志里的问题重写，
+# 其余条目都合规格：改写前正好是日志里那两条，改写后整篇通过
+WIPES_INFO = (
+    "珍珠纹加厚，一张就能擦干净\n小羊翻盖，单手就能打开，扣紧不容易变干\n"
+    "EDI 纯水，不含酒精和香精\n宝宝吃饭后擦手擦嘴，出门放包里随身带"
+)
+DEV_REJECTED = [
+    "镜头 1 是人物口播，动作里有「轻点」：商品放在桌上，主播不拿起、不碰，"
+    "只用手在旁边示意或指向它",
+    "镜头 3 是人物口播，动作里有「轻点」：商品放在桌上，主播不拿起、不碰，"
+    "只用手在旁边示意或指向它",
+]
+
+
+def wipes_draft() -> dict[str, Any]:
+    def line(text: str, action: str, shows: str, point: str | None = None):
+        return {"text": text, "action": action, "shows": shows, "point": point}
+
+    held, talk_only = lines_kit.HOLDING, koubo.JUST_TALK
+    lid = "小羊翻盖，单手就能打开，扣紧不容易变干"
+    pearl = "珍珠纹加厚，一张就能擦干净"
+    return {
+        "scene": "坐在家里餐桌前，身后是浅色的墙和绿植",
+        "light": "白天窗边的自然光",
+        "person": "二十八九岁的妈妈，齐肩短发，穿浅灰色针织开衫",
+        "hand": "年轻女性的手，浅灰开衫袖口，指甲干净",
+        "product_word": "湿巾",
+        "point_kinds": [
+            {"point": pearl, "kind": "细节"},
+            {"point": lid, "kind": "上手"},
+        ],
+        "shots": [
+            {
+                "view": "妈妈坐在餐桌后，湿巾放在面前桌上",
+                "lines": [
+                    line("宝宝吃完饭这包湿巾我是必备", "手指轻点桌上的湿巾包", held),
+                    line("珍珠纹加厚一张就能擦干净", "看着镜头点头", talk_only),
+                    line("擦小手擦小嘴都很干净", "手指轻点小羊翻盖", held),
+                ],
+            },
+            {
+                "view": "桌上湿巾包特写，手在旁边",
+                "lines": [
+                    line(
+                        "小羊翻盖单手一按就能打开很方便",
+                        "手指在旁边指着小羊翻盖",
+                        "",
+                        lid,
+                    ),
+                    line(
+                        "用完扣紧以后湿巾也不容易变干", "手在翻盖旁边比划扣紧", "", lid
+                    ),
+                ],
+            },
+            {
+                "view": "妈妈坐在餐桌后，湿巾在手边",
+                "lines": [
+                    line("用的是纯水不含酒精和香精", "手指轻点湿巾包正面", held),
+                    line("宝宝小脸擦着我也放心", "看着镜头笑", talk_only),
+                    line("出门塞包里随身带着很方便", "双手比划包的大小", talk_only),
+                ],
+            },
+            {
+                "view": "宝宝餐椅旁，手抽出一张湿巾",
+                "lines": [
+                    line(
+                        "宝宝吃完饭抽一张擦擦小手小嘴",
+                        "手从包里抽出一张湿巾",
+                        "",
+                        pearl,
+                    ),
+                    line(
+                        "一包八十抽能用挺久的真的划算",
+                        "手拿湿巾擦过宝宝小手",
+                        "",
+                        pearl,
+                    ),
+                ],
+            },
+        ],
+    }
+
+
+WIPES_FOUND = {
+    **FOUND,
+    "category": "母婴用品",
+    "target": 28,
+    "product": {"name": "绵禾婴儿手口柔湿巾 80 抽", "info": WIPES_INFO},
+}
+
+
+def test_the_dev_draft_with_light_taps_is_fixed_instead_of_sent_back(monkeypatch):
+    # 改写之前（老行为）：正好是 dev 日志里打回的那两条
+    monkeypatch.setattr(koubo, "fix_talk_actions", lambda _raw, _beats: 0)
+    assert koubo.script_problems(wipes_draft(), 28, WIPES_FOUND)[1] == DEV_REJECTED
+    monkeypatch.undo()
+    raw = wipes_draft()
+    _chars, problems = koubo.script_problems(raw, 28, WIPES_FOUND)
+    assert problems == []
+    actions = [line["action"] for shot in raw["shots"] for line in shot["lines"]]
+    assert actions[:3] == [koubo.TALK_POINT, "看着镜头点头", koubo.TALK_POINT]
+    assert actions[5] == koubo.TALK_POINT
+    # 插入镜头的动作不动（这一版插入镜头不查「拿」，只查手碰表面）
+    assert actions[3:5] == ["手指在旁边指着小羊翻盖", "手在翻盖旁边比划扣紧"]
+    assert actions[8:] == ["手从包里抽出一张湿巾", "手拿湿巾擦过宝宝小手"]
+    assert raw["action_fixes"] == 3
+    assert koubo.extras(raw, WIPES_FOUND)["action_fixes"] == 3
+    # 别的检查照旧：插入镜头手碰表面、人物镜头送 shows 仍打回
+    other = wipes_draft()
+    other["shots"][1]["lines"][0]["action"] = "手指掀开小羊翻盖"
+    other["shots"][2]["lines"][1]["shows"] = koubo.SEND
+    problems = koubo.script_problems(other, 28, WIPES_FOUND)[1]
+    assert any("镜头 2 的动作里有「掀」" in p for p in problems)
+    assert any("镜头 3 是人物口播，shows 只能是" in p for p in problems)
+    assert not any("主播不拿起、不碰" in p for p in problems)
+
+
+def test_old_spec_talk_shots_still_keep_their_hands_on_the_product():
+    found = {**FOUND, "target": 35}
+    shots = [{"lines": [{"action": "手指轻点杯盖"}]}]
+    assert koubo.fix_talk_actions({"shots": shots}, koubo.STANDARD) == 1
+    # 35 秒旧规格 script_problems 不改写
+    raw = {"shots": [{"lines": [{"action": "手指轻点杯盖", "text": "杯子"}]}]}
+    koubo.script_problems(raw, 35, found)
+    assert raw["shots"][0]["lines"][0]["action"] == "手指轻点杯盖"
+    assert "action_fixes" not in raw
+
+
+def test_the_prompt_says_hands_off_first_with_a_right_example():
+    prompt = koubo.system_prompt(28, WIPES_FOUND)
+    rule = prompt.index("【最重要：人物口播镜头里不碰商品】")
+    assert rule < prompt.index("【动作】")
+    assert '"action": "用手指向桌上的商品"' in prompt and "- 错误：" in prompt
+    assert "【最重要" not in koubo.system_prompt(35, FOUND)  # 旧规格不加
+
+
+def test_fixed_actions_are_counted_in_usage(tmp_path):
+    usage.note(tmp_path, "action_fix", lines=2)
+    usage.note(tmp_path, "action_fix", lines=1)
+    assert usage.totals(tmp_path)["action_fixes"] == 3
+
+
+class WipesWriter:
+    """写稿给 dev 那篇带「轻点」的稿子；认品类照常。"""
+
+    def __init__(self) -> None:
+        self.writes = 0
+
+    def __call__(self, _settings, system, text, images=None, **_kwargs):
+        if system == scripts.IDENTIFY_SYSTEM:
+            return json.dumps({"category": "母婴用品", "dense_text": False})
+        self.writes += 1
+        return json.dumps(wipes_draft(), ensure_ascii=False)
+
+
+def test_a_full_koubo_project_writes_the_dev_draft_first_time(talk, monkeypatch):  # noqa: F811
+    client, root, app, _ = talk
+    app.state.settings = app.state.settings.model_copy(
+        update={"ecom_talk_stability": "full"}
+    )
+    writer = WipesWriter()
+    monkeypatch.setattr(provider, "chat", writer)
+    made_project = create(
+        client,
+        root,
+        feature="koubo",
+        name="绵禾婴儿手口柔湿巾 80 抽",
+        points=WIPES_INFO,
+    )
+    assert made_project.status_code == 200, made_project.text
+    body = get(client, root, made_project.json()["id"])
+    assert body["plan_status"] == "planned", body.get("plan_error")
+    assert writer.writes == 1  # 一次写成，没有为「轻点」重写
+    with app.state.session_factory() as session:
+        record = session.get(EcomVideoProjectRecord, body["id"])
+        script = record.analysis["script"]
+    assert script["action_fixes"] == 3
+    actions = [line["action"] for line in script["lines"]]
+    assert actions.count(koubo.TALK_POINT) == 3
+    directory = flow.pipeline.project_dir(app.state.settings, body["id"])
+    assert usage.totals(directory)["action_fixes"] == 3

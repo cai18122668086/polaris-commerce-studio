@@ -35,6 +35,7 @@ from . import ecom_library as library_data
 from . import ecom_talk_canon as canon_kit
 from . import ecom_talk_lines as lines_kit
 from . import ecom_talk_refs as refs_kit
+from . import ecom_talk_usage as usage
 from . import ecom_video_provider as provider
 from . import gen_project_billing as project_billing
 from .config import Settings
@@ -1531,6 +1532,9 @@ def run_script(
         if rules.merge is not None:
             # 稳定性 full：同一个状态的相邻镜头并成一个生成镜头（桌拍）
             script = rules.merge(script)
+        if script.get("action_fixes"):
+            # 口播主播镜头的动作被代码改写过（koubo.fix_talk_actions）
+            usage.note(directory, "action_fix", lines=int(script["action_fixes"]))
     except EcomVideoError as exc:
         error = exc.message
     except Exception:

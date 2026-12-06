@@ -51,6 +51,7 @@ KEYS = (
     "clip_redo_capped",
     "clip_redo_cap",
     "clip_redo_fallbacks",
+    "action_fixes",
 )
 
 
@@ -108,6 +109,8 @@ def totals(directory: Path) -> dict[str, int]:
             result["clip_minors"] += 1
         elif kind == "clip_redo_failed":
             result["clip_redo_fallbacks"] += 1
+        elif kind == "action_fix":
+            result["action_fixes"] += int(row.get("lines") or 0)
         elif kind == "clip_redo_capped":
             result["clip_redo_capped"] += 1
             result["clip_redo_cap"] = max(

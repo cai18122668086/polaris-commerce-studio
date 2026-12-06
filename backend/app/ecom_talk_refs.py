@@ -42,12 +42,14 @@ UPLOAD_SCENE = "upload"
 UPLOAD_SCENE_NAME = "你上传的场景"
 
 CLASSIFY_SYSTEM = """你在帮电商卖家整理上传的图片。图片按顺序编号，判断每一张是哪一种，只输出一个 JSON 对象，不要解释：
-{"roles": ["product|person|scene|package", ...]}（一张图一个，顺序和图片一致）
+{"roles": ["product|person|scene|package", ...], "sure": [0.9, ...]}（roles 一张图一个，顺序和图片一致；sure 是每张判断得有多确定，0–1）
 - product：要卖的商品本身：平铺图、白底图、挂拍图、细节图、电商主图（包括印着商品的包装正面白底图）；也包括商品详情页那种模特穿着或拿着展示商品、重点在商品的图（脸被裁掉或很小）。
 - package：还没拆开的包装盒、包装袋的实拍照（放在桌上、拿在手里，看得出是拍的实物外包装，不是电商主图），用来拍开箱。
 - person：一个人的照片，重点是这个人（全身照、半身照、生活照），用来当视频里出镜的人。
 - scene：一个地方的照片（房间、店面、街道、门口等），画面里没有人或人不是主体，用来当拍摄地点。
+人物照、场景照、包装照各只用得上一张：好几张都像时照实写，用 sure 分出哪张最像（包装实拍里最完整、最像没拆的那张最高）。
 拿不准时写 product。"""  # noqa: E501
+SINGLE_ROLES = (PERSON, SCENE, PACKAGE)  # 各只用得上一张
 
 LOOK_SYSTEM = """你在帮拍短视频的人看用户上传的参考照片：人物照用来确定视频里出镜的人，场景照用来确定拍摄地点。只描述看得见的东西，不猜身份，不写名字，不评价长相。只输出一个 JSON 对象，不要解释：
 {"person": {"gender": "female|male", "person": "这个人的样子：大概年龄、发型和发色、脸型和五官的明显特点、肤色、身材，40–70 字；不写衣服"}, "scene": {"name": "这个地方叫什么，不超过 8 个字，例如：咖啡店门口", "scene": "一句话写这个地方：人站在哪、身后看得到什么（墙面、门窗、陈设、招牌的位置），不超过 60 字", "surface": "脚下的地面或台面", "light": "照片里的光线，写具体", "props": ["照片里看得到的东西，2–4 件"]}}
@@ -82,7 +84,33 @@ def classify_images(settings: Settings, images: list[Path]) -> list[str]:
     answer = raw.get("roles") if isinstance(raw.get("roles"), list) else []
     roles = [str(item).strip().lower() for item in (answer or [])[: len(images)]]
     roles += [PRODUCT] * (len(images) - len(roles))
-    return [role if role in ROLES else PRODUCT for role in roles]
+    sure = raw.get("sure") if isinstance(raw.get("sure"), list) else []
+    return keep_one([role if role in ROLES else PRODUCT for role in roles], sure)
+
+
+def _sure(value: Any) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def keep_one(roles: list[str], sure: list[Any] | None = None) -> list[str]:
+    """人物照、场景照、包装照各只留一张（12-06 dev 走查：整箱和两包并排都被认成
+    包装照，页面提示「包装照只能放一张」、按钮变灰，用户卡住）：认出好几张同一种时
+    留 ``sure`` 最高的那张（一样高或没写留前面的），其余改成商品图。"""
+    scores = [_sure(item) for item in (sure or [])[: len(roles)]]
+    scores += [0.0] * (len(roles) - len(scores))
+    kept = list(roles)
+    for role in SINGLE_ROLES:
+        spots = [index for index, item in enumerate(kept) if item == role]
+        if len(spots) < 2:
+            continue
+        best = max(spots, key=lambda index: (scores[index], -index))
+        for index in spots:
+            if index != best:
+                kept[index] = PRODUCT
+    return kept
 
 
 def _trim(value: Any, limit: int) -> str:

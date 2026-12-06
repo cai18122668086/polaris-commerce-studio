@@ -628,4 +628,10 @@ a.fnItem:hover { background: var(--soft); }
 .canonUnused figure { margin: 0; min-width: 0; }
 .canonUnused img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: var(--soft); opacity: .55; }
 .canonUnused figcaption { margin-top: 5px; overflow: hidden; color: var(--muted); font-size: 12px; line-height: 1.4; white-space: nowrap; text-overflow: ellipsis; }
+/* 2026-12-06 合入稳定性后：项目页镜头区（桌拍 / 口播）跟着右栏变宽，自适应网格；按钮整段换行、字不拆开 */
+:global(html.theme-aurora) .board:has(> .talkTile) { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 24px 20px; }
+:global(html.theme-aurora) .board > .talkTile { width: auto; }
+:global(html.theme-aurora) .talkActs { flex-wrap: wrap; gap: 4px 14px; }
+:global(html.theme-aurora) .page .talkActs button { white-space: nowrap; }
+@media (max-width: 640px) { :global(html.theme-aurora) .board:has(> .talkTile) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; } }
 /* aurora-hand:end */

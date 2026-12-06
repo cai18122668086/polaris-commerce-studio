@@ -169,6 +169,9 @@ class FeatureRules:
     cuts: (
         Callable[[dict[str, Any], int], list[tuple[int, float, float, float]]] | None
     ) = None
+    # 合成时这一镜原画面里从哪个高度往下不能压字幕（口播桌上的商品）：(稿子, 第几镜)
+    # → 高度比例或 None（字幕照常），见 ``gen_compose.Clip.clear_from``
+    caption_clear: Callable[[dict[str, Any], int], float | None] | None = None
     # 出片后抽首 / 中 / 末三帧和标准图比，商品变了样自动重出 1 次，还不过就标记
     # （``ecom_talk_flow.clip_problem``；12-05 用户定，稳定性 full）
     check_clip: bool = False
@@ -375,6 +378,7 @@ STABLE: dict[tuple[str, str], FeatureRules] = {
         frame_redos=1,
         seconds=koubo.FULL_SECONDS,
         cuts=koubo.cuts,
+        caption_clear=koubo.caption_clear,
         check_clip=True,
     ),
 }

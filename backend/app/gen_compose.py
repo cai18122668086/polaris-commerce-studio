@@ -51,6 +51,11 @@ CAPTION_SIZE = 0.06  # 字号 = 画面宽度的 6%，和 ecom_ref_make.render_ca
 CAPTION_MAX_WIDTH = 0.92  # 字幕图最宽占画面宽度的多少，再宽就缩字号
 CAPTION_CENTER = 0.80  # 字幕块的中心在画面高度的哪里（画面主体多在中部，不压住）
 CAPTION_FLOOR = 0.90  # 字幕块的下沿最低到画面高度的哪里
+# 画面下部有不能压住的东西（稳定性口播：商品摆在主播面前的桌上）时，字幕挪到它
+# 上方：下沿最低到这里（12-06 总控定约 68%），并且离它在画面里的上沿至少留这么多。
+# 按裁切推近以后的画面算（``Clip.clear_from``、``caption_bottom``）
+CAPTION_CLEAR_BOTTOM = 0.68
+CAPTION_CLEAR_GAP = 0.04
 # 片头静止的判定。拿预览站 4 条真实成片的 16 个 Muse 片段量过（修复轮，
 # ~/work/ecomvideo/fix-run/freeze-measure.json）：真实片段有编码噪点，
 # -60dB 只有 1 个片段量得到片头静止；-50dB 有 5 个（0.21–0.5 秒），同时
@@ -93,6 +98,9 @@ class Clip:
     # ((从这一镜第几秒起, 放大倍数, 中心 x, 中心 y), ...)，中心按画面比例（0–1）；
     # 第一个切点之前是原画面。空 = 整镜一个画面（和原来一样）
     cuts: tuple[tuple[float, float, float, float], ...] = ()
+    # 原画面里从这个高度（比例，0–1）往下有字幕不能压住的东西（口播桌上的商品）；
+    # 这一镜的字幕挪到它上方。None = 字幕照常
+    clear_from: float | None = None
 
 
 @dataclass(frozen=True)
@@ -145,14 +153,15 @@ def compose_talk(
                 for index, clip in enumerate(clips)
             ]
             total = sum(clip.need for clip in clips)
-            pages: list[tuple[float, float, Path, int, int]] = []
+            pages: list[tuple[float, float, Path, int, int, float | None]] = []
             if captions:
                 work.mkdir(exist_ok=True)
                 timeline = _caption_timeline(captions, total)
                 for number, (start, end, text) in enumerate(timeline):
                     image = work / f"cap-{number:03d}.png"
                     width, height = render_caption(text.split("\n"), size[0], image)
-                    pages.append((start, end, image, width, height))
+                    bottom = page_bottom(clips, start, end)
+                    pages.append((start, end, image, width, height, bottom))
             banner: tuple[Path, int, int] | None = None
             rows = [row.strip() for row in title or [] if row.strip()][:2]
             if rows:
@@ -676,6 +685,55 @@ def cut_filters(index: int, clip: Clip, width: int, height: int) -> list[str]:
     return filters
 
 
+def crop_top(zoom: float, cy: float) -> float:
+    """裁切推近时裁切框上沿在原画面的高度（比例），算法同 ``cut_filters``。"""
+    if zoom <= 1.0:
+        return 0.0
+    return min(max(0.0, cy - 0.5 / zoom), 1.0 - 1.0 / zoom)
+
+
+def caption_bottom(clips: list[Clip], at: float) -> float | None:
+    """成片第 ``at`` 秒的字幕下沿最低到画面高度的哪里；None = 照默认位置。
+
+    这一镜有 ``clear_from`` 时：按此刻的裁切（放大倍数、中心）算出那条线在画面里
+    的高度，字幕下沿在它上方 ``CAPTION_CLEAR_GAP``，最低 ``CAPTION_CLEAR_BOTTOM``。
+    """
+    start = 0.0
+    for number, clip in enumerate(clips):
+        if at < start + clip.need or number == len(clips) - 1:
+            if clip.clear_from is None:
+                return None
+            zoom, cy = 1.0, 0.5
+            for begin, end, span_zoom, _cx, span_cy in cut_spans(clip.cuts, clip.need):
+                if begin <= at - start < end:
+                    zoom, cy = span_zoom, span_cy
+                    break
+            line = (clip.clear_from - crop_top(zoom, cy)) * zoom
+            return min(CAPTION_CLEAR_BOTTOM, line - CAPTION_CLEAR_GAP)
+        start += clip.need
+    return None
+
+
+def page_bottom(clips: list[Clip], start: float, end: float) -> float | None:
+    """一页字幕的下沿限制：开头和结尾两个时刻里更靠上的那个（跨镜、跨裁切都不压）。"""
+    found = [
+        bottom
+        for bottom in (
+            caption_bottom(clips, start),
+            caption_bottom(clips, max(start, end - 0.01)),
+        )
+        if bottom is not None
+    ]
+    return min(found) if found else None
+
+
+def caption_y(height: int, caption_height: int, bottom: float | None) -> int:
+    """字幕图上沿的 y：没有限制照 ``caption_top``；有限制就让下沿落在 ``bottom``。"""
+    if bottom is None:
+        return caption_top(height, caption_height)
+    return max(0, round(height * bottom) - caption_height)
+
+
 def caption_top(height: int, caption_height: int) -> int:
     """Top edge of a caption page: centred at 80% of the height, never too low."""
     top = round(height * CAPTION_CENTER - caption_height / 2)
@@ -687,7 +745,7 @@ def _args(
     clips: list[Clip],
     plans: list[dict[str, Any]],
     voice: list[tuple[Path, float]],
-    pages: list[tuple[float, float, Path, int, int]],
+    pages: list[tuple[float, float, Path, int, int, float | None]],
     size: tuple[int, int],
     total: float,
     ambient: float,
@@ -750,10 +808,10 @@ def _args(
         filters.append(f"[bg]{limit}[mix]")
     last = "base"
     first_page = count + len(spoken)
-    for number, (start, end, image, w, h) in enumerate(pages):
+    for number, (start, end, image, w, h, bottom) in enumerate(pages):
         args += ["-threads", threads, "-i", str(image)]
         x = f"({width}-{w})/2"
-        y = str(caption_top(height, h))
+        y = str(caption_y(height, h, bottom))
         filters.append(
             f"[{last}][{first_page + number}:v]overlay={x}:{y}:"
             f"enable='between(t,{start:.3f},{end:.3f})'[c{number}]"

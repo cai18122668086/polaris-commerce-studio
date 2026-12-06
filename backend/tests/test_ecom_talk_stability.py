@@ -327,6 +327,59 @@ def test_koubo_on_desk_close_up_keeps_the_whole_product():
     assert koubo.cuts({**script, "on_desk": None}, 0) == [(1, *koubo.TALK_ZOOM)]
 
 
+def test_on_desk_talk_captions_sit_above_the_product():
+    """12-06 总控：商品摆桌上的主播镜头，字幕挪到商品上方，中景和近景都不压住；
+    插入镜头和别的稿子照旧。"""
+    script = {
+        "plan": "full",
+        "on_desk": True,
+        "shots": [
+            {"kind": koubo.TALK, "lines": [0, 1, 2]},
+            {"kind": koubo.CLOSE, "lines": [3, 4]},
+        ],
+    }
+    assert koubo.caption_clear(script, 0) == koubo.DESK_PRODUCT_TOP
+    assert koubo.caption_clear(script, 1) is None
+    assert koubo.caption_clear({**script, "on_desk": None}, 0) is None
+    zoom, cx, cy = koubo.DESK_TALK_ZOOM
+    clips = [
+        Clip(Path("talk.mp4"), 6.0, cuts=((2.0, zoom, cx, cy),), clear_from=0.75),
+        Clip(Path("insert.mp4"), 4.0, cuts=((1.0, *koubo.INSERT_ZOOM),)),
+    ]
+    mid = gen_compose.caption_bottom(clips, 1.0)
+    close = gen_compose.caption_bottom(clips, 3.0)
+    assert mid == gen_compose.CAPTION_CLEAR_BOTTOM  # 中景：底边约 68%
+    # 近景：按裁切后的画面算，商品上沿 (0.75 - 1/6) × 1.2 = 0.70，字幕再往上留 4%
+    assert close == pytest.approx((0.75 - (1 - 1 / zoom)) * zoom - 0.04)
+    for bottom, product_top in ((mid, 0.75), (close, (0.75 - (1 - 1 / zoom)) * zoom)):
+        assert bottom < product_top
+    assert gen_compose.caption_bottom(clips, 7.0) is None  # 插入镜头照常
+    # 一页跨了中景和近景：取更靠上的那个
+    assert gen_compose.page_bottom(clips, 1.0, 3.0) == close
+    assert gen_compose.page_bottom(clips, 6.5, 8.0) is None
+    # 画面里的位置：有限制时下沿落在限制处；没有照旧
+    assert gen_compose.caption_y(1280, 120, 0.68) == round(1280 * 0.68) - 120
+    assert gen_compose.caption_y(1280, 120, None) == gen_compose.caption_top(1280, 120)
+    assert gen_compose.caption_top(1280, 120) + 120 > 0.75 * 1280  # 原来会压住
+
+
+def test_with_cuts_marks_the_on_desk_talk_clip(tmp_path):
+    rules = features.rules_for("koubo", "full")
+    script = {**timeline(), "plan": "full", "on_desk": True}
+    script["shots"][0]["kind"] = koubo.TALK
+    clips = [
+        Clip(tmp_path / f"{i}.mp4", spec["need"])
+        for i, spec in enumerate(script["shots"])
+    ]
+    out = flow.with_cuts(rules, script, clips, Clip)
+    assert out[0].clear_from == koubo.DESK_PRODUCT_TOP
+    assert out[0].cuts == ((2.0, *koubo.DESK_TALK_ZOOM),)
+    assert out[1].clear_from is None and out[2].clear_from is None
+    # 第三轮的稿子（没有 on_desk）不挪字幕
+    script["on_desk"] = None
+    assert flow.with_cuts(rules, script, clips, Clip)[0].clear_from is None
+
+
 # ------------------------------------------------------------------ 跳过 / 裁切
 
 

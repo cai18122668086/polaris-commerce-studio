@@ -807,7 +807,8 @@ def test_engine_swallows_whatever_the_talk_flow_raises(
     assert status_of(app, shot_id) == "ready"
     assert account(app, root) == (990, 0)
     assert [call[0] for call in calls] == ["advance", "sweep"]
-    assert len([r for r in caplog.records if "talk flow" in r.getMessage()]) == 2
+    # 出片后的抽帧核对（clip_problem）、advance、sweep 各报一次，片段照样 ready
+    assert len([r for r in caplog.records if "talk flow" in r.getMessage()]) == 3
     # 模块在、但缺函数或导入时就报错：一样吞掉
     monkeypatch.setitem(sys.modules, TALK_FLOW, types.ModuleType(TALK_FLOW))
     engine._talk_flow("sweep")

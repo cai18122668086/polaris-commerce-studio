@@ -8,7 +8,9 @@
 * ``connect``  提交连不上或超时（那一次可能已经建了任务）：1 次，等 20 秒；
 * ``refusal``  通道接了任务却只回一段文字（说地区限制、做不了之类）、提交时就被
   文字回复式拒绝、任务说完成了却取不到视频：2 次，等 15 秒、45 秒；
-* ``timeout``  任务提交后太久没有结果：1 次，立刻重提，旧任务不再理会。
+* ``timeout``  任务提交后太久没有结果：1 次，立刻重提，旧任务不再理会；
+* ``drift``    出了片，抽帧核对发现商品变了样（桌拍 / 口播稳定性 full）：1 次，
+  立刻重提；还不过就留着这一段并标记，不再重提。
 """
 
 from __future__ import annotations
@@ -28,13 +30,15 @@ CLASS_OF = {
     "refused": "refusal",
     "no_video": "refusal",
     "timeout": "timeout",
+    "drift": "drift",
 }
-LIMITS = {"gateway": 2, "connect": 1, "refusal": 2, "timeout": 1}
+LIMITS = {"gateway": 2, "connect": 1, "refusal": 2, "timeout": 1, "drift": 1}
 WAITS = {
     "gateway": (20, 60),
     "connect": (20,),
     "refusal": (15, 45),
     "timeout": (0,),
+    "drift": (0,),
 }
 # 等结果的上限：型号登记了「慢的时候」要多久（Muse 17 分钟；12-03 四条并发时单镜
 # 最慢等过 16 分钟）就按它的 1.5 倍，不低于 20 分钟；没登记的、算出来更长的，都以

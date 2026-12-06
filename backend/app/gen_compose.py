@@ -89,6 +89,10 @@ FFMPEG_THREADS = 2
 class Clip:
     file: Path
     need: float  # 这一镜要播多久
+    # 一镜切成几个画面（桌拍 / 口播的稳定性 full：特写从同一镜裁切推近）：
+    # ((从这一镜第几秒起, 放大倍数, 中心 x, 中心 y), ...)，中心按画面比例（0–1）；
+    # 第一个切点之前是原画面。空 = 整镜一个画面（和原来一样）
+    cuts: tuple[tuple[float, float, float, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -190,8 +194,9 @@ def compose_talk(
                 "used": round(plan["used"], 3),
                 "trim_head": round(plan["trim_head"], 3),
                 "stretch": round(plan["stretch"], 4),
+                **({"cuts": [list(cut) for cut in clip.cuts]} if clip.cuts else {}),
             }
-            for plan in plans
+            for plan, clip in zip(plans, clips, strict=True)
         ],
     )
 
@@ -616,6 +621,61 @@ def ambient_gain(integrated: float, peak: float | None) -> float:
     return round(gain, 2)
 
 
+# 裁切放大的上限（12-05 用户定）：1.5 倍时小字明显变软，1.35 倍在手机上看不出糊
+ZOOM_MAX = 1.35
+
+
+def cut_spans(
+    cuts: tuple[tuple[float, float, float, float], ...], need: float
+) -> list[tuple[float, float, float, float, float]]:
+    """切点 → 每段画面 (开始, 结束, 放大倍数, 中心 x, 中心 y)。第一个切点之前是原画面；
+    切点按时间排好，不在 (0, need) 里的丢掉（0 可以：从头就放大）；放大最多
+    ``ZOOM_MAX`` 倍。"""
+    points = sorted(
+        (max(0.0, at), min(ZOOM_MAX, max(1.0, zoom)), cx, cy)
+        for at, zoom, cx, cy in cuts
+        if at < need
+    )
+    spans: list[tuple[float, float, float, float, float]] = []
+    edge, zoom, cx, cy = 0.0, 1.0, 0.5, 0.5
+    for at, next_zoom, next_cx, next_cy in points:
+        if at > edge:
+            spans.append((edge, at, zoom, cx, cy))
+        edge, zoom, cx, cy = at, next_zoom, next_cx, next_cy
+    spans.append((edge, need, zoom, cx, cy))
+    return spans
+
+
+def _even(value: float) -> int:
+    return max(2, int(value) // 2 * 2)
+
+
+def cut_filters(index: int, clip: Clip, width: int, height: int) -> list[str]:
+    """``[r{index}]`` 按 ``clip.cuts`` 切成几段、各自裁切放大回整幅，
+    再接成 ``[v{index}]``。
+    放大 = 从中心附近裁出 1/倍数 大小的一块（不出画面边界）再缩放回原尺寸。"""
+    spans = cut_spans(clip.cuts, clip.need)
+    filters = [
+        f"[r{index}]split={len(spans)}"
+        + "".join(f"[r{index}s{k}]" for k in range(len(spans)))
+    ]
+    for k, (start, end, zoom, cx, cy) in enumerate(spans):
+        chain = (
+            f"[r{index}s{k}]trim=start={start:.3f}:end={end:.3f},setpts=PTS-STARTPTS"
+        )
+        if zoom > 1.0:
+            w, h = _even(width / zoom), _even(height / zoom)
+            x = min(max(0, round(cx * width - w / 2)), width - w)
+            y = min(max(0, round(cy * height - h / 2)), height - h)
+            chain += f",crop={w}:{h}:{x}:{y},scale={width}:{height},setsar=1"
+        filters.append(f"{chain}[r{index}c{k}]")
+    filters.append(
+        "".join(f"[r{index}c{k}]" for k in range(len(spans)))
+        + f"concat=n={len(spans)}:v=1:a=0[v{index}]"
+    )
+    return filters
+
+
 def caption_top(height: int, caption_height: int) -> int:
     """Top edge of a caption page: centred at 80% of the height, never too low."""
     top = round(height * CAPTION_CENTER - caption_height / 2)
@@ -652,12 +712,15 @@ def _args(
         head, used, stretch = plan["trim_head"], plan["used"], plan["stretch"]
         need = clip.need
         slow = f"(PTS-STARTPTS)*{stretch:.5f}" if stretch > 1 else "PTS-STARTPTS"
+        label = f"r{index}" if clip.cuts else f"v{index}"
         filters.append(
             f"[{index}:v]trim=start={head:.3f}:duration={used:.3f},setpts={slow},"
             f"scale={width}:{height}:force_original_aspect_ratio=increase,"
             f"crop={width}:{height},setsar=1,fps={FPS},format=yuv420p,"
-            f"trim=duration={need:.3f},setpts=PTS-STARTPTS[v{index}]"
+            f"trim=duration={need:.3f},setpts=PTS-STARTPTS[{label}]"
         )
+        if clip.cuts:
+            filters += cut_filters(index, clip, width, height)
         filters.append(_clip_audio(index, clip, plan))
     count = len(clips)
     filters.append(

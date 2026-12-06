@@ -96,11 +96,37 @@ export type EcomShot = Omit<Generated["EcomVideoShot"], "video_status" | "video_
   /** 单独重做这一镜要扣的积分：一张首帧图、这一镜的视频；算不出时为空 */
   image_credits?: number | null;
   video_credits?: number | null;
+  /** 桌拍 / 口播（稳定性）：视频抽帧核对自动重出过一次仍不过的那句问题（片段照用） */
+  drift?: string | null;
+  /** 给不给「跳过这一镜，直接合成」（没生成成功或被标记的镜头；第 1 镜不能跳） */
+  can_skip?: boolean;
 };
 
-export type EcomProject = Omit<Generated["EcomVideoProject"], "mode" | "shots"> & {
+/** 商品定妆（稳定性开关开着时新建的桌拍 / 口播项目才有）：视频里每个画面的商品都照标准图画。 */
+export type TalkCanon = {
+  /** 标准图文件名：挑中的上传图，或用上传图合成的白底图 */
+  standard: string;
+  /** upload 从上传的图里挑的 / made 合成的 */
+  source: "upload" | "made" | string;
+  /** auto 不用确认 / pending 等用户确认（确认前不能生成）/ confirmed */
+  confirm: "auto" | "pending" | "confirmed" | string;
+  /** 没有合格的单件正面图时：「建议补一张单件正面图」 */
+  hint?: string;
+  /** 合成的标准图还能不能重出（最多 1 次） */
+  can_redo?: boolean;
+  /** 多部件商品（盒 + 内袋）另带的部件图 */
+  part?: string | null;
+  kit?: string;
+  dropped?: string[];
+  /** 没送进生图的图和原因（背面、整箱多配色、外包装） */
+  unused?: { file: string; why: string }[];
+};
+
+export type EcomProject = Omit<Generated["EcomVideoProject"], "mode" | "shots" | "canon"> & {
   mode: EcomMode;
   shots: EcomShot[];
+  /** 商品定妆（旧项目、开关关着时为空） */
+  canon?: TalkCanon | null;
   scenario?: string | null;
   scenario_title?: string;
   grids?: string[];

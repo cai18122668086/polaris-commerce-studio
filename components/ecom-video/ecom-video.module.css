@@ -403,6 +403,18 @@ a.fnItem:hover { background: var(--soft); }
 .page .dock a.dockPrimary:hover { background: #eceae5; }
 @media (max-width: 860px) { .dockNote { display: none; } }
 
+/* ---------- 商品定妆：标准图（桌拍 / 口播稳定性） ---------- */
+.canonPics { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; align-items: start; }
+.canonPics figure { position: relative; margin: 0; aspect-ratio: 1; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: var(--soft); }
+.canonPics img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.canonPics .canonMain { grid-column: 1; background: #fff; }
+.canonHint { display: flex; gap: 6px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--soft); color: var(--ink); font-size: 12.5px; line-height: 1.55; }
+.canonHint svg { flex: none; margin-top: 2px; color: var(--muted); }
+.canonAsk { margin: 0; color: var(--ink); font-size: 13px; font-weight: 600; }
+.canonActs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.page .canonActs .primary, .page .canonActs .secondary { min-height: 42px; padding: 0 12px; font-size: 13.5px; font-weight: 600; }
+.canonUnused figure { opacity: .55; }
+
 /* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
 :global(.theme-aurora) .page{--ink:#191a1d;--muted:#636874;--faint:#999ea8;--line:rgb(27 28 31 / 0.1);--panel:#ffffff;--soft:#efeff1;--bg:#f0f0f2;--stage:#e9eaec;--warn:#a4391f}
 :global(.theme-aurora) .linkButton{font-size:14px}
@@ -498,6 +510,10 @@ a.fnItem:hover { background: var(--soft); }
 :global(.theme-aurora) .dockNote{color:rgb(255 255 255 / 0.72);font-size:14px}
 :global(.theme-aurora) .page .dock a.dockPrimary{background:#ffffff;font-size:14px}
 :global(.theme-aurora) .page .dock a.dockPrimary:hover{background:#ebecee}
+:global(.theme-aurora) .canonPics .canonMain{background:#ffffff}
+:global(.theme-aurora) .canonHint{font-size:14px}
+:global(.theme-aurora) .canonAsk{font-size:14px}
+:global(.theme-aurora) .page .canonActs .primary,:global(.theme-aurora) .page .canonActs .secondary{font-size:14px}
 /* aurora:end */
 
 /* aurora-hand:start — 墨夜极光手调（app 层写不到的模块内样式），各主题生成器都不读、不改，原样保留 */

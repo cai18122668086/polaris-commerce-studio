@@ -1620,6 +1620,27 @@ export interface paths {
         patch: operations["update_settings_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__patch"];
         trace?: never;
     };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/projects/{project_id}/canon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Canon Action
+         * @description 合成的标准图（用户没传合格的单件正面图时才有）：确认就用它，可以生成了；
+         *     不像就重出一张（最多 1 次，要等约 1 分钟）。上传的标准图不用确认。
+         */
+        post: operations["canon_action_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__canon_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ecom-video/workspaces/{workspace_id}/projects/{project_id}/compose": {
         parameters: {
             query?: never;
@@ -1824,6 +1845,27 @@ export interface paths {
         put?: never;
         /** Generate Image */
         post: operations["generate_image_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__shots__shot_id__image_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/projects/{project_id}/shots/{shot_id}/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Skip Shot
+         * @description 「跳过这一镜，直接合成」：自动重试后仍失败的镜头，用户点了才跳过（不自动跳）。
+         *     这一镜的预扣退回，口播里这一镜的句子一起去掉，用其余镜头合成。第 1 镜不能跳。
+         */
+        post: operations["skip_shot_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__shots__shot_id__skip_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9194,6 +9236,53 @@ export interface components {
             /** Start */
             start: number;
         };
+        /**
+         * EcomTalkCanon
+         * @description 商品定妆（桌拍 / 口播稳定性开关开着时新建的项目才有）。
+         */
+        EcomTalkCanon: {
+            /**
+             * Can Redo
+             * @default false
+             */
+            can_redo: boolean;
+            /** Confirm */
+            confirm: string;
+            /**
+             * Dropped
+             * @default []
+             */
+            dropped: string[];
+            /**
+             * Hint
+             * @default
+             */
+            hint: string;
+            /**
+             * Kit
+             * @default
+             */
+            kit: string;
+            /** Part */
+            part?: string | null;
+            /** Source */
+            source: string;
+            /** Standard */
+            standard: string;
+            /**
+             * Unused
+             * @default []
+             */
+            unused: components["schemas"]["EcomTalkUnusedImage"][];
+        };
+        /** EcomTalkCanonAction */
+        EcomTalkCanonAction: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "confirm" | "redo";
+        };
         /** EcomTalkImageRoles */
         EcomTalkImageRoles: {
             /** Roles */
@@ -9402,6 +9491,13 @@ export interface components {
             subtitles?: boolean | null;
             /** Voice */
             voice?: string | null;
+        };
+        /** EcomTalkUnusedImage */
+        EcomTalkUnusedImage: {
+            /** File */
+            file: string;
+            /** Why */
+            why: string;
         };
         /** EcomVideoCatalog */
         EcomVideoCatalog: {
@@ -9629,6 +9725,7 @@ export interface components {
         };
         /** EcomVideoProject */
         EcomVideoProject: {
+            canon?: components["schemas"]["EcomTalkCanon"] | null;
             /**
              * Created At
              * Format: date-time
@@ -9796,6 +9893,11 @@ export interface components {
         };
         /** EcomVideoShot */
         EcomVideoShot: {
+            /**
+             * Can Skip
+             * @default false
+             */
+            can_skip: boolean;
             /** Caption */
             caption: string;
             /** Chain Block */
@@ -9805,6 +9907,8 @@ export interface components {
              * @default false
              */
             chain_previous: boolean;
+            /** Drift */
+            drift?: string | null;
             /** Id */
             id: string;
             /** Image Credits */
@@ -19019,6 +19123,42 @@ export interface operations {
             };
         };
     };
+    canon_action_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__canon_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EcomTalkCanonAction"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EcomVideoProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     compose_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__compose_post: {
         parameters: {
             query?: never;
@@ -19394,6 +19534,39 @@ export interface operations {
         };
     };
     generate_image_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__shots__shot_id__image_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                shot_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EcomVideoProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    skip_shot_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__shots__shot_id__skip_post: {
         parameters: {
             query?: never;
             header?: never;

@@ -32,7 +32,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from . import ecom_library as library_data
+from . import ecom_talk_canon as canon_kit
 from . import ecom_talk_lines as lines_kit
+from . import ecom_talk_refs as refs_kit
 from . import ecom_video_provider as provider
 from . import gen_project_billing as project_billing
 from .config import Settings
@@ -1035,11 +1037,7 @@ def _user_text(
     brief: str,
     examples: list[dict[str, Any]],
 ) -> str:
-    points = [
-        part.strip(" -·•\t")
-        for part in re.split(r"[\n；;]+", str(product.get("info") or ""))
-        if part.strip(" -·•\t")
-    ]
+    points = lines_kit.split_points(product.get("info"))
     price = str(product.get("price") or "").strip()
     text = (
         f"商品名：{product.get('name')}\n品类：{category}\n卖点：\n"
@@ -1170,7 +1168,7 @@ def write_script(
     """
     from . import ecom_talk_features as features  # 延迟导入：规则表依赖本模块
 
-    rules = features.get(feature)
+    rules = features.rules_for(feature, features.stable_level(options))
     found = dict(known or rules.identify(settings, library, product, images))
     found = {
         **found,
@@ -1492,13 +1490,29 @@ def run_script(
         recent = recent_scripts(
             session, project.workspace_id, project_id, feature=rules.id
         )
+        level = features.stable_level(options)
+        image_model = str(options.get("image_model") or provider.IMAGE_MODELS[0][0])
+        names = [str(name) for name in (project.files or {}).get("product_images", [])]
     runs = dict(analysis.get("script_runs") or {})
     writes = int(runs.get("writes") or 0)
     scene_skip = int(runs.get("scene_skip") or 0) + (1 if change == "scene" else 0)
     known = rules.known(product)
     error: str | None = None
     script: dict[str, Any] = {}
+    canon: dict[str, Any] | None = None
     try:
+        if level and canon_kit.canon_of(product) is None:
+            # 稳定性开关（12-05）：写稿前先定妆，挑出或合成标准图（ecom_talk_canon）
+            canon = (
+                canon_kit.stand_in(names)
+                if settings.ecom_video_mock
+                else canon_kit.prepare(settings, directory, names, model=image_model)
+            )
+            product = {**product, "canon": canon}
+        images = canon_kit.write_images(product, directory) or images
+        if not canon_kit.unbox_allowed(product):
+            # 软包装（包装就是商品）：不排开箱头，包装照不当包装用
+            refs = {k: v for k, v in refs.items() if k != refs_kit.PACKAGE}
         script = write_script(
             settings,
             library_data.load(settings),
@@ -1514,6 +1528,9 @@ def run_script(
             options=options,
             refs=refs,
         )
+        if rules.merge is not None:
+            # 稳定性 full：同一个状态的相邻镜头并成一个生成镜头（桌拍）
+            script = rules.merge(script)
     except EcomVideoError as exc:
         error = exc.message
     except Exception:
@@ -1523,6 +1540,9 @@ def run_script(
         project = session.get(EcomVideoProjectRecord, project_id)
         if project is None:
             return
+        if canon is not None:
+            # 定妆的结果先存下（写稿失败重试时不再看图、不再合成）
+            project.product = {**(project.product or {}), "canon": canon}
         analysis = dict(project.analysis or {})
         if error is not None:
             if analysis.get("script"):
@@ -1539,6 +1559,7 @@ def run_script(
                 )
             ).all()
         )
+        project_billing.settle_ready_videos(session, old)  # 被标记、没跳过的片段照收
         project_billing.release_shots(session, [row.id for row in old])
         for row in old:
             session.delete(row)

@@ -22,7 +22,7 @@ from typing import Any
 from uuid import uuid4
 
 import httpx
-from PIL import Image
+from PIL import Image, ImageOps
 
 from . import gen_catalog as registry
 from .config import Settings
@@ -412,25 +412,28 @@ def storyboard_image(
         if says_quota(response.status_code, response.text):
             # 额度用完：重发也一样，立即失败（12-03 每镜白白重发 2–3 次）
             raise quota_error("main", "image", upstream, response.status_code)
-        if response.status_code >= 500 or response.status_code == 429:
-            busy += 1
-            time.sleep(3 * busy)
-            continue
         if response.status_code >= 400 and channel_full(response.text):
-            # 通道排队满（488 queue_full）：是忙，不是拒绝（12-04 正式站 c07f169b、
-            # 桌拍实测、dev 都碰到）。隔 15/30/45/60 秒原样再发（在后台任务里等，
-            # 一张图最多多等 150 秒）；仍然满就提示稍后再试，不让用户去改画面描述
+            # 通道忙（488 queue_full 排队满、466 image_capacity_unavailable 容量
+            # 不足）：是忙，不是拒绝（12-04 正式站 c07f169b、fa14a61b，桌拍实测、
+            # dev 都碰到）。按返回体里的 code 认，不看状态码。隔 15/30/45/60 秒
+            # 原样再发（在后台任务里等，一张图最多多等 150 秒），不占「被拒」的
+            # 重发次数；仍然忙就提示稍后再试，不让用户去改画面描述
             full += 1
             logger.warning(
-                "ecom video image busy model=%s status=%s attempt=%s",
+                "ecom video image busy model=%s status=%s code=%s attempt=%s",
                 upstream,
                 response.status_code,
+                image_error_code(response.text) or "-",
                 full,
             )
             if full <= IMAGE_FULL_RETRIES:
                 time.sleep(IMAGE_FULL_WAIT * full)
                 continue
             raise EcomVideoError("ECOM_VIDEO_IMAGE_UNAVAILABLE", IMAGE_BUSY_MESSAGE)
+        if response.status_code >= 500 or response.status_code == 429:
+            busy += 1
+            time.sleep(3 * busy)
+            continue
         if response.status_code >= 400:
             logger.warning(
                 "ecom video image rejected model=%s status=%s attempt=%s body=%s",
@@ -448,7 +451,7 @@ def storyboard_image(
                 continue
             raise ImageRejected(
                 "ECOM_VIDEO_IMAGE_REJECTED",
-                "分镜图没有生成成功，可以改一下画面描述再试。",
+                IMAGE_REVIEW_MESSAGE if final else IMAGE_REFUSED_MESSAGE,
                 final=final,
             )
         try:
@@ -474,7 +477,18 @@ def storyboard_image(
 IMAGE_REJECT_RETRIES = 2
 IMAGE_REJECT_WAIT = 8.0
 IMAGE_QUEUE_FULL = "queue_full"  # 通道回复里的排队满标记（488）
+# 出图通道说「忙」的错误码（返回体 error.code）：排队满（488 queue_full）、
+# 容量不足（466 image_capacity_unavailable「模型服务暂时不可用，请稍后重试」，
+# 12-04 正式站 20 分钟 29 次）。等一会儿原样重发就能过，和画面描述无关
+IMAGE_BUSY_CODES = frozenset({IMAGE_QUEUE_FULL, "image_capacity_unavailable"})
+# 错误码里带这些词的也算忙（同一类容量问题，通道换个说法）
+_BUSY_CODE_WORDS = ("capacity", "queue_full", "overload", "busy", "temporarily")
 IMAGE_BUSY_MESSAGE = "图片服务繁忙，请稍后再试。"
+# 真正被拒（不是忙）时的提示。只有回复里明说是内容审核的，才让用户换个画面说法；
+# 别的拒绝多半是偶发（12-04 正式站口播 fa14a61b 同类拒绝原样重发有的能过），
+# 让用户直接重试，不叫人去改描述
+IMAGE_REVIEW_MESSAGE = "这张画面没有通过图片服务的内容审核，可以换一种画面说法再试。"
+IMAGE_REFUSED_MESSAGE = "这张画面这次没有生成成功，可以直接重试。"
 _FINAL_REJECTIONS = (
     "moderation",
     "content_policy",
@@ -487,15 +501,174 @@ _FINAL_REJECTIONS = (
 )
 
 
-# 出图通道排队满（返回体里 code=queue_full）：不是被拒，隔 15、30、45、60 秒再发；
-# 提示文案分镜图、桌拍首帧、画布生图三处共用 IMAGE_BUSY_MESSAGE
+# 出图通道忙（返回体里 code=queue_full / image_capacity_unavailable 等）：不是
+# 被拒，隔 15、30、45、60 秒再发；提示文案分镜图、桌拍首帧、画布生图三处共用
+# IMAGE_BUSY_MESSAGE
 IMAGE_FULL_RETRIES = 4
 IMAGE_FULL_WAIT = 15.0
 
 
+def image_error_code(text: str) -> str:
+    """``error.code`` (or a top-level ``code``) of a channel reply, lowercased."""
+    try:
+        body = json.loads(text)
+    except (ValueError, TypeError):
+        return ""
+    if not isinstance(body, dict):
+        return ""
+    error = body.get("error")
+    code = error.get("code") if isinstance(error, dict) else body.get("code")
+    return str(code).strip().lower() if code not in (None, "") else ""
+
+
 def channel_full(text: str) -> bool:
-    """The image channel says its queue is full (retrying later helps)."""
+    """The image channel says it is busy (queue full / no capacity): retry later.
+
+    Decided by the reply's error code, not the HTTP status. A reply that names
+    content review is never "busy", whatever its code says.
+    """
+    if rejection_is_final(text):
+        return False
+    code = image_error_code(text)
+    if code:
+        return code in IMAGE_BUSY_CODES or any(w in code for w in _BUSY_CODE_WORDS)
+    # 返回体不是 JSON（或没有 code）：仍认字面的 queue_full
     return IMAGE_QUEUE_FULL in text
+
+
+# ------------------------------------------------------------------ 首帧备用线路
+
+# 主通道生图这几种失败时可以切备用线路：额度用完（ChannelQuota）、5xx/429 重发后
+# 仍不行、超时、连不上（都归在 ECOM_VIDEO_IMAGE_UNAVAILABLE）。审核拒绝
+# （ImageRejected）、返回的图读不出来、没配置都不切。
+FALLBACK_CODES = frozenset({QUOTA_CODE, "ECOM_VIDEO_IMAGE_UNAVAILABLE"})
+FALLBACK_SIZES = LEGACY_IMAGE_SIZES  # 没实测过自定义尺寸：要 1024x1536 再裁
+
+
+def takes_data_frame(model: str) -> bool:
+    """Whether video ``model`` takes its first frame as a data URI.
+
+    A fallback frame has no hosted public URL (and the URL artflow may answer
+    with is of the uncropped 2:3 picture), so only these models can use it;
+    MiniMax-H3 takes no frame, main-channel Seedance and the wuye models only
+    take public URLs.
+    """
+    spec = VIDEO_MODEL_IDS.get(model)
+    return spec is not None and spec.reference == "data"
+
+
+def fallback_ready(settings: Settings, exc: EcomVideoError) -> bool:
+    """The switch is on, the route is configured and ``exc`` is worth switching."""
+    if not getattr(settings, "ecom_frame_fallback", False):
+        return False
+    return (
+        exc.code in FALLBACK_CODES
+        and not isinstance(exc, ImageRejected)
+        and settings.image_base_url.startswith("https://")
+        and bool(settings.image_api_key.get_secret_value().strip())
+    )
+
+
+def crop_to_aspect(data: bytes, aspect: str) -> bytes:
+    """Centre-crop to the video aspect (1024x1536 is 2:3, not 9:16) as PNG."""
+    width, height = ASPECTS.get(aspect, ASPECTS["9:16"])
+    with Image.open(io.BytesIO(data)) as opened:
+        image = ImageOps.exif_transpose(opened).convert("RGB")
+    ratio = width / height
+    if abs(image.width / image.height - ratio) > 0.01:
+        if image.width / image.height > ratio:
+            box_w, box_h = round(image.height * ratio), image.height
+        else:
+            box_w, box_h = image.width, round(image.width / ratio)
+        left = (image.width - box_w) // 2
+        top = (image.height - box_h) // 2
+        image = image.crop((left, top, left + box_w, top + box_h))
+    out = io.BytesIO()
+    image.save(out, "PNG")
+    return out.getvalue()
+
+
+def fallback_image(
+    settings: Settings,
+    prompt: str,
+    references: list[Path],
+    aspect: str,
+    *,
+    size: str | None = None,
+    crop: bool = True,
+    timeout: float = 300,
+) -> bytes:
+    """One image-to-image on the fallback route (artflow), cropped to ``aspect``.
+
+    ``size`` overrides the size asked for; ``crop=False`` leaves the cropping
+    to the caller (the generation base crops every image itself).
+
+    Sent once: this already is the second route, and the caller has waited out
+    the main one. Never returns a URL: whatever artflow hosts is the uncropped
+    picture, not the frame we keep.
+    """
+    base = settings.image_base_url.strip().rstrip("/")
+    key = settings.image_api_key.get_secret_value().strip()
+    model = settings.image_model
+    unavailable = EcomVideoError(
+        "ECOM_VIDEO_FALLBACK_UNAVAILABLE", "首帧图备用线路也没有出图，请稍后重试。"
+    )
+    files = [
+        (
+            "image[]" if len(references) > 1 else "image",
+            (upload_name(p), p.read_bytes(), media_type(p)),
+        )
+        for p in references[:4]
+    ]
+    try:
+        response = httpx.post(
+            base + "/v1/images/edits",
+            headers={"Authorization": f"Bearer {key}"},
+            data={
+                "model": model,
+                "prompt": prompt,
+                "n": "1",
+                "size": size or FALLBACK_SIZES.get(aspect, FALLBACK_SIZES["9:16"]),
+            },
+            files=files,
+            timeout=timeout,
+        )
+    except httpx.HTTPError as exc:
+        logger.warning("ecom frame fallback unreachable error=%s", type(exc).__name__)
+        raise unavailable from None
+    if response.status_code >= 400:
+        logger.warning(
+            "ecom frame fallback rejected model=%s status=%s body=%s",
+            model,
+            response.status_code,
+            response.text[:300],
+        )
+        if 400 <= response.status_code < 500 and rejection_is_final(response.text):
+            raise ImageRejected(
+                "ECOM_VIDEO_IMAGE_REJECTED",
+                "分镜图没有生成成功，可以改一下画面描述再试。",
+                final=True,
+            )
+        raise unavailable
+    try:
+        item = response.json()["data"][0]
+        if item.get("b64_json"):
+            raw = base64.b64decode(item["b64_json"])
+        else:
+            url = item["url"]
+            if not isinstance(url, str) or not url.startswith("https://"):
+                raise ValueError("url")
+            fetched = httpx.get(url, timeout=120, follow_redirects=True)
+            fetched.raise_for_status()
+            raw = fetched.content
+        if not crop:
+            Image.open(io.BytesIO(raw)).verify()
+            return raw
+        return crop_to_aspect(raw, aspect)
+    except Exception:
+        raise EcomVideoError(
+            "ECOM_VIDEO_IMAGE_INVALID", "分镜图服务返回的图片读不出来。"
+        ) from None
 
 
 def rejection_is_final(text: str) -> bool:

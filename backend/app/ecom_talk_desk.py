@@ -40,6 +40,7 @@ from . import ecom_library as library_data
 from . import ecom_talk_lines as rules_kit
 from . import ecom_talk_refs as refs_kit
 from . import ecom_talk_script as scripts
+from . import ecom_talk_use as use_kit
 from . import ecom_video_provider as provider
 from .config import Settings
 from .ecom_library import Library
@@ -168,16 +169,11 @@ BAN_ACT = re.compile(
 BAN_TEXT = re.compile(r"链接|购物车|小黄车|下单|拍下|我先把|再把|先把|然后把")
 _PRICE = re.compile(r"\d+\s*(?:元|块)|价格|多少钱|便宜")
 _DEIXIS = re.compile(r"你看|像这样|这样一")
-_SPLIT = re.compile(r"[\n；;]+")
 
 
 def points_of(product: dict[str, Any]) -> tuple[str, ...]:
     """用户写的卖点，一条一条（和 ``ecom_talk_script._user_text`` 同一个拆法）。"""
-    return tuple(
-        part.strip(" -·•\t")
-        for part in _SPLIT.split(str(product.get("info") or ""))
-        if part.strip(" -·•\t")
-    )
+    return tuple(rules_kit.split_points(product.get("info")))
 
 
 # ------------------------------------------------------------------ 设置
@@ -900,6 +896,8 @@ def frame_prompt(script: dict[str, Any], index: int) -> str:
         )
     if spec.get("op") == "lay_out":
         body += "摆开几件都可以，不用凑具体的数量。"
+    if script.get("merged") is not None:
+        body += frame_hands_off(script)  # 稳定性 full：少碰商品（消耗品放开使用动作）
     if script.get("unbox") and index == 0:
         return f"{STYLE}{body}{PACKAGE_CLOSED}{NOTXT}"
     if script.get("unbox") and index == 1:
@@ -917,6 +915,9 @@ def frame_anchor(script: dict[str, Any], index: int) -> int | None:
     """
     if index <= 0:
         return None
+    if script.get("merged"):
+        # 稳定性 full：第 1 镜是母版，其余镜头都拿它对齐、等它出好后一起出
+        return 0
     shots = script.get("shots") or []
 
     def changed(position: int) -> bool:
@@ -999,6 +1000,8 @@ def checks_frame(script: dict[str, Any], index: int) -> bool:
     shots = script.get("shots") or []
     if script.get("unbox") and index == 0:
         return False
+    if script.get("merged"):
+        return True  # 稳定性 full：生成的镜头少，每镜都核对（母版从严，见 frame_check）
     return shots[index].get("scale") == "特写" or index >= len(shots) - DONE_TAIL
 
 
@@ -1041,6 +1044,9 @@ def frame_check(
         or answer.get("text") == "明显走样"
     ):
         return note or "商品和商品图不一致"
+    if script.get("merged") and index == master_index(script) and not master_ok(answer):
+        # 母版从严：外形要完全一致、文字不能走样（其余镜头都照它画）
+        return note or "商品的外形或包装上的字和标准图不完全一样"
     if answer.get("state_ok") is False:
         return note or f"画面不是这个状态：{state}"
     return ""
@@ -1087,6 +1093,7 @@ def beat_prompt(script: dict[str, Any], index: int, seconds: int) -> str:
             "每一帧里的商品都和第一帧是同一件：颜色、形状比例、部件的数量和位置、上面的文字都不变。"
             "商品不被拿起、不转动、不翻面、不倾斜，保持第一帧里的朝向和位置；扶着它的手不换握法。"
             + (f"这些部位固定不动、不变形：{fixed}。" if fixed else "")
+            + (clip_hands_off(script) if script.get("merged") is not None else "")
         )
     return (
         f"普通人在家里用手机竖拍的真实生活视频，{CAMERA.get(scale, CAMERA['近景'])}，"
@@ -1100,8 +1107,309 @@ def beat_prompt(script: dict[str, Any], index: int, seconds: int) -> str:
         + (
             "结束时手停稳。"
             if last
-            else "小动作一直持续到最后一秒，手不要提前停住，画面不要静止。"
+            else (
+                MERGED_REST
+                if script.get("merged")
+                else "小动作一直持续到最后一秒，手不要提前停住，画面不要静止。"
+            )
         )
         + rule
         + "没有人说话，没有音乐，只有很轻的环境声和手接触物品的声音。不要字幕。"
     )
+
+
+# ------------------------------------------------------------ 稳定性 full（12-05）
+# 用户 12-05 定：桌拍生成 4–5 镜，每个状态只生成 1 镜，特写从同镜头裁切推近，成片仍有
+# 6–8 个画面。写稿规格不动（仍按 8 镜 / 6 镜写，口播和画面逐句对上），写完后把同一个
+# 状态里相邻的两镜并成一个生成镜头（``merge``），合成时按句切成两个画面、其中一个放大
+# （``cuts``）。第 1 个生成镜头是母版：其余镜头都拿它对齐，母版核对从严。
+
+# 并起来的镜头按字数估的配音不超过这么多秒。字数估计比真实配音长 15–20%（甲组实测
+# 53 字估 10.8 秒、真实 8.9 秒），真实配音超了还能整体加快最多 20%，所以放到 11 秒；
+# 预扣按 ``clip_need`` 封顶 ``MERGE_CLIP``（Muse 一段最长 10 秒）
+MERGE_SECONDS = 11.0
+MERGE_CLIP = 9.9
+MERGE_MAX = 2  # 一个生成镜头最多并几镜
+WIDE = {"中景": 2, "近景": 1, "特写": 0}
+# 特写那一段从近景 / 中景放大多少：12-05 小样 1.5 倍小字变软，用户定上限 1.35
+CLOSE_ZOOM = 1.35
+STEP_ZOOM = 1.3  # 同景别的两段：后一段推近一点，换个画面
+ZOOM_CENTER = (0.5, 0.55)  # 桌拍商品多在画面中间偏下
+MERGED_REST = "动作做完手就停稳，不要再去做别的动作，商品保持不动。"
+# 手只是拿着、指着的动作：和前后一个动作并成一镜也接得上（手停在原地也说得通）。
+# 两个不同的使用动作并成一镜接不上（12-05 小样把「送进包」和「擦手」并在一起）
+STILL_OPS = frozenset({"hold", "point", "detail", "lay_out"})
+
+# 少碰商品（12-05 用户定，稳定性 full）：视频里手碰着商品、商品被拿着动的镜头最容易
+# 走样（12-04 正式站 7/7），所以不撕盖、不摸浮雕、不转动、不往镜头前送，手托着或在
+# 旁边比划；能放着拍的就放着拍
+HANDS_OFF = """【少碰商品】（这一版的要求，和上面冲突时以这里为准）
+- 手尽量不碰商品本身：不撕封口、不掀盖子、不摸也不抠商品表面的图案、浮雕和文字，不转动、不翻面、不把商品往镜头前送。
+- 要拿的时候手从底部托着商品；更多时候商品放在桌上不动，两只手在旁边比划、指着讲到的地方（手指不碰到商品）。
+- 能放着拍的就放着拍：用的动作做在商品旁边（例如手里拿着已经抽出来的一张、杯子已经冲好放在旁边、手背上已经涂好）。
+- op 不用 pinch（捏一下）；detail 和 point 的手指只指、不碰。
+- action 里不写摸、抚、摩挲、滑过、捏、抠商品表面这类动作。"""  # noqa: E501
+HANDS_OFF_FRAME = (
+    "手不捏、不摸商品表面的图案和文字：要拿就从底部托着，或者商品放在桌上、手在旁边。"
+)
+HANDS_OFF_CLIP = (
+    "手不去摸、抠商品表面的图案、浮雕和文字，不撕、不掀盖子，不转动商品，"
+    "不把商品往镜头前送；要拿就从底部托着，或者手在商品旁边比划。"
+)
+_TOUCH_ACT = re.compile(r"摸|抚|摩挲|滑过|划过|捏|抠|往镜头|递到|凑近镜头")
+
+# 少碰商品按品类放开（12-05 第三轮用户定，见 ``ecom_talk_use``）：消耗品允许使用动作，
+# 用的过程照可用动作表的做法拍（中间状态画进首帧，视频里只做一个小动作）
+HANDS_OFF_USE = """【少碰商品】（这一版的要求，和上面冲突时以这里为准）
+- 这件商品是{label}，是用掉的东西：允许做它的使用动作（{actions}），要把用的过程拍出来；拆开以后的样子（开了盖、撕开的袋口、抽出来的一张、挤出来的一点）可以出现在画面里。
+- 视频模型做不好「正在撕、正在倒、正在挤」的过程：照可用动作表的做法，把中间状态画进首帧（steps 一步一镜，按顺序往前走），视频里手只做一个小动作。
+- {how}
+- 除了使用动作，手不摸、不抠商品表面的图案、浮雕和文字，不转动、不翻面、不把商品往镜头前送；要拿就从底部或侧面拿稳。外包装（印着品牌的那一面）放在桌上时正面朝镜头。
+- op 不用 pinch（捏一下）；detail 和 point 的手指只指、不碰。
+- action 里不写摸、抚、摩挲、滑过、捏、抠商品表面这类动作。"""  # noqa: E501
+USE_HOW = {
+    use_kit.FOOD: "冲泡、调配类至少 2 镜用 steps 把过程拍出来（例如「小袋撕开放在空杯旁」→「粉或料已在杯底」→「冲上水、勺子正在搅」），再有一镜冲好的结果。",  # noqa: E501
+    use_kit.WIPES: "湿巾、纸巾要拍出开盖、抽一张（首帧盖子已经掀开、一张已抽出一半），再拿这一张用（擦手、擦桌面）。",  # noqa: E501
+    use_kit.SKIN: "护肤、个护要拍出开盖、挤出、涂抹（首帧盖子已打开，或手背上已挤好一小团），视频里手指慢慢推开。",  # noqa: E501
+}
+HANDS_OFF_FRAME_USE = (
+    "拆开以后的样子（开了盖、撕开的袋口、抽出的一张、挤出的一点）照这一镜的状态画；"
+    "手不捏、不摸商品表面的图案和文字。"
+)
+HANDS_OFF_CLIP_USE = (
+    "手只做这一镜写的那个使用动作（{actions}里的一步，幅度小）；"
+    "除此之外不去摸、抠商品表面的图案、浮雕和文字，不转动商品，不把商品往镜头前送。"
+)
+
+
+def hands_off_rules(kind: str) -> str:
+    """写稿提示词最后的【少碰商品】：消耗品放开使用动作，展示类照旧。"""
+    if not kind:
+        return HANDS_OFF
+    return HANDS_OFF_USE.format(
+        label=use_kit.LABEL[kind], actions=use_kit.ACTIONS[kind], how=USE_HOW[kind]
+    )
+
+
+def frame_hands_off(script: dict[str, Any]) -> str:
+    return HANDS_OFF_FRAME_USE if use_kit.of_script(script) else HANDS_OFF_FRAME
+
+
+def clip_hands_off(script: dict[str, Any]) -> str:
+    kind = use_kit.of_script(script)
+    if not kind:
+        return HANDS_OFF_CLIP
+    return HANDS_OFF_CLIP_USE.format(actions=use_kit.ACTIONS[kind])
+
+
+def full_system_prompt(target: int, found: dict[str, Any]) -> str:
+    """稳定性 full 的写稿提示词：原来那份 + 【少碰商品】（按品类放开）。"""
+    return (
+        system_prompt(target, found)
+        + "\n"
+        + hands_off_rules(use_kit.kind_of_found(found))
+    )
+
+
+def full_extras(raw: dict[str, Any], found: dict[str, Any]) -> dict[str, Any]:
+    """稳定性 full 的稿子多记一项 ``use``：消耗品的种类（展示类为空串），出首帧、
+    出视频、核对时按它放开使用动作。"""
+    return {**extras(raw, found), "use": use_kit.kind_of_found(found)}
+
+
+STEPS_MIN = 2  # 冲饮类桌拍至少几个步骤镜头（12-05 第四轮总控定）
+
+
+def steps_problems(raw: dict[str, Any], found: dict[str, Any]) -> list[str]:
+    """冲饮类（吃喝冲泡组，准入里有 steps）至少 ``STEPS_MIN`` 个步骤镜头，而且每一步
+    的状态都不一样（拆袋或倒出 → 冲水或搅开）。第三轮柠檬茶只拍了 1 步就跳到冲好。"""
+    admitted = {
+        str(item.get("op"))
+        for item in (found.get("admit") or {}).get("ops") or []
+        if isinstance(item, dict)
+    }
+    if use_kit.kind_of_found(found) != use_kit.FOOD or "steps" not in admitted:
+        return []
+    shots = [shot for shot in raw.get("shots") or [] if isinstance(shot, dict)]
+    states = [str(shot.get("state") or "").strip() for shot in shots]
+    steps = [
+        state
+        for shot, state in zip(shots, states, strict=True)
+        if shot.get("op") == "steps"
+    ]
+    if len(steps) < STEPS_MIN:
+        return [
+            f"冲泡、调配类至少 {STEPS_MIN} 镜用 steps 拍过程（例如"
+            "「小袋撕开、料已倒进空杯」→「冲上水、勺子正在搅」），"
+            f"现在只有 {len(steps)} 镜"
+        ]
+    if len(set(steps)) < len(steps):
+        return ["steps 镜头每一步的 state 要不一样，按用的顺序往前走"]
+    return []
+
+
+def full_script_problems(
+    raw: dict[str, Any], target: int, found: dict[str, Any]
+) -> tuple[int, list[str]]:
+    """稳定性 full：原来的检查 + 少碰商品（不用 pinch，动作里不摸、不捏、不往前送）
+    + 冲饮类至少 2 个步骤镜头。"""
+    total, problems = script_problems(raw, target, found)
+    problems += steps_problems(raw, found)
+    for number, shot in enumerate(raw.get("shots") or [], 1):
+        if not isinstance(shot, dict):
+            continue
+        if shot.get("op") == "pinch":
+            problems.append(
+                f"镜头 {number} 用了 pinch（捏一下）：这一版手不碰商品，换成别的动作"
+            )
+        for line in shot.get("lines") or []:
+            if not isinstance(line, dict):
+                continue
+            touch = _TOUCH_ACT.search(str(line.get("action") or ""))
+            if touch:
+                problems.append(
+                    f"镜头 {number} 的动作里有「{touch.group(0)}」：这一版手不碰商品，"
+                    "改成手托着、放在桌上或在旁边指"
+                )
+    return total, problems
+
+
+def actions_join(before: Any, after: Any) -> bool:
+    """两个镜头的动作并成一镜接不接得上：同一个动作接着做，或者其中一个手只是
+    拿着、指着。两个不同的使用动作不并。"""
+    if not before or not after or before == after:
+        return True
+    return before in STILL_OPS or after in STILL_OPS
+
+
+def _can_join(script: dict[str, Any], group: list[int], index: int) -> bool:
+    shots = script["shots"]
+    if len(group) >= MERGE_MAX:
+        return False
+    if script.get("unbox") and (index <= 1 or group[0] <= 1):
+        return False  # 开箱头两镜状态不同（合着 / 打开），各出各的
+    here, first = shots[index], shots[group[0]]
+    if here.get("op") == OPEN_BOX or int(here.get("stage") or 0) != int(
+        first.get("stage") or 0
+    ):
+        return False
+    if not actions_join(shots[group[-1]].get("op"), here.get("op")):
+        return False  # 两个动作接不上（例如送进包 → 擦手）
+    if here.get("op") == "steps" and any(shots[i].get("op") == "steps" for i in group):
+        return False  # 过程的每一步状态不同，各出各的（第三轮柠檬茶两步并成了一镜）
+    lines = script.get("lines") or []
+    picked = [i for at in (*group, index) for i in shots[at].get("lines") or []]
+    chars = sum(len(scripts.plain(str(lines[i].get("text") or ""))) for i in picked)
+    return scripts.estimate_seconds(chars, len(picked)) <= MERGE_SECONDS
+
+
+def merge(script: dict[str, Any]) -> dict[str, Any]:
+    """写好的稿子 → 生成镜头更少的稿子：同一个状态（stage 相同）里相邻的镜头两两并成
+    一个，配音估计不超过 ``MERGE_SECONDS``。并起来的镜头景别取宽的那个，首帧和状态照
+    第一镜；``parts`` 记下原来每一镜的句子和景别（合成时切画面用）。已经并过的不再并。
+    """
+    if script.get("merged") is not None:
+        return script
+    shots = list(script.get("shots") or [])
+    groups: list[list[int]] = []
+    for index in range(len(shots)):
+        if groups and _can_join(script, groups[-1], index):
+            groups[-1].append(index)
+        else:
+            groups.append([index])
+    merged: list[dict[str, Any]] = []
+    for group in groups:
+        members = [shots[i] for i in group]
+        base = dict(members[0])
+        scale = max(
+            (str(m.get("scale") or "近景") for m in members),
+            key=lambda value: WIDE.get(value, 1),
+        )
+        base.update(
+            scale=scale,
+            lines=[i for m in members for i in m.get("lines") or []],
+            role=" + ".join(str(m.get("role") or "") for m in members if m.get("role")),
+            parts=[
+                {
+                    "lines": list(m.get("lines") or []),
+                    "scale": str(m.get("scale") or "近景"),
+                    "op": m.get("op"),
+                    "from": at,
+                }
+                for at, m in zip(group, members, strict=True)
+            ],
+        )
+        if len(members) > 1:
+            base["seconds"] = round(
+                sum(float(m.get("seconds") or 0) for m in members), 1
+            )
+        merged.append(base)
+    # 句子上记的镜头号跟着改成并过以后的
+    owner = {at: number for number, group in enumerate(groups) for at in group}
+    lines = [
+        {**line, "shot": owner.get(int(line.get("shot") or 0), 0)}
+        for line in script.get("lines") or []
+    ]
+    return {
+        **script,
+        "shots": merged,
+        "lines": lines,
+        "merged": [list(g) for g in groups],
+    }
+
+
+def clip_need(script: dict[str, Any], index: int, need: float) -> float:
+    """这一镜的片段至少要多长：并过的镜头按字数估多了也封顶 ``MERGE_CLIP``（真实
+    配音超了会整体加快）；别的镜头（旧项目都是）照配音时长。"""
+    shots = script.get("shots") or []
+    if index < len(shots) and len(shots[index].get("parts") or []) > 1:
+        return min(need, MERGE_CLIP)
+    return need
+
+
+def master_index(script: dict[str, Any]) -> int:
+    """母版是哪一镜：第 1 镜；开箱头的第 1 镜是合着的盒子、看不到商品，就是第 2 镜。"""
+    return 1 if script.get("unbox") and len(script.get("shots") or []) > 1 else 0
+
+
+def master_ok(answer: dict[str, Any]) -> bool:
+    """母版核对：外形一致，颜色最多轻微偏差，文字一致或看不清（低头看不清不怪它）。"""
+    return (
+        answer.get("shape") == "一致"
+        and answer.get("color") in ("一致", "轻微偏差")
+        and answer.get("text") in ("一致", "看不清", "商品本身没有文字")
+    )
+
+
+def zoom_of(shot_scale: str, part_scale: str, previous: float | None) -> float:
+    """这一段画面从整镜放大多少：特写段 1.5 倍；同景别的后一段推近 1.3 倍。"""
+    if WIDE.get(part_scale, 1) < WIDE.get(shot_scale, 1):
+        return CLOSE_ZOOM if part_scale == "特写" else STEP_ZOOM
+    if previous is not None and previous <= 1.0:
+        return STEP_ZOOM
+    return 1.0
+
+
+def cuts(script: dict[str, Any], index: int) -> list[tuple[int, float, float, float]]:
+    """合成时这一镜切成几个画面：[(从第几句开始, 放大倍数, 中心 x, 中心 y)]。
+    只有并过的镜头才切；第一段不放大时不写（整镜原样开始）。"""
+    shots = script.get("shots") or []
+    if index >= len(shots):
+        return []
+    spec = shots[index]
+    parts = spec.get("parts") or []
+    if len(parts) < 2:
+        return []
+    found: list[tuple[int, float, float, float]] = []
+    previous: float | None = None
+    for part in parts:
+        lines = part.get("lines") or []
+        if not lines:
+            continue
+        zoom = zoom_of(
+            str(spec.get("scale") or "近景"), str(part.get("scale")), previous
+        )
+        if previous is not None or zoom > 1.0:
+            found.append((int(lines[0]), zoom, *ZOOM_CENTER))
+        previous = zoom
+    return found

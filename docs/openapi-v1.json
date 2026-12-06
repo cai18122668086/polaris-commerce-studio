@@ -7174,6 +7174,17 @@
             "title": "Dense Text",
             "type": "boolean"
           },
+          "final_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Seconds"
+          },
           "hand": {
             "title": "Hand",
             "type": "string"

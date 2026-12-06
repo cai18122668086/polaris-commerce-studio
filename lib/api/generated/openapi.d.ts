@@ -9141,6 +9141,8 @@ export interface components {
             chars_min: number;
             /** Dense Text */
             dense_text: boolean;
+            /** Final Seconds */
+            final_seconds?: number | null;
             /** Hand */
             hand: string;
             /** Light */

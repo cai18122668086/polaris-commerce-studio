@@ -858,4 +858,5 @@ def test_the_finished_project_says_what_it_really_used(talk, monkeypatch):  # no
         "clip_redo_capped": 0,
         "clip_redo_cap": 0,  # 只有稳定性 full 的项目合成时写上限
         "clip_redo_fallbacks": 0,
+        "action_fixes": 0,  # 口播 full 主播镜头动作被代码改写的句数
     }

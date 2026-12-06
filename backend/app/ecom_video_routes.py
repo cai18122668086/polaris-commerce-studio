@@ -152,6 +152,8 @@ class EcomTalkScript(StrictVideoModel):
     category: str
     dense_text: bool
     target_seconds: int
+    # 最近一次合成出来的成片实际时长（秒）；还没合成过是 None
+    final_seconds: float | None = None
     chars: int
     chars_min: int
     chars_max: int

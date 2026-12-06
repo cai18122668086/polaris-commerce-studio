@@ -2326,6 +2326,8 @@ def _run_compose(
                 )
         script["shots"] = specs
         script["final_clips"] = used_files
+        # 成片实际多长（跳过镜头、校语速后和预估的「约 N 秒」对不上，页面按这个写）
+        script["final_seconds"] = round(float(composed.seconds), 1)
         project.analysis = {
             **(project.analysis or {}),
             "script": script,

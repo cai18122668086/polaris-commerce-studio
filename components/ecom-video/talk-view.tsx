@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ChevronDown, CircleAlert, Download, LoaderCircle, RefreshCw } from "lucide-react";
 import type { EcomCatalog, EcomProject, EcomVideoApi, TalkCanon, TalkQuote } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
-import { QUEUED_LABEL, lipNote, redoConfirm, fitNotice, quoteDetail, quoteLabel, shotFailed, shotWorking, talkBusy, talkClipMuted, talkFailure, talkGroups, talkShotNote, talkShotQueue, talkShotStatus, talkSilent, talkSteps, talkCopy, talkView, talkWait, voiceName, type TalkGroup, type TalkStepKey, type TalkView as TalkViewState } from "@/features/ecom-video/rules";
+import { QUEUED_LABEL, lipNote, redoConfirm, fitNotice, quoteDetail, quoteLabel, shotFailed, shotWorking, talkBusy, talkClipMuted, talkFailure, talkGroups, talkShotNote, talkShotQueue, talkShotStatus, talkSilent, finalLength, shotSkipped, talkSteps, talkCopy, talkView, talkWait, voiceName, type TalkGroup, type TalkStepKey, type TalkView as TalkViewState } from "@/features/ecom-video/rules";
 import { useWaitClock } from "@/features/ecom-video/wait-clock";
 import { AiNotice } from "./ai-notice";
 import { ConfirmDock, SceneGroup, ScriptPanel } from "./talk-script";
@@ -73,7 +73,7 @@ function ShotCard({ group, project, api, view, locked, onImage, onVideo, onSkip 
   const note = talkShotNote(project.script, group.index, view, working || failed);
   const reason = !shot || !failed ? "" : shot.video_status === "failed"
     ? shot.video_error?.trim() || "视频没有生成出来，可以重试。" : shot.image_error?.trim() || "首帧图没有出来，可以重试。";
-  return <article className={`${styles.tile} ${styles.talkTile}`}>
+  return <article className={`${styles.tile} ${styles.talkTile}`} data-skipped={shotSkipped(shot) || undefined}>
     <div className={styles.mat}>
       {shot?.video_file
         ? <video src={api.file(project.id, shot.video_file)} poster={api.file(project.id, shot.image_file)} controls playsInline preload="metadata" muted={talkClipMuted(group.kind)} />
@@ -214,7 +214,7 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
     <section className={styles.canvas} style={{ ["--tile" as string]: "206px" }}>
       <div className={styles.canvasBar}>
         <div className={styles.canvasTitle}><h1>{project.title}</h1>
-          <span>{label} · 竖屏{script ? ` · ${shots.length ? `${shots.length} 个镜头，` : ""}约 ${script.target_seconds} 秒` : ""}</span></div>
+          <span>{label} · 竖屏{script ? ` · ${shots.length ? `${shots.length} 个镜头，` : ""}${finalLength(script, project.final_status === "ready")}` : ""}</span></div>
         {script && view !== "writing" && view !== "script_failed" && <ol className={styles.progress}>{steps.map(step =>
           <li key={step.key} data-done={step.state === "done" || undefined}>{step.label}<b data-warn={step.state === "failed" || undefined}>{step.value}</b></li>)}</ol>}
       </div>
@@ -238,7 +238,7 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
         {script && project.final_file && (view === "ready" || view === "producing") && <div className={styles.talkFinal}>
           <div className={styles.mat}><video src={api.file(project.id, project.final_file)} controls playsInline preload="metadata" /></div>
           <div><strong>成片</strong>
-            <p>{view === "ready" ? (silent ? `约 ${script.target_seconds} 秒 · 不加配音，保留环境声` : `约 ${script.target_seconds} 秒 · 配音${script.subtitles ? "和字幕" : "，不带字幕"}`) : "正在更新。这是上一版，新的做好后自动换上。"}</p>
+            <p>{view === "ready" ? (silent ? `${finalLength(script, true)} · 不加配音，保留环境声` : `${finalLength(script, true)} · 配音${script.subtitles ? "和字幕" : "，不带字幕"}`) : "正在更新。这是上一版，新的做好后自动换上。"}</p>
             {copy.aiNotice && <AiNotice />}</div>
         </div>}
         {script && view !== "writing" && view !== "script_failed" && <div className={styles.board}>

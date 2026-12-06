@@ -543,7 +543,8 @@ class GenEngine:
         ):  # 只收公网地址的模型：上传的素材没有地址，提交了也会被拒
             raise EcomVideoError(
                 "GEN_REFERENCE_URL_REQUIRED",
-                f"{spec.label} 只收在线图片地址：请用生成的图片做参考，"
+                f"{spec.label} 只收在线图片地址：这张图没有在线地址（上传的图片，"
+                "或生图主线路繁忙时由备用线路出的图），请换一张生成的图片做参考，"
                 "或换一个模型。积分已退回。",
             )
         if frame is not None:

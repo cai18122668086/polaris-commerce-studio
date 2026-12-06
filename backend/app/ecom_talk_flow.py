@@ -29,6 +29,7 @@ import io
 import logging
 import re
 import subprocess
+import tempfile
 import threading
 import time
 import wave
@@ -44,10 +45,13 @@ from PIL import Image
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from . import ecom_talk_canon as canon_kit
 from . import ecom_talk_features as features_table
 from . import ecom_talk_script as scripts
 from . import ecom_talk_usage as usage
+from . import ecom_talk_use as use_kit
 from . import ecom_talk_voices as talk_voices
+from . import ecom_video_cleanup as cleanup
 from . import ecom_video_pipeline as pipeline
 from . import ecom_video_provider as provider
 from . import gen_billing as billing
@@ -91,6 +95,15 @@ STEP_RETRY_WAIT = 5.0
 # 原来固定的 4 个音色（第一个是默认）；现在能选的是整个系统音色库和自己的克隆音色，
 # 见 ecom_talk_voices
 VOICE_IDS = talk_voices.VOICE_IDS
+# 用户点了「跳过这一镜，直接合成」的镜头（稳定性开关，``skip_shot``）：首帧 / 片段的
+# 状态都记成它，合成时这一镜和它的句子一起去掉
+SKIPPED = "skipped"
+CUT_EDGE = 0.8  # 一镜里切画面的位置离这一镜的头尾至少这么多秒，太近就不切
+# 视频抽帧核对（稳定性 full）重出 1 次后商品还是变了样：片段照用，这一镜标一句，
+# 页面上给「跳过这一镜，直接合成」
+DRIFT_NOTE = "视频里商品可能变了样（已自动重出过一次），可以跳过这一镜或重做视频"
+# 抽哪几帧：开头（0.2 秒，避开第 0 帧就是首帧图本身）、正中、结尾前 0.25 秒
+CLIP_HEAD, CLIP_TAIL = 0.2, 0.25
 
 
 def _open(rules: features_table.FeatureRules) -> dict[str, Any]:
@@ -120,11 +133,15 @@ def seconds_of(feature: str) -> tuple[int, ...]:
     return rules.seconds if rules else SECONDS
 
 
-def features() -> list[dict[str, Any]]:
+def features(level: str = "") -> list[dict[str, Any]]:
+    """左栏的功能和各自的时长。``level``：稳定性开关（``Settings.ecom_talk_stability``）
+    开着时桌拍 / 口播按新建项目会用的规则给时长（口播 full 标准版「约 28 秒」）。"""
     result = []
     for item in FEATURES:
-        lengths = seconds_of(str(item["id"]))
         rules = features_table.RULES.get(str(item["id"]))
+        if rules is not None and level:
+            rules = features_table.rules_for(rules.id, level)
+        lengths = rules.seconds if rules is not None else seconds_of(str(item["id"]))
         result.append(
             {
                 **item,
@@ -241,7 +258,7 @@ def stage_of(
         return "frames", None
     if any(shot.video_status in {"running", "waiting"} for shot in shots):
         return "videos", None
-    if shots and all(shot.video_status == "ready" for shot in shots):
+    if shots and _all_done(shots):
         if project.final_status == "ready":
             return "ready", produce.get("error")  # 换音色没成功时这里带着原因
         if project.final_status == "failed":
@@ -272,6 +289,320 @@ def stage_of(
         # 首帧已经有了、片段还没开始，又排在别的项目后面：是在排队，不是中断
         return "videos", None
     return "failed", "生成中断了，可以重新生成。"
+
+
+def _all_done(shots: list[EcomVideoShotRecord]) -> bool:
+    """镜头都好了（用户跳过的不算），而且至少有一镜有片段，可以合成。"""
+    return (
+        bool(shots)
+        and all(shot.video_status in ("ready", SKIPPED) for shot in shots)
+        and any(shot.video_status == "ready" for shot in shots)
+    )
+
+
+def without_shots(script: dict[str, Any], skipped: set[int]) -> dict[str, Any]:
+    """去掉跳过的镜头：这几镜和它们的句子不要了，后面的句子在时间线上往前挪
+    （挪掉的是跳过的镜头各自的 ``need``），句子序号重排（并过的镜头 ``parts`` 里的
+    序号一起改）。没有跳过的原样返回。"""
+    if not skipped:
+        return script
+    lines = list(script.get("lines") or [])
+    kept_lines: list[dict[str, Any]] = []
+    shots: list[dict[str, Any]] = []
+    removed = 0.0
+    for position, spec in enumerate(script.get("shots") or []):
+        if position in skipped:
+            removed += float(spec.get("need") or 0)
+            continue
+        mapping: dict[int, int] = {}
+        for index in spec.get("lines") or []:
+            line = dict(lines[index])
+            for key in ("start", "end"):
+                if key in line:
+                    line[key] = round(float(line[key]) - removed, 3)
+            line["shot"] = len(shots)
+            line["index"] = len(kept_lines)
+            mapping[int(index)] = len(kept_lines)
+            kept_lines.append(line)
+        fresh = {**spec, "lines": [mapping[int(i)] for i in spec.get("lines") or []]}
+        if spec.get("parts"):
+            fresh["parts"] = [
+                {**part, "lines": [mapping[int(i)] for i in part.get("lines") or []]}
+                for part in spec["parts"]
+            ]
+        shots.append(fresh)
+    return {**script, "shots": shots, "lines": kept_lines, "skipped": sorted(skipped)}
+
+
+def with_cuts(
+    rules: features_table.FeatureRules,
+    script: dict[str, Any],
+    clips: list[Any],
+    clip_type: Callable[..., Any],
+) -> list[Any]:
+    """稳定性 full：一镜按句切成几个画面（``rules.cuts``）。切点 = 那一句在成片里的
+    开始时间 - 这一镜的开始时间；离头尾不到 ``CUT_EDGE`` 秒的切点挪到开头或不切。
+    同时记下这一镜字幕不能压住的高度（``rules.caption_clear``）。"""
+    if rules.cuts is None and rules.caption_clear is None:
+        return clips
+    lines = list(script.get("lines") or [])
+    result: list[Any] = []
+    start = 0.0
+    for index, clip in enumerate(clips):
+        found: list[tuple[float, float, float, float]] = []
+        clear = rules.caption_clear(script, index) if rules.caption_clear else None
+        for line_index, zoom, cx, cy in rules.cuts(script, index) if rules.cuts else []:
+            if not 0 <= line_index < len(lines) or "start" not in lines[line_index]:
+                continue
+            at = float(lines[line_index]["start"]) - start
+            if at < CUT_EDGE:
+                at = 0.0
+            elif at > clip.need - CUT_EDGE:
+                continue
+            found.append((round(at, 3), float(zoom), float(cx), float(cy)))
+        extra = {"clear_from": clear} if clear is not None else {}
+        result.append(
+            clip_type(file=clip.file, need=clip.need, cuts=tuple(found), **extra)
+            if found or extra
+            else clip
+        )
+        start += float(clip.need)
+    return result
+
+
+def skip_shot(
+    session: Session,
+    settings: Settings,
+    project: EcomVideoProjectRecord,
+    shots: list[EcomVideoShotRecord],
+    shot_id: str,
+) -> None:
+    """「跳过这一镜，直接合成」（稳定性开关；用户点了才跳，自动重试后仍失败的
+    镜头不自动跳）。这一镜的首帧和片段记成 ``SKIPPED``、还扣着的预扣退回（被视频核对
+    标记的镜头，视频预扣在用户决定前一直扣着没结算，见
+    ``gen_project_billing.drift_held``，跳过就退回；首帧图出好时已结算，不退）；其余镜头都好了
+    就用它们合成（口播里这一镜的句子一起去掉）。第 1 镜是母版，不能跳。调用方提交
+    后 ``advance``。"""
+    shot = next((item for item in shots if item.id == shot_id), None)
+    if shot is None:
+        raise ApiError(404, "ECOM_VIDEO_SHOT_NOT_FOUND", "没有这个镜头。")
+    if shot.position == 0:
+        raise ApiError(
+            422, "ECOM_TALK_SKIP_FIRST", "第 1 个镜头是整条片子的基准，不能跳过。"
+        )
+    failed = shot.image_status == "failed" or shot.video_status == "failed"
+    if not failed and not drifted(project, shot):
+        raise ApiError(
+            409,
+            "ECOM_TALK_SKIP_NOT_FAILED",
+            "只有没生成成功、或视频里商品变了样的镜头可以跳过。",
+        )
+    if shot.image_status != "ready":
+        shot.image_status = SKIPPED
+    shot.video_status, shot.video_error, shot.video_task_id = SKIPPED, None, None
+    script = dict(script_of(project))
+    script["skipped"] = sorted({*script.get("skipped", []), shot.position})
+    _set_script(project, script)
+    produce = produce_of(project)
+    if produce.get("stage") in ("failed", "ready", "idle"):
+        produce.update(active=True, stage="videos", error=None)
+        _set_produce(project, produce)
+    if project.final_status in ("failed", "ready"):
+        project.final_status, project.final_error = "idle", None
+        project.final_started_at = None
+    session.flush()
+    project_billing.after_change(session, settings, project.id, [shot.id])
+
+
+def drift_of(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -> str | None:
+    """这一镜现在的片段被视频抽帧核对标记过（合成时写在稿子上）：那句问题；
+    没标记、或标记的是换下来的旧片段，返回 None。"""
+    if shot.video_status != "ready" or not shot.video_file:
+        return None
+    specs = script_of(project).get("shots") or []
+    spec = specs[shot.position] if shot.position < len(specs) else {}
+    if spec.get("drift") and spec.get("drift_clip") == shot.video_file:
+        return str(spec["drift"])
+    return None
+
+
+def drifted(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -> bool:
+    return drift_of(project, shot) is not None
+
+
+def can_skip(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -> bool:
+    """页面上这一镜给不给「跳过这一镜，直接合成」：稳定性项目、不是第 1 镜、没生成
+    成功或被视频核对标记了。"""
+    if not features_table.stable_level(project.settings) or shot.position == 0:
+        return False
+    if shot.video_status == SKIPPED:
+        return False
+    failed = shot.image_status == "failed" or shot.video_status == "failed"
+    return failed or drifted(project, shot)
+
+
+def drift_mark(clip: Path) -> Path:
+    """视频抽帧核对重出到头仍有问题的片段留的记号（内容是那句问题）。"""
+    return clip.with_name(clip.name + ".drift")
+
+
+def clip_frames(
+    settings: Settings, clip: Path, seconds: float, folder: Path
+) -> list[Path]:
+    """片段的开头、正中、结尾三帧（JPEG）；取不到的那一帧不要。"""
+    spots: list[tuple[str, list[str]]] = [
+        ("head", ["-ss", f"{CLIP_HEAD:.2f}"]),
+        ("mid", ["-ss", f"{max(CLIP_HEAD, seconds / 2):.2f}"]),
+        ("tail", ["-sseof", f"-{CLIP_TAIL:.2f}"]),
+    ]
+    found: list[Path] = []
+    for name, seek in spots:
+        out = folder / f"{name}.jpg"
+        try:
+            subprocess.run(
+                [
+                    settings.video_editing_ffmpeg,
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-y",
+                    *seek,
+                    "-i",
+                    str(clip),
+                    "-frames:v",
+                    "1",
+                    "-q:v",
+                    "3",
+                    str(out),
+                ],
+                check=True,
+                capture_output=True,
+                timeout=60,
+            )
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if out.is_file() and out.stat().st_size:
+            found.append(out)
+    return found
+
+
+def clip_problem(
+    factory: sessionmaker[Session],
+    settings: Settings,
+    project_id: str,
+    shot_id: str,
+    clip: Path,
+    seconds: float,
+) -> str:
+    """出好的片段抽首 / 中 / 末三帧和标准图比（稳定性 full，``rules.check_clip``）：
+    商品大变返回一句话；小变（浮雕图案、小字、光影、部件角度）算过，只在用量里记一笔
+    （``clip_minor``）；没问题、不用核对、核对不了都返回空串。引擎在把片段记成 ready
+    之前调用；大变由引擎重提 1 次（同一笔预扣，受 ``redo_room`` 的上限管）。"""
+    if settings.ecom_video_mock:
+        return ""
+    with factory() as session:
+        project = session.get(EcomVideoProjectRecord, project_id)
+        if project is None or project.mode != "talk":
+            return ""
+        if not features_table.of(project.settings).check_clip:
+            return ""
+        directory = pipeline.project_dir(settings, project_id)
+        standards = canon_kit.frame_products(project.product, directory)
+        # 消耗品（第三轮按品类放开）：拆开以后的样子不算变样
+        note = use_kit.check_note(use_kit.of_script(script_of(project)))
+    if not standards or not all(path.is_file() for path in standards):
+        return ""
+    with tempfile.TemporaryDirectory(prefix="clipcheck-") as folder:
+        frames = clip_frames(settings, clip, seconds, Path(folder))
+        if len(frames) < 2:
+            logger.warning("ecom talk clip check skipped shot=%s (no frames)", shot_id)
+            return ""
+        verdict = canon_kit.clip_check(settings, standards, frames, note)
+    usage.note(
+        directory,
+        "clip_check",
+        shot=shot_id,
+        passed=not verdict.big,
+        big=verdict.big,
+        small=verdict.small,
+    )
+    if verdict.small and not verdict.big:
+        usage.note(directory, "clip_minor", shot=shot_id, note=verdict.small)
+    logger.warning(
+        "ecom talk clip check shot=%s big=%s small=%s",
+        shot_id[:8],
+        verdict.big or "-",
+        verdict.small or "-",
+    )
+    return verdict.big
+
+
+# 重出上限（12-05 第三轮用户定）：一条片自动重出的视频秒数合计不超过这条片原计划视频
+# 秒数的一半；超了不再重出，直接标记。首帧重出不在此限。
+REDO_SHARE = 0.5
+
+
+def redo_cap(shots: list[EcomVideoShotRecord]) -> int:
+    """这条片自动重出视频秒数的上限：各镜计划秒数合计（跳过的也算，按原计划）×
+    ``REDO_SHARE``。"""
+    return int(sum(int(shot.seconds or 0) for shot in shots) * REDO_SHARE)
+
+
+def redo_room(
+    factory: sessionmaker[Session],
+    settings: Settings,
+    project_id: str,
+    seconds: int,
+) -> bool:
+    """视频核对大变、要自动重出 ``seconds`` 秒时：这条片的重出上限里还放不放得下。
+    放不下记一笔 ``clip_redo_capped``（已用、上限），由引擎直接标记这一镜。"""
+    with factory() as session:
+        project = session.get(EcomVideoProjectRecord, project_id)
+        if project is None:
+            return False
+        shots = _ordered(session, project_id)
+        cap = redo_cap(shots)
+        directory = pipeline.project_dir(settings, project_id)
+    used = usage.totals(directory)["clip_redo_seconds"]
+    if used + int(seconds) <= cap:
+        return True
+    usage.note(directory, "clip_redo_capped", seconds=int(seconds), used=used, cap=cap)
+    logger.warning(
+        "ecom talk clip redo capped project=%s used=%s want=%s cap=%s",
+        project_id[:8],
+        used,
+        seconds,
+        cap,
+    )
+    return False
+
+
+def picture_scales(
+    specs: list[dict[str, Any]], details: list[dict[str, Any]]
+) -> list[str]:
+    """成片里一个个画面的景别（稳定性 full 一镜按句切成几个画面，尺子按切开后的
+    画面算）。并过的镜头（桌拍 ``parts``）切出几段就用那几段原来的景别；别的镜头
+    放大过的那段算紧一档（中景 → 近景 → 特写 → 大特写）；口播插入镜头的「景别」
+    记的是插入的种类（上手、效果），放大过的那段记成「上手·推近」，也算另一种。"""
+    tighter = {"中景": "近景", "近景": "特写", "特写": "大特写"}
+    scales: list[str] = []
+    for index, spec in enumerate(specs):
+        base = str(spec.get("scale"))
+        detail = details[index] if index < len(details) else {}
+        cuts = [list(cut) for cut in detail.get("cuts") or []]
+        labels = [base]
+        for cut in cuts:
+            zoomed = tighter.get(base, f"{base}·推近")
+            label = zoomed if float(cut[1]) > 1.0 else base
+            if float(cut[0]) <= 0:
+                labels[-1] = label
+            else:
+                labels.append(label)
+        parts = [part for part in spec.get("parts") or [] if part.get("lines")]
+        if len(parts) > 1 and len(parts) == len(labels):
+            labels = [str(part.get("scale") or base) for part in parts]
+        scales += labels
+    return scales
 
 
 def _quota(error: str | None) -> bool:
@@ -634,9 +965,17 @@ def _plan(
     else:
         seconds = [int(shot.seconds) for shot in shots]
     images = [
-        shot for shot in shots if not (shot.image_status == "ready" and shot.image_file)
+        shot
+        for shot in shots
+        if not (shot.image_status == "ready" and shot.image_file)
+        and shot.video_status != SKIPPED
     ]
-    videos = [shot for shot in shots if shot.video_status != "ready" or shot in images]
+    videos = [
+        shot
+        for shot in shots
+        if (shot.video_status != "ready" or shot in images)
+        and shot.video_status != SKIPPED
+    ]
     chars = int(script.get("chars") or 0)
     parts = {
         "voice": voice_price(chars) if need_voice else 0,
@@ -703,8 +1042,15 @@ def start(
     then calls ``advance``.
     """
     _require_script(project, shots)
+    cleanup.require_intact(project)
     if busy(project, shots):
         raise ApiError(409, "ECOM_VIDEO_BUSY", "这条视频正在生成。")
+    if canon_kit.waiting(project.product):
+        raise ApiError(
+            409,
+            "ECOM_TALK_CANON_UNCONFIRMED",
+            "先确认一下标准图是不是这件商品，再生成视频。",
+        )
     plan = _plan(project, shots, strict=True)
     nothing_left = not (plan.need_voice or plan.images or plan.videos)
     if nothing_left and project.final_status == "ready":
@@ -791,6 +1137,8 @@ def apply_settings(
     changing_lip = lip is not None and lip != (options.get("lip_refine") is True)
     if changing_lip and rules.refine is None:
         raise ApiError(422, "ECOM_TALK_NO_LIP", "这个功能没有口型精修。")
+    if (changing_voice or changing_subtitles or changing_lip) and voiced:
+        cleanup.require_intact(project)
     if (changing_voice or changing_subtitles or changing_lip) and busy(project, shots):
         raise ApiError(409, "ECOM_VIDEO_BUSY", "正在生成，完成后再改。")
     produce = produce_of(project)
@@ -854,6 +1202,7 @@ def redo_frame(
         raise ApiError(409, "ECOM_VIDEO_BUSY", "这个镜头正在生成。")
     if project.final_status == "running":
         raise ApiError(409, "ECOM_VIDEO_BUSY", "成片正在合成，完成后再重出。")
+    cleanup.require_intact(project)
     never_made = [
         other
         for other in shots
@@ -897,6 +1246,7 @@ def redo_clip(
         raise ApiError(422, "ECOM_TALK_NOT_STARTED", "先点「生成视频」。")
     if project.final_status == "running":
         raise ApiError(409, "ECOM_VIDEO_BUSY", "成片正在合成，完成后再重做。")
+    cleanup.require_intact(project)
     if session is not None and position is not None:
         add_lip(session, project, position, settings)
     produce = produce_of(project)
@@ -910,6 +1260,7 @@ def recompose(
     project: EcomVideoProjectRecord, shots: list[EcomVideoShotRecord]
 ) -> None:
     """「重新合成」: the caller commits and calls ``advance``, which starts it."""
+    cleanup.require_intact(project)
     if not script_of(project).get("voice_track") or not all(
         shot.video_status == "ready" for shot in shots
     ):
@@ -1095,7 +1446,7 @@ def _advance(
                 touched.append(shot.id)
         session.flush()
         # ---- 合成：镜头都好了、成片不是最新
-        if not voicing and all(shot.video_status == "ready" for shot in shots):
+        if not voicing and _all_done(shots):
             table = EcomVideoProjectRecord
             used = script.get("final_clips")
             if (
@@ -1492,6 +1843,8 @@ def draw_frame(
     references: list[Path],
     aspect: str,
     model: str,
+    *,
+    video_model: str = "",
 ) -> tuple[bytes, str | None]:
     """向通道要一张首帧图，并记账（``why``：first 第一次出 / redraw 核对没过重出）。
 
@@ -1499,17 +1852,29 @@ def draw_frame(
     或服务不可用时，隔 ``FRAME_RETRY_WAIT`` 秒原样再发 1 次，仍不行才算失败。
     提示词一个字不改：不是去绕审核，是这类拒绝多数是偶发的（12-03 两条线共 7 次，
     原样重发都过了）。别的 4xx ``storyboard_image`` 自己已经重发过，这里不再发。
+
+    主通道最后还是额度不足、不可用（5xx、超时、连不上）时，开了
+    ``ecom_frame_fallback`` 就这一张改走备用线路（artflow）。备用出的图没有公网
+    地址，所以只在 ``video_model`` 收 data URI 时切；只收公网地址的型号照原样失败。
+    能切备用时，主通道连不上（建连接超过 ``IMAGE_CONNECT_TIMEOUT`` 秒、连接被拒、
+    域名解析失败）不再原样重发，直接切。积分不变：仍是这一镜首帧的那一笔。
     """
+    quick = provider.fallback_possible(settings, video_model)
     for attempt in range(2):
         try:
             data, hosted = provider.storyboard_image(
-                settings, prompt, references, aspect, model
+                settings, prompt, references, aspect, model, fail_fast=quick
             )
         except EcomVideoError as exc:
-            # 通道额度用完（ChannelQuota）不在这两类里：重发也一样，立即失败
-            again = attempt == 0 and (
-                exc.code in FRAME_RETRY_CODES
-                or (isinstance(exc, provider.ImageRejected) and exc.final)
+            # 通道额度用完（ChannelQuota）不在这两类里：重发也一样，立即失败；
+            # 连不上（ImageUnreachable，只在能切备用时报）也不再重发
+            again = (
+                attempt == 0
+                and not isinstance(exc, provider.ImageUnreachable)
+                and (
+                    exc.code in FRAME_RETRY_CODES
+                    or (isinstance(exc, provider.ImageRejected) and exc.final)
+                )
             )
             usage.note(directory, "image_refused", shot=position, code=exc.code)
             logger.warning(
@@ -1519,10 +1884,37 @@ def draw_frame(
                 exc.code,
                 again,
             )
-            if not again:
+            if again:
+                time.sleep(FRAME_RETRY_WAIT)
+                continue
+            if not provider.fallback_ready(settings, exc):
                 raise
-            time.sleep(FRAME_RETRY_WAIT)
-            continue
+            if not provider.takes_data_frame(video_model):
+                logger.warning(
+                    "ecom talk frame fallback skipped dir=%s shot=%s video_model=%s "
+                    "(needs a hosted frame)",
+                    directory.name,
+                    position + 1,
+                    video_model,
+                )
+                raise
+            data = provider.fallback_image(settings, prompt, references, aspect)
+            usage.note(
+                directory,
+                "image",
+                shot=position,
+                why=why,
+                retried=bool(attempt),
+                route="fallback",
+                main_code=exc.code,
+            )
+            logger.warning(
+                "ecom talk frame fallback used dir=%s shot=%s main_code=%s",
+                directory.name,
+                position + 1,
+                exc.code,
+            )
+            return data, None
         usage.note(directory, "image", shot=position, why=why, retried=bool(attempt))
         return data, hosted
     raise AssertionError("unreachable")
@@ -1564,6 +1956,8 @@ def _run_frame(
             directory / str(name)
             for name in (project.files or {}).get("product_images", [])
         ]
+        # 定妆过的项目（稳定性开关）：首帧参考和核对只认标准图
+        products = canon_kit.frame_products(project.product, directory) or products
         rules = features_table.of(options)
         lead = rules.follow()
         base = shot.image_prompt.removeprefix(lead)
@@ -1603,6 +1997,10 @@ def _run_frame(
         else:
             prompt, references = base, products[:3]
         refs = features_table.refs_of(project.files, directory)
+        if not canon_kit.unbox_allowed(project.product):
+            refs = {
+                k: v for k, v in refs.items() if k != features_table.refs_kit.PACKAGE
+            }
         if rules.frame_refs is not None and refs:
             # 用户另外给了模特 / 场景照（穿搭上身）：每镜都带上，提示词前面写清每张
             # 参考图是什么；另一个镜头的首帧照样带
@@ -1618,6 +2016,7 @@ def _run_frame(
         position = next(
             (index for index, other in enumerate(ordered) if other.id == shot.id), 0
         )
+        video_model = str(shot.video_model or options.get("video_model") or "")
     name: str | None = None
     hosted: str | None = None
     error: str | None = None
@@ -1634,6 +2033,7 @@ def _run_frame(
                 references,
                 aspect,
                 model,
+                video_model=video_model,
             )
         name = f"shot-{shot_id[:8]}-{uuid4().hex[:6]}{provider.image_suffix(data)}"
         (directory / name).write_bytes(data)
@@ -1656,6 +2056,7 @@ def _run_frame(
                     references,
                     aspect,
                     model,
+                    video_model=video_model,
                 ),
                 stem=f"shot-{shot_id[:8]}",
                 redos=rules.frame_redos,
@@ -1728,14 +2129,15 @@ def _run_compose(
         options = dict(project.settings or {})
         size = provider.ASPECTS.get(str(options.get("aspect") or "9:16"), (720, 1280))
         used_files = [str(shot.video_file) for shot in shots]
-        ready = bool(script.get("voice_track")) and all(
-            shot.video_status == "ready" and shot.video_file for shot in shots
-        )
+        skipped = {shot.position for shot in shots if shot.video_status == SKIPPED}
+        ready = bool(script.get("voice_track")) and _all_done(shots)
         clips = [
             clip_type(file=directory / str(shot.video_file), need=float(spec["need"]))
             for shot, spec in zip(shots, script.get("shots") or [], strict=False)
-            if ready
+            if ready and shot.position not in skipped
         ]
+        # 用户跳过的镜头：稿子里这一镜和它的句子去掉，后面的句子往前挪
+        script = without_shots(script, skipped)
         silent = is_silent(script)
         name = f"final-{uuid4().hex[:8]}.mp4"
         rules = features_table.of(options)
@@ -1812,6 +2214,7 @@ def _run_compose(
                         ]
                     # 片头已经按开口的位置裁好
                     extra = {**extra, "trim_static_head": 0.0}
+                clips = with_cuts(rules, script, clips, clip_type)
                 made = compose(
                     settings,
                     clips=clips,
@@ -1874,12 +2277,17 @@ def _run_compose(
             session.commit()
             return
         script = script_of(project)
-        if retimed is not None:
+        if retimed is not None and not skipped:
+            # 跳过了镜头时换声音的结果对不上原稿的句子，不写回（成片照样用了它）
             script = retimed_script(script, retimed)
         specs = [dict(spec) for spec in script.get("shots") or []]
-        for position, (spec, detail) in enumerate(
-            zip(specs, composed.clips, strict=False)
-        ):
+        kept = [i for i in range(len(specs)) if i not in skipped]
+        for position in skipped:
+            # 跳过的镜头没进成片：上一次合成留下的用量清掉
+            for key in ("used", "trim", "stretch", "lip"):
+                specs[position].pop(key, None)
+        for position, detail in zip(kept, composed.clips, strict=False):
+            spec = specs[position]
             spec.update(
                 used=detail.get("used"),
                 trim=detail.get("trim_head"),
@@ -1887,24 +2295,50 @@ def _run_compose(
             )
             # 这一镜用的是口型精修过的片段（成片页不再提示口型）
             spec.pop("lip", None)
-            if position in refined:
+            if kept.index(position) in refined:
                 spec["lip"] = True
         rules = features_table.of(project.settings)
+        ordered_now = _ordered(session, project_id)
+        for spec, shot in zip(specs, ordered_now, strict=False):
+            # 视频抽帧核对重出到头仍没过的片段（稳定性 full）：记下是哪一段、问题是什么
+            spec.pop("drift", None)
+            spec.pop("drift_clip", None)
+            mark = (
+                drift_mark(directory / str(shot.video_file))
+                if shot.video_file and shot.video_status == "ready"
+                else None
+            )
+            if mark is not None and mark.is_file():
+                spec["drift"] = mark.read_text("utf-8").strip() or DRIFT_NOTE
+                spec["drift_clip"] = shot.video_file
         if rules.shot_note is not None:
             # 这个功能要在个别镜头上给用户一句提示（口型可能没对上、商品可能有出入）
-            for spec, shot in zip(specs, _ordered(session, project_id), strict=False):
+            for spec, shot in zip(specs, ordered_now, strict=False):
                 unsure = (
                     bool(shot.image_file)
                     and unsure_mark(directory / str(shot.image_file)).is_file()
                 )
                 spec["note"] = rules.shot_note(spec, unsure)
+        for spec in specs:
+            if spec.get("drift"):
+                spec["note"] = "；".join(
+                    note for note in (str(spec.get("note") or ""), DRIFT_NOTE) if note
+                )
         script["shots"] = specs
         script["final_clips"] = used_files
+        # 成片实际多长（跳过镜头、校语速后和预估的「约 N 秒」对不上，页面按这个写）
+        script["final_seconds"] = round(float(composed.seconds), 1)
         project.analysis = {
             **(project.analysis or {}),
             "script": script,
             "ruler": ruler,
-            "usage": usage.totals(directory),
+            "usage": {
+                **usage.totals(directory),
+                # 重出上限（稳定性 full 才有视频核对和重出）
+                **(
+                    {"clip_redo_cap": redo_cap(ordered_now)} if rules.check_clip else {}
+                ),
+            },
         }
         project.final_file, project.final_status = Path(composed.file).name, "ready"
         project.final_error = None
@@ -2036,7 +2470,9 @@ def measure(
                 break
             seen += count
     rate = round(chars / duration, 2) if duration else 0.0
-    scales = [str(spec.get("scale")) for spec in specs]
+    details = [dict(item) for item in getattr(composed, "clips", [])]
+    # 稳定性 full 一镜切成几个画面：景别按切开后的画面算
+    scales = picture_scales(specs, details)
     # 镜头末尾有没有静止：除最后一镜外，每镜结束前 1 秒内不能落在静止段里
     frozen = freezes(settings, final)
     cuts: list[float] = []
@@ -2050,7 +2486,6 @@ def measure(
         for cut in cuts
         if float(item[0] or 0) < cut and float(item[1] or 1e9) > cut - 1.0
     ]
-    details = [dict(item) for item in getattr(composed, "clips", [])]
     slow, fast = features_table.get(script.get("feature")).ruler_rate
     checks = {
         "时长与目标相差不超过 3 秒": abs(duration - target) <= 3,
@@ -2079,6 +2514,7 @@ def measure(
             "chars": chars,
             "chars_per_sec": rate,
             "shots": len(specs),
+            "pictures": len(scales),
             "scales": scales,
         },
         "checks": checks,
@@ -2140,6 +2576,9 @@ class VoiceTrack:
 class Clip:
     file: Path
     need: float  # 这一镜要播多久
+    # 一镜切成几个画面（稳定性 full）：((从第几秒起, 放大倍数, 中心 x, 中心 y), ...)
+    cuts: tuple[tuple[float, float, float, float], ...] = ()
+    clear_from: float | None = None  # 字幕不压住的高度（见 gen_compose.Clip）
 
 
 @dataclass(frozen=True)

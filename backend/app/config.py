@@ -207,11 +207,30 @@ class Settings(BaseSettings):
     ecom_video_max_concurrent: int = Field(default=12, ge=1, le=500)
     # 同一个用户同时在做的电商视频项目数上限；超出的排队，前面的做完自动开始。
     ecom_talk_max_active_per_user: int = Field(default=3, ge=1, le=100)
+    # 桌拍 / 口播的稳定性改动（12-05 小样，``ecom_talk_canon``）：空 = 关（默认，和原来
+    # 一样）；canon = 只加商品定妆；full = 定妆 + 母版 + 少生成多裁切。只影响打开后
+    # 新建的项目（建项目时记在项目设置的 ``stability`` 里），旧项目照旧
+    ecom_talk_stability: Literal["", "canon", "full"] = ""
     # 分镜规划 / 分镜图 / 合成共用的线程数。
     ecom_video_job_workers: int = Field(default=24, ge=1, le=128)
     # 模拟通道（只用于联调和压测）：不调用视频模型，用首帧图合成一段推近镜头。
     ecom_video_mock: bool = False
     ecom_video_mock_seconds: float = Field(default=20, ge=0, le=600)
+    # 首帧图备用线路（POLARIS_ECOM_FRAME_FALLBACK）：主通道生图额度不足、5xx、超时、
+    # 连不上时，这一张改用 image_base_url（artflow）的改图；审核拒绝不切。备用出的
+    # 图没有托管的公网地址，只给收 data URI 的视频型号（muse-video）用。默认关。
+    ecom_frame_fallback: bool = False
+    # 成片文件保留与清理（POLARIS_ECOM_CLEANUP_*，API 进程里的引擎每轮兜底扫描时按
+    # 间隔执行）：成片完成 keep_days 天后删中间文件，保留成片、首帧、配音定稿；
+    # 换音色留下的旧成片在新成片 1 天后删；失败或放弃超过 7 天的删全部中间文件；
+    # 被杀留下的 .part 超过 1 天删。dry_run 只记日志不删。默认关。
+    ecom_cleanup_enabled: bool = False
+    ecom_cleanup_dry_run: bool = False
+    ecom_cleanup_keep_days: float = Field(default=3, gt=0, le=365)
+    ecom_cleanup_interval_seconds: int = Field(default=3600, ge=60, le=86400)
+    # 片段原片同时硬链接在素材库（gen-assets）里：只删项目目录那一份腾不出磁盘。
+    # 打开后连素材库里这些片段一起删（画布里引用到的显示「素材已删除」）。
+    ecom_cleanup_library_clips: bool = False
     # 手持讲解的数据目录（对标库、场景池、话术库的运行时精简版，只放数据卷，不进仓库）。
     # 空 = 用仓库里不含样本原话的内置小表。环境变量 POLARIS_ECOM_LIBRARY_DIR。
     ecom_library_dir: Path | None = None

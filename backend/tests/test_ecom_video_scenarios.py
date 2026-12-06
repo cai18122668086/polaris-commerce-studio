@@ -246,7 +246,15 @@ def ecom(tmp_path, monkeypatch):
     grids: list[str] = []
 
     def storyboard_image(
-        _settings, prompt, references, aspect, model, *, timeout=300, limit=4
+        _settings,
+        prompt,
+        references,
+        aspect,
+        model,
+        *,
+        timeout=300,
+        limit=4,
+        fail_fast=False,
     ):
         grids.append(prompt)
         size = (1024, 1536) if aspect == "9:16" else (1536, 1024)

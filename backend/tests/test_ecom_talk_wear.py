@@ -521,7 +521,7 @@ def test_redoing_the_first_frame_keeps_the_same_person(worn, monkeypatch):
     assert done["produce"]["stage"] == "ready"
     seen: list[list[str]] = []
 
-    def frame(_settings, prompt, references, aspect, model):
+    def frame(_settings, prompt, references, aspect, model, fail_fast=False):
         seen.append([path.name for path in references])
         return flow._mock_frame(None, aspect, prompt), None
 

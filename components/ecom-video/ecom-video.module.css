@@ -392,6 +392,9 @@ a.fnItem:hover { background: var(--soft); }
 .talkFinal strong { font-size: 15px; font-weight: 500; }
 .talkFinal p { margin-top: 2px; color: var(--muted); font-size: 13px; }
 .talkTile .mat { cursor: default; }
+/* 跳过的镜头不进成片：画面按禁用的灰态，文字用 faint */
+.talkTile[data-skipped] .mat > * { opacity: .4; }
+.talkTile[data-skipped] .tileMeta strong, .talkTile[data-skipped] .tileMeta span { color: var(--faint); }
 .talkTile:hover .mat { transform: none; box-shadow: 0 1px 1px rgb(30 27 22 / 5%), 0 10px 28px rgb(30 27 22 / 7%); }
 .talkTile .blank span { padding: 0 16px; line-height: 1.6; text-align: center; }
 .tileNote { grid-column: 2; margin-top: 2px; line-height: 1.5; }
@@ -402,6 +405,17 @@ a.fnItem:hover { background: var(--soft); }
 .page .dock a.dockPrimary { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 18px; border-radius: 999px; background: #fff; color: var(--ink); font-size: 13px; font-weight: 500; white-space: nowrap; }
 .page .dock a.dockPrimary:hover { background: #eceae5; }
 @media (max-width: 860px) { .dockNote { display: none; } }
+
+/* ---------- 商品定妆：标准图（桌拍 / 口播稳定性） ---------- */
+.canonPics { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; align-items: start; }
+.canonPics figure { position: relative; margin: 0; aspect-ratio: 1; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: var(--soft); }
+.canonPics img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.canonPics .canonMain { grid-column: 1; background: #fff; }
+.canonHint { display: flex; gap: 6px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--soft); color: var(--ink); font-size: 12.5px; line-height: 1.55; }
+.canonHint svg { flex: none; margin-top: 2px; color: var(--muted); }
+.canonAsk { margin: 0; color: var(--ink); font-size: 13px; font-weight: 600; }
+.canonActs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.page .canonActs .primary, .page .canonActs .secondary { min-height: 42px; padding: 0 12px; font-size: 13.5px; font-weight: 600; }
 
 /* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
 :global(.theme-aurora) .page{--ink:#191a1d;--muted:#636874;--faint:#999ea8;--line:rgb(27 28 31 / 0.1);--panel:#ffffff;--soft:#efeff1;--bg:#f0f0f2;--stage:#e9eaec;--warn:#a4391f}
@@ -498,6 +512,10 @@ a.fnItem:hover { background: var(--soft); }
 :global(.theme-aurora) .dockNote{color:rgb(255 255 255 / 0.72);font-size:14px}
 :global(.theme-aurora) .page .dock a.dockPrimary{background:#ffffff;font-size:14px}
 :global(.theme-aurora) .page .dock a.dockPrimary:hover{background:#ebecee}
+:global(.theme-aurora) .canonPics .canonMain{background:#ffffff}
+:global(.theme-aurora) .canonHint{font-size:14px}
+:global(.theme-aurora) .canonAsk{font-size:14px}
+:global(.theme-aurora) .page .canonActs .primary,:global(.theme-aurora) .page .canonActs .secondary{font-size:14px}
 /* aurora:end */
 
 /* aurora-hand:start — 墨夜极光手调（app 层写不到的模块内样式），各主题生成器都不读、不改，原样保留 */
@@ -605,4 +623,9 @@ a.fnItem:hover { background: var(--soft); }
 :global(html.theme-aurora) .create .actions .primary { flex: 1; justify-content: center; }
 :global(html.theme-aurora) .create .boxNote { margin-top: 12px; line-height: 1.6; }
 @media (max-width: 640px) { :global(html.theme-aurora) .create .slot { width: 76px; height: 76px; } }
+/* 没用来出画面的图：三列，缩略图在上、原因一行写在图下，写不下截断，悬停看全文（figure 的 title） */
+.canonUnused { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.canonUnused figure { margin: 0; min-width: 0; }
+.canonUnused img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: var(--soft); opacity: .55; }
+.canonUnused figcaption { margin-top: 5px; overflow: hidden; color: var(--muted); font-size: 12px; line-height: 1.4; white-space: nowrap; text-overflow: ellipsis; }
 /* aurora-hand:end */

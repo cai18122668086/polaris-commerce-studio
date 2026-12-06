@@ -26,6 +26,13 @@ FILE = "usage.jsonl"
 # video_resubmits 镜头视频自动重提的次数（网关拒、文字回复式拒绝、超时等，不另收积分）
 # voice_retries 配音失败后自动重配的次数
 # compose_retries 合成失败后自动重合的次数
+# image_fallbacks 主通道出不了、改走备用线路出的首帧图张数（已含在 images 里）
+# clip_checks 视频抽帧核对的次数（稳定性 full）；clip_redos 核对没过、自动重出的
+# 视频段数（已含在 video_resubmits 里），clip_redo_seconds 重出的视频秒数（平台成本，
+# 不另收积分）；clip_minors 核对出小变（浮雕图案、小字、光影、部件角度）、算过只记
+# 一笔的段数；clip_redo_capped 大变但重出上限放不下、直接标记的次数；clip_redo_cap
+# 这条片重出秒数的上限（合成时写，原计划视频秒数的一半）；clip_redo_fallbacks 重出那次
+# 通道失败、用原片收尾的段数
 KEYS = (
     "images",
     "image_refused",
@@ -36,12 +43,22 @@ KEYS = (
     "video_resubmits",
     "voice_retries",
     "compose_retries",
+    "image_fallbacks",
+    "clip_checks",
+    "clip_redos",
+    "clip_redo_seconds",
+    "clip_minors",
+    "clip_redo_capped",
+    "clip_redo_cap",
+    "clip_redo_fallbacks",
+    "action_fixes",
 )
 
 
 def note(directory: Path, kind: str, **fields: Any) -> None:
     """记一件事。``kind``：image / image_refused / frame_check / respeak / tempo /
-    video_resubmit / voice_retry / compose_retry。"""
+    video_resubmit / voice_retry / compose_retry / clip_check / clip_redo /
+    clip_minor / clip_redo_capped / clip_redo_failed。"""
     row = {"at": datetime.now(UTC).isoformat(timespec="seconds"), "kind": kind}
     try:
         with (directory / FILE).open("a", encoding="utf-8") as out:
@@ -67,6 +84,8 @@ def totals(directory: Path) -> dict[str, int]:
             result["images"] += 1
             if row.get("why") == "redraw":
                 result["frame_redraws"] += 1
+            if row.get("route") == "fallback":
+                result["image_fallbacks"] += 1
         elif kind == "image_refused":
             result["image_refused"] += 1
         elif kind == "frame_check":
@@ -81,4 +100,20 @@ def totals(directory: Path) -> dict[str, int]:
             result["voice_retries"] += 1
         elif kind == "compose_retry":
             result["compose_retries"] += 1
+        elif kind == "clip_check":
+            result["clip_checks"] += 1
+        elif kind == "clip_redo":
+            result["clip_redos"] += 1
+            result["clip_redo_seconds"] += int(row.get("seconds") or 0)
+        elif kind == "clip_minor":
+            result["clip_minors"] += 1
+        elif kind == "clip_redo_failed":
+            result["clip_redo_fallbacks"] += 1
+        elif kind == "action_fix":
+            result["action_fixes"] += int(row.get("lines") or 0)
+        elif kind == "clip_redo_capped":
+            result["clip_redo_capped"] += 1
+            result["clip_redo_cap"] = max(
+                result["clip_redo_cap"], int(row.get("cap") or 0)
+            )
     return result

@@ -674,6 +674,7 @@ export function talkFailure(project: TalkProject): TalkFailure | null {
  */
 export function talkShotStatus(shot: Pick<EcomShot, "image_status" | "video_status" | "video_stage" | "seconds">, view: TalkView, queue?: "voice" | "first" | "held" | null) {
   const producing = view === "producing";
+  if (shot.video_status === "skipped" || shot.image_status === "skipped") return "已跳过";
   if (shot.video_status === "failed") return "视频没出来";
   if (shot.image_status === "failed") return "首帧图没出来";
   if (shot.video_status === "running" || shot.video_status === "waiting") return shot.video_stage === "queued" ? "视频排队中" : "视频生成中";
@@ -716,6 +717,14 @@ export const talkClipMuted = (kind: string | null | undefined) => kind === "人�
 /** 创建页「时长」上的字：人对镜头说话的功能成片长度由说话快慢定，写「约 N 秒」。 */
 export const talkSecondsLabel = (feature: { about_seconds?: boolean }, seconds: number) =>
   feature.about_seconds ? `约 ${seconds} 秒` : `${seconds} 秒`;
+
+/** 页头和成片卡片上的时长：成片出好了写实际时长（跳过镜头后会比预估短），否则写预估的「约 N 秒」。 */
+export const finalLength = (script: { target_seconds: number; final_seconds?: number | null }, finalReady: boolean) =>
+  finalReady && script.final_seconds ? `${Math.round(script.final_seconds)} 秒` : `约 ${script.target_seconds} 秒`;
+
+/** 被跳过的镜头（不进成片）：卡片按灰态显示 */
+export const shotSkipped = (shot: { image_status?: string; video_status?: string } | null | undefined) =>
+  shot?.video_status === "skipped" || shot?.image_status === "skipped";
 
 /** 单镜重做的确认（和「换配音」一样先问一句）：写明这一镜要扣多少积分。
     积分取镜头上的 image_credits / video_credits（后端和预扣同一套算法）；没有时不写数字。 */

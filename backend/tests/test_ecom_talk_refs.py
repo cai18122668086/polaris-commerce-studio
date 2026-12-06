@@ -91,6 +91,53 @@ def test_classify_reads_one_role_per_image_and_falls_back_to_product(monkeypatch
     assert refs_kit.classify_images(None, []) == []  # type: ignore[arg-type]
 
 
+def test_classify_keeps_one_package_photo_and_turns_the_rest_into_products(
+    monkeypatch,
+):
+    # 12-06 dev：5 张图里整箱和两包并排都被认成包装照，页面卡在「包装照只能放一张」
+    images = [Path(f"{name}.png") for name in ("front", "box", "pair", "lid", "back")]
+    roles = ["product", "package", "package", "product", "product"]
+    answers = iter(
+        [
+            json.dumps({"roles": roles, "sure": [0.9, 0.6, 0.8, 0.9, 0.7]}),
+            json.dumps({"roles": roles}),  # 没写 sure：留前面那张
+            json.dumps({"roles": roles, "sure": ["高", None]}),  # 写坏了也一样
+            json.dumps(
+                {
+                    "roles": ["person", "person", "scene", "package", "scene"],
+                    "sure": [0.5, 0.7, 0.9, 0.6, 0.95],
+                }
+            ),
+        ]
+    )
+    monkeypatch.setattr(provider, "chat", lambda *a, **k: next(answers))
+    classify = refs_kit.classify_images
+    assert classify(None, images) == [  # type: ignore[arg-type]
+        "product",
+        "product",
+        "package",
+        "product",
+        "product",
+    ]
+    one = ["product", "package", "product", "product", "product"]
+    assert classify(None, images) == one  # type: ignore[arg-type]
+    assert classify(None, images) == one  # type: ignore[arg-type]
+    assert classify(None, images) == [  # type: ignore[arg-type]
+        "product",
+        "person",
+        "product",
+        "package",
+        "scene",
+    ]
+    assert "sure" in refs_kit.CLASSIFY_SYSTEM
+    # 只有一张的不动
+    assert refs_kit.keep_one(["package", "product", "person"]) == [
+        "package",
+        "product",
+        "person",
+    ]
+
+
 def test_look_sees_each_photo_once_and_takes_the_gender_from_the_person(monkeypatch):
     writer = RefWriter()
     monkeypatch.setattr(provider, "chat", writer)
@@ -317,7 +364,7 @@ def _redraw(app, monkeypatch, shot_id):
     """把一镜的首帧重出一次（真实通道的路径，生图换成替身），返回带的参考图。"""
     seen: list[list[str]] = []
 
-    def frame(_settings, prompt, references, aspect, model):
+    def frame(_settings, prompt, references, aspect, model, fail_fast=False):
         seen.append([path.name for path in references])
         return flow._mock_frame(None, aspect, prompt), None
 

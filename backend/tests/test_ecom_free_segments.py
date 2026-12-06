@@ -279,7 +279,7 @@ def test_storyboard_gets_every_reference(ecom, monkeypatch):  # noqa: F811
     seen = []
 
     def storyboard_image(
-        _s, prompt, references, aspect, model, *, timeout=300, limit=4
+        _s, prompt, references, aspect, model, *, timeout=300, limit=4, fail_fast=False
     ):
         seen.append((len(references), limit))
         return _png(size=(864, 1536)), None

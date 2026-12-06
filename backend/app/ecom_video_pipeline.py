@@ -1108,19 +1108,39 @@ def run_image(factory: sessionmaker[Session], settings: Settings, shot_id: str) 
         references = [
             directory / name for name in (project.files or {}).get("product_images", [])
         ]
+        video_model = str(
+            shot.video_model or (project.settings or {}).get("video_model") or ""
+        )
     # 出图期间不占数据库连接
     name: str | None = None
     hosted: str | None = None
     error: str | None = None
     try:
-        raw, hosted = provider.storyboard_image(
-            settings,
-            prompt,
-            references,
-            aspect,
-            model,
-            limit=len(references) if free else provider.EDIT_REFERENCES,
-        )
+        try:
+            raw, hosted = provider.storyboard_image(
+                settings,
+                prompt,
+                references,
+                aspect,
+                model,
+                limit=len(references) if free else provider.EDIT_REFERENCES,
+                fail_fast=provider.fallback_possible(settings, video_model),
+            )
+        except EcomVideoError as exc:
+            # 主通道出不了：开了备用线路、且这一镜的视频型号收 data URI 时改走备用
+            # （备用出的图没有公网地址，只收地址的型号照原样失败）
+            if not (
+                provider.fallback_ready(settings, exc)
+                and provider.takes_data_frame(video_model)
+            ):
+                raise
+            raw, hosted = (
+                provider.fallback_image(settings, prompt, references, aspect),
+                None,
+            )
+            logger.warning(
+                "ecom video image fallback used shot=%s main_code=%s", shot_id, exc.code
+            )
         name = f"shot-{shot_id[:8]}-{uuid4().hex[:6]}.jpg"
         fit_frame(raw, aspect).save(directory / name, "JPEG", quality=92)
     except EcomVideoError as exc:

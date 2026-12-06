@@ -720,6 +720,7 @@ def test_create_writes_a_script_without_charging(talk):
         "category",
         "dense_text",
         "target_seconds",
+        "final_seconds",
         "chars",
         "chars_min",
         "chars_max",

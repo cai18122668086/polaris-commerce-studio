@@ -103,7 +103,13 @@ def retries_on_hold(app, owner_id):
 def test_every_kind_of_retry_is_bounded():
     # 各类上限加起来也到不了无限：总上限之内，每一类自己还有更小的上限
     assert gen_retry.TOTAL == 4
-    assert gen_retry.LIMITS == {"gateway": 2, "connect": 1, "refusal": 2, "timeout": 1}
+    assert gen_retry.LIMITS == {
+        "gateway": 2,
+        "connect": 1,
+        "refusal": 2,
+        "timeout": 1,
+        "drift": 1,  # 视频抽帧核对没过（稳定性 full）：重出 1 次
+    }
     assert set(gen_retry.CLASS_OF.values()) == set(gen_retry.LIMITS)
     for group, waits in gen_retry.WAITS.items():
         assert len(waits) == gen_retry.LIMITS[group]

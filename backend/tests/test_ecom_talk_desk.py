@@ -878,7 +878,9 @@ def _frames_by_hand(app, monkeypatch, queue):
     """一个一个跑排队的任务；首帧不走模拟，记下每次带的参考图。"""
     seen: dict[int, list[str]] = {}
 
-    def draw(_settings, _directory, position, _why, prompt, references, aspect, _model):
+    def draw(
+        _settings, _directory, position, _why, prompt, references, aspect, _model, **_kw
+    ):
         seen[position] = [path.name for path in references]
         return flow._mock_frame(None, aspect, prompt), None
 

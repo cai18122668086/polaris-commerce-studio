@@ -204,6 +204,9 @@ def submit_video(
         if legacy.says_quota(response.status_code, response.text):
             # 额度用完：不自动重提，立即失败、退积分
             raise quota_error(spec, "video", response.status_code)
+        if legacy.says_no_channel(response.text):
+            # 先于「503 繁忙」判：没有渠道，重提也一样（legacy.NO_CHANNEL_WORDS）
+            raise _submit_error(spec, response.text)
         if response.status_code in legacy.GATEWAY_BUSY or legacy.says_resubmit(
             response.text
         ):
@@ -315,7 +318,7 @@ def _submit_error(spec: ModelSpec, text: str) -> EcomVideoError:
         return EcomVideoError(
             "GEN_REFERENCE_UNREACHABLE", "首帧图的在线地址取不到了，请重新上传后再试。"
         )
-    if "model_not_found" in text or "无可用渠道" in text:
+    if legacy.says_no_channel(text):
         return EcomVideoError(
             "GEN_MODEL_UNAVAILABLE", f"{spec.label} 这条线路暂时不可用，请稍后再试。"
         )
@@ -497,7 +500,57 @@ def _fetch(url: str) -> bytes:
     raise EcomVideoError("GEN_DOWNLOAD_FAILED", "图片已生成但下载失败。")
 
 
+# 主通道这几种失败可以切首帧备用线路（见 legacy.FALLBACK_CODES）
+FALLBACK_CODES = frozenset({"GEN_IMAGE_UNAVAILABLE", QUOTA_CODE})
+
+
 def _one_image(
+    settings: Settings,
+    spec: ModelSpec,
+    prompt: str,
+    aspect: str,
+    references: list[Path],
+) -> tuple[bytes, str | None]:
+    """One image; on the main channel's quota/5xx/timeout/connect failures,
+    with ``ecom_frame_fallback`` on, one image-to-image on the fallback route.
+
+    The fallback image has no public URL (the job stores ``public_url=None``),
+    so a model that only takes hosted frames refuses it before submitting
+    (``GEN_REFERENCE_URL_REQUIRED`` in the engine, credits returned). Plain
+    text-to-image (no references) has no fallback: the route is image edits.
+    """
+    try:
+        return _main_image(settings, spec, prompt, aspect, references)
+    except EcomVideoError as exc:
+        if not (
+            settings.ecom_frame_fallback
+            and exc.code in FALLBACK_CODES
+            and spec.channel == "main"
+            and references
+            and settings.image_base_url.startswith("https://")
+            and settings.image_api_key.get_secret_value().strip()
+        ):
+            raise
+        logger.warning(
+            "gen image fallback used model=%s main_code=%s", spec.id, exc.code
+        )
+        try:
+            data = legacy.fallback_image(
+                settings,
+                prompt,
+                references,
+                aspect,
+                size=LEGACY_IMAGE_SIZES.get(aspect, LEGACY_IMAGE_SIZES["9:16"]),
+                crop=False,
+            )
+        except EcomVideoError as fallback_exc:
+            raise EcomVideoError(
+                fallback_exc.code.replace("ECOM_VIDEO_", "GEN_"), fallback_exc.message
+            ) from None
+        return data, None
+
+
+def _main_image(
     settings: Settings,
     spec: ModelSpec,
     prompt: str,
@@ -552,17 +605,26 @@ def _one_image(
             continue
         if legacy.says_quota(response.status_code, response.text):
             raise quota_error(spec, "image", response.status_code)  # 重发也一样
-        if response.status_code >= 500 or response.status_code == 429:
-            busy += 1
-            time.sleep(3 * busy)
-            continue
         if response.status_code >= 400 and legacy.channel_full(response.text):
-            # 通道排队满：和描述无关，等一会儿再发；一直满就说通道忙
+            # 通道忙（queue_full 排队满、image_capacity_unavailable 容量不足，按
+            # 返回体 code 认）：和描述无关，等一会儿再发，不占被拒重发次数；
+            # 一直忙就说通道忙
             full += 1
+            logger.warning(
+                "gen image busy model=%s status=%s code=%s attempt=%s",
+                spec.id,
+                response.status_code,
+                legacy.image_error_code(response.text) or "-",
+                full,
+            )
             if full <= legacy.IMAGE_FULL_RETRIES:
                 time.sleep(legacy.IMAGE_FULL_WAIT * full)
                 continue
             raise EcomVideoError("GEN_IMAGE_BUSY", legacy.IMAGE_BUSY_MESSAGE)
+        if response.status_code >= 500 or response.status_code == 429:
+            busy += 1
+            time.sleep(3 * busy)
+            continue
         if response.status_code >= 400:
             logger.warning(
                 "gen image rejected model=%s status=%s attempt=%s body=%s",

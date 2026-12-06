@@ -19,7 +19,7 @@ export type EcomSample = VideoSample & { params: EcomSampleParams };
  */
 /** 值是成片实际时长（卡片右上角显示它，不用规划时长）。 */
 const REAL_SAMPLES: Record<string, string> = {
-  desk1: "00:22", desk3: "00:19", desk4: "00:34",
+  desk1: "00:22", desk2: "00:20", desk3: "00:19", desk4: "00:34",
   koubo1: "00:27", koubo2: "00:19", koubo3: "00:29", koubo4: "00:30",
   wear1: "00:22", wear2: "00:29", wear3: "00:29", wear4: "00:29",
   free1: "00:10", free2: "00:15", free3: "00:20", free4: "00:10",
@@ -37,7 +37,7 @@ const silent = `00:${String(TALK_SILENT_SECONDS).padStart(2, "0")}`;
 export const ECOM_SAMPLES: Record<string, EcomSample[]> = {
   [DESK_FEATURE]: [
     sample("desk1", "耳机开箱：礼盒里的抹茶绿", "00:35", [["clapper", "22 秒 · 加标题条"], ["mic", "直爽少年男声"], ["bag", "适合数码、礼盒类"]], { voice: "直爽少年男声", titleBar: "on" }),
-    sample("desk2", "猫粮倒进碗里：看得见颗粒", "00:35", [["clapper", "约 35 秒 · 不加标题条"], ["mic", "亲切女声"], ["bag", "适合食品、宠物用品"]], { voice: "亲切女声", titleBar: "off" }),
+    sample("desk2", "猫粮：拉开袋口，端一碗颗粒", "00:35", [["clapper", "20 秒 · 不加标题条"], ["mic", "亲切女声"], ["bag", "适合食品、宠物用品"]], { voice: "亲切女声", titleBar: "off" }),
     sample("desk3", "精华液上手：质地特写", "00:35", [["clapper", "19 秒 · 加标题条"], ["mic", "温暖女声"], ["bag", "适合美妆、个护"]], { voice: "温暖女声", titleBar: "on" }),
     sample("desk4", "冻干柠檬茶：冷水一冲就开", "00:35", [["clapper", "34 秒 · 加标题条"], ["mic", "温暖女声"], ["bag", "适合饮品冲调"]], { voice: "温暖女声", titleBar: "on" }),
   ],

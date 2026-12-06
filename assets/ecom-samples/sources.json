@@ -74,6 +74,20 @@
   "poster": "第 2 个镜头的分镜首帧（未叠字幕）"
  },
  {
+  "id": "desk2",
+  "source": "极光 dev 电商视频（ecomdev）用站内流程生成：建项目 → 写稿 → 分镜图 → muse-video 出镜头 → 合成；只压缩到 540x960",
+  "project": "6510a30e-e57c-493a-a169-e9d35aab5a64",
+  "code": "feat/ecom-video 611d41e2（桌拍 / 口播 / 穿搭 full 档）",
+  "video_model": "muse-video",
+  "inputs": [
+   "商品图 in-catfood"
+  ],
+  "duration_seconds": 20.366667,
+  "generated": "12-06 16:12:00",
+  "note": "第一个项目 8feca1f8 的第 1 镜在 muse 连续 upstream_session_expired 且第 1 镜不能跳过，重开项目；新项目第 3 镜两次被退回，用站内「跳过这一镜」",
+  "poster": "第一个镜头的首帧图（未叠字幕）"
+ },
+ {
   "id": "desk3",
   "source": "极光 dev 电商视频（ecomdev）用站内流程生成：建项目 → 写稿 → 分镜图 → muse-video 出镜头 → 合成；只压缩到 540x960",
   "project": "4751a4b8-485d-4e20-ad6d-608e04c73943",

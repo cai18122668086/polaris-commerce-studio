@@ -968,6 +968,9 @@ INSERT_ZOOM = (1.3, 0.5, 0.55)
 # 居中推 1.35 会把它裁掉一半。改成少推一点、贴着画面底边裁（中心 y=1，裁切框
 # 不出边界就是贴底）：商品整个留在画面里，脸也还在（可见约 17%–100% 的高度）
 DESK_TALK_ZOOM = (1.2, 0.5, 1.0)
+# 桌上商品的上沿在主播镜头原画面里的高度（比例）：12-05/06 小样首帧约 77%–79%，
+# 视频里 78%–80%，取 75% 留余量。字幕挪到它上方（``caption_clear``）
+DESK_PRODUCT_TOP = 0.75
 
 
 def cuts(script: dict[str, Any], index: int) -> list[tuple[int, float, float, float]]:
@@ -984,6 +987,14 @@ def cuts(script: dict[str, Any], index: int) -> list[tuple[int, float, float, fl
     else:
         zoom = INSERT_ZOOM
     return [(int(lines[1]), *zoom)]
+
+
+def caption_clear(script: dict[str, Any], index: int) -> float | None:
+    """商品摆桌上的稿子（``on_desk``）的主播镜头：字幕不能压住桌上的商品（12-06
+    总控定），返回商品上沿在原画面里的高度；别的镜头、别的稿子 None（字幕照常）。"""
+    if on_desk(script) and is_talk(script, index):
+        return DESK_PRODUCT_TOP
+    return None
 
 
 def _person(script: dict[str, Any]) -> str:

@@ -341,15 +341,17 @@ def with_cuts(
     clip_type: Callable[..., Any],
 ) -> list[Any]:
     """稳定性 full：一镜按句切成几个画面（``rules.cuts``）。切点 = 那一句在成片里的
-    开始时间 - 这一镜的开始时间；离头尾不到 ``CUT_EDGE`` 秒的切点挪到开头或不切。"""
-    if rules.cuts is None:
+    开始时间 - 这一镜的开始时间；离头尾不到 ``CUT_EDGE`` 秒的切点挪到开头或不切。
+    同时记下这一镜字幕不能压住的高度（``rules.caption_clear``）。"""
+    if rules.cuts is None and rules.caption_clear is None:
         return clips
     lines = list(script.get("lines") or [])
     result: list[Any] = []
     start = 0.0
     for index, clip in enumerate(clips):
         found: list[tuple[float, float, float, float]] = []
-        for line_index, zoom, cx, cy in rules.cuts(script, index):
+        clear = rules.caption_clear(script, index) if rules.caption_clear else None
+        for line_index, zoom, cx, cy in rules.cuts(script, index) if rules.cuts else []:
             if not 0 <= line_index < len(lines) or "start" not in lines[line_index]:
                 continue
             at = float(lines[line_index]["start"]) - start
@@ -358,9 +360,10 @@ def with_cuts(
             elif at > clip.need - CUT_EDGE:
                 continue
             found.append((round(at, 3), float(zoom), float(cx), float(cy)))
+        extra = {"clear_from": clear} if clear is not None else {}
         result.append(
-            clip_type(file=clip.file, need=clip.need, cuts=tuple(found))
-            if found
+            clip_type(file=clip.file, need=clip.need, cuts=tuple(found), **extra)
+            if found or extra
             else clip
         )
         start += float(clip.need)
@@ -2573,6 +2576,7 @@ class Clip:
     need: float  # 这一镜要播多久
     # 一镜切成几个画面（稳定性 full）：((从第几秒起, 放大倍数, 中心 x, 中心 y), ...)
     cuts: tuple[tuple[float, float, float, float], ...] = ()
+    clear_from: float | None = None  # 字幕不压住的高度（见 gen_compose.Clip）
 
 
 @dataclass(frozen=True)

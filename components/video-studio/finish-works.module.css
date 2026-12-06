@@ -289,3 +289,96 @@
 .referenceChoice i { position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: var(--fw-ink); color: #fff; }
 .reference .rowLabel { flex-wrap: wrap; row-gap: 2px; }
 .reference .rowLabel b { white-space: nowrap; }
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .finish,:global(.theme-aurora) .works{--fw-ink:#191a1d;--fw-muted:#575c66;--fw-faint:#878d99;--fw-line:rgb(27 28 31 / 0.09);--fw-line-strong:rgb(27 28 31 / 0.16);--fw-surface:#ffffff;--fw-sunken:#efeff1;--fw-accent:#e0571a;--fw-accent-soft:rgb(224 87 26 / 0.1);--fw-shadow:0 1px 2px rgb(15 25 40 / 0.05), 0 10px 24px -16px rgb(15 25 40 / 0.22)}
+:global(.theme-aurora) .loading{color:var(--fw-muted, #575c66);font-size:14px}
+:global(.theme-aurora) .alert{color:#a8461b;font-size:14px}
+:global(.theme-aurora) .emptyLine{font-size:14px}
+:global(.theme-aurora) .primary,:global(.theme-aurora) .secondary,:global(.theme-aurora) .ghost,:global(.theme-aurora) .linkButton,:global(.theme-aurora) .more{font-size:14px}
+:global(.theme-aurora) .primary{border:1px solid var(--fw-ink, #191a1d);background:var(--fw-ink, #191a1d);color:var(--fw-surface, #ffffff) !important}
+:global(.theme-aurora) .primary:disabled{background:var(--fw-sunken, #e9eaec);color:var(--fw-faint, #6c727f) !important}
+:global(.theme-aurora) .linkButton{font-size:14px}
+:global(.theme-aurora) .segment button{font-size:14px}
+:global(.theme-aurora) .segment button[aria-checked="true"]{box-shadow:0 1px 2px rgb(15 25 40 / 0.1)}
+:global(.theme-aurora) .field > span small{font-size:12px}
+:global(.theme-aurora) .warn{color:#a8461b !important}
+:global(.theme-aurora) .over{color:#b23a0e !important}
+:global(.theme-aurora) .finishHead p{font-size:14px}
+:global(.theme-aurora) .facts dt{font-size:12px}
+:global(.theme-aurora) .rowVideo video,:global(.theme-aurora) .videoPlaceholder{background:#0c0d0f;border-radius:20px}
+:global(.theme-aurora) .videoPlaceholder{color:#adb1b9}
+:global(.theme-aurora) .rowLabel{font-size:14px}
+:global(.theme-aurora) .coverTag{font-size:12px}
+:global(.theme-aurora) .coverCheck{color:#ffffff}
+:global(.theme-aurora) .coverPending{font-size:12px}
+:global(.theme-aurora) .coverEmpty{font-size:14px}
+:global(.theme-aurora) .script p{font-size:14px}
+:global(.theme-aurora) .saved{font-size:14px}
+:global(.theme-aurora) .allDone{font-size:14px}
+:global(.theme-aurora) .avatar{font-size:20px}
+:global(.theme-aurora) .profileText h1{font-size:20px}
+:global(.theme-aurora) .profileText p{font-size:14px}
+:global(.theme-aurora) .select select{font-size:14px}
+:global(.theme-aurora) .searchBox input{font-size:14px}
+:global(.theme-aurora) .tileBlank{font-size:12px}
+:global(.theme-aurora) .tileTime{font-size:12px}
+:global(.theme-aurora) .badge{background:rgb(17 18 20 / 0.66);color:#eeeff1;border-radius:999px;font-size:12px}
+:global(.theme-aurora) .badge_waiting{background:rgb(243 244 245 / 0.92);color:#a8461b}
+:global(.theme-aurora) .badge_failed{background:rgb(243 244 245 / 0.92);color:#b23a0e}
+:global(.theme-aurora) .previewLayer{background:rgb(14 14 16 / 0.82);color:#ededef}
+:global(.theme-aurora) .phone{background:#0a0a0b;box-shadow:0 0 0 1px rgb(255 255 255 / 0.1), 0 30px 80px -20px rgb(15 25 40 / 0.7)}
+:global(.theme-aurora) .phoneScreen{background:#000000}
+:global(.theme-aurora) .phoneEmpty{color:#7d8390;font-size:14px}
+:global(.theme-aurora) .phoneOverlay{background:linear-gradient(180deg, transparent, rgb(0 0 0 / 0.34) 40%, rgb(0 0 0 / 0.72))}
+:global(.theme-aurora) .phoneAccount{color:#ffffff;text-shadow:0 1px 2px rgb(15 25 40 / 0.4);font-size:14px}
+:global(.theme-aurora) .phoneOverlay b{color:rgb(255 255 255 / 0.92);text-shadow:0 1px 2px rgb(15 25 40 / 0.4);font-size:14px}
+:global(.theme-aurora) .topic{color:#f5c26b}
+:global(.theme-aurora) .phoneControls button{background:rgb(0 0 0 / 0.38);color:#ffffff}
+:global(.theme-aurora) .previewTabs{border-bottom:1px solid rgb(239 240 241 / 0.14)}
+:global(.theme-aurora) .previewTabs button{color:#adb1b9;font-size:14px}
+:global(.theme-aurora) .previewTabs button[aria-selected="true"]{color:#ededef;border-bottom-color:#f07a3a}
+:global(.theme-aurora) .previewText h2{color:#eff0f2}
+:global(.theme-aurora) .previewText h2 small{color:#7d8390}
+:global(.theme-aurora) .previewText p{color:#d0d2d7}
+:global(.theme-aurora) .previewText time{color:#7d8390}
+:global(.theme-aurora) .previewLayer .secondary{background:rgb(255 255 255 / 0.08);border-color:rgb(239 240 241 / 0.18);color:#ededef !important}
+:global(.theme-aurora) .previewLayer .secondary:hover:not(:disabled){border-color:rgb(239 240 241 / 0.4)}
+:global(.theme-aurora) .previewLayer .ghost{color:#d0d2d7}
+:global(.theme-aurora) .previewLayer .ghost:hover{background:rgb(255 255 255 / 0.08);color:#ffffff}
+:global(.theme-aurora) .previewLayer .linkButton{color:#d0d2d7 !important;text-decoration-color:rgb(239 240 241 / 0.3)}
+:global(.theme-aurora) .previewLayer .muted{color:#7d8390}
+:global(.theme-aurora) .keys{color:#7d8390;font-size:12px}
+:global(.theme-aurora) .previewClose,:global(.theme-aurora) .previewNav{background:rgb(255 255 255 / 0.1);color:#ededef}
+@media (max-width: 720px){:global(.theme-aurora) .tileTitle{font-size:14px}}
+:global(.theme-aurora) .phoneStage{background:#000000}
+:global(.theme-aurora) .phoneScreen > .phoneOverlay{background:#0a0a0b}
+:global(.theme-aurora) .phoneOverlayOpen{background:rgb(10 10 11 / 0.92) !important;border-top:1px solid rgb(255 255 255 / 0.08)}
+:global(.theme-aurora) .phoneCaption b{color:rgb(255 255 255 / 0.88)}
+:global(.theme-aurora) .phoneBody{color:rgb(255 255 255 / 0.7)}
+:global(.theme-aurora) .phoneScreen > .phoneOverlay .phoneControls button{background:rgb(255 255 255 / 0.1)}
+@media (max-width: 720px){:global(.theme-aurora) .previewNav{background:rgb(255 255 255 / 0.08)}}
+:global(.theme-aurora) .waiting{border-top:1px solid rgb(27 28 31 / 0.1)}
+:global(.theme-aurora) .waiting > p{color:#575c66;font-size:14px}
+:global(.theme-aurora) .waiting li{border-bottom:1px solid rgb(27 28 31 / 0.06);font-size:14px}
+:global(.theme-aurora) .waitingIndex{color:#878d99}
+:global(.theme-aurora) .waitingTitle{color:#191a1d}
+:global(.theme-aurora) .waitingState{color:#6c727f}
+:global(.theme-aurora) .confirmYes{border:1px solid #b23a0e;color:#b23a0e}
+:global(.theme-aurora) .confirmYes:hover:not(:disabled){background:#b23a0e;color:#ffffff}
+:global(.theme-aurora) .tilePublished{font-size:12px}
+:global(.theme-aurora) .unfinished li{font-size:14px}
+:global(.theme-aurora) .unfinishedFailed{color:#a8461b}
+:global(.theme-aurora) .exportNote b{font-size:14px}
+:global(.theme-aurora) .previewMarks small{color:#7d8390;font-size:12px}
+:global(.theme-aurora) .publishToggle{color:#ededef;font-size:14px}
+:global(.theme-aurora) .publishBox{border:1px solid rgb(239 240 241 / 0.4);color:#ffffff}
+:global(.theme-aurora) .publishToggle[aria-checked="true"] .publishBox{background:#f07a3a;border-color:#f07a3a}
+:global(.theme-aurora) .previewLayer .textAction{color:#adb1b9}
+:global(.theme-aurora) .previewLayer .textAction:hover:not(:disabled){color:#ededef}
+:global(.theme-aurora) .previewLayer .confirm{color:#ededef}
+:global(.theme-aurora) .previewLayer .confirmYes{border-color:#f07a3a;color:#f07a3a}
+:global(.theme-aurora) .previewLayer .confirmYes:hover:not(:disabled){background:#f07a3a;color:#191a1d}
+:global(.theme-aurora) .referenceChoice span{background:rgb(18 19 21 / 0.55);color:#ffffff;font-size:12px}
+:global(.theme-aurora) .referenceChoice i{color:#ffffff}
+/* aurora:end */

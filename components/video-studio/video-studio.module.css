@@ -792,6 +792,36 @@
   :global(html.theme-plaster) .studio .primaryButton:hover:not(:disabled) { transform: none; }
 }
 
+
+
+/* ---------- B11（r2）：导航序号与步骤条同一套 ① ② ③ ④，细线圆、无底色 ---------- */
+.navIndex { display: inline-grid; place-items: center; width: 18px; height: 18px; flex-shrink: 0; border: 1px solid rgb(30 28 24 / 22%); border-radius: 50%; font-size: 11px; line-height: 1; font-variant-numeric: tabular-nums; color: inherit; }
+.sidebar a.activeNav .navIndex { border-color: currentColor; }
+@media (max-width: 700px) { .navIndex { width: 15px; height: 15px; font-size: 10px; } }
+:global(html.theme-ember) .navIndex { border-color: rgb(237 234 228 / 28%); }
+
+/* ---------- B12（r2）：首页「进行中的批次」——一批一行，细线表格式，不用卡片和胶囊 ---------- */
+.activeBatches { margin: 0 0 22px; }
+.activeBatches h2 { margin: 0 0 8px; font-size: 14px; font-weight: 500; color: #1a1a19; }
+.activeBatches ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid rgb(30 28 24 / 10%); }
+.activeBatches li { display: grid; grid-template-columns: 120px 56px minmax(0, 1fr) auto; align-items: center; gap: 16px; min-height: 52px; padding: 8px 0; border-bottom: 1px solid rgb(30 28 24 / 8%); font-size: 13px; }
+.batchDate { color: #5d5c59; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.batchCount { color: #73726e; font-variant-numeric: tabular-nums; }
+.batchWhere { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.batchWhere b { font-weight: 500; color: #1a1a19; white-space: nowrap; }
+.batchWhere small { font-size: 12px; color: #73726e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.studio .batchGo { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border: 1px solid rgb(30 28 24 / 14%); border-radius: 999px; background: #fff; color: #1a1a19; font-size: 13px; white-space: nowrap; transition: border-color .2s; }
+.studio .batchGo:hover { border-color: rgb(30 28 24 / 30%); }
+@media (max-width: 700px) {
+  .activeBatches li { grid-template-columns: auto auto minmax(0, 1fr); grid-template-areas: "date count go" "where where where"; gap: 4px 10px; padding: 10px 0; }
+  .batchDate { grid-area: date; font-size: 12px; } .batchCount { grid-area: count; font-size: 12px; }
+  .batchWhere { grid-area: where; flex-wrap: wrap; gap: 2px 8px; } .batchWhere small { white-space: normal; }
+  .studio .batchGo { grid-area: go; justify-self: end; padding: 5px 12px; font-size: 12px; }
+}
+:global(html.theme-ember) .activeBatches h2, :global(html.theme-ember) .batchWhere b { color: #f2ede6; }
+:global(html.theme-ember) .activeBatches ul, :global(html.theme-ember) .activeBatches li { border-color: rgb(255 240 225 / 10%); }
+:global(html.theme-ember) .studio .batchGo { background: transparent; color: #f2ede6; border-color: rgb(255 240 225 / 20%); }
+
 /* ember-dark:start — 由 scripts/ember-dark-gen.py 生成，请勿手改 */
 :global(.theme-ember) .studio{--accent:#aca7a1;--soft:#1d1b1a;--lime:#1d1b1a;--ink:#e9e8e7;--muted:#958f87;--border:#242320;background:#161514}
 :global(.theme-ember) .studio button:focus-visible,:global(.theme-ember) .studio a:focus-visible{outline:3px solid #56524d}
@@ -1541,30 +1571,457 @@
 :global(html.theme-plaster) .editingStudio .main > .editorHeader{background:#ffffff;border-color:rgb(28 28 26 / 0.08);border-radius:19px}
 /* plaster:end */
 
-/* ---------- B11（r2）：导航序号与步骤条同一套 ① ② ③ ④，细线圆、无底色 ---------- */
-.navIndex { display: inline-grid; place-items: center; width: 18px; height: 18px; flex-shrink: 0; border: 1px solid rgb(30 28 24 / 22%); border-radius: 50%; font-size: 11px; line-height: 1; font-variant-numeric: tabular-nums; color: inherit; }
-.sidebar a.activeNav .navIndex { border-color: currentColor; }
-@media (max-width: 700px) { .navIndex { width: 15px; height: 15px; font-size: 10px; } }
-:global(html.theme-ember) .navIndex { border-color: rgb(237 234 228 / 28%); }
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .studio{--accent:#14161c;--soft:#edeef0;--lime:#edeef0;--ink:#202226;--muted:#6d7480;--border:#e8eaec;background:#f1f2f3}
+:global(.theme-aurora) .studio button:focus-visible,:global(.theme-aurora) .studio a:focus-visible{outline:3px solid #14161c}
+:global(.theme-aurora) .studio input:focus,:global(.theme-aurora) .studio textarea:focus,:global(.theme-aurora) .studio select:focus{border-color:#14161c;box-shadow:0 0 0 3px #ffffff}
+:global(.theme-aurora) .studio input,:global(.theme-aurora) .studio textarea,:global(.theme-aurora) .studio select{background:#ffffff;border-radius:14px}
+:global(.theme-aurora) .studio input::placeholder,:global(.theme-aurora) .studio textarea::placeholder{color:#606671}
+:global(.theme-aurora) .studio h1{font-size:20px}
+:global(.theme-aurora) .studio h2{font-size:20px}
+:global(.theme-aurora) .header{background:#ffffff}
+:global(.theme-aurora) .brand b{font-size:20px}
+:global(.theme-aurora) .brand em{color:#616672;font-size:16px}
+:global(.theme-aurora) .brand small{color:#606671;font-size:12px}
+:global(.theme-aurora) .brandDivider{color:#606671;font-size:16px}
+:global(.theme-aurora) .previewBadge{color:#757c89}
+:global(.theme-aurora) .previewBadge i{background:#14161c}
+:global(.theme-aurora) .returnSite{color:#757c89 !important}
+:global(.theme-aurora) .studio .accountAvatar{border:1px solid #e7e9eb;background:#ebecee;color:#14161c}
+:global(.theme-aurora) .sidebar{background:#ffffff}
+:global(.theme-aurora) .sideHome,:global(.theme-aurora) .sidebar nav a{color:#656b77}
+:global(.theme-aurora) .sidebar a:hover{background:#f1f2f3}
+:global(.theme-aurora) .sidebar a.activeNav{background:#ebecee;color:#14161c}
+:global(.theme-aurora) .sidebar nav small{background:#eff0f1;color:#606671;font-size:12px}
+:global(.theme-aurora) .navGroup{color:#606671;font-size:12px}
+:global(.theme-aurora) .sidePromo{background:linear-gradient(135deg, #eeeff1, #f2f3f4);border:1px solid #eaebed;color:#717885;border-radius:20px}
+:global(.theme-aurora) .sidePromo > b{color:#616772;font-size:12px}
+:global(.theme-aurora) .sidePromo > span{color:#606671;font-size:12px}
+:global(.theme-aurora) .studio .sidePromo button{border-top:1px solid #e7e8eb;color:#646975;font-size:12px}
+:global(.theme-aurora) .studio .helpButton{color:#606671}
+:global(.theme-aurora) .main{background:#f3f4f5}
+:global(.theme-aurora) .welcomeRow p,:global(.theme-aurora) .pageHeading p{color:#606671}
+:global(.theme-aurora) .studio .primaryButton{background:#26282c;border:1px solid #26282c;color:#ffffff}
+:global(.theme-aurora) .studio .primaryButton:hover:not(:disabled){color:#282a2f}
+:global(.theme-aurora) .studio .outlineButton{background:#ffffff;border:1px solid #e1e2e5;color:#656b77}
+:global(.theme-aurora) .studio .outlineButton:hover:not(:disabled){border-color:#14161c;background:#f1f2f3}
+:global(.theme-aurora) .studio .featureCard{border:1px solid #eaebed}
+:global(.theme-aurora) .studio .featureCard:hover{box-shadow:0 6px 20px rgb(15 25 40 / 0.043)}
+:global(.theme-aurora) .featureCard h2{font-size:16px}
+:global(.theme-aurora) .featureCard h2 small{color:#606671;border:1px solid #dadce0;font-size:12px}
+:global(.theme-aurora) .featureCard p{color:#606671;font-size:12px}
+:global(.theme-aurora) .featureCard div > span{color:#606671;font-size:12px}
+:global(.theme-aurora) .featureCard > i{background:rgb(255 255 255 / 0.376);color:#606671;border:1px solid rgb(255 255 255 / 0.69);box-shadow:5px 7px 10px rgb(15 25 40 / 0.063)}
+:global(.theme-aurora) .featureAvatar{background:linear-gradient(125deg, #ecedef, #f2f2f4)}
+:global(.theme-aurora) .featureVoice{background:linear-gradient(125deg, #ebecee, #f1f2f3)}
+:global(.theme-aurora) .featureEdit{background:linear-gradient(125deg, #eff0f1, #f3f3f5)}
+:global(.theme-aurora) .featureEdit > i{color:#606671}
+:global(.theme-aurora) .featureCreate{background:linear-gradient(125deg, #ecedef, #f2f3f4)}
+:global(.theme-aurora) .featureCreate > i{color:#606671}
+:global(.theme-aurora) .sectionHeading h2{font-size:20px}
+:global(.theme-aurora) .sectionHeading span{color:#606671;font-size:12px}
+:global(.theme-aurora) .subtleLabel{border:1px solid #eaebed}
+:global(.theme-aurora) .studio .pills button{color:#606671;border-radius:999px}
+:global(.theme-aurora) .studio .pills button.activePill{background:#ecedef;border-color:#dddfe2;color:#14161c}
+:global(.theme-aurora) .search{background:#ffffff;color:#606671;border-radius:14px}
+:global(.theme-aurora) .search input{font-size:12px}
+:global(.theme-aurora) .search:focus-within{border-color:#14161c}
+:global(.theme-aurora) .studio .avatarCard{border:1px solid #eaebed;background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .studio .avatarCard:hover{border-color:#14161c}
+:global(.theme-aurora) .avatarImage{background:#ebecee}
+:global(.theme-aurora) .avatarTag{background:rgb(255 255 255 / 0.812);color:#606671;border-radius:999px;font-size:12px}
+:global(.theme-aurora) .cardHover{background:rgb(255 255 255 / 0.941);color:#14161c;border-radius:14px;font-size:12px}
+:global(.theme-aurora) .avatarCaption strong{font-size:14px}
+:global(.theme-aurora) .avatarCaption > span{color:#606671;font-size:12px}
+:global(.theme-aurora) .avatarCaption svg{color:#606671}
+:global(.theme-aurora) .studio .tabs > button{color:#606671;font-size:14px}
+:global(.theme-aurora) .studio .tabs > button.activeTab{color:#14161c}
+:global(.theme-aurora) .activeTab::after{background:#14161c}
+:global(.theme-aurora) .emptyIcon{background:#eff0f1;color:#606671}
+:global(.theme-aurora) .empty h3{color:#747b88;font-size:16px}
+:global(.theme-aurora) .empty p{color:#606671;font-size:12px}
+:global(.theme-aurora) .voiceCard{background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .voiceCard b{font-size:14px}
+:global(.theme-aurora) .voiceCard span{color:#606671;font-size:12px}
+:global(.theme-aurora) .voiceCard small{color:#606671;font-size:12px}
+:global(.theme-aurora) .studio .voicePlay{color:#606671;background:#eeeff0}
+:global(.theme-aurora) .studio .voiceCard > .outlineButton{font-size:12px}
+:global(.theme-aurora) .studio .selectedCard{border-color:#14161c;box-shadow:0 0 0 1px #0f1928}
+:global(.theme-aurora) .inlineNote{color:#606671;font-size:12px}
+:global(.theme-aurora) .listHeading b{font-size:14px}
+:global(.theme-aurora) .listHeading small{color:#606671;background:#edeef0;font-size:12px}
+:global(.theme-aurora) .copyList article{background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .copyList article > div{color:#606671}
+:global(.theme-aurora) .copyList b{color:#5e636e}
+:global(.theme-aurora) .copyList time{color:#606671;font-size:12px}
+:global(.theme-aurora) .copyList p{color:#606671}
+:global(.theme-aurora) .studio .textButton{color:#606671;font-size:12px}
+:global(.theme-aurora) .editingWorks > p{color:#686e7b;font-size:14px}
+:global(.theme-aurora) .editingWorkVideo{background:#141517}
+:global(.theme-aurora) .workCard{background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .studio .workImage{background:#ebecee}
+:global(.theme-aurora) .workImage > span{background:rgb(255 255 255 / 0.902);color:#606671;font-size:12px}
+:global(.theme-aurora) .workImage > i{background:rgb(255 255 255 / 0.69);color:#14161c}
+:global(.theme-aurora) .workCard time{color:#606671;font-size:12px}
+:global(.theme-aurora) .workCard p{color:#606671;font-size:12px}
+:global(.theme-aurora) .editorMain{background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .back{color:#606671 !important}
+:global(.theme-aurora) .editorHeader .tabs button{font-size:14px}
+:global(.theme-aurora) .projectName span{color:#606671;font-size:12px}
+:global(.theme-aurora) .projectName input{border-color:#eaebee;color:#606671;background:#f4f4f5;font-size:12px}
+:global(.theme-aurora) .autosave{color:#606671;font-size:12px}
+:global(.theme-aurora) .portrait{background:#ecedef;border-radius:14px}
+:global(.theme-aurora) .portraitBadge{background:rgb(255 255 255 / 0.851);color:#606671;border-radius:999px;font-size:12px}
+:global(.theme-aurora) .portraitRatio{background:rgb(255 255 255 / 0.788);color:#606671;font-size:12px}
+:global(.theme-aurora) .studio .selectAvatar{border:1px solid #dcdee1;background:#f3f3f4;color:#606671}
+:global(.theme-aurora) .selectAvatar:hover{background:#ecedef}
+:global(.theme-aurora) .portraitNote{color:#606671;font-size:12px}
+:global(.theme-aurora) .studio .voiceSelector{border:1px solid #e7e8eb;background:#f3f4f5;color:#606671;border-radius:14px}
+:global(.theme-aurora) .voiceSelectorIcon{background:#ececee;border-radius:20px}
+:global(.theme-aurora) .voiceSelector b{color:#6b727e;font-size:14px}
+:global(.theme-aurora) .voiceSelector small{color:#606671;font-size:12px}
+:global(.theme-aurora) .voiceParams label > span{color:#606671;font-size:12px}
+:global(.theme-aurora) .voiceParams label b{color:#606671;font-size:12px}
+:global(.theme-aurora) .voiceParams select{color:#606671;font-size:12px}
+:global(.theme-aurora) .voiceParams input[type=range]{accent-color:#14161c}
+:global(.theme-aurora) .scriptBox{border:1px solid #e8e9ec}
+:global(.theme-aurora) .scriptBox:focus-within{border-color:#14161c}
+:global(.theme-aurora) .scriptToolbar > span{color:#606671;font-size:12px}
+:global(.theme-aurora) .studio .scriptToolbar button{color:#606671;font-size:12px}
+:global(.theme-aurora) .scriptBox textarea{color:#646a76;font-size:14px}
+:global(.theme-aurora) .wordCount{color:#606671;font-size:12px}
+:global(.theme-aurora) .studio .copyActions button{border:1px solid #e8e9eb;color:#606671;background:#ffffff;border-radius:999px;font-size:12px}
+:global(.theme-aurora) .studio .copyActions button:hover{background:#f0f0f2}
+:global(.theme-aurora) .editorFooter > label{color:#606671}
+:global(.theme-aurora) .editorFooter select{color:#606671;font-size:12px}
+:global(.theme-aurora) .studio .generateButton{background:#25272c;color:#ffffff;border-radius:999px;font-size:14px}
+:global(.theme-aurora) .studio .generateButton:hover{background:#edeef0;color:#2b2d32}
+:global(.theme-aurora) .editorAside{background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .studio .rightTabs button{color:#606671}
+:global(.theme-aurora) .studio .rightTabs .activeRightTab{color:#14161c}
+:global(.theme-aurora) .activeRightTab::after{background:#14161c}
+:global(.theme-aurora) .rightTabs button > span{color:#606671;background:#eeeff0;font-size:12px}
+:global(.theme-aurora) .assistantWelcome img{box-shadow:0 8px 20px rgb(15 25 40 / 0.094)}
+:global(.theme-aurora) .assistantWelcome h2{color:#606671}
+:global(.theme-aurora) .assistantWelcome p{color:#606671;font-size:12px}
+:global(.theme-aurora) .studio .promptSuggestions button{color:#606671;background:#f3f4f5;border:1px solid #ebecee;border-radius:999px;font-size:12px}
+:global(.theme-aurora) .assistantComposer{border:1px solid #dedfe3;background:#ffffff;box-shadow:0 4px 15px rgb(15 25 40 / 0.031);border-radius:20px}
+:global(.theme-aurora) .assistantSelect{background:#eff0f1;color:#606671}
+:global(.theme-aurora) .assistantSelect select{color:#606671;font-size:12px}
+:global(.theme-aurora) .assistantComposer textarea{color:#606671}
+:global(.theme-aurora) .assistantComposer textarea::placeholder{color:#606671}
+:global(.theme-aurora) .assistantComposer > div span{color:#606671;font-size:12px}
+:global(.theme-aurora) .studio .assistantComposer > div button{color:#ffffff;background:#14161c;border-radius:999px}
+:global(.theme-aurora) .assistantAnswer{border:1px solid #eaebed;background:#f3f4f5;border-radius:14px}
+:global(.theme-aurora) .assistantAnswer > span{color:#606671;font-size:12px}
+:global(.theme-aurora) .assistantAnswer p{color:#606671}
+:global(.theme-aurora) .compactList p{font-size:12px}
+:global(.theme-aurora) .compactWorks b{font-size:12px}
+:global(.theme-aurora) .compactWorks p{font-size:12px}
+:global(.theme-aurora) .bigIcon{color:#606671;background:#eeeff1}
+:global(.theme-aurora) .audioDrive h2{color:#606671}
+:global(.theme-aurora) .audioDrive p{color:#606671;font-size:12px}
+:global(.theme-aurora) .audioDrive > small{color:#606671;font-size:12px}
+:global(.theme-aurora) .uploadButton{border:1px solid #d4d6da;color:#606671;background:#f1f2f3}
+:global(.theme-aurora) .uploadButton:focus-within,:global(.theme-aurora) .cloneDrop:focus-within{outline:3px solid #14161c}
+:global(.theme-aurora) .audioFile{border:1px solid #eaebed}
+:global(.theme-aurora) .audioFile b{color:#606671;font-size:12px}
+:global(.theme-aurora) .audioFile small{color:#606671;font-size:12px}
+:global(.theme-aurora) .editorBrand{color:#606671;font-size:12px}
+:global(.theme-aurora) .brandSmall b{color:#606671;font-size:12px}
+:global(.theme-aurora) .brandSmall .brandDivider{font-size:12px}
+:global(.theme-aurora) .brandSmall em{color:#606671;font-size:12px}
+:global(.theme-aurora) .studio .dialog{border:1px solid #dfe1e4;background:#ffffff;box-shadow:0 30px 100px rgb(15 25 40 / 0.208);border-radius:20px}
+:global(.theme-aurora) .dialog::backdrop{background:rgb(34 36 40 / 0.4)}
+:global(.theme-aurora) .dialogInner > header h2{font-size:16px}
+:global(.theme-aurora) .studio .iconButton{color:#606671;border-radius:999px}
+:global(.theme-aurora) .studio .iconButton:hover{background:#efeff1}
+:global(.theme-aurora) .dialogFooter{background:#f4f5f6}
+:global(.theme-aurora) .modalGrid .avatarCaption span{font-size:12px}
+:global(.theme-aurora) .check{background:#14161c;color:#ffffff}
+:global(.theme-aurora) .rewriteContent label,:global(.theme-aurora) .cloneForm > label{color:#606671}
+:global(.theme-aurora) .cloneForm .cloneDrop{border:1px dashed #d0d3d7;background:#f3f4f5;color:#606671;border-radius:20px}
+:global(.theme-aurora) .cloneDrop b{color:#606671;font-size:14px}
+:global(.theme-aurora) .cloneDrop span{color:#606671;font-size:12px}
+:global(.theme-aurora) .cloneDrop small{color:#606671;font-size:12px}
+:global(.theme-aurora) .generationReview > img{background:#ecedef;border-radius:14px}
+:global(.theme-aurora) .generationReview h3{font-size:16px}
+:global(.theme-aurora) .generationReview p{color:#606671;font-size:12px}
+:global(.theme-aurora) .demoNotice{background:#f0f0f2;color:#606671;border-radius:14px}
+:global(.theme-aurora) .demoNotice p{font-size:12px}
+:global(.theme-aurora) .demoPreview{background:#efeff1;border-radius:14px}
+:global(.theme-aurora) .demoPreview > span{background:rgb(255 255 255 / 0.855);color:#606671;font-size:12px}
+:global(.theme-aurora) .previewText{color:#606671}
+:global(.theme-aurora) .helpContent p{color:#606671}
+:global(.theme-aurora) .toast{border:1px solid #e1e2e5;box-shadow:0 6px 30px rgb(15 25 40 / 0.125);background:#ffffff;color:#14161c;border-radius:14px}
+:global(.theme-aurora) .studio .scriptToolbar > span,:global(.theme-aurora) .studio .voiceParams label > span{color:#606671;font-size:12px}
+:global(.theme-aurora) .studio .voiceParams select,:global(.theme-aurora) .studio .editorFooter select{color:#707784}
+:global(.theme-aurora) .studio .copyActions button{color:#606671}
+:global(.theme-aurora) .studio .rightTabs button{color:#606671}
+:global(.theme-aurora) .studio .rightTabs .activeRightTab{color:#14161c}
+:global(.theme-aurora) .studio .scriptBox textarea::placeholder{color:#606671}
+:global(.theme-aurora) .studio .assistantWelcome h2{color:#606671}
+:global(.theme-aurora) .studio .assistantWelcome p,:global(.theme-aurora) .studio .promptSuggestions button{color:#606671}
+:global(.theme-aurora) .studio .assistantComposer textarea::placeholder{color:#606671}
+@media (max-width: 1250px){:global(.theme-aurora) .featureCard h2{font-size:16px}}
+@media (max-width: 1250px){:global(.theme-aurora) .featureCard p{font-size:12px}}
+@media (max-width: 1250px){:global(.theme-aurora) .avatarCaption span{font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .brand em{font-size:14px}}
+@media (max-width: 1000px){:global(.theme-aurora) .sidePromo > b{font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .sidePromo > span{font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .featureCard p{font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .brandSmall b{font-size:12px}}
+@media (max-width: 1000px){:global(.theme-aurora) .brandSmall em{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .brand em{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .brand small{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .returnSite{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .sidebar .sideHome{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .sidebar nav a{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .welcomeRow p,:global(.theme-aurora) .pageHeading p{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .studio .primaryButton,:global(.theme-aurora) .studio .outlineButton{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .featureCard h2{font-size:16px}}
+@media (max-width: 700px){:global(.theme-aurora) .featureCard p{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .featureCard h2 small{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .sectionHeading span{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .studio .pills button{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .editorHeader .tabs button{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .projectName input{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .portraitBadge{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .portraitNote{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .studio .selectAvatar{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .voiceSelector b{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .voiceSelector small{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .voiceParams label > span{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .voiceParams select{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .scriptToolbar > span{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .scriptBox textarea{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .studio .copyActions button{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .editorFooter select{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .studio .generateButton{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .assistantWelcome h2{font-size:20px}}
+@media (max-width: 700px){:global(.theme-aurora) .editorBrand{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .brandSmall b,:global(.theme-aurora) .brandSmall em{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .toast{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .audioDrive p{font-size:12px}}
+@media (max-width: 700px){:global(.theme-aurora) .audioDrive > small{font-size:12px}}
+@media (max-width: 380px){:global(.theme-aurora) .returnSite{font-size:12px}}
+@media (max-width: 380px){:global(.theme-aurora) .brand em{font-size:12px}}
+@media (max-width: 380px){:global(.theme-aurora) .featureCard p{font-size:12px}}
+@media (max-width: 380px){:global(.theme-aurora) .welcomeRow h1{font-size:20px}}
+:global(.theme-aurora) .editorHeader > select{color:#606671;background:#f4f4f5;font-size:12px}
+:global(.theme-aurora) .persistenceNotice{background:#efeff1;color:#14161c;font-size:14px}
+:global(.theme-aurora) .persistenceNotice button{border:1px solid #d4d6db;background:#ffffff;border-radius:999px}
+:global(.theme-aurora) .studio button.avatarImage{background:#edeeef}
+:global(.theme-aurora) .studio .primaryButton,:global(.theme-aurora) .studio .generateButton{box-shadow:0 3px 0 rgb(15 25 40 / 0.078);border-radius:999px}
+:global(.theme-aurora) .studio .primaryButton:hover:not(:disabled),:global(.theme-aurora) .studio .generateButton:hover:not(:disabled){box-shadow:0 6px 16px rgb(15 25 40 / 0.094)}
+:global(.theme-aurora) .sidebar{background:linear-gradient(180deg, #ffffff 70%, #eff0f2)}
+:global(.theme-aurora) .sidebar a.activeNav{background:#eaebed;color:#292c30}
+:global(.theme-aurora) .sidebar a.activeNav svg{color:#14161c}
+:global(.theme-aurora) .main{background:#f3f4f5}
+:global(.theme-aurora) .studioIntro{border:1px solid #e0e1e4;background:linear-gradient(rgb(255 255 255 / 0.282) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.282) 1px, transparent 1px), linear-gradient(120deg, #e9eaec 3%, #ecedee 50%, #eff0f2 100%);background-size:32px 32px, 32px 32px, 100% 100%;border-radius:20px}
+:global(.theme-aurora) .introEyebrow{color:#636874;font-size:12px}
+:global(.theme-aurora) .studioIntro mark{background:linear-gradient(transparent 60%, #edeef0 60%)}
+:global(.theme-aurora) .studioIntro p{color:#585d67}
+:global(.theme-aurora) .introOrbit{border:1px dashed rgb(121 128 141 / 0.349)}
+:global(.theme-aurora) .introVoice{border:1px solid rgb(255 255 255 / 0.788);box-shadow:0 15px 45px rgb(15 25 40 / 0.09);background:rgb(255 255 255 / 0.78)}
+:global(.theme-aurora) .introVoice > svg{color:#14161c}
+:global(.theme-aurora) .introVoice > span{color:#6a707d;font-size:12px}
+:global(.theme-aurora) .introVoice b small{color:#6e7581;font-size:12px}
+:global(.theme-aurora) .introWave i{background:#14161c}
+:global(.theme-aurora) .introWave i:nth-child(3n){background:#14161c}
+:global(.theme-aurora) .introAvatar{background:#eff0f1;box-shadow:0 8px 20px rgb(15 25 40 / 0.071);border:1px solid #d9dbdf;border-radius:20px;font-size:12px}
+:global(.theme-aurora) .introTag{color:#707784;font-size:12px}
+:global(.theme-aurora) .studio .featureCard:hover{box-shadow:0 10px 25px rgb(15 25 40 / 0.071)}
+:global(.theme-aurora) .featureCard p{color:#727986}
+:global(.theme-aurora) .featureCard div > span{color:#595e69}
+:global(.theme-aurora) .avatarCard:hover,:global(.theme-aurora) .workCard:hover{box-shadow:0 8px 20px rgb(15 25 40 / 0.063)}
+:global(.theme-aurora) .editor{background:linear-gradient(120deg, #eeeff1, #f1f2f3 75%)}
+:global(.theme-aurora) .editorMain,:global(.theme-aurora) .editorAside{box-shadow:0 3px 12px rgb(15 25 40 / 0.031)}
+:global(.theme-aurora) .editorHeader{background:rgb(255 255 255 / 0.937)}
+:global(.theme-aurora) .editorHeader > select{font-size:12px}
+:global(.theme-aurora) .projectName input{color:#454951}
+:global(.theme-aurora) .studio .voiceSelector{color:#525760;border-color:#dadce0;background:linear-gradient(110deg, #f2f2f4, #f4f4f5)}
+:global(.theme-aurora) .voiceSelector b{color:#3d4148}
+:global(.theme-aurora) .voiceSelector small,:global(.theme-aurora) .voiceParams label > span,:global(.theme-aurora) .voiceParams label b,:global(.theme-aurora) .voiceParams select{color:#666c78}
+:global(.theme-aurora) .voiceParams input[type=range]{accent-color:#14161c}
+:global(.theme-aurora) .scriptToolbar > span{color:#6b717e}
+:global(.theme-aurora) .studio .scriptToolbar button{color:#14161c}
+:global(.theme-aurora) .scriptBox textarea{color:#35383e}
+:global(.theme-aurora) .wordCount{color:#606671}
+:global(.theme-aurora) .studio .copyActions button{color:#666c78}
+:global(.theme-aurora) .assistantWelcome h2{color:#474b54}
+:global(.theme-aurora) .assistantWelcome p,:global(.theme-aurora) .studio .promptSuggestions button{color:#606671}
+:global(.theme-aurora) .assistantComposer textarea{color:#474c54}
+:global(.theme-aurora) .assistantComposer textarea::placeholder{color:#606671}
+:global(.theme-aurora) .assistantComposer > div span{color:#606671}
+:global(.theme-aurora) .studio .assistantComposer > div button{background:#25272c}
+:global(.theme-aurora) .studio .rightTabs .activeRightTab{color:#35383f}
+:global(.theme-aurora) .activeRightTab::after{background:#cbced3}
+:global(.theme-aurora) .studio .dialog{box-shadow:0 32px 100px rgb(15 25 40 / 0.188)}
+:global(.theme-aurora) .dialog::backdrop{background:rgb(29 30 34 / 0.4)}
+:global(.theme-aurora) .studio{--ink:#24262a;--muted:#666c78;background:#f0f1f2}
+:global(.theme-aurora) .main{background:#f2f3f4}
+:global(.theme-aurora) .pageHeading p,:global(.theme-aurora) .welcomeRow p,:global(.theme-aurora) .sectionHeading span{color:#696f7b}
+:global(.theme-aurora) .studio .textButton{color:#14161c}
+:global(.theme-aurora) .studio .tabs > button{color:#656b76}
+:global(.theme-aurora) .studio .tabs > button.activeTab{color:#14161c}
+:global(.theme-aurora) .sidebar a.activeNav{color:#14161c;background:#ebecee;box-shadow:inset 3px 0 #0f1928}
+:global(.theme-aurora) .avatarCaption strong{color:#292c31}
+:global(.theme-aurora) .avatarCaption > span{color:#666c78;font-size:12px}
+:global(.theme-aurora) .avatarTag{color:#4b4f58;font-size:12px}
+:global(.theme-aurora) .copyList b{color:#313339;font-size:14px}
+:global(.theme-aurora) .copyList p{color:#5a606a;font-size:14px}
+:global(.theme-aurora) .copyList time,:global(.theme-aurora) .workCard time,:global(.theme-aurora) .workCard p{color:#686e7b;font-size:12px}
+:global(.theme-aurora) .empty h3{color:#3f424a}
+:global(.theme-aurora) .empty p{color:#6d7380}
+:global(.theme-aurora) .editorMain,:global(.theme-aurora) .editorAside{box-shadow:0 2px 12px rgb(15 25 40 / 0.016)}
+:global(.theme-aurora) .editorHeader .tabs{background:#eff0f1;border-radius:14px}
+:global(.theme-aurora) .studio .editorHeader .tabs button{color:#666c77;border-radius:999px}
+:global(.theme-aurora) .studio .editorHeader .tabs button.activeTab{background:#ffffff;color:#14161c;box-shadow:0 1px 4px rgb(15 25 40 / 0.071)}
+:global(.theme-aurora) .editorHeader > select{background:#f2f3f4;font-size:12px}
+:global(.theme-aurora) .projectName input{color:#34373d;background:#f2f3f4}
+:global(.theme-aurora) .projectName span{color:#696f7b}
+:global(.theme-aurora) .autosave{color:#65804b;font-size:12px}
+:global(.theme-aurora) .portrait{background:#edeeef}
+:global(.theme-aurora) .portraitBadge{color:#3e4249;font-size:12px}
+:global(.theme-aurora) .studio .selectAvatar{color:#14161c;border-color:#c9ccd1;background:#f0f1f3}
+:global(.theme-aurora) .portraitNote{color:#707784;font-size:12px}
+:global(.theme-aurora) .studio .voiceSelector{background:#ffffff;border-color:#d6d8dc;color:#14161c;box-shadow:0 3px 10px rgb(15 25 40 / 0.016)}
+:global(.theme-aurora) .voiceSelector b{color:#2d2f35}
+:global(.theme-aurora) .voiceSelector small{color:#707683;font-size:12px}
+:global(.theme-aurora) .studio .voiceParams label > span{color:#535861}
+:global(.theme-aurora) .voiceParams label b{color:#555a64;font-size:12px}
+:global(.theme-aurora) .studio .voiceParams select{color:#494d56;background:#f2f3f4}
+:global(.theme-aurora) .voiceParams input[type=range]{accent-color:#14161c}
+:global(.theme-aurora) .scriptBox{border-color:#d7d9dd}
+:global(.theme-aurora) .scriptToolbar{border-bottom:1px solid #ecedef}
+:global(.theme-aurora) .studio .scriptToolbar > span{color:#3f434a}
+:global(.theme-aurora) .studio .scriptToolbar button{color:#14161c;font-size:12px}
+:global(.theme-aurora) .scriptBox textarea{color:#303338}
+:global(.theme-aurora) .studio .scriptBox textarea::placeholder{color:#848a96}
+:global(.theme-aurora) .wordCount{color:#7e8491;font-size:12px}
+:global(.theme-aurora) .studio .copyActions button{color:#14161c;border-color:#dbdce0;background:#f3f3f4;font-size:12px}
+:global(.theme-aurora) .editorFooter{background:#ffffff;box-shadow:0 -4px 16px rgb(15 25 40 / 0.02)}
+:global(.theme-aurora) .studio .editorFooter select{color:#626873;font-size:12px}
+:global(.theme-aurora) .studio .rightTabs button{color:#656b76;border-radius:999px}
+:global(.theme-aurora) .studio .rightTabs .activeRightTab{color:#ffffff;background:#14161c;box-shadow:0 3px 8px rgb(15 25 40 / 0.145)}
+:global(.theme-aurora) .rightTabs button > span{background:#ecedef;color:#14161c;font-size:12px}
+:global(.theme-aurora) .generationReview p,:global(.theme-aurora) .helpContent p,:global(.theme-aurora) .previewText{color:#565b65;font-size:14px}
+@media (max-width: 1300px){:global(.theme-aurora) .studio .rightTabs button{font-size:12px}}
+@media (max-width: 600px){:global(.theme-aurora) .studio .editorHeader .tabs button{font-size:12px}}
+@media (max-width: 600px){:global(.theme-aurora) .projectName input{font-size:12px}}
+@media (max-width: 600px){:global(.theme-aurora) .editorHeader > select{font-size:12px}}
+@media (max-width: 600px){:global(.theme-aurora) .autosave{font-size:12px}}
+@media (max-width: 600px){:global(.theme-aurora) .portraitRatio{font-size:12px}}
+@media (max-width: 600px){:global(.theme-aurora) .portraitNote{font-size:12px}}
+@media (max-width: 600px){:global(.theme-aurora) .voiceSelector b{font-size:14px}}
+@media (max-width: 600px){:global(.theme-aurora) .voiceSelector small{font-size:12px}}
+@media (max-width: 600px){:global(.theme-aurora) .studio .copyActions button{font-size:12px}}
+@media (max-width: 600px){:global(.theme-aurora) .studio .voiceParams label > span{font-size:12px}}
+@media (max-width: 600px){:global(.theme-aurora) .studio .voiceParams select{font-size:12px}}
+@media (max-width: 600px){:global(.theme-aurora) .studio .editorFooter select{font-size:12px}}
+@media (max-width: 600px){:global(.theme-aurora) .studio .generateButton{font-size:14px}}
+:global(.theme-aurora) .portraitEmpty{color:#888e9a;background:#eeeff1}
+:global(.theme-aurora) .portraitEmpty b{color:#535862}
+:global(.theme-aurora) .portraitEmpty span{color:#767d8b;font-size:12px}
+@media (max-width: 600px){:global(.theme-aurora) .editorFooter{border:1px solid #dadce0;box-shadow:0 -5px 22px rgb(15 25 40 / 0.086)}}
+:global(.theme-aurora) .workActions{border-top:1px solid #edeef0}
+:global(.theme-aurora) .studio{--ink:#292c31;--muted:#737a87;--border:#e8e9ec}
+:global(.theme-aurora) .studio .dialog{scrollbar-color:#cbcdd3 transparent}
+:global(.theme-aurora) .dialogInner > header{background:#ffffff;border-bottom:1px solid #ededef}
+:global(.theme-aurora) .dialogInner > header h2{font-size:16px}
+:global(.theme-aurora) .dialogInner > p{color:#727885}
+:global(.theme-aurora) .dialogFooter{background:#ffffff}
+:global(.theme-aurora) .dialogInner > p[role=alert]{border:1px solid #dee0e3;color:#a05e54;background:#f2f3f4;border-radius:20px}
+:global(.theme-aurora) .pageHeading h1{font-size:20px}
+:global(.theme-aurora) .pageHeading p,:global(.theme-aurora) .welcomeRow p{color:#757c8a}
+:global(.theme-aurora) .featureCard div > span{font-size:12px}
+:global(.theme-aurora) .copyList article > div > b{color:#41454d;font-size:14px}
+:global(.theme-aurora) .copyList article > div > time{color:#808793;font-size:12px}
+:global(.theme-aurora) .workCard > div > b{font-size:14px}
+:global(.theme-aurora) .workActions > button,:global(.theme-aurora) .workActions > a{font-size:12px !important}
+:global(.theme-aurora) .templateReview{background:#f2f3f4;border:1px solid #eaebee;border-radius:20px}
+:global(.theme-aurora) .templateReview > img{background:#eaebed;border-radius:14px}
+:global(.theme-aurora) .templateReview span{color:#7e8491}
+:global(.theme-aurora) .helpSteps > div{border:1px solid #eaebed;background:#f2f3f4;border-radius:20px}
+:global(.theme-aurora) .helpSteps > div > span{color:#14161c;background:#ebecee;border-radius:20px}
+:global(.theme-aurora) .helpSteps b{color:#44484f;font-size:14px}
+:global(.theme-aurora) .helpSteps p{color:#818793;font-size:12px}
+:global(.theme-aurora) .helpNotes{color:#6c737f}
+:global(.theme-aurora) .statusCard{background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .statusCard > svg{color:#14161c}
+:global(.theme-aurora) .statusCard p{color:#7b818e;font-size:14px}
+:global(.theme-aurora) .connectionNotice{background:#f0f1f3;border-bottom:1px solid #e7e9eb;color:#14161c}
+@media(max-width:700px){:global(.theme-aurora) .pageHeading h1{font-size:20px}}
+@media(max-width:700px){:global(.theme-aurora) .pageHeading p,:global(.theme-aurora) .featureCard p{font-size:12px}}
+@media(max-width:700px){:global(.theme-aurora) .featureCard div > span{font-size:12px}}
+@media(max-width:700px){:global(.theme-aurora) .sectionHeading span{font-size:12px}}
+:global(.theme-aurora) .editingStudio .main>.editorHeader{border:1px solid #e9eaec}
+:global(.theme-aurora) .editingStudio{background:#ffffff;color:#303339}
+:global(.theme-aurora) .editingStudio>.persistenceBody>.header{border-bottom:1px solid #eaebed;background:#ffffff}
+:global(.theme-aurora) .editingTitle button{background:#eeeff0!important;color:#616671!important;border-radius:999px}
+:global(.theme-aurora) .editingStudio .workspace{background:#ffffff}
+:global(.theme-aurora) .editingProject{color:#828895;font-size:12px}
+:global(.theme-aurora) .editingStudio .accountAvatar{background:#eeeff1;color:#616671}
+:global(.theme-aurora) .editingStudio .returnSite{color:#828895;font-size:12px}
+:global(.theme-aurora) .studio .entryCard{background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .studio .entryCard:hover{border-color:#c7cacf;box-shadow:0 8px 24px rgb(15 25 40 / 0.039)}
+:global(.theme-aurora) .studio .entryCard:focus-visible{outline:2px solid #14161c}
+:global(.theme-aurora) .studio .entryPrimary{border-color:#acb0b8}
+:global(.theme-aurora) .entryStep{color:#757c8a;font-size:12px}
+:global(.theme-aurora) .entryCard h2{color:#1d1f22;font-size:20px}
+:global(.theme-aurora) .entryCard h2 small{color:#14161c;font-size:12px}
+:global(.theme-aurora) .entryCard p{color:#696f7b}
+:global(.theme-aurora) .entryGo{color:#14161c}
+:global(.theme-aurora) .studio .projectSteps :is(button, a){color:#7d8390;font-size:14px}
+:global(.theme-aurora) .studio .projectSteps :is(button, a):hover{color:#303339}
+:global(.theme-aurora) .studio .projectSteps :is(button, a):focus-visible{outline:2px solid #14161c}
+:global(.theme-aurora) .stepIndex{border:1px solid #cfd2d6;font-size:12px}
+:global(.theme-aurora) .projectSteps small{color:#14161c;font-size:12px}
+:global(.theme-aurora) .studio .step_current :is(button, a){color:#1d1f22;border-bottom-color:#14161c}
+:global(.theme-aurora) .step_current .stepIndex{border-color:#14161c;color:#14161c}
+:global(.theme-aurora) .studio .step_done :is(button, a){color:#515660}
+:global(.theme-aurora) .step_done .stepIndex{border-color:#515660;color:#515660}
+:global(.theme-aurora) .studio .taskCenterButton{color:#40444b;border-radius:999px;font-size:14px}
+:global(.theme-aurora) .studio .taskCenterButton:hover{border-color:#c7cacf}
+:global(.theme-aurora) .studio .taskCenterButton:focus-visible{outline:2px solid #14161c}
+:global(.theme-aurora) .taskCount{color:#14161c}
+:global(.theme-aurora) .taskPanel{background:#ffffff;box-shadow:0 18px 40px rgb(15 25 40 / 0.102);border-radius:20px}
+:global(.theme-aurora) .taskPanel header span{color:#757c8a}
+:global(.theme-aurora) .taskPanel li a{color:#24262a;font-size:14px}
+:global(.theme-aurora) .taskPanel li a:hover{background:#f1f2f3}
+:global(.theme-aurora) .taskStatus{color:#757c8a}
+:global(.theme-aurora) .taskAttention{color:#14161c}
+:global(.theme-aurora) .taskEmpty,:global(.theme-aurora) .taskPanel > p{color:#757c8a;font-size:14px}
+:global(.theme-aurora) .taskPanel footer{color:#696f7b}
+:global(.theme-aurora) .taskPanel footer a{color:#14161c}
+:global(.theme-aurora) .creditBalance{color:#656b77}
+@media (max-width: 430px){:global(.theme-aurora) .creditBalance{font-size:12px}}
+:global(.theme-aurora) .navIndex{border:1px solid rgb(27 28 31 / 0.22);font-size:12px}
+@media (max-width: 700px){:global(.theme-aurora) .navIndex{font-size:12px}}
+:global(.theme-aurora) .activeBatches h2{color:#191a1d}
+:global(.theme-aurora) .activeBatches ul{border-top:1px solid rgb(27 28 31 / 0.1)}
+:global(.theme-aurora) .activeBatches li{border-bottom:1px solid rgb(27 28 31 / 0.08);font-size:14px}
+:global(.theme-aurora) .batchDate{color:#575c66}
+:global(.theme-aurora) .batchCount{color:#6c727f}
+:global(.theme-aurora) .batchWhere b{color:#191a1d}
+:global(.theme-aurora) .batchWhere small{color:#6c727f}
+:global(.theme-aurora) .studio .batchGo{border:1px solid rgb(27 28 31 / 0.14);background:#ffffff;color:#191a1d;font-size:14px}
+:global(.theme-aurora) .studio .batchGo:hover{border-color:rgb(27 28 31 / 0.3)}
+/* aurora:end */
 
-/* ---------- B12（r2）：首页「进行中的批次」——一批一行，细线表格式，不用卡片和胶囊 ---------- */
-.activeBatches { margin: 0 0 22px; }
-.activeBatches h2 { margin: 0 0 8px; font-size: 14px; font-weight: 500; color: #1a1a19; }
-.activeBatches ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid rgb(30 28 24 / 10%); }
-.activeBatches li { display: grid; grid-template-columns: 120px 56px minmax(0, 1fr) auto; align-items: center; gap: 16px; min-height: 52px; padding: 8px 0; border-bottom: 1px solid rgb(30 28 24 / 8%); font-size: 13px; }
-.batchDate { color: #5d5c59; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.batchCount { color: #73726e; font-variant-numeric: tabular-nums; }
-.batchWhere { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-.batchWhere b { font-weight: 500; color: #1a1a19; white-space: nowrap; }
-.batchWhere small { font-size: 12px; color: #73726e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.studio .batchGo { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border: 1px solid rgb(30 28 24 / 14%); border-radius: 999px; background: #fff; color: #1a1a19; font-size: 13px; white-space: nowrap; transition: border-color .2s; }
-.studio .batchGo:hover { border-color: rgb(30 28 24 / 30%); }
-@media (max-width: 700px) {
-  .activeBatches li { grid-template-columns: auto auto minmax(0, 1fr); grid-template-areas: "date count go" "where where where"; gap: 4px 10px; padding: 10px 0; }
-  .batchDate { grid-area: date; font-size: 12px; } .batchCount { grid-area: count; font-size: 12px; }
-  .batchWhere { grid-area: where; flex-wrap: wrap; gap: 2px 8px; } .batchWhere small { white-space: normal; }
-  .studio .batchGo { grid-area: go; justify-self: end; padding: 5px 12px; font-size: 12px; }
-}
-:global(html.theme-ember) .activeBatches h2, :global(html.theme-ember) .batchWhere b { color: #f2ede6; }
-:global(html.theme-ember) .activeBatches ul, :global(html.theme-ember) .activeBatches li { border-color: rgb(255 240 225 / 10%); }
-:global(html.theme-ember) .studio .batchGo { background: transparent; color: #f2ede6; border-color: rgb(255 240 225 / 20%); }
+/* aurora-hand:start — 墨夜极光手调（2026-12-06 视频工作台）：视频空间放进主站外壳，去掉自己的整页底色和内边距，各主题生成器都不读、不改，原样保留 */
+:global(html.theme-aurora) .studio { min-height: 0; background: transparent; color: #14161c; font-family: inherit; }
+:global(html.theme-aurora) .studio .main { padding: 0; background: transparent; }
+:global(html.theme-aurora) .editingStudio { background: transparent; color: #14161c; }
+:global(html.theme-aurora) .editingStudio .main { padding: 0; }
+:global(html.theme-aurora) .studioHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; margin: 4px 0 16px; }
+:global(html.theme-aurora) .studioHead > :first-child { flex: 1; min-width: 0; margin: 0; }
+:global(html.theme-aurora) .studio .taskCenterButton { height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: #fff; color: #14161c; font-size: 14px; font-weight: 600; }
+:global(html.theme-aurora) .studio .taskCenterButton:hover { background: #eceef2; }
+:global(html.theme-aurora) .taskCount { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #14161c; color: #fff; font-size: 12px; line-height: 20px; text-align: center; }
+:global(html.theme-aurora) .taskPanel { border: 0; border-radius: 20px; box-shadow: 0 16px 40px -12px rgb(15 25 40 / 28%); }
+:global(html.theme-aurora) .statusPage { min-height: 360px; padding: 0; background: transparent; }
+:global(html.theme-aurora) .statusCard { border: 0; border-radius: 24px; }
+:global(html.theme-aurora) .connectionNotice { border: 0; border-radius: 14px; margin-bottom: 12px; background: #fff; color: #555a66; }
+/* aurora-hand:end */

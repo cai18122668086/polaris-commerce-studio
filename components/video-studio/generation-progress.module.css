@@ -83,3 +83,28 @@
 :global(.theme-plaster) .imageStatus.imageStatus{background:rgb(28 27 25 / 0.361);color:#ffffff;-webkit-backdrop-filter:blur(24px) saturate(1.3);backdrop-filter:blur(24px) saturate(1.3)}
 :global(.theme-plaster) .scan{background:linear-gradient(transparent,rgb(26 26 25 / 0.194));border-bottom:1px solid rgb(212 211 208 / 0.722);-webkit-backdrop-filter:blur(24px) saturate(1.3);backdrop-filter:blur(24px) saturate(1.3)}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .panel{color:#1f2125}
+:global(.theme-aurora) .core{color:#14161c;border:1px solid #e1e2e5;background:#efeff1;box-shadow:0 10px 28px rgb(15 25 40 / 0.125)}
+:global(.theme-aurora) .orbit,:global(.theme-aurora) .orbitInner{border:1px solid #eaecee;border-top-color:#14161c}
+:global(.theme-aurora) .orbitInner{border-color:#d6d8dc}
+:global(.theme-aurora) .sparkle{color:#14161c}
+:global(.theme-aurora) .dot{background:#14161c}
+:global(.theme-aurora) .heading time{color:#777d8b}
+:global(.theme-aurora) .track{background:#ebecee}
+:global(.theme-aurora) .track > span{background:#14161c}
+:global(.theme-aurora) .panel[data-state=active] .track > span::after{background:linear-gradient(90deg,transparent,rgb(255 255 255 / 0.639),transparent)}
+:global(.theme-aurora) .steps li{color:#8f95a0;font-size:12px}
+:global(.theme-aurora) .steps li > span{background:#edeef0;font-size:12px}
+:global(.theme-aurora) .steps li[data-state=done],:global(.theme-aurora) .steps li[data-state=current]{color:#14161c}
+:global(.theme-aurora) .steps li[data-state=current] > span{background:#14161c;color:#ffffff;box-shadow:0 0 0 4px #ffffff}
+:global(.theme-aurora) .panel > p{color:#7e8491}
+:global(.theme-aurora) .panel[data-state=stopped] .track > span{background:#c99f69}
+:global(.theme-aurora) .panel[data-state=stopped] .core{background:#f2f3f4;border-color:#e7e8eb;color:#aa804e}
+:global(.theme-aurora) .compact .heading time{font-size:12px}
+:global(.theme-aurora) .compact > p{font-size:12px}
+:global(.theme-aurora) .imageStatus.imageStatus{background:rgb(26 28 31 / 0.361);color:#ffffff}
+:global(.theme-aurora) .scan{background:linear-gradient(transparent,rgb(20 22 28 / 0.194));border-bottom:1px solid rgb(217 219 222 / 0.722)}
+@media(max-width:480px){:global(.theme-aurora) .steps li{font-size:12px}}
+/* aurora:end */

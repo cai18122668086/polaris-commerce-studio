@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Film, FolderOpen, House, Images, Layers, Plus, Upload, CircleHelp } from "lucide-react";
+import { Film, FolderOpen, House, Images, Layers, Plus, Upload, CircleHelp } from "lucide-react";
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { useVideoWorkspaceGate } from "@/components/ecom-video/ecom-video-gate";
 import {
@@ -15,6 +15,7 @@ import { errorMessage } from "@/lib/api/request";
 import { ReplicaProjectView, slotLabels } from "./replica-project";
 import { ReplicaResolutionSelect, useReplicaOutputResolutions } from "./replica-resolution";
 import styles from "./replica-studio.module.css";
+import { VideoShell } from "@/components/video-shell/video-shell";
 
 export type ReplicaScreen = "home" | "projects" | "project" | "materials" | "batches" | "help";
 const projectHref = (id: string) => REPLICA_HOME + "/projects/" + id;
@@ -31,8 +32,7 @@ const navigation = [
 
 export function ReplicaGate(props: { screen: ReplicaScreen; projectId?: string }) {
   const gate = useVideoWorkspaceGate();
-  if (gate.node) return gate.node;
-  return <ReplicaStudio key={gate.userId + "/" + gate.workspaceId} workspaceId={gate.workspaceId!} {...props} />;
+  return <VideoShell>{gate.node ?? <ReplicaStudio key={gate.userId + "/" + gate.workspaceId} workspaceId={gate.workspaceId!} {...props} />}</VideoShell>;
 }
 
 function ReplicaStudio({ workspaceId, screen, projectId }: {
@@ -52,12 +52,7 @@ function ReplicaStudio({ workspaceId, screen, projectId }: {
   const listError = list.error && (screen === "projects" || screen === "home" || screen === "batches");
   const recent = list.data ?? [];
 
-  return <main className={styles.studio}>
-    <header className={styles.top}>
-      <Link href="/" className={styles.brand}>极光商绘</Link>
-      <span>{screen === "project" ? "Agent 制作空间" : "视频复刻"}</span>
-      <Link href="/video" className={styles.back}><ArrowLeft size={16} /> 返回视频创作</Link>
-    </header>
+  return <div className={styles.studio}>
     <div className={styles.shell}>
       <aside className={styles.rail}>
         <Link href={REPLICA_HOME + "#upload"} className={styles.primary}><Plus size={17} /> 新建制作</Link>
@@ -105,7 +100,7 @@ function ReplicaStudio({ workspaceId, screen, projectId }: {
         </section>}
       </div>
     </div>
-  </main>;
+  </div>;
 }
 
 function UploadPanel({ api, onCreated }: { api: ReplicaApi; onCreated: (value: ReplicaProject) => void }) {

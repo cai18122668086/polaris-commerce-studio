@@ -126,3 +126,34 @@
   .groupHead { padding: 0 6px; gap: 12px; }
   .bar { flex-wrap: wrap; }
 }
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .page{--sl-surface:#ffffff;--sl-hover:rgb(27 28 31 / 0.035);--sl-warn:#b23a0e;--sl-shadow:0 -8px 24px rgb(15 25 40 / 0.08)}
+:global(.theme-aurora) .search input,:global(.theme-aurora) .search input:focus,:global(.theme-aurora) .search input:hover{font-size:14px}
+:global(.theme-aurora) .filters button{font-size:14px}
+:global(.theme-aurora) .selectAll{font-size:14px}
+:global(.theme-aurora) .rowTitle{font-size:16px}
+:global(.theme-aurora) .rowSummary{font-size:14px}
+:global(.theme-aurora) .pager{font-size:14px}
+:global(.theme-aurora) .pager button{font-size:14px}
+:global(.theme-aurora) .bar{--sl-surface:#ffffff;--sl-shadow:0 -8px 24px rgb(15 25 40 / 0.08);border-radius:20px;font-size:14px}
+:global(.theme-aurora) .link{font-size:14px}
+:global(.theme-aurora) .error{font-size:14px}
+:global(.theme-aurora) .note{font-size:14px}
+:global(.theme-aurora) .overlay{background:rgb(17 18 20 / 0.28)}
+:global(.theme-aurora) .drawer{--sl-surface:#ffffff;--sl-warn:#b23a0e}
+:global(.theme-aurora) .drawerHead b{font-size:16px}
+:global(.theme-aurora) .quiet{font-size:14px}
+:global(.theme-aurora) .confirmText{font-size:14px}
+:global(.theme-aurora) .danger{color:#ffffff;border-radius:14px;font-size:14px}
+:global(.theme-aurora) .parts{--sl-surface:#ffffff;--sl-warn:#b23a0e}
+:global(.theme-aurora) .bodyText{font-size:14px}
+:global(.theme-aurora) .scriptText{font-size:14px}
+:global(.theme-aurora) .placeholder{font-size:14px}
+:global(.theme-aurora) .legacyNote{font-size:14px}
+:global(.theme-aurora) .titleInput,:global(.theme-aurora) .field{font-size:14px}
+:global(.theme-aurora) .titleInput{font-size:16px}
+:global(.theme-aurora) .viewSwitch button{font-size:14px}
+:global(.theme-aurora) .groupToggle b{font-size:14px}
+:global(.theme-aurora) .quietDanger{font-size:14px}
+/* aurora:end */

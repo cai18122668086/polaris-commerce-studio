@@ -44,3 +44,16 @@
 :global(.theme-plaster) .result{border:1px solid #d9d8d5;background:#ffffff;border-radius:12px}
 :global(.theme-plaster) .error{color:#b23a0e}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .workflow{border:1px solid #e8e9ec;color:#40434b;background:#f3f4f5;border-radius:20px;font-size:14px}
+:global(.theme-aurora) .workflow>summary{color:#14161c}
+:global(.theme-aurora) .workflow fieldset{border-top:1px solid #e8e9eb}
+:global(.theme-aurora) .workflow input:not([type=checkbox]),:global(.theme-aurora) .workflow select,:global(.theme-aurora) .workflow textarea{border:1px solid #d7d9dd;background:#ffffff;border-radius:14px}
+:global(.theme-aurora) .workflow button{border:1px solid #d3d5d9;background:#ffffff;color:#14161c;border-radius:999px}
+:global(.theme-aurora) .workflow small{color:#747a88}
+:global(.theme-aurora) .workflow li{border-bottom:1px solid #ebecee}
+:global(.theme-aurora) .fact{border:1px solid #e8e9eb}
+:global(.theme-aurora) .result{border:1px solid #dee0e3;background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .error{color:#ad3434}
+/* aurora:end */

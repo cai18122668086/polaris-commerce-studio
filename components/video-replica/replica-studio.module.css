@@ -214,3 +214,29 @@
   .sourceVideo { max-height: min(45dvh, 290px); }
   .players video { max-height: min(58dvh, 360px); }
 }
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .studio{--paper:#f0f0f2;--panel:#ffffff;--ink:#191a1d;--muted:#5f6570;--line:#e0e2e5;--soft:#ebecee;--accent:#85512d;--accent-bg:#e9eaec}
+:global(.theme-aurora) .studio h2{font-size:20px}
+:global(.theme-aurora) .studio h3{font-size:16px}
+:global(.theme-aurora) .brand{font-size:20px}
+:global(.theme-aurora) .uploadHeading p{font-size:14px}
+:global(.theme-aurora) .primary,:global(.theme-aurora) .button{font-size:14px}
+:global(.theme-aurora) .studio .primary{color:#ffffff}
+:global(.theme-aurora) .button:hover{border-color:#9ea3ac}
+:global(.theme-aurora) .primary:hover{background:#2f3238}
+:global(.theme-aurora) .consent{font-size:14px}
+:global(.theme-aurora) .card:hover{border-color:#a0a5ae}
+:global(.theme-aurora) .card strong{font-size:16px}
+:global(.theme-aurora) .cardImage span{background:#f4f5f6}
+:global(.theme-aurora) .studio .error{background:#f0f1f2;color:#8c331f}
+:global(.theme-aurora) .projectBack{font-size:14px}
+:global(.theme-aurora) .inputSummary h2{font-size:16px}
+:global(.theme-aurora) .summaryActions{font-size:14px}
+:global(.theme-aurora) .referenceImages figcaption{font-size:14px}
+:global(.theme-aurora) .settings summary{font-size:14px}
+:global(.theme-aurora) .context{font-size:14px}
+:global(.theme-aurora) .progress li{font-size:14px}
+:global(.theme-aurora) .dialog{background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .dialog::backdrop{background:rgb(24 26 29 / 0.46)}
+/* aurora:end */

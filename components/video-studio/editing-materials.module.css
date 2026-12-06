@@ -97,3 +97,50 @@
 :global(.theme-plaster) .previewInfo small{color:#a5a39b}
 :global(.theme-plaster) .previewInfo a{color:#b23a0e}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .materialBrowser{--edit-accent:#b5121b;color:#3c3f46}
+:global(.theme-aurora) .materialToolbar span{color:#979ca7;font-size:12px}
+:global(.theme-aurora) .materialBrowser .addMaterial{border:1px solid #dbdce0!important;background:#f2f3f4!important;color:#b5121b!important;font-size:12px !important}
+:global(.theme-aurora) .materials>label{color:#646a76}
+:global(.theme-aurora) .materials input:not([type=checkbox]),:global(.theme-aurora) .materials textarea,:global(.theme-aurora) .materials select{border:1px solid #e8e9eb;background:#ffffff;color:#3c3f46;border-radius:20px}
+:global(.theme-aurora) .note{color:#9398a3;font-size:12px}
+:global(.theme-aurora) .error{color:#b5121b}
+:global(.theme-aurora) .materialFilters>div{background:#f0f1f2;border-radius:14px}
+:global(.theme-aurora) .materialBrowser .materialFilters button{color:#8e939f!important;font-size:12px !important}
+:global(.theme-aurora) .materialBrowser .materialFilters button[aria-pressed=true]{background:#ffffff!important;color:#3c3f46!important;box-shadow:0 1px 4px rgb(15 25 40 / 0.067)}
+:global(.theme-aurora) .materialSearch{color:#9ea2ac}
+:global(.theme-aurora) .materialBrowser .materialSearch input{border-color:#ebecee!important;background:#ffffff!important;font-size:12px !important}
+:global(.theme-aurora) .materialCount{color:#9da1ab;font-size:12px}
+:global(.theme-aurora) .materialTiles li{border:1px solid #eaebed;background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .materialTiles li[data-selected=true]{border-color:#dca7aa;background:#f3f4f5}
+:global(.theme-aurora) .materialBrowser .materialThumb{background:#efeff1!important;color:#787e8c!important}
+:global(.theme-aurora) .videoPlaceholder{background:#edeef0;color:#8b919c}
+:global(.theme-aurora) .videoPlaceholder>span{font-size:12px}
+:global(.theme-aurora) .mediaType{background:rgb(255 255 255 / 0.929);color:#6d7380;font-size:12px}
+:global(.theme-aurora) .materialSelected{background:#b5121b;color:#ffffff;border:2px solid #ffffff}
+:global(.theme-aurora) .materialBrowser .materialSelect{font-size:12px}
+:global(.theme-aurora) .materialBrowser .materialSelect input{accent-color:#b5121b}
+:global(.theme-aurora) .materialDescription{color:#a2a7b0;font-size:12px !important}
+:global(.theme-aurora) .materialBrowser .emptyMaterials{border:1px dashed #dcdde1!important;background:#f3f4f5!important;color:#989da7!important}
+:global(.theme-aurora) .emptyMaterials b{color:#6e7481}
+:global(.theme-aurora) .emptyMaterials span{color:#9fa3ad;font-size:12px}
+:global(.theme-aurora) .noMaterials{color:#989da7}
+:global(.theme-aurora) .materialBrowser .noMaterials button{background:#f0f1f2!important;color:#6f7582!important;font-size:12px !important}
+:global(.theme-aurora) .sourceTabs{background:#f0f1f2;border-radius:20px}
+:global(.theme-aurora) .materialUploadDialog .sourceTabs button{color:#9398a3;border-radius:999px}
+:global(.theme-aurora) .materialUploadDialog .sourceTabs button[aria-pressed=true]{background:#ffffff;color:#393c43;box-shadow:0 1px 4px rgb(15 25 40 / 0.067)}
+:global(.theme-aurora) .materials .uploadDropzone{border:1px dashed #d8dade;background:#f3f4f5;color:#9398a3;border-radius:20px}
+:global(.theme-aurora) .uploadDropzone:focus-within{outline:2px solid #b5121b}
+:global(.theme-aurora) .uploadDropzone b{color:#6f7582}
+:global(.theme-aurora) .uploadDropzone small{color:#a5a9b2;font-size:12px}
+:global(.theme-aurora) .materials .dragging{border-color:#b5121b;background:#f2f3f4}
+:global(.theme-aurora) .uploadFooter{border-top:1px solid #eeeef0}
+:global(.theme-aurora) .uploadFooter button{background:#b5121b;color:#ffffff;border-radius:999px}
+:global(.theme-aurora) .secondaryAction{border:1px solid #e8eaec!important;background:#ffffff!important;color:#7c828f!important;font-size:12px !important}
+:global(.theme-aurora) .materialFullPreview{background:#191b1e;border-radius:20px}
+:global(.theme-aurora) .previewInfo{color:#6f7683}
+:global(.theme-aurora) .previewInfo small{color:#a4a8b1;font-size:12px}
+:global(.theme-aurora) .previewInfo a{color:#b5121b;font-size:12px}
+@media(max-width:540px){:global(.theme-aurora) .materialUploadDialog .sourceTabs button{font-size:12px}}
+/* aurora:end */

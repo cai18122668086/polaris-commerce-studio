@@ -11,6 +11,7 @@ import styles from "./aurora-rail.module.css";
 
 type RailItem = { label: string; href: string; icon: string; match: (path: string) => boolean; external?: boolean };
 
+const isVideo = (path: string) => path === "/video" || path.startsWith("/video/") || path.startsWith("/video-studio") || path.startsWith("/ecom-video");
 const isTool = (path: string) => path === "/tools" || path.startsWith("/workspace/") || path === "/create" || path === "/style-replica";
 
 /** 左侧图标栏（桌面 88px）+ 手机底部标签栏。顺序按 DESIGN.md：首页、工具、案例、视频、素材、历史，底部客服。 */
@@ -22,9 +23,8 @@ export function AuroraRail() {
     { label: "首页", href: "/", icon: "home", match: path => path === "/" },
     { label: "工具", href: "/tools", icon: "apps", match: isTool },
     { label: "案例", href: "/inspiration", icon: "masonry", match: path => path.startsWith("/inspiration") },
-    videoAllowed
-      ? { label: "视频", href: "/video", icon: "film", match: () => false, external: true }
-      : { label: "视频", href: "/ecom-video", icon: "film", match: path => path.startsWith("/ecom-video") },
+    // 视频工作台（2026-12-06）并入主站外壳：本页打开，视频首页、电商视频、数字人口播、复刻、画布都算「视频」
+    { label: "视频", href: videoAllowed ? "/video" : "/ecom-video", icon: "film", match: isVideo },
     { label: "素材", href: "/assets", icon: "folder", match: path => path.startsWith("/assets") },
     { label: "历史", href: "/jobs", icon: "time", match: path => path.startsWith("/jobs") },
   ];

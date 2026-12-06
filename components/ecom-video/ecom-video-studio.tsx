@@ -1,16 +1,18 @@
 "use client";
 
-import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
-import { ArrowLeft, History } from "@/components/aurora/filled-icons";
+import { ArrowLeft } from "@/components/aurora/filled-icons";
+import { useVideoNav, type VideoNavKey } from "@/components/video-shell/video-shell";
 import { failureText } from "@/features/ecom-video/errors";
 import { ecomVideoApi, type EcomCatalog, type EcomProject, type EcomSummary } from "@/features/ecom-video/api";
 import { pickFeature } from "@/features/ecom-video/rules";
 import { CreateBox } from "./create-box";
 import { ProjectView } from "./project-view";
-import { CANVAS_ITEM, currentFeature, DESK_FEATURE, FREE_FEATURE, SOON_FEATURES } from "./sections";
-import { FunctionRail, HistoryPanel } from "./side-panels";
+import { currentFeature, DESK_FEATURE, FREE_FEATURE, KOUBO_FEATURE, SOON_FEATURES, WEAR_FEATURE } from "./sections";
+
+const FEATURE_TITLES: Record<string, string> = { [DESK_FEATURE]: "桌拍带货", [KOUBO_FEATURE]: "口播带货", [WEAR_FEATURE]: "穿搭上身", [FREE_FEATURE]: "自由创作" };
+import { HistoryPanel } from "./side-panels";
 import { TalkCreate } from "./talk-create";
 import { TalkView } from "./talk-view";
 import styles from "./ecom-video.module.css";
@@ -76,25 +78,22 @@ export function EcomVideoStudio({ workspaceId }: { workspaceId: string }) {
   const openFromHistory = (id: string) => { setDrawer(false); go(`?p=${id}`); openProject(id); };
   const back = () => { const next = project ? featureOf(project) : feature; setProject(undefined); setFeature(next); go(`?f=${encodeURIComponent(next)}`); refreshList(); };
 
-  // 左栏：自由创作一直在；电商视频的功能认 catalog.features；「即将上线」的照常显示（不可点）
   const features = catalog?.features ?? [];
-  const available = (id: string) => id === FREE_FEATURE || SOON_FEATURES.includes(id) || features.some(item => item.id === id && item.enabled);
   // 地址栏要的功能没开（或是已收掉的旧场景）时回到桌拍带货，桌拍带货也没开时回到自由创作
   const currentId = pickFeature(SOON_FEATURES.includes(feature) ? null : feature, features);
   const talkFeature = features.find(item => item.id === currentId && item.enabled && !item.legacy);
-  const generating = items.filter(item => item.status === "generating" || item.status === "planning").length;
 
-  return <main className={`${styles.page} ${styles.app}`}>
-    <header className={styles.top}>
-      {project
-        ? <button type="button" className={styles.linkButton} onClick={back}><ArrowLeft size={15} />返回创作</button>
-        : <Link href="/video" className={styles.linkButton}><ArrowLeft size={15} />视频创作</Link>}
-      <strong>电商视频生成</strong>
-      {!project
-        ? <button type="button" className={`${styles.linkButton} ${styles.historyToggle}`} aria-expanded={drawer} onClick={() => setDrawer(value => !value)}>
-          <History size={15} />生成历史{generating > 0 && <em>{generating} 个生成中</em>}</button>
-        : <span />}
-    </header>
+  const navActive = (project ? featureOf(project) : currentId) as VideoNavKey;
+  const pickRef = useRef(pick);
+  useEffect(() => { pickRef.current = pick; });
+  const navHandler = useCallback((key: VideoNavKey) => {
+    if (key !== DESK_FEATURE && key !== KOUBO_FEATURE && key !== WEAR_FEATURE && key !== FREE_FEATURE) return false;
+    pickRef.current(key); return true;
+  }, []);
+  useVideoNav(navActive, navHandler);
+
+  return <div className={`${styles.page} ${styles.app}`}>
+    {project && <button type="button" className={styles.backLink} onClick={back}><ArrowLeft size={16} />返回{FEATURE_TITLES[featureOf(project)] ?? "创作"}</button>}
     {error && catalog && <p role="alert" className={`${styles.error} ${styles.pageError}`}>{error}</p>}
     {error && !catalog && <div className={styles.pageRetry} role="alert"><p>{error}</p>
       <button type="button" className={styles.secondary} onClick={() => { setError(""); void api.catalog().then(setCatalog).catch(reason => setError(failureText(reason))); }}>重新加载</button></div>}
@@ -105,11 +104,10 @@ export function EcomVideoStudio({ workspaceId }: { workspaceId: string }) {
         ? <TalkView key={project.id} project={project} catalog={catalog} api={api} setProject={setProject} />
         : <ProjectView key={project.id} project={project} catalog={catalog} api={api} setProject={setProject} />}</div>
       : <div className={styles.studio}>
-        <FunctionRail active={currentId} available={available} soon={id => id === CANVAS_ITEM && !catalog.canvas_enabled} onPick={pick} />
         <div className={styles.center}>{talkFeature
           ? <TalkCreate key={currentId} feature={talkFeature} catalog={catalog} api={api} onCreated={show} />
           : <CreateBox key="free" feature={{ kind: "free" }} catalog={catalog} api={api} onCreated={show} />}</div>
         <HistoryPanel items={items} loaded={loaded} failed={listFailed} api={api} open={drawer} onClose={() => setDrawer(false)} onOpen={openFromHistory} onRemoved={refreshList} onRetry={refreshList} />
       </div>)}
-  </main>;
+  </div>;
 }

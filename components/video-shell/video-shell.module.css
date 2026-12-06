@@ -1,0 +1,102 @@
+/* ember-dark:skip — 墨夜极光专用组件，取值来自 design/DESIGN.md「视频工作台」，不走主题生成器 */
+.layout {
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1fr);
+  gap: 36px;
+  align-items: start;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding-bottom: 48px;
+}
+.body { min-width: 0; }
+.nav {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 24px;
+}
+.group { display: flex; flex-direction: column; gap: 2px; }
+.groupLabel {
+  margin: 18px 12px 6px;
+  color: #666b77;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .04em;
+}
+.item {
+  display: flex;
+  height: 42px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  border-radius: 14px;
+  color: #555a66;
+  font-size: 14px;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 160ms cubic-bezier(.22, .8, .2, 1), color 160ms cubic-bezier(.22, .8, .2, 1);
+}
+.item:hover { background: #fff; color: #14161c; }
+.item[aria-current="page"] { background: #14161c; color: #fff; font-weight: 600; }
+.item:focus-visible { outline: 2px solid #14161c; outline-offset: 2px; }
+.badge {
+  margin-left: auto;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #eceef2;
+  color: #14161c;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 20px;
+}
+.item[aria-current="page"] .badge { background: rgb(255 255 255 / 18%); color: #fff; }
+.status {
+  display: flex;
+  min-height: 360px;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-direction: column;
+  color: #555a66;
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .nav {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+    gap: 6px;
+    margin: 0 -16px;
+    padding: 2px 16px 6px;
+    scrollbar-width: none;
+  }
+  .nav::-webkit-scrollbar { display: none; }
+  .group { flex-direction: row; gap: 6px; }
+  .groupLabel, .item svg, .badge { display: none; }
+  .item { flex: none; height: 36px; border-radius: 999px; background: #fff; padding: 0 14px; }
+}
+.statusButton {
+  display: inline-flex;
+  height: 40px;
+  align-items: center;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: #14161c;
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }

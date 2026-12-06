@@ -33,3 +33,25 @@
   .close { right: 10px; top: 10px; }
   .caption { padding: 0 16px; }
 }
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .tile{background:#1b1c1f;border-radius:20px}
+:global(.theme-aurora) .tile:focus-visible{outline:2px solid #e0571a}
+:global(.theme-aurora) .media{background:linear-gradient(110deg, #ebecee 30%, #f0f0f2 50%, #ebecee 70%);background-size:220% 100%}
+:global(.theme-aurora) .media[data-loaded="true"]{background:#1b1c1f}
+:global(.theme-aurora) .empty{color:#b3b6be;background:#eeeff0}
+:global(.theme-aurora) .play{background:rgb(255 255 255 / 0.92);color:#1c1d21;box-shadow:0 6px 18px rgb(15 25 40 / 0.18)}
+:global(.theme-aurora) .tile:hover .play{background:#ffffff}
+:global(.theme-aurora) .duration{background:rgb(18 19 21 / 0.62);color:#ffffff;border-radius:14px;font-size:12px}
+:global(.theme-aurora) .dialog{color:#eff0f1}
+:global(.theme-aurora) .dialog::backdrop{background:rgb(16 17 19 / 0.9)}
+:global(.theme-aurora) .screen{background:#000000;border-radius:20px}
+:global(.theme-aurora) .screen video{background:#000000}
+:global(.theme-aurora) .caption b{font-size:16px}
+:global(.theme-aurora) .caption small{color:#c3c6cc}
+:global(.theme-aurora) .actions a,:global(.theme-aurora) .actions button{border:1px solid rgb(255 255 255 / 0.28);color:#eff0f1;font-size:14px}
+:global(.theme-aurora) .actions a:hover,:global(.theme-aurora) .actions button:hover{background:rgb(255 255 255 / 0.1)}
+:global(.theme-aurora) .close{background:rgb(255 255 255 / 0.14);color:#ffffff}
+:global(.theme-aurora) .close:hover{background:rgb(255 255 255 / 0.24)}
+@media (max-width: 600px){:global(.theme-aurora) .sheet{background:#101113}}
+/* aurora:end */

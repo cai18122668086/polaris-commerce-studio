@@ -88,3 +88,29 @@
 :global(.theme-plaster) .costLine{color:#6a6760}
 :global(.theme-plaster) .costLine[data-short]{color:#c74110}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .disclosure{border:1px solid var(--border,#e8eaec);background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .disclosure > summary{color:var(--ink,#24262a)}
+:global(.theme-aurora) .disclosure > summary:hover{background:#f2f3f4}
+:global(.theme-aurora) .disclosure > summary:focus-visible{outline:2px solid #14161c}
+:global(.theme-aurora) .sectionIcon{background:#eeeff1;color:#14161c;border-radius:20px}
+:global(.theme-aurora) .sectionHeading b{font-size:14px}
+:global(.theme-aurora) .sectionHeading small{color:#737a87;font-size:12px}
+:global(.theme-aurora) .sectionMeta{color:#747a88;font-size:12px}
+:global(.theme-aurora) .chevron{color:#878d99}
+:global(.theme-aurora) .disclosure[open] > summary{border-bottom:1px solid #ecedef}
+:global(.theme-aurora) .document{border:1px solid #eaebed;background:#f2f3f4;border-radius:20px}
+:global(.theme-aurora) .document > header{border-bottom:1px solid #eaebed;color:#646975;font-size:12px}
+:global(.theme-aurora) .document header > small{color:#7e8491;font-size:12px}
+:global(.theme-aurora) .document header > button,:global(.theme-aurora) .expandText{color:#14161c;font-size:12px}
+:global(.theme-aurora) .documentText{color:#474b53;font-size:14px}
+:global(.theme-aurora) .document .expandText{border-top:1px solid #ebecee;background:#ffffff}
+:global(.theme-aurora) .metadata dt{color:#7d8390;font-size:12px}
+:global(.theme-aurora) .metadata dd{color:#3d4148}
+:global(.theme-aurora) .notice{border:1px solid #e9eaed;background:#f1f1f3;color:#6c737f;border-radius:20px}
+:global(.theme-aurora) .notice[data-tone=warning]{background:#f2f3f4;border-color:#dfe1e4;color:#926837}
+@media(max-width:480px){:global(.theme-aurora) .sectionMeta{font-size:12px}}
+:global(.theme-aurora) .costLine{color:#656b77}
+:global(.theme-aurora) .costLine[data-short]{color:#b3541e}
+/* aurora:end */

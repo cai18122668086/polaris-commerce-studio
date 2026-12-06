@@ -54,3 +54,19 @@
 :global(.theme-plaster) .noteEditor textarea{background:#ffffff;border:1px solid #d2d0cd;border-radius:12px}
 :global(.theme-plaster) .error{color:#b23a0e}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .library{color:#34373d;font-size:14px}
+:global(.theme-aurora) .library header b{font-size:16px}
+:global(.theme-aurora) .library header p{color:#6a707c}
+:global(.theme-aurora) .summary{background:#eeeff0;border-radius:20px}
+:global(.theme-aurora) .library .tabs button{color:#14161c;background:#ecedef}
+:global(.theme-aurora) .library .tabs button[aria-pressed=true]{color:#ffffff;background:#14161c}
+:global(.theme-aurora) .library .grid article{border:1px solid #e8e9eb;background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .grid small{color:#757c89;font-size:12px}
+:global(.theme-aurora) .status{background:#eeeff1;color:#636974;font-size:12px}
+:global(.theme-aurora) .choiceBadge{background:#f0f1f3;color:#7d621f!important;border-radius:999px}
+:global(.theme-aurora) .detail,:global(.theme-aurora) .noteEditor,:global(.theme-aurora) .memo{background:#f2f3f4;border:1px solid #dcdee1;border-radius:20px}
+:global(.theme-aurora) .noteEditor textarea{background:#ffffff;border:1px solid #d6d8dc;border-radius:20px}
+:global(.theme-aurora) .error{color:#a32d37}
+/* aurora:end */

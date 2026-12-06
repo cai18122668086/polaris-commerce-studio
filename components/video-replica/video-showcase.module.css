@@ -147,3 +147,23 @@
   .caseFooter .action { font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .entry, .caseButton { transition: none; } }
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .page{--paper:#f0f0f2;--panel:#ffffff;--ink:#191a1d;--muted:#5f6570;--line:#e0e2e5;--accent:#844923;--accent-bg:#e9eaec}
+:global(.theme-aurora) .back{font-size:16px}
+:global(.theme-aurora) .brand{font-size:16px}
+:global(.theme-aurora) .entry:hover,:global(.theme-aurora) .caseButton:hover{border-color:#bfa895}
+:global(.theme-aurora) .filters button{font-size:14px}
+:global(.theme-aurora) .filters button[aria-pressed=true]{border-color:#ddc5ae}
+:global(.theme-aurora) .cover{background:#eaebed;border-radius:20px}
+:global(.theme-aurora) .frameLabel{background:#f4f5f6}
+:global(.theme-aurora) .play,:global(.theme-aurora) .duration{background:rgb(25 26 29 / 0.84);color:#ffffff}
+:global(.theme-aurora) .caseFooter strong{font-size:16px}
+:global(.theme-aurora) .dialog{--ink:#191a1d;--accent:#844923;border:1px solid #e0e2e5;background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .dialog::backdrop{background:rgb(21 23 25 / 0.52)}
+:global(.theme-aurora) .dialogHeader h2{font-size:20px}
+:global(.theme-aurora) .close{background:#f0f0f2;border-radius:14px}
+:global(.theme-aurora) .players figcaption{font-size:14px}
+:global(.theme-aurora) .players video{background:#27292e;border-radius:14px}
+@media (max-width: 570px){:global(.theme-aurora) .caseFooter strong{font-size:14px}}
+/* aurora:end */

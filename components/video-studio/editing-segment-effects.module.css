@@ -22,3 +22,10 @@
 .actions small{font-size:11px;line-height:1.6;color:var(--muted)}
 .primary{justify-self:start;min-height:32px;padding:0 14px;border:1px solid var(--ink);border-radius:8px;background:var(--ink);color:var(--paper);font:inherit;font-size:12px;cursor:pointer}
 .primary:disabled{opacity:.4;cursor:default}
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .panel header b{font-size:14px}
+:global(.theme-aurora) .plain{font-size:12px}
+:global(.theme-aurora) .switch{font-size:12px}
+:global(.theme-aurora) .actions small{font-size:12px}
+/* aurora:end */

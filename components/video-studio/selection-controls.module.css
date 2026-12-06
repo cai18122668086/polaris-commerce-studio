@@ -326,3 +326,92 @@
 :global(.theme-plaster) .voiceAvatarFemale{background:#908d84}
 :global(.theme-plaster) .pickerResultMeta small,:global(.theme-plaster) .avatarPickerCaption small{color:#6d6a62}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .voicePreviewButton{background:#14161c;color:#ffffff}
+:global(.theme-aurora) .voicePreviewButton:hover:not(:disabled),:global(.theme-aurora) .voicePreviewButton[aria-pressed=true]{background:#14161c;box-shadow:0 0 0 4px #ffffff}
+:global(.theme-aurora) .pickerLoadStatus{color:#646a76;font-size:12px}
+:global(.theme-aurora) .voiceDialog.voiceDialog,:global(.theme-aurora) .avatarPickerDialog.avatarPickerDialog{border-color:#e7e8eb}
+:global(.theme-aurora) .voiceDialog > div,:global(.theme-aurora) .avatarPickerDialog > div{background:radial-gradient(ellipse at 100% 0, rgb(238 239 241 / 0.439), transparent 45%), #ffffff}
+:global(.theme-aurora) .voiceDialog > div > header h2,:global(.theme-aurora) .avatarPickerDialog > div > header h2{color:#222327;font-size:20px}
+:global(.theme-aurora) .pickerTabs{border-bottom:1px solid #eaebed}
+:global(.theme-aurora) .pickerTabs button{color:#606671;font-size:14px}
+:global(.theme-aurora) .pickerTabs button:hover{background:#f0f1f2;color:#2f3237}
+:global(.theme-aurora) .pickerTabs button[aria-selected=true]{color:#27292e}
+:global(.theme-aurora) .pickerTabs button::after{background:#d8dade;border-radius:999px}
+:global(.theme-aurora) .pickerSegments{background:#efeff1;border-radius:999px}
+:global(.theme-aurora) .pickerSegments button{color:#6d7380;border-radius:999px}
+:global(.theme-aurora) .pickerSegments button[aria-pressed=true]{color:#32353b;background:#ffffff;box-shadow:0 1px 5px rgb(15 25 40 / 0.078)}
+:global(.theme-aurora) .pickerSegments button:hover:not([aria-pressed=true]){background:#e9eaec;color:#393c42}
+:global(.theme-aurora) .pickerSearch{background:#f0f1f3;color:#606671;border-radius:14px}
+:global(.theme-aurora) .pickerSearch:focus-within{border-color:#14161c;background:#ffffff;box-shadow:0 0 0 3px rgb(255 255 255 / 0.302)}
+:global(.theme-aurora) .pickerSearch input{color:#35383e}
+:global(.theme-aurora) .pickerSearch button{color:#606671;background:#e9eaec}
+:global(.theme-aurora) .pickerResultMeta{color:#717784;font-size:12px}
+:global(.theme-aurora) .pickerResultMeta b{background:#edeef0;color:#626873;font-size:12px}
+:global(.theme-aurora) .pickerResultMeta small{color:#606671;font-size:12px}
+:global(.theme-aurora) .pickerFooter{border-top:1px solid #ebecee;background:linear-gradient(110deg, #f3f4f5, #ffffff 70%)}
+:global(.theme-aurora) .pickerSelection{color:#606671;font-size:12px}
+:global(.theme-aurora) .pickerSelection > b{color:#3e4249}
+:global(.theme-aurora) .pickerSelection > small{color:#606671;font-size:12px}
+:global(.theme-aurora) .selectedPill{background:#edeef0;color:#14161c;font-size:12px}
+:global(.theme-aurora) .avatarPickerResults{scrollbar-color:#ced0d5 transparent}
+:global(.theme-aurora) .avatarPickerCard{border:1px solid #eaebed;background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .avatarPickerCard:hover{border-color:#b8bcc3;box-shadow:0 5px 16px rgb(15 25 40 / 0.071)}
+:global(.theme-aurora) .avatarPickerCard.avatarPickerSelected{border-color:#14161c;box-shadow:0 0 0 1px #ffffff;background:#f4f5f6}
+:global(.theme-aurora) .avatarPickerStage{background:#e9eaec}
+:global(.theme-aurora) .avatarPickerStage::after{background:linear-gradient(140deg, rgb(238 239 240 / 0.22), rgb(243 244 245 / 0.102))}
+:global(.theme-aurora) .avatarPickerCaption b{color:#373b41;font-size:14px}
+:global(.theme-aurora) .avatarPickerCaption small{color:#606671;font-size:12px}
+:global(.theme-aurora) .avatarPickerCheck{background:#e9eaed;color:#3e4249;box-shadow:0 2px 8px rgb(15 25 40 / 0.063)}
+:global(.theme-aurora) .avatarPickerPreview{border:1px solid rgb(255 255 255 / 0.678);background:rgb(33 35 39 / 0.667);color:#ffffff;font-size:12px}
+:global(.theme-aurora) .avatarPickerPreview:hover{background:#212327}
+:global(.theme-aurora) .pickerPagination > span{color:#606671;font-size:12px}
+:global(.theme-aurora) .pickerPagination button{color:#606671;border-radius:999px;font-size:12px}
+:global(.theme-aurora) .pickerPagination button:hover:not(:disabled){background:#ecedef;color:#393c43}
+:global(.theme-aurora) .pickerPagination button[aria-current=page]{color:#33363c;background:#eeeff1}
+:global(.theme-aurora) .avatarSkeleton{background:linear-gradient(100deg, #eeeff1 30%, #f3f4f5 50%, #eeeff1 70%);background-size:250% 100%;border-radius:20px}
+:global(.theme-aurora) .pickerPreviewMedia{background:#eeeff1;border-radius:20px}
+:global(.theme-aurora) .pickerPreviewNote{color:#606671}
+:global(.theme-aurora) .voiceGenderFilter > span,:global(.theme-aurora) .voiceLanguageFilter > span{color:#606671;font-size:12px}
+:global(.theme-aurora) .voiceSearchButton{background:#232529;color:#ffffff;border:1px solid #232529;border-radius:999px}
+:global(.theme-aurora) .voiceSearchButton:hover{background:#e9eaed;color:#27292e;border-color:#e9eaed}
+:global(.theme-aurora) .voiceLanguageFilter select{background:#ffffff;color:#636975;font-size:12px}
+:global(.theme-aurora) .voiceBrowserDialog .voiceResults{scrollbar-color:#ced0d5 transparent}
+:global(.theme-aurora) .voiceRow{border:1px solid #eaebed;background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .voiceRow:hover{border-color:#b3b7be;box-shadow:0 4px 13px rgb(15 25 40 / 0.047)}
+:global(.theme-aurora) .voiceRow.voiceRowSelected{border-color:#14161c;background:linear-gradient(110deg, #f3f4f5, #f3f3f4);box-shadow:0 0 0 1px #ffffff}
+:global(.theme-aurora) .voiceRow[data-playing]{border-color:#14161c;background:#f1f2f3}
+:global(.theme-aurora) .voiceAvatar{background:linear-gradient(140deg, #d6d8dc, #14161c);color:#ffffff}
+:global(.theme-aurora) .voiceAvatarMale{background:linear-gradient(140deg, #d9dbdf, #959aa4)}
+:global(.theme-aurora) .voiceAvatarFemale{background:linear-gradient(140deg, #d8dade, #9ea3ad)}
+:global(.theme-aurora) .voiceRowText b{color:#484d55;font-size:14px}
+:global(.theme-aurora) .voiceRowText small{color:#606671;background:#eeeff1;font-size:12px}
+:global(.theme-aurora) .voiceRowText .maleVoiceTag{color:#747b88;background:#eaebed}
+:global(.theme-aurora) .voiceRowText .femaleVoiceTag{color:#606671;background:#eff0f1}
+:global(.theme-aurora) .voiceRowCheck{color:#14161c}
+:global(.theme-aurora) .voiceRowSelected .voiceRowCheck{background:#ebecee}
+:global(.theme-aurora) .voicePreviewOverlay{background:rgb(37 39 43 / 0.267);border:1px solid rgb(255 255 255 / 0.69);color:#ffffff}
+:global(.theme-aurora) .voicePreviewOverlay:hover:not(:disabled),:global(.theme-aurora) .voicePreviewOverlay[aria-pressed=true]{background:rgb(61 65 72 / 0.902);box-shadow:0 0 0 4px rgb(255 255 255 / 0.4)}
+:global(.theme-aurora) .playingDot{background:#14161c}
+@media (max-width: 600px){:global(.theme-aurora) .voiceDialog > div > header h2,:global(.theme-aurora) .avatarPickerDialog > div > header h2{font-size:20px}}
+@media (max-width: 600px){:global(.theme-aurora) .pickerSegments button{font-size:12px}}
+@media (max-width: 600px){:global(.theme-aurora) .pickerSearch input{font-size:12px}}
+@media (max-width: 600px){:global(.theme-aurora) .pickerFooter > button{font-size:12px}}
+@media (max-width: 600px){:global(.theme-aurora) .pickerSelection > b{font-size:12px}}
+@media (max-width: 600px){:global(.theme-aurora) .pickerResultMeta{font-size:12px}}
+@media (max-width: 600px){:global(.theme-aurora) .pickerResultMeta small{font-size:12px}}
+@media (max-width: 600px){:global(.theme-aurora) .avatarPickerCaption b{font-size:12px}}
+@media (max-width: 600px){:global(.theme-aurora) .avatarPickerCaption small{font-size:12px}}
+@media (max-width: 600px){:global(.theme-aurora) .voiceGenderFilter > span,:global(.theme-aurora) .voiceLanguageFilter > span{font-size:12px}}
+@media (max-width: 600px){:global(.theme-aurora) .voiceLanguageFilter select{font-size:12px}}
+:global(.theme-aurora) .voiceRowText b{color:#313339;font-size:14px}
+:global(.theme-aurora) .voiceRowText small{color:#616671;font-size:12px}
+:global(.theme-aurora) .voiceAvatarMale{background:#14161c}
+:global(.theme-aurora) .voiceAvatarFemale{background:#8c929d}
+:global(.theme-aurora) .pickerResultMeta small,:global(.theme-aurora) .avatarPickerCaption small{color:#686e7a}
+:global(.theme-aurora) .voiceRowText .voiceUsage{color:#686e7a;font-size:12px}
+@media(max-width:600px){:global(.theme-aurora) .voiceRowText small{font-size:12px}}
+@media(max-width:600px){:global(.theme-aurora) .avatarPickerCaption small{font-size:12px}}
+@media(max-width:600px){:global(.theme-aurora) .pickerResultMeta small{font-size:12px}}
+/* aurora:end */

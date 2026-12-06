@@ -252,3 +252,52 @@
 :global(.theme-plaster) .stepper[data-invalid]{border-color:#b23a0e}
 :global(.theme-plaster) .groupHead{font-weight:500}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .page{--aw-warm:#b4530a;--aw-surface:#ffffff}
+:global(.theme-aurora) .label{font-size:14px}
+:global(.theme-aurora) .platforms label{font-size:14px}
+:global(.theme-aurora) .limits{font-size:14px}
+:global(.theme-aurora) .forbidden{font-size:14px}
+:global(.theme-aurora) .lead{font-size:14px}
+:global(.theme-aurora) .stages li{font-size:14px}
+:global(.theme-aurora) .stageMark{font-size:12px}
+:global(.theme-aurora) .picks li{font-size:14px}
+:global(.theme-aurora) .picks li span{font-size:14px}
+:global(.theme-aurora) .problem b{font-size:16px}
+:global(.theme-aurora) .problem p{font-size:14px}
+:global(.theme-aurora) .sectionHead h3{font-size:16px}
+:global(.theme-aurora) .textButton{font-size:14px}
+:global(.theme-aurora) .script{font-size:14px}
+:global(.theme-aurora) .editLines textarea{font-size:14px}
+:global(.theme-aurora) .muted{font-size:14px}
+:global(.theme-aurora) .tabs button{font-size:14px}
+:global(.theme-aurora) .tabs button small{font-size:12px}
+:global(.theme-aurora) .error{color:#b42318;font-size:14px}
+:global(.theme-aurora) .headText small{font-size:14px}
+:global(.theme-aurora) .stepper[data-invalid]{border-color:#b42318}
+:global(.theme-aurora) .split{font-size:14px}
+:global(.theme-aurora) .laneStatus{font-size:14px}
+:global(.theme-aurora) .notice{font-size:14px}
+:global(.theme-aurora) .blockHead b{font-size:16px}
+:global(.theme-aurora) .blockAside{font-size:14px}
+:global(.theme-aurora) .factField > span,:global(.theme-aurora) .subLabel{font-size:14px}
+:global(.theme-aurora) .hint{font-size:14px}
+:global(.theme-aurora) .advanced summary{font-size:14px}
+:global(.theme-aurora) .userSteps li{font-size:14px}
+:global(.theme-aurora) .briefLabel{font-size:14px}
+:global(.theme-aurora) .factLine{font-size:14px}
+:global(.theme-aurora) .factLine span{font-size:14px}
+:global(.theme-aurora) .picksHead b{font-size:14px}
+:global(.theme-aurora) .pickCover{font-size:12px}
+:global(.theme-aurora) .briefLine[data-compact]{font-size:14px}
+:global(.theme-aurora) .refLine{font-size:14px}
+:global(.theme-aurora) .listHead b{font-size:16px}
+:global(.theme-aurora) .selectAll{font-size:14px}
+:global(.theme-aurora) .shortfall{font-size:14px}
+:global(.theme-aurora) .listGroup h4{font-size:14px}
+:global(.theme-aurora) .back{font-size:14px}
+:global(.theme-aurora) .pickThis{font-size:14px}
+:global(.theme-aurora) .bar{font-size:14px}
+:global(.theme-aurora) .overlay{background:rgb(17 18 20 / 0.28)}
+/* aurora:end */

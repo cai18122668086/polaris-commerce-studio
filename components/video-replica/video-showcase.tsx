@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Layers, Mic, Play, ShoppingBag, X } from "lucide-react";
+import { ArrowRight, Layers, Mic, Play, ShoppingBag, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { REPLICA_HOME } from "@/features/video-replica/routes";
 import { mediaUrl } from "@/lib/api/base-url";
@@ -105,11 +105,7 @@ export function VideoShowcase({ assets }: { assets: ShowcaseAsset[] }) {
     { category: "视频复刻", title: "人物动作复刻", clips: [clip("replica-reference", "原片"), clip("replica-edit")] },
   ];
 
-  return <main className={styles.page}>
-    <header className={styles.header}>
-      <Link href="/" className={styles.back}><ArrowLeft size={18} aria-hidden="true" /> 返回首页</Link>
-      <span className={styles.brand}>极光商绘</span>
-    </header>
+  return <div className={styles.page}>
     <div className={styles.hub}>
       <h1 className={styles.title}>视频创作</h1>
       <nav className={styles.entries} aria-label="创作入口">
@@ -133,5 +129,5 @@ export function VideoShowcase({ assets }: { assets: ShowcaseAsset[] }) {
       </section>
     </div>
     {selected && <CaseDialog key={selected.category} selected={selected} onClose={() => setSelected(null)} />}
-  </main>;
+  </div>;
 }

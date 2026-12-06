@@ -127,3 +127,34 @@
 :global(html.theme-ember) .result[data-tone=bad]{border-color:rgb(240 122 43 / 40%)}
 .inlineLink{margin-left:6px;padding:0;border:0;background:none;color:var(--ink);font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .effectsRow{grid-column:1/-1;display:grid;min-width:0}
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .flow{--ink:#3a3d44;--muted:#878c98;--line:#e0e1e4;--soft:#f0f1f2;--paper:#ffffff;--accent:#b5121b}
+:global(.theme-aurora) .steps{--step-ink:#191a1d;--step-muted:#6c727f}
+:global(.theme-aurora) .steps a:focus-visible{outline:2px solid #e0571a}
+:global(.theme-aurora) .tabs{background:#eeeff0;border-radius:20px}
+:global(.theme-aurora) .tabs button{color:#747b88;border-radius:999px}
+:global(.theme-aurora) .tabs button[aria-selected=true]{box-shadow:0 1px 3px rgb(15 25 40 / 0.059)}
+:global(.theme-aurora) .batches b{font-size:14px}
+:global(.theme-aurora) .batches small{font-size:12px}
+:global(.theme-aurora) .card small{font-size:12px}
+:global(.theme-aurora) .thumb{color:#b3b6be;border-radius:20px}
+:global(.theme-aurora) .drop{border:1px dashed #caccd2;border-radius:20px}
+:global(.theme-aurora) .drop b{font-size:14px}
+:global(.theme-aurora) .drop small{font-size:12px}
+:global(.theme-aurora) .selected>b{font-size:14px}
+:global(.theme-aurora) .selected li small{font-size:12px}
+:global(.theme-aurora) .mini{color:#b3b6be}
+:global(.theme-aurora) .summary dt{font-size:12px}
+:global(.theme-aurora) .summary dd{font-size:14px}
+:global(.theme-aurora) .result[data-tone=bad]{border-color:#cdd0d5}
+:global(.theme-aurora) .resultBody>b{font-size:14px}
+:global(.theme-aurora) .resultBody>small{font-size:12px}
+:global(.theme-aurora) .state{font-size:14px}
+:global(.theme-aurora) .progress li{font-size:12px}
+:global(.theme-aurora) .progress li[data-current=true]{border-top-color:#a0a5ae}
+:global(.theme-aurora) .back{font-size:14px}
+:global(.theme-aurora) .redo select{font-size:14px}
+:global(.theme-aurora) .actionCost{font-size:12px}
+:global(.theme-aurora) .back a{color:var(--ink,#3a3d44)}
+/* aurora:end */

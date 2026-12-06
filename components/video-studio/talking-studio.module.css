@@ -203,3 +203,38 @@
 .libraryRow.rotationRow { grid-template-columns: 16px 16px 36px minmax(0, 1fr); align-items: center; }
 .libraryRow.rotationRow input, .libraryRow.rotationRow .libraryOrder { margin-top: 0; }
 .rotationCover { width: 36px; height: 48px; flex: none; border-radius: 6px; object-fit: cover; background: var(--t-soft); }
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .page{--t-page:#f0f0f2;--t-card:#ffffff;--t-soft:#efeff1;--t-line:#e8e9eb;--t-line-strong:#cbcdd2;--t-ink:#191a1d;--t-text:#2c2f34;--t-muted:#676c78;--t-dim:#7e8491;--t-accent:#e0571a;--t-warn:#b23a0e;--t-on-ink:#ffffff;--t-media:#191a1d}
+:global(.theme-aurora) .pageHead h1{font-size:20px}
+:global(.theme-aurora) .pageHead p{font-size:14px}
+:global(.theme-aurora) .loading{font-size:14px}
+:global(.theme-aurora) .stepHead h2{font-size:16px}
+:global(.theme-aurora) .page .segmented button{font-size:14px}
+:global(.theme-aurora) .page .quietButton{font-size:14px}
+:global(.theme-aurora) .presenterCell b,:global(.theme-aurora) .voiceName b{font-size:14px}
+:global(.theme-aurora) .presenterCell small,:global(.theme-aurora) .voiceName small{font-size:12px}
+:global(.theme-aurora) .assignScript b{font-size:14px}
+:global(.theme-aurora) .assignScript small{font-size:12px}
+:global(.theme-aurora) .summary dd{font-size:16px}
+:global(.theme-aurora) .batchLine p{font-size:14px}
+:global(.theme-aurora) .resultsHead h2{font-size:16px}
+:global(.theme-aurora) .resultMedia video{background:#000000}
+:global(.theme-aurora) .resultStatus{color:#eff0f1;font-size:14px}
+:global(.theme-aurora) .resultBox[data-state="failed"] .resultStatus{color:#ffb08c}
+:global(.theme-aurora) .resultBox[data-state="queued"] .resultStatus{color:rgb(239 240 241 / 0.78)}
+:global(.theme-aurora) .resultMeta b{font-size:14px}
+:global(.theme-aurora) .who{font-size:12px}
+:global(.theme-aurora) .page .linkButton{font-size:14px}
+:global(.theme-aurora) .page .playOverlay{background:linear-gradient(to top, rgb(0 0 0 / 0.28), transparent 40%)}
+:global(.theme-aurora) .playOverlay span{background:rgb(255 255 255 / 0.92);color:#191a1d}
+:global(.theme-aurora) .librarySearch{border:1px solid var(--t-line, #e8e9eb);color:#7e8491}
+:global(.theme-aurora) .librarySearch input{font-size:14px}
+:global(.theme-aurora) .libraryRow{border-bottom:1px solid #e8e9eb}
+:global(.theme-aurora) .libraryRow input{accent-color:#191a1d}
+:global(.theme-aurora) .libraryPicked{background:rgb(0 0 0 / 0.025)}
+:global(.theme-aurora) .pickerTools .quietButton{font-size:14px}
+:global(.theme-aurora) .blockedTag{background:rgb(25 26 29 / 0.78);color:#ffffff;border-radius:999px;font-size:12px}
+:global(.theme-aurora) .page .previousLine{font-size:14px}
+:global(.theme-aurora) .page .rotationLine{font-size:14px}
+/* aurora:end */

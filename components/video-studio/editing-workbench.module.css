@@ -60,3 +60,22 @@
 :global(.theme-plaster) .field{color:#4c4b45}
 :global(.theme-plaster) .global{border-top:1px solid #ebeae9}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .workbench{border:1px solid #e9eaec;background:#ffffff;color:#2a2c31;border-radius:14px}
+:global(.theme-aurora) .head span{color:#686e7a}
+:global(.theme-aurora) .preview{background:#141517;border-radius:14px}
+:global(.theme-aurora) .segments ol{border-top:1px solid #eeeff0}
+:global(.theme-aurora) .segments li button{border-bottom:1px solid #eeeff0}
+:global(.theme-aurora) .segments li button:hover{background:#f3f3f4}
+:global(.theme-aurora) .segments li button[aria-pressed="true"]{background:#f1f1f3;box-shadow:inset 2px 0 0 var(--edit-accent,#0f1928)}
+:global(.theme-aurora) .segments li button[data-attention="true"] .meta{color:#c2410c}
+:global(.theme-aurora) .index{color:#878d99}
+:global(.theme-aurora) .meta{color:#686e7a}
+:global(.theme-aurora) .inspector{border-left:1px solid #eeeff0}
+:global(.theme-aurora) .inspector h4{font-size:14px}
+:global(.theme-aurora) .quote{color:#494d55}
+:global(.theme-aurora) .check small{color:#878d99}
+:global(.theme-aurora) .field{color:#494d55}
+:global(.theme-aurora) .global{border-top:1px solid #eeeff0}
+/* aurora:end */

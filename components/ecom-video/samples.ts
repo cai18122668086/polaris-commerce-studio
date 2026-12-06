@@ -1,3 +1,4 @@
+import { withBasePath } from "@/lib/base-path";
 import { brandImage } from "@/lib/brand-images";
 import type { VideoSample } from "@/components/video-shell/video-parts";
 import { TALK_SILENT_SECONDS, type TalkCta, type TalkGender, type TalkNarration, type TalkTitleBar } from "@/features/ecom-video/rules";
@@ -12,8 +13,19 @@ export type EcomSampleParams = {
 };
 export type EcomSample = VideoSample & { params: EcomSampleParams };
 
-const sample = (id: string, title: string, duration: string, notes: [string, string][], params: EcomSampleParams): EcomSample =>
-  ({ id, title, cover: brandImage(id.endsWith("4") ? `v2-s-${id}` : `v-s-${id}`), duration, notes: notes.map(([icon, text]) => ({ icon, text })), params });
+/**
+ * 已经用站内功能真实生成过的样片（public/ecom-samples/{id}.mp4 + {id}.webp 首帧封面）。
+ * 来源（dev 项目号、模型、参数）记在 assets/ecom-samples/sources.json；没在这里的样片只显示品牌示意图。
+ */
+/** 值是成片实际时长（卡片右上角显示它，不用规划时长）。 */
+const REAL_SAMPLES: Record<string, string> = { desk4: "00:34", koubo2: "00:19", wear2: "00:29", free1: "00:10" };
+
+const sample = (id: string, title: string, duration: string, notes: [string, string][], params: EcomSampleParams): EcomSample => ({
+  id, title, duration: REAL_SAMPLES[id] ?? duration, notes: notes.map(([icon, text]) => ({ icon, text })), params,
+  ...(REAL_SAMPLES[id]
+    ? { cover: withBasePath(`/ecom-samples/${id}.webp`), video: withBasePath(`/ecom-samples/${id}.mp4`) }
+    : { cover: brandImage(id.endsWith("4") ? `v2-s-${id}` : `v-s-${id}`) }),
+});
 
 const silent = `00:${String(TALK_SILENT_SECONDS).padStart(2, "0")}`;
 
@@ -26,13 +38,13 @@ export const ECOM_SAMPLES: Record<string, EcomSample[]> = {
   ],
   [KOUBO_FEATURE]: [
     sample("koubo1", "精华液：举到脸边讲质地", "00:28", [["clapper", "28 秒"], ["mic", "温暖女声"], ["user", "女 · 不带下单引导"]], { seconds: 28, voice: "温暖女声", gender: "female", cta: "off" }),
-    sample("koubo2", "耳机：挂脖子上指着讲", "00:18", [["clapper", "18 秒"], ["mic", "温和男声"], ["user", "男 · 结尾引导下单"]], { seconds: 18, voice: "温和男声", gender: "male", cta: "on" }),
+    sample("koubo2", "耳机：拿在手上讲耳罩", "00:18", [["clapper", "18 秒"], ["mic", "温和男声"], ["user", "男 · 结尾引导下单"]], { seconds: 18, voice: "温和男声", gender: "male", cta: "on" }),
     sample("koubo3", "猫粮：和猫一起出镜", "00:28", [["clapper", "28 秒"], ["mic", "亲切女声"], ["user", "女 · 结尾引导下单"]], { seconds: 28, voice: "亲切女声", gender: "female", cta: "on" }),
     sample("koubo4", "保温杯：拧开盖子讲细节", "00:28", [["clapper", "28 秒"], ["mic", "温和男声"], ["user", "男 · 不带下单引导"]], { seconds: 28, voice: "温和男声", gender: "male", cta: "off" }),
   ],
   [WEAR_FEATURE]: [
     sample("wear1", "风衣：迎面走过来", silent, [["clapper", `约 ${TALK_SILENT_SECONDS} 秒 · 不加配音`], ["user", "女模特"], ["shirt", "外套 · 全身"]], { narration: "off", gender: "female" }),
-    sample("wear2", "缎面裙：转圈看裙摆", "00:30", [["clapper", "约 30 秒 · 加配音"], ["mic", "温暖女声"], ["shirt", "裙装 · 全身"]], { narration: "on", voice: "温暖女声", gender: "female" }),
+    sample("wear2", "缎面裙：摸摸面料看垂感", "00:30", [["clapper", "约 30 秒 · 加配音"], ["mic", "温暖女声"], ["shirt", "裙装 · 全身"]], { narration: "on", voice: "温暖女声", gender: "female" }),
     sample("wear3", "街头穿搭：跳起来", "00:30", [["clapper", "约 30 秒 · 加配音"], ["mic", "直爽少年男声"], ["shirt", "男装 · 全身"]], { narration: "on", voice: "直爽少年男声", gender: "male" }),
     sample("wear4", "百褶长裙：走两步看垂感", "00:30", [["clapper", "约 30 秒 · 加配音"], ["mic", "亲切女声"], ["shirt", "裙装 · 全身"]], { narration: "on", voice: "亲切女声", gender: "female" }),
   ],

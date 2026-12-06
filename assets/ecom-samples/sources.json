@@ -1,0 +1,61 @@
+[
+  {
+    "id": "desk4",
+    "source": "极光 dev 电商视频（ecomdev）用站内流程生成：建项目 → 写稿 → 分镜图 → muse-video 出镜头 → 合成；未做后期修饰，只压缩到 540x960",
+    "project": "ea855916-e187-4939-86d6-084a67faf60a",
+    "code": "feat/ecom-video 611d41e2（桌拍 / 口播 full 档）",
+    "video_model": "muse-video",
+    "inputs": [
+      "商品图 in-tea-pack"
+    ],
+    "duration_seconds": 33.900998,
+    "generated": "12-06 14:07:02",
+    "note": "",
+    "poster": "第一个镜头的首帧（视频第一帧，未叠字幕和标题条）"
+  },
+  {
+    "id": "koubo2",
+    "source": "极光 dev 电商视频（ecomdev）用站内流程生成：建项目 → 写稿 → 分镜图 → muse-video 出镜头 → 合成；未做后期修饰，只压缩到 540x960",
+    "project": "d43815f0-7c37-47d9-ac60-580ee47baa55",
+    "code": "feat/ecom-video 611d41e2（桌拍 / 口播 full 档）",
+    "video_model": "muse-video",
+    "inputs": [
+      "商品图 in-headphones",
+      "人物照 person-koubo2"
+    ],
+    "duration_seconds": 19.466667,
+    "generated": "12-06 14:07:05",
+    "note": "",
+    "poster": "第一个镜头的首帧（视频第一帧，未叠字幕和标题条）"
+  },
+  {
+    "id": "wear2",
+    "source": "极光 dev 电商视频（ecomdev）用站内流程生成：建项目 → 写稿 → 分镜图 → muse-video 出镜头 → 合成；未做后期修饰，只压缩到 540x960",
+    "project": "37036e21-ae35-45f1-be77-dd98ffc657f3",
+    "code": "feat/ecom-video 611d41e2（桌拍 / 口播 full 档）",
+    "video_model": "muse-video",
+    "inputs": [
+      "商品图 in-dress",
+      "人物照 person-wear2",
+      "场景照 scene-wear"
+    ],
+    "duration_seconds": 29.000998,
+    "generated": "12-06 14:21:41",
+    "note": "第二版：第一版背景出现真实卡通形象（美乐蒂玩偶、动漫海报），加场景照重出",
+    "poster": "第一个镜头的首帧（视频第一帧，未叠字幕和标题条）"
+  },
+  {
+    "id": "free1",
+    "source": "极光 dev 电商视频（ecomdev）用站内流程生成：建项目 → 写稿 → 分镜图 → muse-video 出镜头 → 合成；未做后期修饰，只压缩到 540x960",
+    "project": "c0cdfa60-2d04-4db2-bce5-40a647ad65bd",
+    "code": "feat/ecom-video 611d41e2（桌拍 / 口播 full 档）",
+    "video_model": "muse-video",
+    "inputs": [
+      "首帧 frame-free1b（9:16）"
+    ],
+    "duration_seconds": 10.008005,
+    "generated": "12-06 14:42:23",
+    "note": "第二版：第一版首帧是 2:3，网站补成 9:16 时上下是模糊填充，改传 9:16 首帧重出",
+    "poster": "第一个镜头的首帧（视频第一帧，未叠字幕和标题条）"
+  }
+]

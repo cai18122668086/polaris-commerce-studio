@@ -139,3 +139,16 @@
   .sectionAction { flex-wrap: wrap; margin-left: 0; flex-basis: 100%; }
   .sectionAction > * { white-space: nowrap; }
 }
+
+/* 2026-12-06 样片卡放真实样片：悬停静音预览，左上角播放键弹出有声播放 */
+.bigVideo { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.big .bigPlay { position: absolute; top: 10px; left: 10px; z-index: 2; display: grid; width: 40px; height: 40px; place-items: center; border: 0; border-radius: 50%; background: rgb(20 22 28 / 62%); color: #fff; cursor: pointer; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.big .bigPlay:hover { background: rgb(20 22 28 / 82%); }
+.bigPlay:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.bigPlay svg { margin-left: 2px; }
+.player { width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; overflow: hidden; border: 0; border-radius: 28px; background: #14161c; color: #fff; }
+.player::backdrop { background: rgb(10 12 18 / 72%); }
+.player video { display: block; width: 100%; max-height: calc(100dvh - 96px); aspect-ratio: 9 / 16; background: #000; object-fit: contain; }
+.playerBar { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 18px; }
+.playerBar b { min-width: 0; flex: 1; overflow: hidden; font-size: 15px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.player .playerBar button { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border: 0; border-radius: 50%; background: rgb(255 255 255 / 14%); color: #fff; cursor: pointer; }

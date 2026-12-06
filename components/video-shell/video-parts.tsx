@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode, Ref } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { Play, X } from "lucide-react";
 import { AuroraIcon } from "@/components/aurora/aurora-icon";
 import styles from "./video-parts.module.css";
 
@@ -13,7 +14,8 @@ export function VideoSection({ title, note, action, children, id }: { title: str
   </section>;
 }
 
-export type VideoSample = { id: string; title: string; cover: string; duration: string; notes: { icon: string; text: string }[] };
+/** video：站内功能真实生成的样片（public/ecom-samples/*.mp4）；没有就只显示封面图。 */
+export type VideoSample = { id: string; title: string; cover: string; duration: string; notes: { icon: string; text: string }[]; video?: string };
 
 /** 样片：封面 + 标题 + 三条做法 + 「做同款」。做同款只带参数（时长、音色等），不带样片里的商品和文字。 */
 export function SampleCards<T extends VideoSample>({ items, onUse }: { items: T[]; onUse: (item: T) => void }) {
@@ -90,7 +92,7 @@ export function CreateSplit({ panel, stage, panelRef, label }: { panel: ReactNod
 /** 大样片：竖版封面上叠标题、做法和「做同款」，一行按宽度自动放几张。 */
 export function BigSamples<T extends VideoSample>({ items, onUse, useLabel = "做同款" }: { items: T[]; onUse?: (item: T) => void; useLabel?: string }) {
   return <ul className={styles.bigs}>{items.map(item => <li key={item.id} className={styles.big}>
-    <img src={item.cover} alt="" loading="lazy" />
+    {item.video ? <SampleClip item={item} /> : <img src={item.cover} alt="" loading="lazy" />}
     <span className={styles.bigDuration}>{item.duration}</span>
     <div className={styles.bigText}>
       <b>{item.title}</b>
@@ -98,6 +100,33 @@ export function BigSamples<T extends VideoSample>({ items, onUse, useLabel = "�
       {onUse && <button type="button" className={styles.bigUse} onClick={() => onUse(item)}><AuroraIcon name="redo" size={18} />{useLabel}</button>}
     </div>
   </li>)}</ul>;
+}
+
+/** 样片视频：鼠标移上去静音预览，移开停；点播放键弹出有声播放。手机没有悬停，只有播放键。 */
+function SampleClip({ item }: { item: VideoSample }) {
+  const preview = useRef<HTMLVideoElement>(null);
+  const [open, setOpen] = useState(false);
+  const start = () => { const node = preview.current; if (node) void node.play().catch(() => undefined); };
+  const stop = () => { const node = preview.current; if (node) { node.pause(); node.currentTime = 0; } };
+  return <>
+    <video ref={preview} className={styles.bigVideo} src={item.video} poster={item.cover} muted loop playsInline preload="none" aria-hidden="true"
+      onMouseEnter={start} onMouseLeave={stop} />
+    <button type="button" className={styles.bigPlay} aria-label={`播放样片：${item.title}`} onClick={() => setOpen(true)} onMouseEnter={start}><Play size={20} fill="currentColor" /></button>
+    {open && <SamplePlayer item={item} onClose={() => setOpen(false)} />}
+  </>;
+}
+
+function SamplePlayer({ item, onClose }: { item: VideoSample; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const node = dialog.current;
+    node?.showModal();
+    return () => { if (node?.open) node.close(); };
+  }, []);
+  return <dialog ref={dialog} className={styles.player} onClose={onClose} onClick={event => { if (event.target === dialog.current) dialog.current?.close(); }} aria-label={item.title}>
+    <video src={item.video} poster={item.cover} controls autoPlay playsInline />
+    <div className={styles.playerBar}><b>{item.title}</b><button type="button" aria-label="关闭" onClick={() => dialog.current?.close()}><X size={18} /></button></div>
+  </dialog>;
 }
 
 /** 列表页（形象、声音、文案库、作品、画布）的页头：标题 + 一句说明，右边主按钮；下面一行放筛选。 */

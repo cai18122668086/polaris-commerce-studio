@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, LoaderCircle } from "lucide-react";
 import { ImagePlus, X } from "@/components/aurora/filled-icons";
 import type { EcomCatalog, EcomFeature, EcomProject, EcomVideoApi } from "@/features/ecom-video/api";
@@ -12,6 +12,8 @@ import { Options, Pill } from "./create-box";
 import { PersonSource } from "./person-source";
 import { RefSlots, useRefPicks } from "./ref-slots";
 import { useVoiceChoice } from "./voice-choice";
+import { SampleCards, VideoSection } from "@/components/video-shell/video-parts";
+import { ECOM_SAMPLES, sampleNote, type EcomSample } from "./samples";
 import styles from "./ecom-video.module.css";
 
 const MAX_IMAGES_FALLBACK = 5;
@@ -62,6 +64,25 @@ export function TalkCreate({ feature, catalog, api, onCreated }: { feature: Ecom
   const fromLibrary = library && !ownPerson && person.kind !== "fiction";
   const lengthLabel = (item: number) => talkLengthLabel(feature, item, copy.shotsBySeconds);
 
+  // 做同款：只带参数（时长、音色、标题条、配音、性别、下单引导），不动已经放好的图和文字
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [sampleText, setSampleText] = useState("");
+  const samples = ECOM_SAMPLES[feature.id] ?? [];
+  const applySample = (item: EcomSample) => {
+    const params = item.params;
+    const applied: string[] = [];
+    if (copy.narration && params.narration) { setNarration(params.narration); applied.push(`配音${narrationName(params.narration)}`); }
+    const willBeSilent = copy.narration && (params.narration ?? narration) === "off";
+    if (params.seconds && lengths.includes(params.seconds) && !willBeSilent) { setSeconds(params.seconds); applied.push(`时长${lengthLabel(params.seconds)}`); }
+    const hit = params.voice && !willBeSilent ? voiceChoice.voices.find(entry => entry.name.includes(params.voice!)) : undefined;
+    if (hit) { setVoice(hit.id); applied.push(`音色「${params.voice}」`); }
+    if (copy.titleBar && params.titleBar) { setTitleBar(params.titleBar); applied.push(`标题条${titleBarName(params.titleBar)}`); }
+    if (params.gender && (copy.gender || library) && !ownPerson && !fromLibrary) { setGender(params.gender); applied.push(`${copy.genderLabel || "出镜"}${genderName(params.gender)}`); }
+    if (library && params.cta) { setCta(params.cta); applied.push(`下单引导${ctaName(params.cta)}`); }
+    setSampleText(sampleNote(item.title, applied));
+    boxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+
   const addImages = (list: FileList | File[] | null) => {
     if (!list) return;
     if (refLabels) { refs.add(list, "product"); return; }
@@ -87,7 +108,7 @@ export function TalkCreate({ feature, catalog, api, onCreated }: { feature: Ecom
       <p>{copy.lead}</p>
     </header>
 
-    <div className={styles.box} data-dragging={dragging || undefined}
+    <div ref={boxRef} className={styles.box} data-dragging={dragging || undefined}
       onDragOver={event => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)}
       onDrop={event => { event.preventDefault(); setDragging(false); addImages(event.dataTransfer.files); }}>
       {refLabels ? <RefSlots state={refs} labels={refLabels} maxImages={maxImages} /> : <div className={styles.slots}>
@@ -132,11 +153,13 @@ export function TalkCreate({ feature, catalog, api, onCreated }: { feature: Ecom
       </footer>
     </div>
     {voiceChoice.dialog}
+    {sampleText && <p className={styles.sampleNote} role="status">{sampleText}</p>}
     {copy.imageHint && <p className={styles.createNote}>{copy.imageHint}</p>}
     {fileNote && <p className={styles.createNote} role="status">{fileNote}</p>}
     {refLabels && (refs.fileNote || guessNote(refs.picks, refLabels)) && <p className={styles.createNote} role="status">{refs.fileNote || guessNote(refs.picks, refLabels)}</p>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     <p className={styles.boxNote}>{silent ? TALK_SILENT_NOTE : copy.note}{fromLibrary ? personNote(person) + (countRole(refs.picks, "scene") && refLabels ? `${refLabels.scene ?? "场景"}用你上传的照片。` : "") : refLabels ? refNote(refs.picks, refLabels) : ""}{missing && <span> · {missing}</span>}</p>
     {copy.aiNotice && <AiNotice />}
+    {samples.length > 0 && <VideoSection id={`samples-${feature.id}`} title="看看样片" note="做同款只带时长、音色这些设置，商品和卖点用你自己的"><SampleCards items={samples} onUse={applySample} /></VideoSection>}
   </section>;
 }

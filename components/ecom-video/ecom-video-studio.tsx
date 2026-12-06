@@ -12,7 +12,7 @@ import { ProjectView } from "./project-view";
 import { currentFeature, DESK_FEATURE, FREE_FEATURE, KOUBO_FEATURE, SOON_FEATURES, WEAR_FEATURE } from "./sections";
 
 const FEATURE_TITLES: Record<string, string> = { [DESK_FEATURE]: "桌拍带货", [KOUBO_FEATURE]: "口播带货", [WEAR_FEATURE]: "穿搭上身", [FREE_FEATURE]: "自由创作" };
-import { HistoryPanel } from "./side-panels";
+import { RecentGrid } from "./side-panels";
 import { TalkCreate } from "./talk-create";
 import { TalkView } from "./talk-view";
 import styles from "./ecom-video.module.css";
@@ -39,7 +39,6 @@ export function EcomVideoStudio({ workspaceId }: { workspaceId: string }) {
   // 页面只在浏览器里渲染（权限闸门在客户端判定），可以直接读地址栏
   const [feature, setFeature] = useState(() => readLocation().feature);
   const [project, setProject] = useState<EcomProject>();
-  const [drawer, setDrawer] = useState(false);
   const [error, setError] = useState("");
   // 读不到历史时保留已有卡片，只在一张都没有时显示「重新读取」
   const refreshList = useCallback(() => {
@@ -73,9 +72,9 @@ export function EcomVideoStudio({ workspaceId }: { workspaceId: string }) {
   }, [listBusy, items, refreshList]);
 
   const go = (query: string) => window.history.pushState(null, "", `${window.location.pathname}${query}`);
-  const pick = (next: string) => { setFeature(next); setProject(undefined); setDrawer(false); go(`?f=${encodeURIComponent(next)}`); };
-  const show = (value: EcomProject) => { setProject(value); setDrawer(false); go(`?p=${value.id}`); refreshList(); };
-  const openFromHistory = (id: string) => { setDrawer(false); go(`?p=${id}`); openProject(id); };
+  const pick = (next: string) => { setFeature(next); setProject(undefined); go(`?f=${encodeURIComponent(next)}`); };
+  const show = (value: EcomProject) => { setProject(value); go(`?p=${value.id}`); refreshList(); };
+  const openFromHistory = (id: string) => { go(`?p=${id}`); openProject(id); window.scrollTo({ top: 0 }); };
   const back = () => { const next = project ? featureOf(project) : feature; setProject(undefined); setFeature(next); go(`?f=${encodeURIComponent(next)}`); refreshList(); };
 
   const features = catalog?.features ?? [];
@@ -107,7 +106,8 @@ export function EcomVideoStudio({ workspaceId }: { workspaceId: string }) {
         <div className={styles.center}>{talkFeature
           ? <TalkCreate key={currentId} feature={talkFeature} catalog={catalog} api={api} onCreated={show} />
           : <CreateBox key="free" feature={{ kind: "free" }} catalog={catalog} api={api} onCreated={show} />}</div>
-        <HistoryPanel items={items} loaded={loaded} failed={listFailed} api={api} open={drawer} onClose={() => setDrawer(false)} onOpen={openFromHistory} onRemoved={refreshList} onRetry={refreshList} />
+        <RecentGrid items={items} loaded={loaded} failed={listFailed} api={api} free={!talkFeature} title={FEATURE_TITLES[talkFeature ? currentId : FREE_FEATURE] ?? "电商视频"}
+          also={currentId === DESK_FEATURE ? ["手持讲解"] : []} onOpen={openFromHistory} onRemoved={refreshList} onRetry={refreshList} />
       </div>)}
   </div>;
 }

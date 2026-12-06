@@ -108,7 +108,8 @@ test("panel copy avoids internal terms and new colours avoid blue/purple", () =>
   const panel = readFileSync("components/video-studio/supplement-materials-panel.tsx", "utf8");
   const visible = [...panel.matchAll(/>([^<>{}]*[一-鿿][^<>{}]*)</g)].map(match => match[1]).join(" ");
   for (const word of ["bundle", "planning", "contract", "task_id", "token", "provenance"]) assert.ok(!visible.includes(word), word);
-  const css = readFileSync("components/video-studio/supplement-materials.module.css", "utf8") + panel;
+  // 墨夜极光自动块（scripts/aurora-gen.py 生成，阴影用冷中性 #0f1928）不算本面板新加的颜色
+  const css = readFileSync("components/video-studio/supplement-materials.module.css", "utf8").replace(/\/\* aurora:start[\s\S]*?\/\* aurora:end \*\//, "") + panel;
   for (const hex of css.match(/#[0-9a-fA-F]{6}\b/g) ?? []) {
     const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
     const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;

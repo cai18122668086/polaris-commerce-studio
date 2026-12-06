@@ -1,0 +1,69 @@
+/* ember-dark:skip — 墨夜极光专用组件，取值来自 design/DESIGN.md「视频工作台」，不走主题生成器 */
+.section { margin-top: 40px; }
+.sectionHead { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; }
+.sectionHead h2 { margin: 0; color: #14161c; font-size: 20px; font-weight: 700; line-height: 1.4; }
+.sectionHead > span { color: #8a8f99; font-size: 13px; }
+.sectionAction { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+
+.samples { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.sample { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 14px; padding: 12px; border-radius: 20px; background: #fff; }
+.sampleCover { position: relative; overflow: hidden; border-radius: 14px; aspect-ratio: 9 / 16; background: #eceef2; }
+.sampleCover img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.sampleBody { display: flex; min-width: 0; flex-direction: column; padding: 4px 2px 2px; }
+.sampleBody b { color: #14161c; font-size: 16px; font-weight: 700; line-height: 1.4; }
+.sampleBody ul { display: grid; gap: 4px; margin: 8px 0 12px; padding: 0; list-style: none; color: #555a66; font-size: 13px; line-height: 1.5; }
+.sampleBody li { display: flex; align-items: center; gap: 6px; }
+.sampleBody li svg { color: #8a8f99; }
+.same {
+  display: inline-flex; height: 36px; align-items: center; align-self: flex-start; gap: 6px; margin-top: auto; padding: 0 14px;
+  border: 0; border-radius: 999px; background: #f4f5f7; color: #14161c; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  transition: background-color 160ms cubic-bezier(.22, .8, .2, 1);
+}
+.same:hover { background: #14161c; color: #fff; }
+.same:focus-visible { outline: 2px solid #14161c; outline-offset: 2px; }
+
+.grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 20px 16px; margin: 0; padding: 0; list-style: none; }
+.grid[data-cols="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.grid[data-cols="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.cover { position: relative; min-width: 0; }
+.coverButton { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.coverButton:focus-visible { outline: 2px solid #14161c; outline-offset: 4px; border-radius: 20px; }
+.coverImage { position: relative; display: block; overflow: hidden; border-radius: 20px; aspect-ratio: 9 / 16; background: #eceef2; }
+.coverImage[data-wide] { aspect-ratio: 16 / 9; }
+.coverImage img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 240ms cubic-bezier(.22, .8, .2, 1); }
+.coverButton:hover .coverImage img { transform: scale(1.03); }
+.coverBlank { display: grid; width: 100%; height: 100%; place-items: center; color: #b4b8c0; }
+.shade { position: absolute; inset: 0; background: rgb(244 245 247 / 72%); }
+.tag {
+  position: absolute; top: 8px; left: 8px; display: inline-flex; height: 22px; align-items: center; gap: 4px; padding: 0 9px;
+  border-radius: 999px; background: #fff; color: #555a66; font-size: 12px; font-weight: 600; line-height: 22px;
+}
+.tag[data-tone="ok"] { color: #1f9d55; }
+.tag[data-tone="run"] { color: #14161c; }
+.tag[data-tone="err"] { color: #d93b3b; }
+.dotSpin { width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: vp-spin 1s linear infinite; }
+@keyframes vp-spin { to { transform: rotate(360deg); } }
+.duration {
+  position: absolute; right: 8px; bottom: 8px; height: 22px; padding: 0 8px; border-radius: 999px;
+  background: rgb(20 22 28 / 62%); color: #fff; font-size: 12px; line-height: 22px; font-variant-numeric: tabular-nums;
+}
+.sampleCover .duration { right: 6px; bottom: 6px; height: 20px; padding: 0 7px; font-size: 11px; line-height: 20px; }
+.coverTitle { display: block; overflow: hidden; margin-top: 8px; color: #14161c; font-size: 14px; font-weight: 600; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.coverMeta { display: flex; overflow: hidden; align-items: center; gap: 6px; color: #8a8f99; font-size: 12px; line-height: 1.6; white-space: nowrap; }
+.coverExtra { position: absolute; top: 8px; right: 8px; opacity: 0; transition: opacity 160ms; }
+.cover:hover .coverExtra, .coverExtra:focus-within { opacity: 1; }
+.coverExtra button { display: grid; width: 30px; height: 30px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: rgb(255 255 255 / 92%); color: #555a66; cursor: pointer; }
+.coverExtra button:hover { color: #d93b3b; }
+.empty { display: grid; min-height: 160px; place-items: center; align-content: center; gap: 10px; padding: 28px; border-radius: 24px; background: #fff; color: #8a8f99; font-size: 14px; text-align: center; }
+.empty button { display: inline-flex; height: 36px; align-items: center; gap: 6px; padding: 0 14px; border: 0; border-radius: 999px; background: #f4f5f7; color: #14161c; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+
+@media (max-width: 1280px) { .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } .samples { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .grid, .grid[data-cols="5"] { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 860px) { .grid, .grid[data-cols="5"], .grid[data-cols="4"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } .samples { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) {
+  .section { margin-top: 28px; }
+  .grid, .grid[data-cols="5"], .grid[data-cols="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+  .sample { grid-template-columns: 104px minmax(0, 1fr); }
+  .coverExtra { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .dotSpin { animation-duration: 3s; } .coverImage img { transition: none; } }

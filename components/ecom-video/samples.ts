@@ -1,0 +1,45 @@
+import { brandImage } from "@/lib/brand-images";
+import type { VideoSample } from "@/components/video-shell/video-parts";
+import { TALK_SILENT_SECONDS, type TalkCta, type TalkGender, type TalkNarration, type TalkTitleBar } from "@/features/ecom-video/rules";
+import { DESK_FEATURE, FREE_FEATURE, KOUBO_FEATURE, WEAR_FEATURE } from "./sections";
+
+/** 创作页下面的样片（2026-12-06 视频工作台）。「做同款」只带参数：时长、音色、标题条、配音、出镜性别、下单引导；
+    自由创作带画幅、时长、声音。样片里的商品、文案不带，用户换成自己的图和卖点。
+    voice 按音色名里的关键词去当前音色库里找，找不到就不换。封面是品牌示意图（public/brand/v-s-*.webp）。 */
+export type EcomSampleParams = {
+  seconds?: number; voice?: string; titleBar?: TalkTitleBar; narration?: TalkNarration; gender?: TalkGender; cta?: TalkCta;
+  aspect?: string; audio?: boolean;
+};
+export type EcomSample = VideoSample & { params: EcomSampleParams };
+
+const sample = (id: string, title: string, duration: string, notes: [string, string][], params: EcomSampleParams): EcomSample =>
+  ({ id, title, cover: brandImage(`v-s-${id}`), duration, notes: notes.map(([icon, text]) => ({ icon, text })), params });
+
+const silent = `00:${String(TALK_SILENT_SECONDS).padStart(2, "0")}`;
+
+export const ECOM_SAMPLES: Record<string, EcomSample[]> = {
+  [DESK_FEATURE]: [
+    sample("desk1", "耳机开箱：从礼盒里拿出来", "00:35", [["clapper", "约 35 秒 · 加标题条"], ["mic", "直爽少年男声"], ["bag", "适合数码、礼盒类"]], { voice: "直爽少年男声", titleBar: "on" }),
+    sample("desk2", "猫粮倒进碗里：看得见颗粒", "00:35", [["clapper", "约 35 秒 · 不加标题条"], ["mic", "亲切女声"], ["bag", "适合食品、宠物用品"]], { voice: "亲切女声", titleBar: "off" }),
+    sample("desk3", "精华液上手：质地特写", "00:35", [["clapper", "约 35 秒 · 加标题条"], ["mic", "温暖女声"], ["bag", "适合美妆、个护"]], { voice: "温暖女声", titleBar: "on" }),
+  ],
+  [KOUBO_FEATURE]: [
+    sample("koubo1", "精华液：举到脸边讲质地", "00:28", [["clapper", "28 秒"], ["mic", "温暖女声"], ["user", "女 · 不带下单引导"]], { seconds: 28, voice: "温暖女声", gender: "female", cta: "off" }),
+    sample("koubo2", "耳机：挂脖子上指着讲", "00:18", [["clapper", "18 秒"], ["mic", "温和男声"], ["user", "男 · 结尾引导下单"]], { seconds: 18, voice: "温和男声", gender: "male", cta: "on" }),
+    sample("koubo3", "猫粮：和猫一起出镜", "00:28", [["clapper", "28 秒"], ["mic", "亲切女声"], ["user", "女 · 结尾引导下单"]], { seconds: 28, voice: "亲切女声", gender: "female", cta: "on" }),
+  ],
+  [WEAR_FEATURE]: [
+    sample("wear1", "风衣：迎面走过来", silent, [["clapper", `约 ${TALK_SILENT_SECONDS} 秒 · 不加配音`], ["user", "女模特"], ["shirt", "外套 · 全身"]], { narration: "off", gender: "female" }),
+    sample("wear2", "缎面裙：转圈看裙摆", "00:30", [["clapper", "约 30 秒 · 加配音"], ["mic", "温暖女声"], ["shirt", "裙装 · 全身"]], { narration: "on", voice: "温暖女声", gender: "female" }),
+    sample("wear3", "街头穿搭：跳起来", "00:30", [["clapper", "约 30 秒 · 加配音"], ["mic", "直爽少年男声"], ["shirt", "男装 · 全身"]], { narration: "on", voice: "直爽少年男声", gender: "male" }),
+  ],
+  [FREE_FEATURE]: [
+    sample("free1", "橘猫在窗台伸懒腰", "00:10", [["magic", "时长 10 秒"], ["image", "竖屏 9:16"], ["mic", "带声音"]], { aspect: "9:16", seconds: 10, audio: true }),
+    sample("free2", "雨夜霓虹，共撑一把伞", "00:15", [["magic", "时长 15 秒"], ["image", "竖屏 9:16"], ["mic", "带声音"]], { aspect: "9:16", seconds: 15, audio: true }),
+    sample("free3", "雪山公路，航拍跟车", "00:20", [["magic", "时长 20 秒"], ["image", "竖屏 9:16"], ["mic", "不带声音"]], { aspect: "9:16", seconds: 20, audio: false }),
+  ],
+};
+
+/** 做同款之后在创作框下面说一句改了什么。 */
+export const sampleNote = (title: string, applied: string[]) =>
+  applied.length ? `已按「${title}」设好：${applied.join("、")}。换成你自己的图和内容就能生成。` : `「${title}」的设置和现在一样，换成你自己的图和内容就能生成。`;

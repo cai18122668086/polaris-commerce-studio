@@ -249,12 +249,17 @@ def test_search_expired_page_and_unowned_project(benchmark):
         db.commit()
     route = root + f"/benchmark-searches/{task_id}/next"
     assert client.post(route).json()["error"]["code"] == "VIDEO_BENCHMARK_PAGE_EXPIRED"
+    # 12-07 视频创作全员开放：同一个用户换了邮箱照样能进，过期页仍是 409
     auth.identity = verified_identity(email="ordinary@example.com")
-    assert client.post(route).status_code in {403, 404}
-    assert client.post(root + "/benchmark-searches", json=body).status_code in {
-        403,
-        404,
-    }
+    expired = client.post(route)
+    assert expired.status_code == 409
+    assert expired.json()["error"]["code"] == "VIDEO_BENCHMARK_PAGE_EXPIRED"
+    # 另一个用户碰不到别人的任务和项目
+    auth.identity = verified_identity(
+        primary_user_id="st_other_user", email="other@example.com"
+    )
+    assert client.post(route).status_code == 404
+    assert client.post(root + "/benchmark-searches", json=body).status_code == 404
     assert len(calls) == 1
 
 

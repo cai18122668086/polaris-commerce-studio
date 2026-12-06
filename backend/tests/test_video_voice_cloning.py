@@ -313,8 +313,14 @@ def test_cross_owner_and_gray_gate_reject_clone_access(clone_env):
     for suffix in ["/refresh", "/preview"]:
         assert client.post(root + "/voice-clones/" + vid + suffix).status_code == 404
     assert client.get(root + "/voice-clones").json() == []
+    # 12-07 视频创作全员开放：同一个用户换了邮箱照样能看配置，但别人的声音仍然看不到；
+    # 未验证邮箱仍被挡
     auth.identity = replace(auth.identity, email="other@example.com")
-    assert client.get(root + "/voice-clone-config").status_code == 404
+    assert client.get(root + "/voice-clone-config").status_code == 200
+    assert client.get(root + "/voice-clones/" + vid).status_code == 404
+    auth.identity = replace(auth.identity, email_verified=False)
+    blocked = client.get(root + "/voice-clone-config")
+    assert blocked.json()["error"]["code"] == "EMAIL_NOT_VERIFIED"
     assert len(state["created"]) == 1
 
 

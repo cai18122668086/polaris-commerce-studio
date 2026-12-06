@@ -447,6 +447,100 @@ def test_job_selection_required_is_resubmitted_and_charged_once(gen, monkeypatch
     assert job_account(client, workspace) == (990, 0)
 
 
+# 12-06 23:08 起 yy 通道 muse-video 约 30% 的任务判「上游 Session 已失效」，重提可过
+SESSION = provider.VideoState("failed", provider.SESSION_EXPIRED, "上游 Session 已失效")
+
+
+def test_session_expired_is_in_the_shared_retry_codes():
+    assert provider.SESSION_EXPIRED == "upstream_session_expired"
+    assert provider.SESSION_EXPIRED in provider.RETRY_CODES
+    assert gen_provider.RETRY_CODES is provider.RETRY_CODES
+    body = {"status": "failed", "error": {"code": "upstream_session_expired"}}
+    assert provider.failure_detail(body)[0] in provider.RETRY_CODES
+
+
+def test_session_expired_is_resubmitted_within_the_same_limit(ecom, monkeypatch):  # noqa: F811
+    client, root, app, engine, pid, shot_id = one_shot(ecom)
+    calls = busy_submits(monkeypatch)
+    answers(monkeypatch, SESSION, SELECTION, DONE)
+    engine.step(shot_id)  # 提交
+    engine.step(shot_id)  # Session 失效 → 等 15 秒重提
+    assert row_of(app, shot_id).video_task_id is None
+    assert 5 < wait_of(app, shot_id) <= 15
+    engine.step(shot_id)
+    engine.step(shot_id)  # 再来一次文字回复类拒绝：和 Session 失效算同一个次数
+    assert 35 < wait_of(app, shot_id) <= 45
+    engine.step(shot_id)
+    engine.step(shot_id)  # 第 3 次出片
+    assert project_of(client, root, pid)["shots"][0]["video_status"] == "ready"
+    assert len(calls) == 3
+    assert retries_on_hold(app, shot_id)["auto_retries_refusal"] == 2
+    assert holds(app) == [("gen_video", "settled", 10)]
+    assert account(app, root) == (990, 0)
+
+
+def test_session_expired_every_time_fails_and_refunds_without_naming_it(
+    ecom,  # noqa: F811
+    monkeypatch,
+):
+    client, root, app, engine, pid, shot_id = one_shot(ecom)
+    calls = busy_submits(monkeypatch)
+    answers(monkeypatch, SESSION)
+    for _ in range(12):
+        engine.step(shot_id)
+    body = project_of(client, root, pid)
+    shot = body["shots"][0]
+    assert shot["video_status"] == "failed" and len(calls) == 3
+    assert "连续几次没有生成成功" in shot["video_error"]
+    shown = json.dumps(body, ensure_ascii=False)
+    for word in ("Session", "session", "失效", "上游"):
+        assert word not in shown
+    assert holds(app) == [("gen_video", "released", 0)]
+    assert account(app, root) == (1000, 0)
+
+
+def test_session_expired_on_submit_waits_and_resubmits():
+    assert provider.says_text_reply(
+        '{"error":{"code":"upstream_session_expired","message":"上游 Session 已失效"}}'
+    )
+
+
+def test_job_session_expired_is_resubmitted_and_charged_once(gen, monkeypatch):  # noqa: F811
+    client, engine, root, workspace = gen
+    expired = gen_provider.VideoState(
+        "failed", gen_provider.SESSION_EXPIRED, "上游 Session 已失效"
+    )
+    queue = [expired, expired, gen_provider.VideoState("done")]
+    monkeypatch.setattr(
+        gen_provider,
+        "video_result",
+        lambda *a, **k: queue.pop(0) if len(queue) > 1 else queue[0],
+    )
+    job = client.post(root + "/jobs", json=video_body()).json()
+    engine.tick(dispatch=False)
+    drive(client, engine, rounds=10)
+    done = client.get(root + f"/jobs/{job['id']}").json()
+    assert done["status"] == "ready" and done["auto_retries"] == 2
+    assert job_account(client, workspace) == (990, 0)
+
+
+def test_job_session_expired_every_time_fails_and_refunds(gen, monkeypatch):  # noqa: F811
+    client, engine, root, workspace = gen
+    expired = gen_provider.VideoState(
+        "failed", gen_provider.SESSION_EXPIRED, "上游 Session 已失效"
+    )
+    monkeypatch.setattr(gen_provider, "video_result", lambda *a, **k: expired)
+    job = client.post(root + "/jobs", json=video_body()).json()
+    engine.tick(dispatch=False)
+    drive(client, engine, rounds=12)
+    done = client.get(root + f"/jobs/{job['id']}").json()
+    shown = json.dumps(done, ensure_ascii=False)
+    assert done["status"] == "failed" and done["auto_retries"] == 2
+    assert "连续几次没有生成成功" in shown
+    assert "Session" not in shown and "失效" not in shown
+    assert job_account(client, workspace) == (1000, 0)
+
+
 def test_job_without_a_result_is_resubmitted_once_then_refunded(gen, monkeypatch):  # noqa: F811
     client, engine, root, workspace = gen
     monkeypatch.setattr(

@@ -210,6 +210,8 @@ export type TalkScript = {
   /** 满版文字包装：小字可能走样 */
   dense_text: boolean;
   target_seconds: number;
+  /** 最近一次合成出来的成片实际时长（秒）；还没合成过没有 */
+  final_seconds?: number | null;
   chars: number;
   chars_min: number;
   chars_max: number;

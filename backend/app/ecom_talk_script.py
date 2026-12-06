@@ -1379,6 +1379,10 @@ def public(script: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
         "category": shown_category(script),
         "dense_text": bool(script.get("dense_text")),
         "target_seconds": int(script.get("target_seconds") or 0),
+        # 最近一次合成出来的成片实际时长（还没合成过是 None）
+        "final_seconds": (
+            float(script["final_seconds"]) if script.get("final_seconds") else None
+        ),
         "chars": int(script.get("chars") or 0),
         "chars_min": int(script.get("chars_min") or 0),
         "chars_max": int(script.get("chars_max") or 0),

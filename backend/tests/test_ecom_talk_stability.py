@@ -523,6 +523,11 @@ def test_a_failed_shot_can_be_skipped_and_the_rest_composed(stable, monkeypatch)
         assert script["skipped"] == [2]
         assert script["shots"][2].get("used") is None  # 跳过的镜头没进成片
         assert script["shots"][3].get("used") is not None
+    # 页头和成片卡片按成片实际时长写（12-06：跳过一镜后还写「约 25 秒」）
+    final_seconds = done["script"]["final_seconds"]
+    assert isinstance(final_seconds, float) and final_seconds > 0
+    assert final_seconds == script["final_seconds"]
+    assert flow.SKIPPED == "skipped"  # 页面 shotSkipped 认这个值
 
 
 # ------------------------------------------------------------ 正式接入（12-05 第二轮）

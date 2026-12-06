@@ -69,6 +69,16 @@ class ChannelQuota(EcomVideoError):
     """
 
 
+class ImageUnreachable(EcomVideoError):
+    """主通道生图连不上：连接超时、连接被拒、域名解析失败。不是忙，也不是拒绝。
+
+    只在调用方有备用线路可切（``storyboard_image(..., fail_fast=True)``）时这样
+    立即报出来，不再原样重发：12-05 第四轮小样主通道整晚连不上，每张首帧要白等
+    两轮约 4.5 分钟的超时才切到备用。code 仍是 ``ECOM_VIDEO_IMAGE_UNAVAILABLE``，
+    ``fallback_ready`` 照样认它。
+    """
+
+
 QUOTA_CODE = "ECOM_VIDEO_CHANNEL_QUOTA"
 QUOTA_MESSAGE = "生成服务暂时不可用，请稍后再试。"
 _QUOTA_TOKENS = ("insufficient", "quota", "余额不足", "额度不足")
@@ -364,6 +374,11 @@ def parse_json(answer: str) -> dict[str, Any]:
 # 生图（edits）一次带几张参考图：电商功能沿用 4 张；自由创作的图要全部用上
 # （页面最多 9 张），调用时传 limit
 EDIT_REFERENCES = 4
+# 有备用线路时，主通道生图建连接最多等几秒：连不上就直接切备用（12-06 总控定
+# ≤ 20 秒）。只管建连接，出图本身仍按 ``timeout`` 等
+IMAGE_CONNECT_TIMEOUT = 20.0
+# 算「连不上」的错误：连接超时、连接被拒和域名解析失败（后两种 httpx 报 ConnectError）
+_UNREACHABLE = (httpx.ConnectTimeout, httpx.ConnectError)
 
 
 def storyboard_image(
@@ -375,10 +390,17 @@ def storyboard_image(
     *,
     timeout: float = 300,
     limit: int = EDIT_REFERENCES,
+    fail_fast: bool = False,
 ) -> tuple[bytes, str | None]:
     """Image-to-image on the product photos so the product itself is kept.
 
     Returns the image bytes and, when the route hosts the result, its public URL.
+
+    ``fail_fast``: the caller has a fallback route for this image. Connecting
+    then waits at most ``IMAGE_CONNECT_TIMEOUT`` seconds, and a channel that
+    cannot be reached (connect timeout, refused, DNS) raises
+    ``ImageUnreachable`` at once instead of being sent again. Busy answers,
+    rejections and read timeouts are handled as before.
     """
     base, key = gateway(settings)
     files = [
@@ -403,9 +425,22 @@ def storyboard_image(
                     "size": image_size(aspect, upstream),
                 },
                 files=files,
-                timeout=timeout,
+                timeout=(
+                    httpx.Timeout(timeout, connect=IMAGE_CONNECT_TIMEOUT)
+                    if fail_fast
+                    else timeout
+                ),
             )
-        except httpx.HTTPError:
+        except httpx.HTTPError as exc:
+            if fail_fast and isinstance(exc, _UNREACHABLE):
+                logger.warning(
+                    "ecom video image unreachable model=%s error=%s",
+                    upstream,
+                    type(exc).__name__,
+                )
+                raise ImageUnreachable(
+                    "ECOM_VIDEO_IMAGE_UNAVAILABLE", "分镜图服务暂时不可用。"
+                ) from None
             busy += 1
             time.sleep(3)
             continue
@@ -557,16 +592,28 @@ def takes_data_frame(model: str) -> bool:
     return spec is not None and spec.reference == "data"
 
 
-def fallback_ready(settings: Settings, exc: EcomVideoError) -> bool:
-    """The switch is on, the route is configured and ``exc`` is worth switching."""
-    if not getattr(settings, "ecom_frame_fallback", False):
-        return False
+def fallback_on(settings: Settings) -> bool:
+    """The switch is on and the route is configured."""
     return (
-        exc.code in FALLBACK_CODES
-        and not isinstance(exc, ImageRejected)
+        bool(getattr(settings, "ecom_frame_fallback", False))
         and settings.image_base_url.startswith("https://")
         and bool(settings.image_api_key.get_secret_value().strip())
     )
+
+
+def fallback_ready(settings: Settings, exc: EcomVideoError) -> bool:
+    """The switch is on, the route is configured and ``exc`` is worth switching."""
+    return (
+        fallback_on(settings)
+        and exc.code in FALLBACK_CODES
+        and not isinstance(exc, ImageRejected)
+    )
+
+
+def fallback_possible(settings: Settings, video_model: str) -> bool:
+    """A frame for ``video_model`` could switch to the fallback route: pass this
+    as ``storyboard_image(fail_fast=...)``."""
+    return fallback_on(settings) and takes_data_frame(video_model)
 
 
 def crop_to_aspect(data: bytes, aspect: str) -> bytes:
@@ -1016,6 +1063,12 @@ def submit_clip(
         if says_quota(response.status_code, response.text):
             # 额度用完：不自动重提，立即失败
             raise quota_error(spec.channel, "video", model, response.status_code)
+        if says_no_channel(response.text):
+            # 先于「503 繁忙」判：这条线路没有渠道，重提也一样
+            raise EcomVideoError(
+                "ECOM_VIDEO_MODEL_UNAVAILABLE",
+                f"{spec.label} 这条线路暂时不可用，请稍后再试。",
+            )
         if response.status_code in GATEWAY_BUSY or says_resubmit(response.text):
             raise SubmitBusy("ECOM_VIDEO_SUBMIT_BUSY", BUSY_MESSAGE, kind="gateway")
         if says_text_reply(response.text):
@@ -1028,11 +1081,6 @@ def submit_clip(
             raise EcomVideoError(
                 "ECOM_VIDEO_REFERENCE_EXPIRED",
                 "分镜图的在线地址已失效，请重出这一镜的分镜图再生成。",
-            )
-        if "model_not_found" in response.text or "无可用渠道" in response.text:
-            raise EcomVideoError(
-                "ECOM_VIDEO_MODEL_UNAVAILABLE",
-                f"{spec.label} 这条线路暂时不可用，请稍后再试。",
             )
         raise EcomVideoError(
             "ECOM_VIDEO_SUBMIT_REJECTED", "视频服务没有接受这个镜头，请稍后重试。"
@@ -1071,6 +1119,18 @@ RETRY_CODES = frozenset({TEXT_REPLY, SELECTION_REQUIRED, WUYE_UNAVAILABLE})
 # 和网关繁忙一样等一会儿自动重提，算在同一个重提次数里
 REFUSED = "refused"
 REFUSED_MESSAGE = "视频模型这次没有接受这个镜头，可以直接重试。"
+
+
+# 这条线路没有可用渠道（12-06 新通道实测：「503 model_not_found: No available channel
+# for model muse-video under group ...」）。和 503 繁忙不同，重提也一样，所以不自动
+# 重提，直接告诉用户这条线路暂时不可用
+NO_CHANNEL_WORDS = ("model_not_found", "no available channel", "无可用渠道")
+
+
+def says_no_channel(text: str) -> bool:
+    """A rejected submission whose body says the model has no channel to run on."""
+    lowered = text.lower()
+    return any(word in lowered for word in NO_CHANNEL_WORDS)
 
 
 def says_resubmit(text: str) -> bool:

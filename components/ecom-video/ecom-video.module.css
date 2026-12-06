@@ -431,4 +431,8 @@ a.fnItem:hover { background: var(--soft); }
 .canonAsk { margin: 0; color: var(--ink); font-size: 13px; font-weight: 600; }
 .canonActs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .page .canonActs .primary, .page .canonActs .secondary { min-height: 42px; padding: 0 12px; font-size: 13.5px; font-weight: 600; }
-.canonUnused figure { opacity: .55; }
+/* 没用来出画面的图：三列，缩略图在上、原因一行写在图下，写不下截断，悬停看全文（figure 的 title） */
+.canonUnused { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.canonUnused figure { margin: 0; min-width: 0; }
+.canonUnused img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: var(--soft); opacity: .55; }
+.canonUnused figcaption { margin-top: 5px; overflow: hidden; color: var(--muted); font-size: 12px; line-height: 1.4; white-space: nowrap; text-overflow: ellipsis; }

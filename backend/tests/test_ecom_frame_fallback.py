@@ -346,3 +346,108 @@ def test_generation_base_quota_and_limits(monkeypatch, tmp_path, product):
         gen_provider._one_image(
             settings_of(tmp_path, on=False), spec, "p", "9:16", [product]
         )
+
+
+# ---------------------------------------------------- 主通道连不上直接切备用（12-06）
+
+UNREACHABLE = [
+    provider.httpx.ConnectTimeout("connect timed out"),
+    provider.httpx.ConnectError("[Errno 111] Connection refused"),
+    provider.httpx.ConnectError("[Errno -2] Name or service not known"),
+]
+
+
+@pytest.mark.parametrize("error", UNREACHABLE, ids=["timeout", "refused", "dns"])
+def test_unreachable_main_with_a_fallback_fails_at_once(
+    monkeypatch, tmp_path, product, no_sleep, error
+):
+    channel = Channel(error)
+    monkeypatch.setattr(provider, "gateway", lambda *a: ("https://gw", "k"))
+    monkeypatch.setattr(provider.httpx, "post", channel)
+    with pytest.raises(provider.ImageUnreachable) as caught:
+        provider.storyboard_image(
+            settings_of(tmp_path), "p", [product], "9:16", "gpt-image-2", fail_fast=True
+        )
+    assert len(channel.calls) == 1 and not no_sleep  # 不原样重发、不等
+    timeout = channel.calls[0]["timeout"]
+    assert timeout.connect == provider.IMAGE_CONNECT_TIMEOUT <= 20
+    assert timeout.read == 300  # 出图本身仍按原来的时间等
+    # code 不变：备用线路照样认
+    assert caught.value.code == "ECOM_VIDEO_IMAGE_UNAVAILABLE"
+    assert provider.fallback_ready(settings_of(tmp_path), caught.value)
+
+
+@pytest.mark.parametrize("error", UNREACHABLE, ids=["timeout", "refused", "dns"])
+def test_unreachable_main_without_a_fallback_is_sent_again_as_before(
+    monkeypatch, tmp_path, product, no_sleep, error
+):
+    channel = Channel(error)
+    monkeypatch.setattr(provider, "gateway", lambda *a: ("https://gw", "k"))
+    monkeypatch.setattr(provider.httpx, "post", channel)
+    with pytest.raises(EcomVideoError) as caught:
+        provider.storyboard_image(
+            settings_of(tmp_path), "p", [product], "9:16", "gpt-image-2"
+        )
+    assert not isinstance(caught.value, provider.ImageUnreachable)
+    assert len(channel.calls) == 2 and channel.calls[0]["timeout"] == 300
+
+
+def test_read_timeout_and_busy_are_not_unreachable(
+    monkeypatch, tmp_path, product, no_sleep
+):
+    """连上了但出图慢（读超时）、通道说忙（queue_full）：照旧重发，不算连不上。"""
+    monkeypatch.setattr(provider, "gateway", lambda *a: ("https://gw", "k"))
+    channel = Channel(provider.httpx.ReadTimeout("read timed out"), Answer(200, B64))
+    monkeypatch.setattr(provider.httpx, "post", channel)
+    data, _ = provider.storyboard_image(
+        settings_of(tmp_path), "p", [product], "9:16", "gpt-image-2", fail_fast=True
+    )
+    assert data and len(channel.calls) == 2
+    full = Answer(488, text='{"error":{"code":"queue_full","message":"x"}}')
+    channel = Channel(full, full, Answer(200, B64))
+    monkeypatch.setattr(provider.httpx, "post", channel)
+    data, _ = provider.storyboard_image(
+        settings_of(tmp_path), "p", [product], "9:16", "gpt-image-2", fail_fast=True
+    )
+    assert data and len(channel.calls) == 3
+
+
+def test_fallback_possible_needs_the_switch_the_route_and_a_data_uri_model(tmp_path):
+    on = settings_of(tmp_path)
+    assert provider.fallback_possible(on, "muse-video")
+    assert not provider.fallback_possible(on, "seedance-2.0-mini")
+    assert not provider.fallback_possible(settings_of(tmp_path, on=False), "muse-video")
+    assert not provider.fallback_possible(settings_of(tmp_path, key=""), "muse-video")
+
+
+class Recorder(Main):
+    def __init__(self, *errors):
+        super().__init__(*errors)
+        self.fast = []
+
+    def __call__(self, *args, **kwargs):
+        self.fast.append(kwargs.get("fail_fast"))
+        return super().__call__(*args, **kwargs)
+
+
+def test_unreachable_main_switches_without_waiting(monkeypatch, tmp_path, no_sleep):
+    main = Recorder(provider.ImageUnreachable("ECOM_VIDEO_IMAGE_UNAVAILABLE", "x"))
+    monkeypatch.setattr(provider, "storyboard_image", main)
+    monkeypatch.setattr(provider, "fallback_image", lambda *a, **k: b"backup")
+    assert draw(settings_of(tmp_path), tmp_path, "muse-video") == (b"backup", None)
+    assert main.calls == 1 and main.fast == [True] and not no_sleep
+    totals = usage.totals(tmp_path)
+    assert totals["images"] == 1 and totals["image_fallbacks"] == 1
+
+
+def test_no_fallback_means_no_fail_fast(monkeypatch, tmp_path, no_sleep):
+    """切不了备用（开关关、只收公网地址的型号）：照旧等满、照旧重发一次。"""
+    for settings, model in (
+        (settings_of(tmp_path, on=False), "muse-video"),
+        (settings_of(tmp_path), "seedance-2.0-mini"),
+    ):
+        main = Recorder(EcomVideoError("ECOM_VIDEO_IMAGE_UNAVAILABLE", "x"))
+        monkeypatch.setattr(provider, "storyboard_image", main)
+        with pytest.raises(EcomVideoError):
+            draw(settings, tmp_path, model)
+        assert main.fast == [False, False]

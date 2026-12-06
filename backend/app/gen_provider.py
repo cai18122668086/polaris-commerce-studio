@@ -179,6 +179,9 @@ def submit_video(
         if legacy.says_quota(response.status_code, response.text):
             # 额度用完：不自动重提，立即失败、退积分
             raise quota_error(spec, "video", response.status_code)
+        if legacy.says_no_channel(response.text):
+            # 先于「503 繁忙」判：没有渠道，重提也一样（legacy.NO_CHANNEL_WORDS）
+            raise _submit_error(spec, response.text)
         if response.status_code in legacy.GATEWAY_BUSY or legacy.says_resubmit(
             response.text
         ):
@@ -290,7 +293,7 @@ def _submit_error(spec: ModelSpec, text: str) -> EcomVideoError:
         return EcomVideoError(
             "GEN_REFERENCE_UNREACHABLE", "首帧图的在线地址取不到了，请重新上传后再试。"
         )
-    if "model_not_found" in text or "无可用渠道" in text:
+    if legacy.says_no_channel(text):
         return EcomVideoError(
             "GEN_MODEL_UNAVAILABLE", f"{spec.label} 这条线路暂时不可用，请稍后再试。"
         )

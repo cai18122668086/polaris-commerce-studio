@@ -134,3 +134,19 @@
 :global(.theme-aurora) .editorCredits{font-size:14px}
 :global(.theme-aurora) .rechargeBar{background:#f0f1f2;font-size:14px}
 /* aurora:end */
+
+/* aurora-hand:start — 墨夜极光手调（2026-12-06 视频工作台：画布列表放进主站外壳，页头模板 A，卡片白底大圆角无描边；编辑器不在这里改）。各主题生成器都不读、不改，原样保留 */
+:global(html.theme-aurora) .page { min-height: 0; padding: 0; background: transparent; color: #14161c; }
+:global(html.theme-aurora) .page .section { max-width: none; padding-top: 0; }
+:global(html.theme-aurora) .page .section + .section { margin-top: 40px; }
+.listHead { display: flex !important; align-items: flex-end; gap: 24px; margin-top: 8px; }
+.listHead > div { display: grid; flex: 1; gap: 6px; min-width: 0; }
+:global(html.theme-aurora) .page .listHead h1 { color: #14161c; font-size: 32px; font-weight: 700; letter-spacing: 0; }
+:global(html.theme-aurora) .page .listHead p { max-width: 720px; color: #555a66; font-size: 15px; }
+:global(html.theme-aurora) .page .listHead .inkButton { height: 48px; padding: 0 24px; border-radius: 999px; background: #14161c; color: #fff; font-size: 16px; font-weight: 700; }
+:global(html.theme-aurora) .page .sectionHead h2 { color: #14161c; font-size: 20px; font-weight: 700; letter-spacing: 0; }
+:global(html.theme-aurora) .page .templateCard { border: 0; border-radius: 20px; }
+:global(html.theme-aurora) .page .filters button { height: 36px; border: 0; background: #fff; color: #555a66; font-size: 14px; font-weight: 600; }
+:global(html.theme-aurora) .page .filters button[aria-pressed="true"] { background: #14161c; color: #fff; }
+@media (max-width: 640px) { .listHead { flex-direction: column; align-items: stretch; } :global(html.theme-aurora) .page .listHead h1 { font-size: 26px; } }
+/* aurora-hand:end */

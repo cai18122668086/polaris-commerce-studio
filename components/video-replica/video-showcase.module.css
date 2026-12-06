@@ -148,6 +148,20 @@
 }
 @media (prefers-reduced-motion: reduce) { .entry, .caseButton { transition: none; } }
 
+
+/* aurora-hand:start — 墨夜极光手调（2026-12-06 视频工作台：视频首页放进主站外壳，功能卡见 video-shell/video-parts）。各主题生成器都不读、不改，原样保留 */
+:global(html.theme-aurora) .page { min-height: 0; padding: 0; background: transparent; color: #14161c; }
+:global(html.theme-aurora) .hub { max-width: none; padding: 0; }
+:global(html.theme-aurora) .gallery { margin-top: 40px; }
+:global(html.theme-aurora) .galleryHeader { align-items: baseline; gap: 12px; margin-bottom: 14px; }
+:global(html.theme-aurora) .galleryHeader h2 { color: #14161c; font-size: 20px; font-weight: 700; }
+.galleryNote { color: #8a8f99; font-size: 13px; }
+:global(html.theme-aurora) .filters { width: 100%; order: 3; gap: 8px; }
+:global(html.theme-aurora) .filters button { height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: #fff; color: #555a66; font-size: 14px; font-weight: 600; }
+:global(html.theme-aurora) .filters button[aria-pressed=true] { border: 0; background: #14161c; color: #fff; }
+:global(html.theme-aurora) .caseGrid { gap: 16px; }
+/* aurora-hand:end */
+
 /* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
 :global(.theme-aurora) .page{--paper:#f0f0f2;--panel:#ffffff;--ink:#191a1d;--muted:#5f6570;--line:#e0e2e5;--accent:#844923;--accent-bg:#e9eaec}
 :global(.theme-aurora) .back{font-size:16px}
@@ -166,4 +180,9 @@
 :global(.theme-aurora) .players figcaption{font-size:14px}
 :global(.theme-aurora) .players video{background:#27292e;border-radius:14px}
 @media (max-width: 570px){:global(.theme-aurora) .caseFooter strong{font-size:14px}}
+:global(html.theme-aurora) .page{color:#151619}
+:global(html.theme-aurora) .galleryHeader h2{color:#151619}
+:global(.theme-aurora) .galleryNote{color:#898f9b;font-size:14px}
+:global(html.theme-aurora) .filters button{background:#ffffff;color:#555a64}
+:global(html.theme-aurora) .filters button[aria-pressed=true]{background:#151619;color:#ffffff}
 /* aurora:end */

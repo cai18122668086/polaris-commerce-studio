@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LoaderCircle } from "lucide-react";
-import { ArrowLeft, Plus, Trash2, X } from "@/components/aurora/filled-icons";
+import { Plus, Trash2, X } from "@/components/aurora/filled-icons";
 import { errorMessage } from "@/lib/api/request";
 import { canvasApi, canvasCoverUrl, canvasRoute, canvasTemplateCoverUrl, type CanvasProjectSummary, type CanvasTemplate } from "@/features/canvas/api";
 import styles from "./canvas.module.css";
@@ -52,17 +52,12 @@ export function CanvasList({ workspaceId }: { workspaceId: string }) {
     }
   };
 
-  return <main className={styles.page}>
-    <header className={styles.top}>
-      <Link href="/ecom-video" className={styles.linkButton}><ArrowLeft size={15} />电商视频</Link>
-      <strong>无限画布</strong>
-      <Link href={canvasRoute({ kind: "new" })} className={styles.inkButton}><Plus size={15} />新建画布</Link>
-    </header>
-
+  return <div className={styles.page}>
     <section className={styles.section} aria-labelledby="canvas-mine">
-      <div className={styles.sectionHead}>
-        <h1 id="canvas-mine">我的画布</h1>
-        <p>文本、图片、视频节点自由连线，上游节点的产物就是下游的参考。每个节点单独运行、按次扣积分。</p>
+      <div className={`${styles.sectionHead} ${styles.listHead}`}>
+        <div><h1 id="canvas-mine">无限画布</h1>
+          <p>文本、图片、视频节点自由连线，上游节点的产物就是下游的参考。每个节点单独运行、按次扣积分。</p></div>
+        <Link href={canvasRoute({ kind: "new" })} className={styles.inkButton}><Plus size={15} />新建画布</Link>
       </div>
       {projects.isPending ? <div className={styles.loadingRow}><LoaderCircle size={18} className={styles.spin} /></div>
         : projects.isError ? <div className={styles.errorRow}><span>{errorMessage(projects.error)}</span><button type="button" className={styles.secondary} onClick={() => void projects.refetch()}>重试</button></div>
@@ -114,7 +109,7 @@ export function CanvasList({ workspaceId }: { workspaceId: string }) {
     </section>
 
     {detail && <TemplateDetail template={detail} coverUrl={canvasTemplateCoverUrl(workspaceId, detail.id)} onClose={() => setDetail(null)} />}
-  </main>;
+  </div>;
 }
 
 function TemplateDetail({ template, coverUrl, onClose }: { template: CanvasTemplate; coverUrl: string; onClose: () => void }) {

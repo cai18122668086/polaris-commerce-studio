@@ -69,8 +69,8 @@ function ReplicaStudio({ workspaceId, screen, projectId }: {
           {errorMessage(list.error)} <button type="button" onClick={() => void list.refetch()}>重新读取</button>
         </div>}
         {screen === "home" && <>
-          <h1>创作工作台</h1>
-          <p className={styles.lead}>上传原片，再和助手讨论想保留什么、改变什么。</p>
+          <h1>视频复刻</h1>
+          <p className={styles.lead}>照着爆款原片拍同款：上传原片，再和助手讨论想保留什么、改变什么。</p>
           <UploadPanel api={api} onCreated={open} />
           <section className={styles.recent} aria-labelledby="recent-title">
             <header><h2 id="recent-title">最近制作</h2><Link href={REPLICA_HOME + "/projects"}>全部项目 →</Link></header>

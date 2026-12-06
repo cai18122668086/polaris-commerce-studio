@@ -1,10 +1,11 @@
 "use client";
 
-import Link from "next/link";
-import { ArrowRight, Layers, Mic, Play, ShoppingBag, X } from "lucide-react";
+import { ArrowRight, Play, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { REPLICA_HOME } from "@/features/video-replica/routes";
 import { mediaUrl } from "@/lib/api/base-url";
+import { brandImage } from "@/lib/brand-images";
+import { FunctionCards, GroupLabel, VideoPageHead, type VideoFunction } from "@/components/video-shell/video-parts";
 import styles from "./video-showcase.module.css";
 
 const filters = ["全部", "数字人口播", "电商视频", "视频复刻"] as const;
@@ -19,19 +20,16 @@ export type ShowcaseAsset = {
 type Clip = ShowcaseAsset & { label: "原片" | "成片" };
 type VideoCase = { category: Exclude<Filter, "全部">; title: string; clips: Clip[] };
 
-const entries = [
-  {
-    title: "数字人口播", summary: "从文案到带字幕的口播成片",
-    href: "/video-studio", action: "进入口播创作", icon: Mic,
-  },
-  {
-    title: "电商视频生成", summary: "制作桌拍、带货和穿搭视频",
-    href: "/ecom-video", action: "进入电商视频", icon: ShoppingBag,
-  },
-  {
-    title: "视频复刻", summary: "从参考视频开始，按需改画面",
-    href: REPLICA_HOME, action: "进入视频复刻", icon: Layers,
-  },
+const ecomFunctions: VideoFunction[] = [
+  { title: "桌拍带货", summary: "不露脸，两只手在桌上演示、开箱", href: "/ecom-video?f=desk", icon: "bag", image: brandImage("v-f-desk"), tag: "热门" },
+  { title: "口播带货", summary: "人出镜，拿着商品对镜头讲", href: "/ecom-video?f=koubo", icon: "mic", image: brandImage("v-f-koubo") },
+  { title: "穿搭上身", summary: "衣服鞋子穿上身走两步", href: "/ecom-video?f=wear", icon: "shirt", image: brandImage("v-f-wear") },
+];
+const moreFunctions: VideoFunction[] = [
+  { title: "数字人口播", summary: "写文案 → 选形象声音 → 批量剪", href: "/video-studio", icon: "robot", image: brandImage("v-f-avatar") },
+  { title: "视频复刻", summary: "照着爆款原片拍同款", href: REPLICA_HOME, icon: "redo", image: brandImage("v-f-replica"), tag: "新" },
+  { title: "自由创作", summary: "一张图加一句话出视频", href: "/ecom-video?f=free", icon: "magic", image: brandImage("v-f-free") },
+  { title: "无限画布", summary: "连节点搭流程，自己选模型", href: "/ecom-video/canvas", icon: "node", image: brandImage("v-f-canvas") },
 ];
 
 function clipUrl(asset: Clip, extension: "webp" | "mp4") {
@@ -107,19 +105,13 @@ export function VideoShowcase({ assets }: { assets: ShowcaseAsset[] }) {
 
   return <div className={styles.page}>
     <div className={styles.hub}>
-      <h1 className={styles.title}>视频创作</h1>
-      <nav className={styles.entries} aria-label="创作入口">
-        {entries.map(({ title, summary, href, action, icon: Icon }) => <Link key={href} href={href}
-          className={styles.entry} aria-label={action}>
-          <span className={styles.entryIcon}><Icon size={34} strokeWidth={1.65} aria-hidden="true" /></span>
-          <span className={styles.entryCopy}>
-            <strong>{title}</strong><span className={styles.entrySummary}>{summary}</span>
-            <span className={styles.action}>{action} <ArrowRight size={17} aria-hidden="true" /></span>
-          </span>
-        </Link>)}
-      </nav>
+      <VideoPageHead title="视频创作" description="电商带货、数字人口播、爆款复刻，选一个开始。生成都在后台跑，可以同时做几条。" />
+      <GroupLabel title="电商视频" note="给商品图和卖点，拿走一条能发的视频" />
+      <FunctionCards items={ecomFunctions} />
+      <GroupLabel title="更多创作" note="口播、复刻、自由发挥" />
+      <FunctionCards items={moreFunctions} wide />
       <section className={styles.gallery} aria-labelledby="showcase-heading">
-        <header className={styles.galleryHeader}><h2 id="showcase-heading">作品案例</h2>
+        <header className={styles.galleryHeader}><h2 id="showcase-heading">作品案例</h2><span className={styles.galleryNote}>都是站内功能做的</span>
           <div className={styles.filters} role="group" aria-label="案例筛选">
           {filters.map(item => <button type="button" key={item} aria-pressed={item === filter}
             onClick={() => setFilter(item)}>{item}</button>)}

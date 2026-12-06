@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { AuroraIcon } from "@/components/aurora/aurora-icon";
 import styles from "./video-parts.module.css";
@@ -54,4 +55,26 @@ export function CoverGrid({ children, columns = 6 }: { children: ReactNode; colu
 
 export function CoverEmpty({ children }: { children: ReactNode }) {
   return <div className={styles.empty}>{children}</div>;
+}
+
+export type VideoFunction = { title: string; summary: string; href: string; icon: string; image: string; tag?: string };
+
+/** 视频首页的功能卡：上图下字，左边面性图标，右边圆形箭头。 */
+export function FunctionCards({ items, wide }: { items: VideoFunction[]; wide?: boolean }) {
+  return <div className={styles.functions} data-wide={wide || undefined}>{items.map(item => <Link key={item.href} href={item.href} className={styles.functionCard}>
+    <span className={styles.functionImage}><img src={item.image} alt="" loading="lazy" />{item.tag && <em>{item.tag}</em>}</span>
+    <span className={styles.functionText}>
+      <span className={styles.functionIcon}><AuroraIcon name={item.icon} size={22} /></span>
+      <span><b>{item.title}</b><span>{item.summary}</span></span>
+      <span className={styles.functionGo}><AuroraIcon name="right" size={18} /></span>
+    </span>
+  </Link>)}</div>;
+}
+
+export function VideoPageHead({ title, description, children }: { title: string; description?: string; children?: ReactNode }) {
+  return <header className={styles.pageHead}><h1>{title}</h1>{description && <p>{description}</p>}{children}</header>;
+}
+
+export function GroupLabel({ title, note }: { title: string; note?: string }) {
+  return <div className={styles.groupLabel}><b>{title}</b>{note && <span>{note}</span>}</div>;
 }

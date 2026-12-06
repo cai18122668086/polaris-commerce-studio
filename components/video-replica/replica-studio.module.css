@@ -215,6 +215,28 @@
   .players video { max-height: min(58dvh, 360px); }
 }
 
+
+/* aurora-hand:start — 墨夜极光手调（2026-12-06 视频工作台：复刻放进主站外壳；自己的左栏收成顶部一排胶囊，面板白底大圆角无描边）。各主题生成器都不读、不改，原样保留 */
+:global(html.theme-aurora) .studio { min-height: 0; background: transparent; color: #14161c; }
+:global(html.theme-aurora) .shell { display: block; min-height: 0; }
+:global(html.theme-aurora) .rail { position: static; display: flex; min-height: 0; align-items: center; gap: 8px; margin: 0 0 20px; padding: 0; overflow-x: auto; border: 0; background: transparent; scrollbar-width: none; }
+:global(html.theme-aurora) .rail > a { width: auto; flex: none; }
+:global(html.theme-aurora) .rail nav { display: flex; gap: 8px; margin: 0; }
+:global(html.theme-aurora) .rail nav a { height: 40px; flex: none; padding: 0 16px; border-radius: 999px; background: #fff; color: #555a66; font-size: 14px; font-weight: 600; white-space: nowrap; }
+:global(html.theme-aurora) .rail nav a:hover { background: #eceef2; color: #14161c; }
+:global(html.theme-aurora) .rail nav a[aria-current=page] { background: #14161c; color: #fff; }
+:global(html.theme-aurora) .content, :global(html.theme-aurora) .projectContent { width: 100%; margin: 0; padding: 0; }
+:global(html.theme-aurora) .studio h1 { color: #14161c; font-size: 32px; font-weight: 700; letter-spacing: 0; }
+:global(html.theme-aurora) .studio h2 { color: #14161c; font-size: 20px; font-weight: 700; }
+:global(html.theme-aurora) .content .lead { color: #555a66; font-size: 15px; }
+:global(html.theme-aurora) .panel, :global(html.theme-aurora) .upload, :global(html.theme-aurora) .agent, :global(html.theme-aurora) .batchForm { padding: 20px; border: 0; border-radius: 24px; background: #fff; }
+:global(html.theme-aurora) .uploadIcon { border-radius: 14px; background: #f4f5f7; }
+:global(html.theme-aurora) .studio .primary { height: 40px; border-radius: 999px; background: #14161c; color: #fff; font-weight: 700; }
+:global(html.theme-aurora) .studio .button { height: 40px; border: 0; border-radius: 999px; background: #f4f5f7; color: #14161c; font-weight: 600; }
+:global(html.theme-aurora) .recent { margin-top: 40px; }
+:global(html.theme-aurora) .studio input:not([type=file], [type=checkbox]), :global(html.theme-aurora) .studio textarea, :global(html.theme-aurora) .studio select { border-color: transparent; border-radius: 14px; background: #f4f5f7; }
+/* aurora-hand:end */
+
 /* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
 :global(.theme-aurora) .studio{--paper:#f0f0f2;--panel:#ffffff;--ink:#191a1d;--muted:#5f6570;--line:#e0e2e5;--soft:#ebecee;--accent:#85512d;--accent-bg:#e9eaec}
 :global(.theme-aurora) .studio h2{font-size:20px}
@@ -239,4 +261,16 @@
 :global(.theme-aurora) .progress li{font-size:14px}
 :global(.theme-aurora) .dialog{background:#ffffff;border-radius:20px}
 :global(.theme-aurora) .dialog::backdrop{background:rgb(24 26 29 / 0.46)}
+:global(html.theme-aurora) .studio{color:#151619}
+:global(html.theme-aurora) .rail nav a{background:#ffffff;color:#555a64}
+:global(html.theme-aurora) .rail nav a:hover{background:#edeeef;color:#151619}
+:global(html.theme-aurora) .rail nav a[aria-current=page]{background:#151619;color:#ffffff}
+:global(html.theme-aurora) .studio h1{color:#151619}
+:global(html.theme-aurora) .studio h2{color:#151619}
+:global(html.theme-aurora) .content .lead{color:#555a64;font-size:16px}
+:global(html.theme-aurora) .panel,:global(html.theme-aurora) .upload,:global(html.theme-aurora) .agent,:global(html.theme-aurora) .batchForm{background:#ffffff}
+:global(html.theme-aurora) .uploadIcon{background:#f0f1f2;border-radius:20px}
+:global(html.theme-aurora) .studio .primary{background:#151619;color:#ffffff}
+:global(html.theme-aurora) .studio .button{background:#f0f1f2;color:#151619}
+:global(html.theme-aurora) .studio input:not([type=file], [type=checkbox]),:global(html.theme-aurora) .studio textarea,:global(html.theme-aurora) .studio select{background:#f0f1f2;border-radius:20px}
 /* aurora:end */

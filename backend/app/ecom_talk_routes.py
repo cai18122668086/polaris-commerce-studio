@@ -18,6 +18,7 @@ from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from pydantic import Field
 
+from . import ecom_talk_canon as canon_kit
 from . import ecom_talk_features as features_table
 from . import ecom_talk_flow as flow
 from . import ecom_talk_people as people
@@ -47,6 +48,14 @@ from .video_studio_schemas import StrictVideoModel
 router = APIRouter(
     prefix="/api/v1/ecom-video/workspaces/{workspace_id}", tags=["ecom-video"]
 )
+
+
+STABLE_FEATURES = ("desk", "koubo")
+
+
+class EcomTalkCanonAction(StrictVideoModel):
+    # 合成的标准图：confirm 就用它；redo 重出一张（最多 1 次）
+    action: Literal["confirm", "redo"]
 
 
 class EcomTalkLineUpdate(StrictVideoModel):
@@ -166,7 +175,14 @@ async def create_talk(
             if len(kinds) == kinds.count("product")
             else f"商品图要 1–{flow.MAX_IMAGES} 张（人物照、场景照另算）。",
         )
-    lengths = flow.seconds_of(feature)
+    # 稳定性开关（12-05，默认关）：开着时新建的桌拍 / 口播项目记下档位，换用
+    # ``ecom_talk_features.STABLE`` 的规则（口播 full 是 4 镜、约 28 秒）
+    level = settings.ecom_talk_stability if feature in STABLE_FEATURES else ""
+    lengths = (
+        features_table.rules_for(feature, level).seconds
+        if level
+        else flow.seconds_of(feature)
+    )
     seconds = seconds or lengths[0]  # 不传就是这个功能的默认时长
     if seconds not in lengths:
         raise ApiError(
@@ -246,6 +262,7 @@ async def create_talk(
                 "chain": [],
                 "produce": flow.idle_produce(),
                 **extra,
+                **({"stability": level} if level else {}),
             },
             files={"product_images": names, **refs},
             plan_status="planning",
@@ -516,6 +533,82 @@ def produce(
         session.commit()
     except ApiError:
         session.rollback()  # 积分不够等：什么都不留
+        raise
+    flow.advance(
+        request.app.state.session_factory, request.app.state.settings, project.id
+    )
+    session.expire_all()
+    return _load(request, session, project)
+
+
+# ------------------------------------------------------------------ 稳定性（12-05）
+
+
+def _stable_project(
+    session: SessionDependency, workspace: VideoWorkspace, project_id: UUID
+) -> EcomVideoProjectRecord:
+    project = _talk_project(session, workspace, project_id)
+    if not features_table.stable_level(project.settings):
+        raise ApiError(404, "ECOM_TALK_NOT_STABLE", "这条视频没有这个操作。")
+    return project
+
+
+@router.post("/projects/{project_id}/canon", response_model=EcomVideoProject)
+async def canon_action(
+    request: Request,
+    project_id: UUID,
+    body: EcomTalkCanonAction,
+    workspace: VideoWorkspace,
+    session: SessionDependency,
+) -> EcomVideoProject:
+    """合成的标准图（用户没传合格的单件正面图时才有）：确认就用它，可以生成了；
+    不像就重出一张（最多 1 次，要等约 1 分钟）。上传的标准图不用确认。"""
+    require_workspace_write(workspace)
+    settings = _settings(request)
+    project = _stable_project(session, workspace, project_id)
+    product = dict(project.product or {})
+    canon = canon_kit.canon_of(product)
+    if canon is None:
+        raise ApiError(409, "ECOM_VIDEO_BUSY", "标准图还没准备好，请稍等。")
+    if body.action == "confirm":
+        canon = {**canon, "confirm": canon_kit.CONFIRMED}
+    else:
+        directory = pipeline.project_dir(settings, str(project.id))
+        model = str(
+            (project.settings or {}).get("image_model") or provider.IMAGE_MODELS[0][0]
+        )
+        try:
+            canon = await run_in_threadpool(
+                canon_kit.redo, settings, directory, canon, model=model
+            )
+        except provider.EcomVideoError as exc:
+            raise ApiError(422, exc.code, exc.message) from None
+    project.product = {**product, "canon": canon}
+    session.commit()
+    return _load(request, session, project)
+
+
+@router.post(
+    "/projects/{project_id}/shots/{shot_id}/skip", response_model=EcomVideoProject
+)
+def skip_shot(
+    request: Request,
+    project_id: UUID,
+    shot_id: UUID,
+    workspace: VideoWorkspace,
+    session: SessionDependency,
+) -> EcomVideoProject:
+    """「跳过这一镜，直接合成」：自动重试后仍失败的镜头，用户点了才跳过（不自动跳）。
+    这一镜的预扣退回，口播里这一镜的句子一起去掉，用其余镜头合成。第 1 镜不能跳。"""
+    require_workspace_write(workspace)
+    settings = _settings(request)
+    project = _stable_project(session, workspace, project_id)
+    shots = _shots(session, project.id)
+    try:
+        flow.skip_shot(session, settings, project, shots, str(shot_id))
+        session.commit()
+    except ApiError:
+        session.rollback()
         raise
     flow.advance(
         request.app.state.session_factory, request.app.state.settings, project.id

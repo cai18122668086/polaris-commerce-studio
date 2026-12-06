@@ -23,10 +23,22 @@ export const REF_SINGLE: readonly RefRole[] = ["person", "scene", "package"];
 
 export const countRole = (picks: readonly Pick<RefPick<unknown>, "role">[], role: RefRole) => picks.filter(pick => pick.role === role).length;
 
-/** 自动判断回来了：给还在判断的那几张写上结果（结果不认识的、这个功能不收的按商品图）。 */
+/** 自动判断回来了：给还在判断的那几张写上结果（结果不认识的、这个功能不收的按商品图）。
+    人物、场景、包装位置已经有图（用户放的、前一批认出的），或者这一批认出了好几张同一种，
+    多的按商品图：自动判断不会把用户卡在「只能放一张」上（12-06），那句提示只留给用户自己改出第二张时。 */
 export function applyGuesses<F>(picks: RefPick<F>[], keys: string[], roles: readonly string[], allowed: readonly RefRole[] = REF_ROLES): RefPick<F>[] {
   const guess = new Map(keys.map((key, index) => [key, (allowed as readonly string[]).includes(roles[index] ?? "") ? roles[index] as RefRole : "product"]));
-  return picks.map(pick => pick.how === "pending" && guess.has(pick.key) ? { ...pick, role: guess.get(pick.key)!, how: "auto" } : pick);
+  const fresh = (pick: RefPick<F>) => pick.how === "pending" && guess.has(pick.key);
+  const taken = new Set(picks.filter(pick => !fresh(pick) && REF_SINGLE.includes(pick.role)).map(pick => pick.role));
+  return picks.map(pick => {
+    if (!fresh(pick)) return pick;
+    let role = guess.get(pick.key)!;
+    if (REF_SINGLE.includes(role)) {
+      if (taken.has(role)) role = "product";
+      else taken.add(role);
+    }
+    return { ...pick, role, how: "auto" };
+  });
 }
 
 /** 自动判断失败：还在判断的按商品图，用户可以自己改。 */

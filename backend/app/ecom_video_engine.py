@@ -28,6 +28,7 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from . import ecom_talk_usage as talk_usage
+from . import ecom_video_cleanup as cleanup
 from . import ecom_video_pipeline as pipeline
 from . import ecom_video_provider as provider
 from . import gen_catalog, gen_provider, gen_retry
@@ -61,6 +62,23 @@ def _aware(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
+def _kept(directory: Path, shot_id: str) -> Path:
+    """抽帧核对没过、正在重出的镜头：记着原片文件名，重出失败时用它。"""
+    return directory / f"drift-{shot_id[:8]}.keep"
+
+
+def _drop_kept(directory: Path, shot_id: str, *, keep: str) -> None:
+    """重出的片子回来了（不管核对过没过）：原片和它的标记都不要了。"""
+    kept = _kept(directory, shot_id)
+    if not kept.is_file():
+        return
+    name = kept.read_text(encoding="utf-8").strip()
+    kept.unlink(missing_ok=True)
+    if name and name != keep:
+        (directory / name).unlink(missing_ok=True)
+        (directory / f"{name}.drift").unlink(missing_ok=True)
+
+
 class EcomVideoEngine:
     def __init__(self, factory: sessionmaker[Session], settings: Settings):
         self.factory = factory
@@ -77,6 +95,11 @@ class EcomVideoEngine:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._upscale: Future[None] | None = None
+        # 视频核对大变要重出时：查重出上限和记下这次重出连在一起做，几镜同时没过
+        # 也不会一起挤过上限
+        self._redo_lock = threading.Lock()
+        # 成片文件保留与清理（默认关），按自己的间隔在兜底扫描时执行
+        self.cleanup = cleanup.Scheduler(settings)
 
     # ------------------------------------------------------------ lifecycle
 
@@ -123,13 +146,15 @@ class EcomVideoEngine:
                 # 手持讲解：进程重启后没人接手的项目，由编排接着往下做
                 self._talk_flow("sweep")
                 self._compose_replicas()
+                self.cleanup.tick(self.factory)
 
     def _compose_replicas(self, version_id: str | None = None) -> None:
         for claimed in claim_compositions(self.factory, version_id):
             self.submit_job(run_ref_compose, self.factory, self.settings, claimed)
 
-    def _talk_flow(self, name: str, *args: Any) -> None:
-        """Call ``ecom_talk_flow.advance`` / ``sweep`` (E3's orchestration).
+    def _talk_flow(self, name: str, *args: Any) -> Any:
+        """Call ``ecom_talk_flow.advance`` / ``sweep`` / ``clip_problem`` (E3's
+        orchestration); returns what it returns (None when it failed).
 
         Imported late and fully guarded: that module may not be deployed yet,
         and whatever goes wrong in it must never reach the clips of other
@@ -141,14 +166,15 @@ class EcomVideoEngine:
         except ModuleNotFoundError as exc:
             if exc.name != module:  # 模块在，是它自己引用的东西缺了
                 logger.exception("ecom talk flow could not be imported")
-            return  # 编排还没合入：引擎照常工作
+            return None  # 编排还没合入：引擎照常工作
         except Exception:
             logger.exception("ecom talk flow could not be imported")
-            return
+            return None
         try:
-            getattr(flow, name)(self.factory, self.settings, *args)
+            return getattr(flow, name)(self.factory, self.settings, *args)
         except Exception:
             logger.exception("ecom talk flow %s%s failed", name, args)
+            return None
 
     # ------------------------------------------------------------ scheduling
 
@@ -404,6 +430,25 @@ class EcomVideoEngine:
                 raise
             if options.get("audio") is False:
                 pipeline.strip_audio(self.settings, directory / name)
+            if talk and usage_dir is not None:
+                # 桌拍 / 口播稳定性 full：抽首 / 中 / 末三帧和标准图比，商品大变就
+                # 原样重提 1 次（同一笔预扣，不另收积分；整条片重出秒数有上限，
+                # 见 ``ecom_talk_flow.redo_room``）；还不过、或上限放不下就留着并标记
+                problem = self._talk_flow(
+                    "clip_problem", project_id, shot_id, directory / name, shot_seconds
+                )
+                if problem:
+                    mark = directory / f"{name}.drift"
+                    mark.write_text(str(problem), encoding="utf-8")
+                    # 留着原片的说明这已经是重出回来的那段：不再重出
+                    if not _kept(directory, shot_id).is_file() and self._redo(
+                        shot_id, task_id, project_id, usage_dir, shot_seconds
+                    ):
+                        # 原片先留着（带标记）：重出那次要是通道失败就用它，
+                        # 不让这一镜白白失败
+                        _kept(directory, shot_id).write_text(name, encoding="utf-8")
+                        return
+                _drop_kept(directory, shot_id, keep=name)
             if not self._write(
                 shot_id,
                 task_id,
@@ -414,6 +459,7 @@ class EcomVideoEngine:
                 reset_final=True,
             ):
                 (directory / name).unlink(missing_ok=True)  # 用户已重新发起
+                (directory / f"{name}.drift").unlink(missing_ok=True)
                 return
         except EcomVideoError as exc:
             if (
@@ -435,7 +481,9 @@ class EcomVideoEngine:
             ):
                 self._reconcile_replica_submit(shot_id)
                 return
-            if not self._write(
+            if not self._fall_back(
+                shot_id, task_id, directory, str(exc.message)
+            ) and not self._write(
                 shot_id,
                 task_id,
                 video_status="failed",
@@ -448,12 +496,14 @@ class EcomVideoEngine:
             if replica and task_id == REPLICA_SUBMITTING:
                 self._reconcile_replica_submit(shot_id)
                 return
-            if not self._write(
-                shot_id,
-                task_id,
-                video_status="failed",
-                video_error="镜头生成失败，请重试。",
-                video_lease_until=None,
+            if not self._fall_back(shot_id, task_id, directory, "error") and not (
+                self._write(
+                    shot_id,
+                    task_id,
+                    video_status="failed",
+                    video_error="镜头生成失败，请重试。",
+                    video_lease_until=None,
+                )
             ):
                 return
         # 这一镜有了结果：等着「接上一镜」的下一镜可以取尾帧开始，或随之失败
@@ -476,6 +526,53 @@ class EcomVideoEngine:
             video_status="reconciliation",
             video_error="视频提交结果待核对。可向极光支持提供项目链接查询。",
             video_lease_until=None,
+        )
+
+    def _redo(
+        self,
+        shot_id: str,
+        task_id: str | None,
+        project_id: str,
+        usage_dir: Path,
+        seconds: int,
+    ) -> bool:
+        """视频核对大变：重出上限放得下就原样重提 1 次并记下重出秒数；放不下或这一镜
+        已经重出过，返回 False（调用方标记这一镜）。"""
+        with self._redo_lock:
+            if self._talk_flow("redo_room", project_id, seconds) is not True:
+                return False
+            if not self._auto_retry(shot_id, task_id, kind="drift", talk=usage_dir):
+                return False
+            talk_usage.note(usage_dir, "clip_redo", shot=shot_id, seconds=seconds)
+            return True
+
+    def _fall_back(
+        self, shot_id: str, task_id: str | None, directory: Path, why: str
+    ) -> bool:
+        """抽帧核对没过、重出那次又失败了：用留着的原片（带走样标记）收尾。
+
+        原片还在才这样做；返回 False 时照常记失败。"""
+        kept = _kept(directory, shot_id)
+        if not kept.is_file():
+            return False
+        name = kept.read_text(encoding="utf-8").strip()
+        kept.unlink(missing_ok=True)
+        if not name or not (directory / name).is_file():
+            return False
+        logger.warning(
+            "ecom video drift redo failed, keeping the first clip shot=%s why=%s",
+            shot_id,
+            why[:80],
+        )
+        talk_usage.note(directory, "clip_redo_failed", shot=shot_id)
+        return self._write(
+            shot_id,
+            task_id,
+            video_file=name,
+            video_status="ready",
+            video_error=None,
+            video_lease_until=None,
+            reset_final=True,
         )
 
     def _auto_retry(

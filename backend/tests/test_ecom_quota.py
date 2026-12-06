@@ -103,7 +103,7 @@ def test_frame_image_out_of_quota_is_not_sent_again(
 def test_draw_frame_does_not_retry_an_exhausted_channel(tmp_path, monkeypatch):
     calls = []
 
-    def image(*_args):
+    def image(*_args, **_kwargs):
         calls.append(1)
         raise provider.quota_error("main", "image", "m", 403)
 
@@ -285,3 +285,77 @@ def test_video_job_out_of_quota_fails_at_once_and_refunds(gen, monkeypatch):  # 
     assert failed["status"] == "failed" and failed["error_code"] == "GEN_CHANNEL_QUOTA"
     assert failed["error"] == gen_provider.QUOTA_MESSAGE and clean(failed["error"])
     assert job_account(client, workspace) == (1000, 0)
+
+
+# ---------------------------------------------------- 线路没有渠道（12-06）
+
+# 12-06 新通道实测的原样回复（分组名换掉了）
+NO_CHANNEL_503 = Answer(
+    503,
+    text='{"error":{"code":"model_not_found","message":"No available channel for '
+    'model muse-video under group demo (distributor)","type":"new_api_error"}}',
+)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        NO_CHANNEL_503,
+        Answer(503, text="No available channel for model muse-video under group x"),
+        Answer(503, text='{"error":{"message":"当前分组下无可用渠道"}}'),
+    ],
+    ids=["model_not_found", "no_available_channel", "chinese"],
+)
+def test_clip_submit_without_a_channel_is_unavailable_not_busy(
+    monkeypatch, tmp_path, answer
+):
+    channel = Channel(answer, Answer(body={"id": "task_9"}))
+    monkeypatch.setattr(provider, "video_gateway", lambda *a: ("https://gw", KEY))
+    monkeypatch.setattr(provider.httpx, "post", channel)
+    with pytest.raises(provider.EcomVideoError) as caught:
+        provider.submit_clip(
+            real_settings(tmp_path),
+            model="muse-video",
+            prompt="p",
+            seconds=5,
+            aspect="9:16",
+            resolution="720p",
+        )
+    assert not isinstance(caught.value, provider.SubmitBusy)  # 引擎不会自动重提
+    assert caught.value.code == "ECOM_VIDEO_MODEL_UNAVAILABLE"
+    assert "这条线路暂时不可用" in caught.value.message
+    assert len(channel.calls) == 1
+
+
+def test_plain_503_is_still_busy(monkeypatch, tmp_path):
+    channel = Channel(Answer(503, text="Service Unavailable"))
+    monkeypatch.setattr(provider, "video_gateway", lambda *a: ("https://gw", KEY))
+    monkeypatch.setattr(provider.httpx, "post", channel)
+    with pytest.raises(provider.SubmitBusy) as caught:
+        provider.submit_clip(
+            real_settings(tmp_path),
+            model="muse-video",
+            prompt="p",
+            seconds=5,
+            aspect="9:16",
+            resolution="720p",
+        )
+    assert caught.value.kind == "gateway"
+
+
+def test_base_video_submit_without_a_channel_is_unavailable(monkeypatch, tmp_path):
+    channel = Channel(NO_CHANNEL_503, Answer(body={"id": "task_9"}))
+    monkeypatch.setattr(gen_provider, "_gateway", lambda *a: ("https://gw", KEY))
+    monkeypatch.setattr(gen_provider.httpx, "post", channel)
+    with pytest.raises(provider.EcomVideoError) as caught:
+        gen_provider.submit_video(
+            real_settings(tmp_path),
+            gen_catalog.MODEL_IDS["muse-video"],
+            prompt="p",
+            seconds=5,
+            aspect="9:16",
+            resolution="720p",
+            first_frame=None,
+        )
+    assert not isinstance(caught.value, provider.SubmitBusy)
+    assert caught.value.code == "GEN_MODEL_UNAVAILABLE" and len(channel.calls) == 1

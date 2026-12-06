@@ -1040,7 +1040,7 @@ def test_a_new_first_frame_is_checked_and_redrawn_before_it_is_used(
     verdicts = ["瓶身偏瘦长", ""]
     checked: list[int] = []
 
-    def frame(_settings, prompt, references, aspect, model):
+    def frame(_settings, prompt, references, aspect, model, fail_fast=False):
         prompts.append(prompt)
         return flow._mock_frame(None, aspect, prompt), None
 
@@ -1075,7 +1075,7 @@ def test_a_frame_that_never_passes_is_used_anyway_and_the_shot_gets_a_note(
     assert done["produce"]["stage"] == "ready", done["produce"]
     drawn: list[str] = []
 
-    def frame(_settings, prompt, references, aspect, model):
+    def frame(_settings, prompt, references, aspect, model, fail_fast=False):
         drawn.append(prompt)
         return flow._mock_frame(None, aspect, prompt), None
 

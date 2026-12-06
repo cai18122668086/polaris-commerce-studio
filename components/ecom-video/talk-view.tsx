@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, LoaderCircle } from "lucide-react";
 import { CircleAlert, Download, RefreshCw } from "@/components/aurora/filled-icons";
-import type { EcomCatalog, EcomProject, EcomVideoApi, TalkQuote } from "@/features/ecom-video/api";
+import type { EcomCatalog, EcomProject, EcomVideoApi, TalkCanon, TalkQuote } from "@/features/ecom-video/api";
 import { failureText } from "@/features/ecom-video/errors";
-import { QUEUED_LABEL, lipNote, redoConfirm, fitNotice, quoteDetail, quoteLabel, shotFailed, shotWorking, talkBusy, talkClipMuted, talkFailure, talkGroups, talkShotNote, talkShotQueue, talkShotStatus, talkSilent, talkSteps, talkCopy, talkView, talkWait, voiceName, type TalkGroup, type TalkStepKey, type TalkView as TalkViewState } from "@/features/ecom-video/rules";
+import { QUEUED_LABEL, lipNote, redoConfirm, fitNotice, quoteDetail, quoteLabel, shotFailed, shotWorking, talkBusy, talkClipMuted, talkFailure, talkGroups, talkShotNote, talkShotQueue, talkShotStatus, talkSilent, finalLength, shotSkipped, talkSteps, talkCopy, talkView, talkWait, voiceName, type TalkGroup, type TalkStepKey, type TalkView as TalkViewState } from "@/features/ecom-video/rules";
 import { useWaitClock } from "@/features/ecom-video/wait-clock";
 import { AiNotice } from "./ai-notice";
 import { ConfirmDock, SceneGroup, ScriptPanel } from "./talk-script";
@@ -17,9 +17,51 @@ const pad = (value: number) => String(value).padStart(2, "0");
 const DOING: Record<TalkStepKey, string> = { voice: "正在配音", frames: "正在出首帧图", videos: "正在出视频", compose: "正在合成配音和字幕" };
 const REFUND_NOTE = "没做成的部分，预扣的积分已退回。";
 
+/** 「跳过这一镜，直接合成」的确认文案。 */
+function skipConfirm(shots: EcomProject["shots"], id: string) {
+  const shot = shots.find(item => item.id === id);
+  const number = shot ? shot.position + 1 : 0;
+  const failed = shot ? shot.image_status === "failed" || shot.video_status === "failed" : false;
+  return `跳过第 ${number} 个镜头？这一镜和它的口播句子都不进成片，用其余镜头直接合成，合成不扣积分。`
+    + (failed ? "这一镜预扣的积分已退回。" : shot?.drift ? "这一镜的视频积分会退回（首帧图已出好，照常计）。" : "这一镜的视频已经出了，积分照常计。");
+}
+
+/** 商品定妆（稳定性开关开着时新建的桌拍 / 口播）：挑中的标准图、部件图、没用上的图；
+    合成的标准图要用户确认「就用它 / 重出一张」，确认前不能生成。 */
+function CanonGroup({ canon, project, api, busy, onAction }: {
+  canon: TalkCanon; project: EcomProject; api: EcomVideoApi; busy: string; onAction: (action: "confirm" | "redo") => void;
+}) {
+  const made = canon.source === "made";
+  const pending = canon.confirm === "pending";
+  const unused = canon.unused ?? [];
+  return <section className={styles.group}>
+    <h3>标准图<small>{made ? "按你的图合成" : "从你的图里挑的"}</small></h3>
+    <div className={styles.canonPics}>
+      <figure className={styles.canonMain}><img src={api.file(project.id, canon.standard)} alt="标准图" /></figure>
+      {canon.part && <figure><img src={api.file(project.id, canon.part)} alt="部件图" /><figcaption className={own.thumbTag}>部件</figcaption></figure>}
+    </div>
+    <p className={styles.hint}>视频里每个画面的商品都照这张画{canon.part ? "，部件照右边那张" : ""}。</p>
+    {canon.hint && <p className={styles.canonHint}><CircleAlert size={14} /><span>{canon.hint}</span></p>}
+    {pending && <>
+      <p className={styles.canonAsk}>这张是不是你的商品？确认后才能生成视频。</p>
+      <div className={styles.canonActs}>
+        <button type="button" className={styles.primary} disabled={Boolean(busy)} onClick={() => onAction("confirm")}>{busy === "canon:confirm" && <LoaderCircle size={14} className={styles.spin} />}就用它</button>
+        <button type="button" className={styles.secondary} disabled={Boolean(busy) || !canon.can_redo} title={canon.can_redo ? "按你上传的图重新合成一张，要等一两分钟，不扣积分" : "已经重出过一次了"} onClick={() => onAction("redo")}>
+          {busy === "canon:redo" ? <><LoaderCircle size={14} className={styles.spin} />正在重出</> : "重出一张"}</button>
+      </div>
+    </>}
+    {unused.length > 0 && <>
+      <p className={styles.hint}>这几张没用来出画面</p>
+      <div className={styles.canonUnused}>{unused.map(item => <figure key={item.file} title={item.why}>
+        <img src={api.file(project.id, item.file)} alt={item.why} /><figcaption>{item.why}</figcaption>
+      </figure>)}</div>
+    </>}
+  </section>;
+}
+
 /** 一个镜头：有视频放视频，没有放首帧图，都没有时写这一镜要拍的动作。 */
-function ShotCard({ group, project, api, view, locked, onImage, onVideo }: {
-  group: TalkGroup; project: EcomProject; api: EcomVideoApi; view: TalkViewState; locked: boolean; onImage: (shotId: string) => void; onVideo: (shotId: string) => void;
+function ShotCard({ group, project, api, view, locked, onImage, onVideo, onSkip }: {
+  group: TalkGroup; project: EcomProject; api: EcomVideoApi; view: TalkViewState; locked: boolean; onImage: (shotId: string) => void; onVideo: (shotId: string) => void; onSkip: (shotId: string) => void;
 }) {
   const shot = group.shot;
   const working = shot ? shotWorking(shot) : false;
@@ -32,7 +74,7 @@ function ShotCard({ group, project, api, view, locked, onImage, onVideo }: {
   const note = talkShotNote(project.script, group.index, view, working || failed);
   const reason = !shot || !failed ? "" : shot.video_status === "failed"
     ? shot.video_error?.trim() || "视频没有生成出来，可以重试。" : shot.image_error?.trim() || "首帧图没有出来，可以重试。";
-  return <article className={`${styles.tile} ${styles.talkTile}`}>
+  return <article className={`${styles.tile} ${styles.talkTile}`} data-skipped={shotSkipped(shot) || undefined}>
     <div className={styles.mat}>
       {shot?.video_file
         ? <video src={api.file(project.id, shot.video_file)} poster={api.file(project.id, shot.image_file)} controls playsInline preload="metadata" muted={talkClipMuted(group.kind)} />
@@ -41,15 +83,17 @@ function ShotCard({ group, project, api, view, locked, onImage, onVideo }: {
           : <div className={styles.blank}><b>{pad(number)}</b>{!working && <span>{group.lines.map(line => line.action).filter(Boolean).join("；")}</span>}</div>}
       {working && <div className={styles.veil}><LoaderCircle size={18} className={styles.spin} /><span>{status}</span></div>}
       {failed && <p className={styles.failStrip} role="status"><CircleAlert size={13} /><span>{reason} 这一镜预扣的积分已退回。</span></p>}
+      {!failed && !working && shot?.drift && <p className={styles.failStrip} role="status"><CircleAlert size={13} /><span>视频里商品可能变了样：{shot.drift}</span></p>}
     </div>
     <div className={styles.tileMeta}>
       <b>{pad(number)}</b>
       <strong>{title}</strong>
       <span data-warn={failed || undefined}>{status}</span>
       {note && <span className={styles.tileNote}>{note}</span>}
-      {redo && shot && <span className={styles.talkActs}>
-        <button type="button" disabled={locked} title="重出这一镜的首帧图，再重出视频，做完自动重新合成；按这一镜的首帧图和视频计积分" onClick={() => onImage(shot.id)}>重出画面</button>
-        {shot.image_status === "ready" && <button type="button" disabled={locked} title="首帧图不变，只重做这一镜的视频，做完自动重新合成；按这一镜的视频计积分" onClick={() => onVideo(shot.id)}>重做视频</button>}
+      {(redo || (shot?.can_skip && !working)) && shot && <span className={styles.talkActs}>
+        {redo && <button type="button" disabled={locked} title="重出这一镜的首帧图，再重出视频，做完自动重新合成；按这一镜的首帧图和视频计积分" onClick={() => onImage(shot.id)}>重出画面</button>}
+        {redo && shot.image_status === "ready" && <button type="button" disabled={locked} title="首帧图不变，只重做这一镜的视频，做完自动重新合成；按这一镜的视频计积分" onClick={() => onVideo(shot.id)}>重做视频</button>}
+        {shot.can_skip && !working && <button type="button" disabled={locked} title="这一镜和它的口播句子都不要了，用其余镜头直接合成；合成不扣积分" onClick={() => onSkip(shot.id)}>跳过这一镜，直接合成</button>}
       </span>}
     </div>
   </article>;
@@ -138,6 +182,8 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
           </figure>))}</div>
           {(name || price) && <p className={styles.readout}>{[name, price ? `价格 ${price}` : ""].filter(Boolean).join("\n")}</p>}
         </section>
+        {project.canon && <CanonGroup canon={project.canon} project={project} api={api} busy={pending.startsWith("canon:") ? pending : pending ? "busy" : ""}
+          onAction={action => run(`canon:${action}`, () => api.talkCanon(project.id, action))} />}
         {script && view !== "script_failed" && <>
           <SceneGroup script={script} editable={view === "confirm"} busy={Boolean(pending)} onChangeScene={changeScene} />
           <ScriptPanel project={project} script={script} editable={view === "confirm"} onSaveLine={(index, text) => api.talkLine(project.id, index, text).then(setProject)}
@@ -169,7 +215,7 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
     <section className={styles.canvas} style={{ ["--tile" as string]: "206px" }}>
       <div className={styles.canvasBar}>
         <div className={styles.canvasTitle}><h1>{project.title}</h1>
-          <span>{label} · 竖屏{script ? ` · ${shots.length ? `${shots.length} 个镜头，` : ""}约 ${script.target_seconds} 秒` : ""}</span></div>
+          <span>{label} · 竖屏{script ? ` · ${shots.length ? `${shots.length} 个镜头，` : ""}${finalLength(script, project.final_status === "ready")}` : ""}</span></div>
         {script && view !== "writing" && view !== "script_failed" && <ol className={styles.progress}>{steps.map(step =>
           <li key={step.key} data-done={step.state === "done" || undefined}>{step.label}<b data-warn={step.state === "failed" || undefined}>{step.value}</b></li>)}</ol>}
       </div>
@@ -178,6 +224,7 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
         {view === "script_failed" && <div className={styles.notice} role="alert"><div><strong data-warn>{silent ? "镜头没有设计出来" : "口播稿没有写出来"}</strong><p>{project.plan_error || (silent ? "这次没有拿到镜头设计，可以重新设计。" : "这次没有拿到口播稿，可以重写一版。")}</p></div>
           <button type="button" className={styles.secondary} disabled={Boolean(pending)} onClick={() => run("rewrite", () => api.talkScript(project.id, "rewrite"))}><RefreshCw size={14} />{silent ? "重新设计" : "重写一版"}</button></div>}
         {view === "confirm" && project.plan_error && <p className={styles.talkTip} role="status"><CircleAlert size={14} />{project.plan_error}</p>}
+        {view === "confirm" && project.canon?.confirm === "pending" && <p className={styles.talkTip} role="status"><CircleAlert size={14} />你传的图里没有一张单件、完整的正面图，按你的图合成了一张标准图。先在左边确认是不是这件商品，再生成视频。</p>}
         {view === "ready" && produce?.error && <p className={styles.talkTip} role="status"><CircleAlert size={14} />{produce.error}</p>}
         {view === "confirm" && fit && <p className={styles.talkTip} role="status"><CircleAlert size={14} />{fit}</p>}
         {view === "confirm" && script?.dense_text && <p className={styles.talkTip}><CircleAlert size={14} />这类包装上的小字可能走样，效果会差一档。</p>}
@@ -192,13 +239,14 @@ export function TalkView({ project, catalog, api, setProject }: { project: EcomP
         {script && project.final_file && (view === "ready" || view === "producing") && <div className={styles.talkFinal}>
           <div className={styles.mat}><video src={api.file(project.id, project.final_file)} controls playsInline preload="metadata" /></div>
           <div><strong>成片</strong>
-            <p>{view === "ready" ? (silent ? `约 ${script.target_seconds} 秒 · 不加配音，保留环境声` : `约 ${script.target_seconds} 秒 · 配音${script.subtitles ? "和字幕" : "，不带字幕"}`) : "正在更新。这是上一版，新的做好后自动换上。"}</p>
+            <p>{view === "ready" ? (silent ? `${finalLength(script, true)} · 不加配音，保留环境声` : `${finalLength(script, true)} · 配音${script.subtitles ? "和字幕" : "，不带字幕"}`) : "正在更新。这是上一版，新的做好后自动换上。"}</p>
             {copy.aiNotice && <AiNotice />}</div>
         </div>}
         {script && view !== "writing" && view !== "script_failed" && <div className={styles.board}>
           {groups.map(group => <ShotCard key={group.index} group={group} project={project} api={api} view={view} locked={Boolean(pending)}
             onImage={id => { if (window.confirm(redoConfirm("image", shots, id))) run("shot", () => api.image(project.id, id)); }}
-            onVideo={id => { if (window.confirm(redoConfirm("video", shots, id))) run("shot", () => api.video(project.id, id)); }} />)}
+            onVideo={id => { if (window.confirm(redoConfirm("video", shots, id))) run("shot", () => api.video(project.id, id)); }}
+            onSkip={id => { if (window.confirm(skipConfirm(shots, id))) run("skip", () => api.skipShot(project.id, id)); }} />)}
         </div>}
       </div>
       {view === "confirm" && script && <ConfirmDock script={script} quote={quote} quoteFailed={quoteFailed} pending={pending} error={error}

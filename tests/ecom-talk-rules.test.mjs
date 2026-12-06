@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   actionBlock, fitNotice, speakOnlyNote, TALK_TITLE_BARS, titleBarName, genderName, lineBlock, narrationName, QUOTE_NOTE, TALK_NARRATIONS, TALK_SILENT_NOTE, TALK_SILENT_SECONDS, talkSilent, pickFeature, quoteDetail, quoteLabel, rewriteBlock, scriptNotes, talkBusy, talkCopy, talkFailure, talkGroups, talkLength, talkMissing, TALK_GENDERS,
   AI_CONTENT_NOTE, ctaName, lipNote, personFrom, personLabel, personNote, talkLengthLabel,
-  redoConfirm, cardStatus, QUEUED_LABEL, QUEUED_NOTE, talkClipMuted, talkSecondsLabel, talkShotNote, talkShotQueue, talkShotStatus, talkSteps, talkView, talkWait, voiceName, MINUTE, ecomVoices, voiceCloneEntry, VOICE_LIBRARY_PATH,
+  redoConfirm, cardStatus, QUEUED_LABEL, QUEUED_NOTE, talkClipMuted, finalLength, talkSecondsLabel, shotSkipped, talkShotNote, talkShotQueue, talkShotStatus, talkSteps, talkView, talkWait, voiceName, MINUTE, ecomVoices, voiceCloneEntry, VOICE_LIBRARY_PATH,
 } from "../features/ecom-video/rules.ts";
 
 const shot = (over = {}) => ({
@@ -172,6 +172,19 @@ test("镜头卡片状态", () => {
   assert.equal(talkShotStatus(shot({ image_status: "ready", video_status: "ready" }), "ready"), "视频已出 · 8 秒");
   assert.equal(talkShotStatus(shot({ image_status: "failed" }), "producing"), "首帧图没出来");
   assert.equal(talkShotStatus(shot({ image_status: "ready", video_status: "failed" }), "failed"), "视频没出来");
+  // 跳过的镜头（12-06）：首帧图出了也写「已跳过」，卡片灰态
+  assert.equal(talkShotStatus(shot({ image_status: "ready", video_status: "skipped" }), "ready"), "已跳过");
+  assert.equal(talkShotStatus(shot({ image_status: "skipped", video_status: "skipped" }), "producing"), "已跳过");
+  assert.equal(shotSkipped(shot({ image_status: "ready", video_status: "skipped" })), true);
+  assert.equal(shotSkipped(shot({ image_status: "ready", video_status: "ready" })), false);
+  assert.equal(shotSkipped(undefined), false);
+});
+
+test("页头和成片卡片的时长：成片出好写实际时长，否则写约多少秒", () => {
+  assert.equal(finalLength({ target_seconds: 25, final_seconds: 21.3 }, true), "21 秒");
+  assert.equal(finalLength({ target_seconds: 25, final_seconds: 21.3 }, false), "约 25 秒");
+  assert.equal(finalLength({ target_seconds: 25, final_seconds: null }, true), "约 25 秒");
+  assert.equal(finalLength({ target_seconds: 25 }, true), "约 25 秒");
 });
 
 test("等待文案：不报预计时间，按登记表的两个时长换说法，始终说可以先离开", () => {

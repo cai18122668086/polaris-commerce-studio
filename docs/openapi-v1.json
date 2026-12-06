@@ -6882,6 +6882,91 @@
         "title": "EcomFreeSegment",
         "type": "object"
       },
+      "EcomTalkCanon": {
+        "additionalProperties": false,
+        "description": "商品定妆（桌拍 / 口播稳定性开关开着时新建的项目才有）。",
+        "properties": {
+          "can_redo": {
+            "default": false,
+            "title": "Can Redo",
+            "type": "boolean"
+          },
+          "confirm": {
+            "title": "Confirm",
+            "type": "string"
+          },
+          "dropped": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Dropped",
+            "type": "array"
+          },
+          "hint": {
+            "default": "",
+            "title": "Hint",
+            "type": "string"
+          },
+          "kit": {
+            "default": "",
+            "title": "Kit",
+            "type": "string"
+          },
+          "part": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "standard": {
+            "title": "Standard",
+            "type": "string"
+          },
+          "unused": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/EcomTalkUnusedImage"
+            },
+            "title": "Unused",
+            "type": "array"
+          }
+        },
+        "required": [
+          "standard",
+          "source",
+          "confirm"
+        ],
+        "title": "EcomTalkCanon",
+        "type": "object"
+      },
+      "EcomTalkCanonAction": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "confirm",
+              "redo"
+            ],
+            "title": "Action",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "EcomTalkCanonAction",
+        "type": "object"
+      },
       "EcomTalkImageRoles": {
         "additionalProperties": false,
         "properties": {
@@ -7281,6 +7366,17 @@
             "title": "Dense Text",
             "type": "boolean"
           },
+          "final_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Seconds"
+          },
           "hand": {
             "title": "Hand",
             "type": "string"
@@ -7448,6 +7544,25 @@
           }
         },
         "title": "EcomTalkSettingsUpdate",
+        "type": "object"
+      },
+      "EcomTalkUnusedImage": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "title": "File",
+            "type": "string"
+          },
+          "why": {
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "why"
+        ],
+        "title": "EcomTalkUnusedImage",
         "type": "object"
       },
       "EcomVideoCatalog": {
@@ -7847,6 +7962,16 @@
       "EcomVideoProject": {
         "additionalProperties": false,
         "properties": {
+          "canon": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EcomTalkCanon"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -8283,6 +8408,11 @@
       "EcomVideoShot": {
         "additionalProperties": false,
         "properties": {
+          "can_skip": {
+            "default": false,
+            "title": "Can Skip",
+            "type": "boolean"
+          },
           "caption": {
             "title": "Caption",
             "type": "string"
@@ -8302,6 +8432,17 @@
             "default": false,
             "title": "Chain Previous",
             "type": "boolean"
+          },
+          "drift": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drift"
           },
           "id": {
             "title": "Id",
@@ -31070,6 +31211,74 @@
         ]
       }
     },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/projects/{project_id}/canon": {
+      "post": {
+        "description": "合成的标准图（用户没传合格的单件正面图时才有）：确认就用它，可以生成了；\n不像就重出一张（最多 1 次，要等约 1 分钟）。上传的标准图不用确认。",
+        "operationId": "canon_action_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__canon_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EcomTalkCanonAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EcomVideoProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Canon Action",
+        "tags": [
+          "ecom-video"
+        ]
+      }
+    },
     "/api/v1/ecom-video/workspaces/{workspace_id}/projects/{project_id}/compose": {
       "post": {
         "operationId": "compose_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__compose_post",
@@ -31848,6 +32057,74 @@
           }
         ],
         "summary": "Generate Image",
+        "tags": [
+          "ecom-video"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/projects/{project_id}/shots/{shot_id}/skip": {
+      "post": {
+        "description": "「跳过这一镜，直接合成」：自动重试后仍失败的镜头，用户点了才跳过（不自动跳）。\n这一镜的预扣退回，口播里这一镜的句子一起去掉，用其余镜头合成。第 1 镜不能跳。",
+        "operationId": "skip_shot_api_v1_ecom_video_workspaces__workspace_id__projects__project_id__shots__shot_id__skip_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "shot_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Shot Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EcomVideoProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Skip Shot",
         "tags": [
           "ecom-video"
         ]

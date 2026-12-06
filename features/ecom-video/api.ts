@@ -5,7 +5,7 @@ import { unwrapApiResponse } from "@/lib/api/request";
 import { mediaUrl } from "@/lib/api/base-url";
 import type { EcomCatalog, EcomFreePlan, EcomMode, EcomProject, EcomSettingsUpdate, EcomShotUpdate, EcomSummary, PolishKind, TalkPersonSource, TalkQuote, TalkScriptChange, TalkSettingsUpdate } from "./types";
 
-export type { EcomCatalog, EcomFeature, EcomFreePlan, EcomMode, EcomProject, EcomScenario, EcomSettingsUpdate, EcomShot, EcomShotUpdate, EcomSummary, EcomVideoModel, EcomVoice, PolishKind, TalkLine, TalkPersonSource, TalkProduce, TalkQuote, TalkScript, TalkScriptChange, TalkSettingsUpdate } from "./types";
+export type { EcomCatalog, EcomFeature, EcomFreePlan, EcomMode, EcomProject, EcomScenario, EcomSettingsUpdate, EcomShot, EcomShotUpdate, EcomSummary, EcomVideoModel, EcomVoice, PolishKind, TalkCanon, TalkLine, TalkPersonSource, TalkProduce, TalkQuote, TalkScript, TalkScriptChange, TalkSettingsUpdate } from "./types";
 
 const root = "/api/v1/ecom-video/workspaces/{workspace_id}" as const;
 
@@ -141,6 +141,12 @@ export function ecomVideoApi(workspaceId: string) {
     talkQuote: async (id: string) => unwrapApiResponse(await loose.GET(`${root}/projects/{project_id}/quote`, project(id))) as TalkQuote,
     /** 一键生成：402 积分不够，409 已在生成，422 某一镜句子太长。 */
     talkProduce: async (id: string) => asProject(unwrapApiResponse(await loose.POST(`${root}/projects/{project_id}/produce`, project(id)))),
+    /** 合成的标准图：confirm 就用它；redo 重出一张（最多 1 次，要等一两分钟）。 */
+    talkCanon: async (id: string, action: "confirm" | "redo") =>
+      asProject(unwrapApiResponse(await loose.POST(`${root}/projects/{project_id}/canon`, { ...project(id), signal: AbortSignal.timeout(300000), body: { action } }))),
+    /** 「跳过这一镜，直接合成」：没生成成功或被标记的镜头；这一镜和它的口播句子都不要了，用其余镜头合成。 */
+    skipShot: async (id: string, shotId: string) =>
+      asProject(unwrapApiResponse(await loose.POST(`${root}/projects/{project_id}/shots/{shot_id}/skip`, shot(id, shotId)))),
     /** 合同 4：项目 → 画布，返回新画布工程 id（接口由总控集成时实现）。 */
     openInCanvas: async (id: string) => {
       const result = await loose.POST(`${root}/projects/{project_id}/canvas`, project(id));

@@ -13,11 +13,12 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 from . import ecom_library as library_data
+from . import ecom_talk_canon as canon_kit
 from . import ecom_talk_desk as desk
 from . import ecom_talk_koubo as koubo
 from . import ecom_talk_refs as refs_kit
@@ -159,6 +160,21 @@ class FeatureRules:
     # 可选的成片时长（秒），第一个是默认；``about``：页面上写「约 N 秒」
     seconds: tuple[int, ...] = (30,)
     about: bool = False
+    # ---- 稳定性改动（12-05，``ecom_talk_canon``；只有项目设置里 ``stability`` 是 full
+    # 的桌拍 / 口播用，见 ``of``） ----
+    # 写完稿、建镜头之前改一遍稿子（桌拍：同一个状态相邻的两镜并成一个生成镜头）
+    merge: Callable[[dict[str, Any]], dict[str, Any]] | None = None
+    # 合成时一个镜头切成几个画面：(稿子, 第几镜) → [(从这一镜的第几句开始, 放大倍数,
+    # 中心 x, 中心 y)]，空 = 不切（整镜一个画面）
+    cuts: (
+        Callable[[dict[str, Any], int], list[tuple[int, float, float, float]]] | None
+    ) = None
+    # 合成时这一镜原画面里从哪个高度往下不能压字幕（口播桌上的商品）：(稿子, 第几镜)
+    # → 高度比例或 None（字幕照常），见 ``gen_compose.Clip.clear_from``
+    caption_clear: Callable[[dict[str, Any], int], float | None] | None = None
+    # 出片后抽首 / 中 / 末三帧和标准图比，商品变了样自动重出 1 次，还不过就标记
+    # （``ecom_talk_flow.clip_problem``；12-05 用户定，稳定性 full）
+    check_clip: bool = False
 
 
 def _no_options(**_ignored: Any) -> dict[str, Any]:
@@ -309,6 +325,7 @@ DESK = FeatureRules(
     follow=lambda: desk.FOLLOW,
     first_follows_peer=False,
     voice_target=desk.voice_target,
+    clip_need=desk.clip_need,  # 只对稳定性 full 并过的镜头起作用
     frame_check=lambda settings, script, index, products, frame: desk.frame_check(
         settings, script, index, products, frame
     ),
@@ -339,9 +356,50 @@ def get(feature: str | None) -> FeatureRules:
     return RULES.get(str(feature or ""), HANDHELD)
 
 
+# 稳定性改动（12-05 小样，``Settings.ecom_talk_stability``，默认关）：只有建项目时开关
+# 开着、记了 ``settings["stability"]`` 的桌拍 / 口播项目换用这几份规则；旧项目照旧。
+# canon = 只加商品定妆（首帧参考和核对只认标准图，见 ``ecom_talk_canon``；核对没过
+# 最多重出 1 次）；full = 定妆 + 母版 + 少生成多裁切
+STABLE: dict[tuple[str, str], FeatureRules] = {
+    (DESK.id, "canon"): replace(DESK, frame_redos=1),
+    (KOUBO.id, "canon"): replace(KOUBO, frame_redos=1),
+    (DESK.id, "full"): replace(
+        DESK,
+        frame_redos=1,
+        merge=desk.merge,
+        cuts=desk.cuts,
+        check_clip=True,
+        system_prompt=desk.full_system_prompt,
+        problems=desk.full_script_problems,
+        extras=desk.full_extras,  # 记消耗品种类 use（第三轮按品类放开）
+    ),
+    (KOUBO.id, "full"): replace(
+        KOUBO,
+        frame_redos=1,
+        seconds=koubo.FULL_SECONDS,
+        cuts=koubo.cuts,
+        caption_clear=koubo.caption_clear,
+        check_clip=True,
+    ),
+}
+
+
+def stable_level(settings_json: dict[str, Any] | None) -> str:
+    """项目记下的稳定性档位（没有 = 空串，旧项目）。"""
+    level = str((settings_json or {}).get("stability") or "")
+    return level if canon_kit.enabled(level) else ""
+
+
+def rules_for(feature: str | None, level: str = "") -> FeatureRules:
+    """功能 id + 稳定性档位 → 规则（建项目时还没有项目设置，用这个）。"""
+    rules = get(feature)
+    return STABLE.get((rules.id, level), rules)
+
+
 def of(settings_json: dict[str, Any] | None) -> FeatureRules:
-    """项目的 ``settings`` → 它的规则。"""
-    return get((settings_json or {}).get("feature"))
+    """项目的 ``settings`` → 它的规则。记了 ``stability`` 的桌拍 / 口播换用
+    ``STABLE`` 里的那一份。"""
+    return rules_for((settings_json or {}).get("feature"), stable_level(settings_json))
 
 
 # 用户另外给的参考图（人物照、场景照）：通用的那套在 ``ecom_talk_refs``

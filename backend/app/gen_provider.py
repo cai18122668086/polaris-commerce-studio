@@ -353,6 +353,9 @@ def quota_error(spec: ModelSpec, what: str, status: int) -> legacy.ChannelQuota:
 
 
 TEXT_REPLY = legacy.TEXT_REPLY
+# 自由创作 / 画布和电商视频共用同一份原样重提码（含 12-06 yy 通道约 30% 出现、
+# 重提可过的 upstream_session_expired），gen_engine 按它判断
+SESSION_EXPIRED = legacy.SESSION_EXPIRED
 RETRY_CODES = legacy.RETRY_CODES
 SubmitBusy = legacy.SubmitBusy
 BUSY_MESSAGE = "视频线路繁忙，这条视频没有提交成功，积分已退回，请稍后重试。"

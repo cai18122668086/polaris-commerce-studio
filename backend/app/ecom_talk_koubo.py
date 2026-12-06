@@ -177,6 +177,11 @@ _PULL = re.compile(r"前送|送到|递到|举起|举到|举高|拿远|拿近|拉
 _TOUCH = re.compile(r"摸|抚|摩挲|滑过|划过|捏|抠|撕|掀|转动|旋转")
 # 稳定性 full 的主播镜头（第四轮）：商品放在桌上，主播不拿起、不碰
 _LIFT = re.compile(r"拿|举|捧|握|托|端起|抓|提起|按|碰|点一下|点了点|轻点")
+# 主播镜头的动作写了拿、碰、摸这类（12-06 dev 走查：写稿模型连写几遍「轻点」，
+# 整篇被打回、10 分钟后写稿失败）：不打回，由代码改成下面两种之一，记一笔 usage
+TALK_POINT = "在旁边用手指向桌上的商品"
+TALK_GESTURE = "手势示意桌上的商品"
+_POINTING = re.compile(r"指|点|碰|按|摸|抚|触")
 
 
 # 品类组：卖点讲法和画面的对应、语气（12-03 打法手册第 5 节，按 50 条真实样本归纳）
@@ -587,6 +592,16 @@ def system_prompt(target: int, found: dict[str, Any]) -> str:
         if full
         else "一个普通人在自己生活的地方，手里拿着商品对着手机镜头讲"
     )
+    desk_rule = (
+        "【最重要：人物口播镜头里不碰商品】商品一直摆在主播面前的桌上。人物口播镜头"
+        "的 action 只能写「用手指向桌上的商品」「手势示意」「点头」这一类；"
+        "不能出现拿、举、捧、握、托、碰、轻点、摸、往前送这些字。\n"
+        '- 正确：{"text": "这个设计我是真的喜欢", "action": "用手指向桌上的商品", '
+        f'"shows": "{lines_kit.HOLDING}"}}\n'
+        "- 错误：action 写「轻点盖子」「拿起商品给镜头看」（主播碰了商品）\n"
+        if full
+        else ""
+    )
     return f"""你在给一条「真人出镜带货」短视频写口播稿和分镜。这种视频的样子：{look}，像在跟朋友聊天；中间插几个不出脸的镜头，演示正在讲的那个卖点。像随手拍的，不是广告片。
 【结构】恰好 {len(beats)} 个镜头，顺序和要求如下：
 {_shot_rules(beats)}
@@ -609,7 +624,7 @@ def system_prompt(target: int, found: dict[str, Any]) -> str:
 - 讲「{FUNCTION_KIND}」类卖点（商品能做什么）的句子，shows 必须是「{lines_kit.HANDS_ON}」或「{lines_kit.RESULT}」。
 - point_kinds：用户给的每条卖点标一个种类：{"、".join(POINT_KINDS)}。
 - 卖点讲法和画面的对应参考：{show_map}{map_note}
-【动作】每句配一个动作（action，不超过 24 字），要和 shows 对得上：
+{desk_rule}【动作】每句配一个动作（action，不超过 24 字），要和 shows 对得上：
 - 人物口播镜头里，主播一直对镜头说话，动作只能是这些简单的：{talk_moves}。商品不要挡住嘴。动作里不用再写「对镜头说话」。
 - 不出脸的镜头里只有手在动：一个一步到位的小动作，动作慢、幅度小；手和商品离镜头的远近不变（不写往前送、举起来、拿远、递到镜头前）。{insert_hand}
 - {hard_rule}
@@ -664,6 +679,27 @@ def normalize(raw: dict[str, Any], beats: tuple[Beat, ...]) -> None:
             line["tag"] = str(line.get("shows") or "")
 
 
+def fix_talk_actions(raw: dict[str, Any], beats: tuple[Beat, ...]) -> int:
+    """稳定性 full（商品摆在桌上）：人物口播镜头里动作写了拿、举、捧、握、托、碰、
+    轻点、摸、往前送这类的，改成「指向桌上的商品」或「手势示意」；返回改了几句。
+    插入镜头和别的检查不动。"""
+    fixed = 0
+    for beat, shot in zip(beats, raw.get("shots") or [], strict=False):
+        if beat.kind != TALK or not isinstance(shot, dict):
+            continue
+        for line in shot.get("lines") or []:
+            if not isinstance(line, dict):
+                continue
+            action = str(line.get("action") or "")
+            if not (
+                _LIFT.search(action) or _PULL.search(action) or _TOUCH.search(action)
+            ):
+                continue
+            line["action"] = TALK_POINT if _POINTING.search(action) else TALK_GESTURE
+            fixed += 1
+    return fixed
+
+
 def _lines(raw: dict[str, Any]) -> list[dict[str, Any]]:
     return [
         line
@@ -681,6 +717,10 @@ def script_problems(
     beats = plan_of(target)[1]
     full = is_full({"target": target})
     normalize(raw, beats)
+    if full:
+        fixed = fix_talk_actions(raw, beats)
+        if fixed:
+            raw["action_fixes"] = int(raw.get("action_fixes") or 0) + fixed
     problems: list[str] = []
     shots = raw.get("shots")
     if not isinstance(shots, list):
@@ -841,6 +881,9 @@ def extras(raw: dict[str, Any], found: dict[str, Any]) -> dict[str, Any]:
         # 第四轮（12-05 用户定）：商品摆在主播面前的桌上，出首帧、出视频、核对按它写。
         # 第三轮的稿子没有这一项（主播拿着商品，插入镜头按品类放开 ``use``），照旧
         data["on_desk"] = True
+        if raw.get("action_fixes"):
+            # 主播镜头的动作被代码改写过几句（``fix_talk_actions``），写稿后记进 usage
+            data["action_fixes"] = int(raw["action_fixes"])
     # 用了人物 / 场景照：出首帧、出视频的提示词按它写；看图的结果存起来，重写时不再看
     data.update(refs_kit.script_fields(found))
     return data

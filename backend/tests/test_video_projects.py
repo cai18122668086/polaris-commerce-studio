@@ -213,7 +213,8 @@ def test_every_business_route_keeps_gray_gate_and_ignores_spoofed_headers(
         else (
             ExternalIdentity("unverified", "unverified", EMAIL, False)
             if identity == "unverified"
-            else verified_identity(email="ordinary@example.com")
+            # 12-07 起全员开放，闸门仍拦没有邮箱的身份
+            else verified_identity(email="")
         )
     )
     expected = 401 if identity is None else 403 if identity == "unverified" else 404

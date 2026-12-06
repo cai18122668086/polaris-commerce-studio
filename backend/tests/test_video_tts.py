@@ -10,7 +10,9 @@ import pytest
 from pydantic import SecretStr
 
 from app.config import Settings
+from app.domain import UserStatus
 from app.errors import ApiError
+from app.models import UserRecord
 from app.video_tts import synthesize
 from app.video_voice_catalog import VOICES, preview_path, voice_key
 from tests.test_video_generation import request_body
@@ -195,8 +197,13 @@ def test_tao_pipeline_freezes_settings_recovers_upload_and_exports_exact_script(
     assert not list(
         (client.app.state.settings.video_media_dir / "handoffs").glob("*.zip")
     )
+    # 12-07 视频创作全员开放：同一个用户换了邮箱照样能取；未验证邮箱仍被挡
     auth.identity = replace(auth.identity, email="outside@example.com")
-    assert client.get(job["handoff_url"]).status_code == 404
+    assert client.get(job["handoff_url"]).status_code == 200
+    auth.identity = replace(auth.identity, email_verified=False)
+    blocked = client.get(job["handoff_url"])
+    assert blocked.status_code == 403
+    assert blocked.json()["error"]["code"] == "EMAIL_NOT_VERIFIED"
 
 
 def test_preview_is_cached_authorized_and_does_not_synthesize(video_gen):
@@ -216,8 +223,21 @@ def test_preview_is_cached_authorized_and_does_not_synthesize(video_gen):
     url = root + f"/voices/{KEY}/preview"
     assert client.get(url).content == b"sample"
     assert client.get(url).content == b"sample" and not provider.posts
+    # 12-07 视频创作全员开放：同一个用户换了邮箱照样能听；未验证邮箱、停用账户仍被挡
     auth.identity = replace(auth.identity, email="outside@example.com")
-    assert client.get(url).status_code == 404
+    assert client.get(url).content == b"sample"
+    verified = auth.identity
+    auth.identity = replace(verified, email_verified=False)
+    assert client.get(url).json()["error"]["code"] == "EMAIL_NOT_VERIFIED"
+    auth.identity = verified
+    user_id = client.get("/api/v1/video-studio/access").json()["user_id"]
+    with client.app.state.session_factory() as session:
+        session.get(UserRecord, user_id).status = UserStatus.SUSPENDED.value
+        session.commit()
+    blocked = client.get(url)
+    assert blocked.status_code == 403
+    assert blocked.json()["error"]["code"] == "ACCOUNT_DISABLED"
+    assert not provider.posts
 
 
 def test_preview_batch_does_not_repeat_unknown_paid_attempt(tmp_path, monkeypatch):

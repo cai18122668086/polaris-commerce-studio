@@ -664,8 +664,10 @@ def test_migration_36_preserves_projects_and_supports_sqlite_and_postgresql(vide
     ],
 )
 def test_all_generation_routes_retain_gray_gate(video_gen, route):
+    # 2026-12-07 起视频创作向全部用户开放；
+    # 闸门仍拦没有邮箱的身份，且不认请求头里伪造的邮箱
     client, auth, provider, root, pid, _ = video_gen
-    auth.identity = verified_identity(email="ordinary@example.com")
+    auth.identity = verified_identity(email="")
     assert (
         client.get(
             root + "/" + route, headers={"X-User-Email": "1474953130@qq.com"}
@@ -821,4 +823,3 @@ def test_credit_prices_report_only_configured_values(video_gen):
     assert priced["lipsync"] == 30
     assert priced["voice_clone"] is None
     assert "unknown" not in priced
-

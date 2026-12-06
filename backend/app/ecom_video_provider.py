@@ -1112,7 +1112,13 @@ WUYE_UNAVAILABLE = "model_temporarily_unavailable"
 # 12-04 起主通道把同一类回复（「这个视频我现在做不了，账号所在地区不可用…」）
 # 换成了这个码：任务判失败、回复是一段说明。和文字回复一样原样重提
 SELECTION_REQUIRED = "upstream_selection_required"
-RETRY_CODES = frozenset({TEXT_REPLY, SELECTION_REQUIRED, WUYE_UNAVAILABLE})
+# 12-06 23:08 起主通道（yy）muse-video 约 30% 的任务以「上游 Session 已失效」判失败，
+# 同一时间其他任务照常出片、原样重提一般能过：和文字回复一样原样重提，
+# 次数算在同一个重提上限里
+SESSION_EXPIRED = "upstream_session_expired"
+RETRY_CODES = frozenset(
+    {TEXT_REPLY, SELECTION_REQUIRED, SESSION_EXPIRED, WUYE_UNAVAILABLE}
+)
 
 
 # 提交时就被文字回复式拒绝（上游回一段话，比如说地区不支持；同样的请求重提就过）：
@@ -1139,8 +1145,14 @@ def says_resubmit(text: str) -> bool:
 
 
 def says_text_reply(text: str) -> bool:
-    """A rejected submission that is the upstream model's text-reply refusal."""
-    return TEXT_REPLY in text or SELECTION_REQUIRED in text
+    """A rejected submission that is the upstream model's text-reply refusal.
+
+    Also an expired upstream session (``SESSION_EXPIRED``): resubmitting the
+    same request usually goes through, like a text reply.
+    """
+    return any(
+        code in text for code in (TEXT_REPLY, SELECTION_REQUIRED, SESSION_EXPIRED)
+    )
 
 
 def failure_detail(body: Any) -> tuple[str, str]:

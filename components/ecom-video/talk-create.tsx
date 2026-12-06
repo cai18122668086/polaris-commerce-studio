@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, LoaderCircle } from "lucide-react";
 import { ImagePlus, X } from "@/components/aurora/filled-icons";
 import type { EcomCatalog, EcomFeature, EcomProject, EcomVideoApi } from "@/features/ecom-video/api";
@@ -12,7 +12,7 @@ import { Options, Pill } from "./create-box";
 import { PersonSource } from "./person-source";
 import { RefSlots, useRefPicks } from "./ref-slots";
 import { useVoiceChoice } from "./voice-choice";
-import { SampleCards, VideoSection } from "@/components/video-shell/video-parts";
+import { BigSamples, CreateSplit, VideoSection } from "@/components/video-shell/video-parts";
 import { ECOM_SAMPLES, sampleNote, type EcomSample } from "./samples";
 import styles from "./ecom-video.module.css";
 
@@ -27,7 +27,7 @@ function useObjectUrls(files: File[]) {
 /** 电商视频功能的创作框（桌拍带货、口播带货、穿搭上身共用；桌拍带货多一个「标题条：加 / 不加」和可选的包装照）：商品图、商品名、卖点、价格；选项只有时长和音色
     （音色和数字人口播同一套：系统音色库 + 我的克隆音色），穿搭上身多一个「模特」和「配音：加 / 不加」（不加时不选音色），口播带货多一个「出镜人物」。文案和输入提示按功能取（rules.ts 的 talkCopy）。
     收人物照、场景照的功能（talkCopy(功能).refs）把图片区换成三个位置（ref-slots.tsx）；上传了人物照就不再选性别。 */
-export function TalkCreate({ feature, catalog, api, onCreated }: { feature: EcomFeature; catalog: EcomCatalog; api: EcomVideoApi; onCreated: (project: EcomProject) => void }) {
+export function TalkCreate({ feature, catalog, api, onCreated, recent }: { feature: EcomFeature; catalog: EcomCatalog; api: EcomVideoApi; onCreated: (project: EcomProject) => void; recent?: ReactNode }) {
   const maxImages = feature.max_images || MAX_IMAGES_FALLBACK;
   const voices = catalog.voices ?? [];
   const lengths = feature.seconds.length ? feature.seconds : [feature.default_seconds];
@@ -80,7 +80,7 @@ export function TalkCreate({ feature, catalog, api, onCreated }: { feature: Ecom
     if (params.gender && (copy.gender || library) && !ownPerson && !fromLibrary) { setGender(params.gender); applied.push(`${copy.genderLabel || "出镜"}${genderName(params.gender)}`); }
     if (library && params.cta) { setCta(params.cta); applied.push(`下单引导${ctaName(params.cta)}`); }
     setSampleText(sampleNote(item.title, applied));
-    boxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    boxRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   };
 
   const addImages = (list: FileList | File[] | null) => {
@@ -102,7 +102,7 @@ export function TalkCreate({ feature, catalog, api, onCreated }: { feature: Ecom
     } catch (reason) { setError(failureText(reason)); } finally { setBusy(false); }
   };
 
-  return <section className={styles.create}>
+  const panel = <>
     <header className={styles.createHead}>
       <h1>{feature.title}</h1>
       <p>{copy.lead}</p>
@@ -160,6 +160,11 @@ export function TalkCreate({ feature, catalog, api, onCreated }: { feature: Ecom
     {error && <p role="alert" className={styles.error}>{error}</p>}
     <p className={styles.boxNote}>{silent ? TALK_SILENT_NOTE : copy.note}{fromLibrary ? personNote(person) + (countRole(refs.picks, "scene") && refLabels ? `${refLabels.scene ?? "场景"}用你上传的照片。` : "") : refLabels ? refNote(refs.picks, refLabels) : ""}{missing && <span> · {missing}</span>}</p>
     {copy.aiNotice && <AiNotice />}
-    {samples.length > 0 && <VideoSection id={`samples-${feature.id}`} title="看看样片" note="做同款只带时长、音色这些设置，商品和卖点用你自己的"><SampleCards items={samples} onUse={applySample} /></VideoSection>}
+  </>;
+  return <section className={styles.create}>
+    <CreateSplit label={feature.title} panel={panel} stage={<>
+      {samples.length > 0 && <VideoSection id={`samples-${feature.id}`} title="看看样片" note="做同款只带时长、音色这些设置，商品和卖点用你自己的"><BigSamples items={samples} onUse={applySample} /></VideoSection>}
+      {recent}
+    </>} />
   </section>;
 }

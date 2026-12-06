@@ -1,0 +1,12 @@
+/* ember-dark:skip — 墨夜极光专用组件，取值来自 design/DESIGN.md「视频工作台」，不走主题生成器 */
+.page { min-width: 0; padding-bottom: 32px; }
+.kinds { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+.kinds button { display: inline-flex; height: 38px; align-items: center; gap: 6px; padding: 0 16px; border: 0; border-radius: 999px; background: #fff; color: #555a66; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: background-color 160ms cubic-bezier(.22, .8, .2, 1); }
+.kinds button:hover { background: #eceef2; color: #14161c; }
+.kinds button[aria-checked="true"] { background: #14161c; color: #fff; }
+.kinds button:focus-visible { outline: 2px solid #14161c; outline-offset: 2px; }
+.kinds em { color: inherit; font-style: normal; font-weight: 400; opacity: .7; font-variant-numeric: tabular-nums; }
+.block { min-width: 0; }
+.more { height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: #fff; color: #14161c; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.more:hover { background: #eceef2; }
+.go { display: inline-flex; height: 36px; align-items: center; padding: 0 16px; border-radius: 999px; background: #14161c; color: #fff; font-size: 14px; font-weight: 600; text-decoration: none; }

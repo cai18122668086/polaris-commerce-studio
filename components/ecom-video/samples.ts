@@ -13,7 +13,7 @@ export type EcomSampleParams = {
 export type EcomSample = VideoSample & { params: EcomSampleParams };
 
 const sample = (id: string, title: string, duration: string, notes: [string, string][], params: EcomSampleParams): EcomSample =>
-  ({ id, title, cover: brandImage(`v-s-${id}`), duration, notes: notes.map(([icon, text]) => ({ icon, text })), params });
+  ({ id, title, cover: brandImage(id.endsWith("4") ? `v2-s-${id}` : `v-s-${id}`), duration, notes: notes.map(([icon, text]) => ({ icon, text })), params });
 
 const silent = `00:${String(TALK_SILENT_SECONDS).padStart(2, "0")}`;
 
@@ -22,21 +22,25 @@ export const ECOM_SAMPLES: Record<string, EcomSample[]> = {
     sample("desk1", "耳机开箱：从礼盒里拿出来", "00:35", [["clapper", "约 35 秒 · 加标题条"], ["mic", "直爽少年男声"], ["bag", "适合数码、礼盒类"]], { voice: "直爽少年男声", titleBar: "on" }),
     sample("desk2", "猫粮倒进碗里：看得见颗粒", "00:35", [["clapper", "约 35 秒 · 不加标题条"], ["mic", "亲切女声"], ["bag", "适合食品、宠物用品"]], { voice: "亲切女声", titleBar: "off" }),
     sample("desk3", "精华液上手：质地特写", "00:35", [["clapper", "约 35 秒 · 加标题条"], ["mic", "温暖女声"], ["bag", "适合美妆、个护"]], { voice: "温暖女声", titleBar: "on" }),
+    sample("desk4", "冻干柠檬茶：冷水一冲就开", "00:35", [["clapper", "约 35 秒 · 加标题条"], ["mic", "温暖女声"], ["bag", "适合饮品冲调"]], { voice: "温暖女声", titleBar: "on" }),
   ],
   [KOUBO_FEATURE]: [
     sample("koubo1", "精华液：举到脸边讲质地", "00:28", [["clapper", "28 秒"], ["mic", "温暖女声"], ["user", "女 · 不带下单引导"]], { seconds: 28, voice: "温暖女声", gender: "female", cta: "off" }),
     sample("koubo2", "耳机：挂脖子上指着讲", "00:18", [["clapper", "18 秒"], ["mic", "温和男声"], ["user", "男 · 结尾引导下单"]], { seconds: 18, voice: "温和男声", gender: "male", cta: "on" }),
     sample("koubo3", "猫粮：和猫一起出镜", "00:28", [["clapper", "28 秒"], ["mic", "亲切女声"], ["user", "女 · 结尾引导下单"]], { seconds: 28, voice: "亲切女声", gender: "female", cta: "on" }),
+    sample("koubo4", "保温杯：拧开盖子讲细节", "00:28", [["clapper", "28 秒"], ["mic", "温和男声"], ["user", "男 · 不带下单引导"]], { seconds: 28, voice: "温和男声", gender: "male", cta: "off" }),
   ],
   [WEAR_FEATURE]: [
     sample("wear1", "风衣：迎面走过来", silent, [["clapper", `约 ${TALK_SILENT_SECONDS} 秒 · 不加配音`], ["user", "女模特"], ["shirt", "外套 · 全身"]], { narration: "off", gender: "female" }),
     sample("wear2", "缎面裙：转圈看裙摆", "00:30", [["clapper", "约 30 秒 · 加配音"], ["mic", "温暖女声"], ["shirt", "裙装 · 全身"]], { narration: "on", voice: "温暖女声", gender: "female" }),
     sample("wear3", "街头穿搭：跳起来", "00:30", [["clapper", "约 30 秒 · 加配音"], ["mic", "直爽少年男声"], ["shirt", "男装 · 全身"]], { narration: "on", voice: "直爽少年男声", gender: "male" }),
+    sample("wear4", "百褶长裙：走两步看垂感", "00:30", [["clapper", "约 30 秒 · 加配音"], ["mic", "亲切女声"], ["shirt", "裙装 · 全身"]], { narration: "on", voice: "亲切女声", gender: "female" }),
   ],
   [FREE_FEATURE]: [
     sample("free1", "橘猫在窗台伸懒腰", "00:10", [["magic", "时长 10 秒"], ["image", "竖屏 9:16"], ["mic", "带声音"]], { aspect: "9:16", seconds: 10, audio: true }),
     sample("free2", "雨夜霓虹，共撑一把伞", "00:15", [["magic", "时长 15 秒"], ["image", "竖屏 9:16"], ["mic", "带声音"]], { aspect: "9:16", seconds: 15, audio: true }),
     sample("free3", "雪山公路，航拍跟车", "00:20", [["magic", "时长 20 秒"], ["image", "竖屏 9:16"], ["mic", "不带声音"]], { aspect: "9:16", seconds: 20, audio: false }),
+    sample("free4", "清晨窗台，光慢慢移过来", "00:10", [["magic", "时长 10 秒"], ["image", "竖屏 9:16"], ["mic", "带声音"]], { aspect: "9:16", seconds: 10, audio: true }),
   ],
 };
 

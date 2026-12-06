@@ -37,7 +37,7 @@ export const VIDEO_NAV: { label?: string; items: NavItem[] }[] = [
 
 /** 页面内切换：电商视频和数字人口播在本页切功能（不整页刷新），由页面登记处理函数。返回 true 表示已处理。 */
 type NavHandler = (key: VideoNavKey) => boolean;
-type NavState = { active?: VideoNavKey; handler?: NavHandler };
+type NavState = { active?: VideoNavKey; handler?: NavHandler; sub?: string };
 let state: NavState = {};
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach(listener => listener());
@@ -45,12 +45,12 @@ const subscribe = (listener: () => void) => { listeners.add(listener); return ()
 const snapshot = () => state;
 const serverSnapshot = () => state;
 
-/** 页面告诉外壳：当前高亮哪一项、点导航时能不能在本页切换。 */
-export function useVideoNav(active: VideoNavKey | undefined, handler?: NavHandler) {
+/** 页面告诉外壳：当前高亮哪一项、点导航时能不能在本页切换；sub 是面包屑最后一级（如数字人口播的「文案」）。 */
+export function useVideoNav(active: VideoNavKey | undefined, handler?: NavHandler, sub?: string) {
   useEffect(() => {
-    state = { active, handler };
+    state = { active, handler, sub };
     emit();
-  }, [active, handler]);
+  }, [active, handler, sub]);
   useEffect(() => () => { state = {}; emit(); }, []);
 }
 
@@ -65,10 +65,33 @@ function fallbackActive(pathname: string): VideoNavKey | undefined {
   return "dh";
 }
 
-export function VideoNav() {
+const NAV_ITEMS = VIDEO_NAV.flatMap(group => group.items);
+function useActiveNav() {
   const pathname = usePathname();
   const nav = useSyncExternalStore(subscribe, snapshot, serverSnapshot);
-  const active = nav.active ?? fallbackActive(pathname);
+  return { nav, active: nav.active ?? fallbackActive(pathname) };
+}
+
+/** 顶栏左侧的面包屑：视频 › 当前功能 › 当前步骤。左边和二级导航对齐；手机上只显示最后一级。 */
+export function VideoCrumb() {
+  const { nav, active } = useActiveNav();
+  const item = active && active !== "home" ? NAV_ITEMS.find(entry => entry.key === active) : undefined;
+  const parts: { label: string; href?: string }[] = [{ label: "视频", href: "/video" }];
+  if (item) parts.push({ label: item.label, href: item.href });
+  if (item && nav.sub) parts.push({ label: nav.sub });
+  return <nav className={styles.crumb} aria-label="当前位置">
+    {parts.map((part, index) => {
+      const last = index === parts.length - 1;
+      return <span key={part.label} className={styles.crumbPart} data-last={last || undefined}>
+        {index > 0 && <AuroraIcon name="right" size={16} />}
+        {last || !part.href ? <b aria-current={last ? "page" : undefined}>{part.label}</b> : <Link href={part.href}>{part.label}</Link>}
+      </span>;
+    })}
+  </nav>;
+}
+
+export function VideoNav() {
+  const { nav, active } = useActiveNav();
   const onClick = (event: MouseEvent<HTMLAnchorElement>, key: VideoNavKey) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
     if (nav.handler?.(key)) event.preventDefault();
@@ -86,7 +109,7 @@ export function VideoNav() {
 }
 
 export function VideoShell({ children }: { children: ReactNode }) {
-  return <AppShell>
+  return <AppShell topLead={<VideoCrumb />}>
     <div className={styles.layout}>
       <VideoNav />
       <div className={styles.body}>{children}</div>

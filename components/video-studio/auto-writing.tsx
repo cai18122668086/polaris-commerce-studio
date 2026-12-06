@@ -15,6 +15,8 @@ import { AutoWritingResults } from "./auto-writing-results";
 import { LegacyProgress, LegacyResults } from "./auto-writing-legacy";
 import studio from "./video-studio.module.css";
 import css from "./auto-writing.module.css";
+import { CreateSplit } from "@/components/video-shell/video-parts";
+import { WritingExamples } from "./writing-examples";
 
 type ProjectSession = ReturnType<typeof useProjectSession>["session"];
 
@@ -50,9 +52,12 @@ export function AutoWriting({ workspaceId, projectId, session, productFacts, cop
   useEffect(() => { onPhase?.(phase); }, [onPhase, phase]);
   const prices = { search: credits.note(["benchmark_search"]).credits, write: credits.note(["writing_generate"]).credits };
   return <div className={css.page}>
-    {showForm ? <AutoWritingForm workspaceId={workspaceId} initial={inputs} productFacts={productFacts} busy={flow.busy === "start"} prices={prices}
-      onCancel={run ? () => setForm(false) : undefined}
-      onStart={input => void flow.start(input).then(() => setForm(false))} />
+    {showForm ? <CreateSplit label="写文案" panel={<>
+      <AutoWritingForm workspaceId={workspaceId} initial={inputs} productFacts={productFacts} busy={flow.busy === "start"} prices={prices}
+        onCancel={run ? () => setForm(false) : undefined}
+        onStart={input => void flow.start(input).then(() => setForm(false))} />
+      {onManual && <button type="button" className={css.textButton} onClick={onManual}>想自己挑对标、一步步来？</button>}
+    </>} stage={<WritingExamples />} />
       : flow.running ? (briefRun ? <AutoWritingProgress run={run} picks={picks} onEdit={() => setForm(true)} /> : <LegacyProgress run={run} picks={picks} />)
       : run.status === "completed" ? (briefRun
         ? <AutoWritingResults flow={flow} run={run} copyText={copyText} notify={notify} onUseScripts={onUseScripts} onEdit={() => setForm(true)} onManual={onManual} />
@@ -66,6 +71,5 @@ export function AutoWriting({ workspaceId, projectId, session, productFacts, cop
           </div>
         </div>}
     {flow.error && <p className={css.error} role="alert">{flow.error}</p>}
-    {showForm && onManual && <button type="button" className={css.textButton} onClick={onManual}>想自己挑对标、一步步来？</button>}
   </div>;
 }

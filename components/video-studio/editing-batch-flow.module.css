@@ -158,3 +158,25 @@
 :global(.theme-aurora) .actionCost{font-size:12px}
 :global(.theme-aurora) .back a{color:var(--ink,#3a3d44)}
 /* aurora:end */
+
+/* aurora-hand:start — 墨夜极光手调（app 层写不到的模块内样式），各主题生成器都不读、不改，原样保留 */
+/* 2026-12-06 剪辑改左右两栏：左边选视频、模板、素材，右边「生成」汇总卡跟着滚动（像结算栏），宽屏铺满 */
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 20px; align-items: start; }
+.mainCol { display: grid; gap: 16px; min-width: 0; }
+.sideCol { position: sticky; top: calc(var(--nav-height, 68px) + 12px); min-width: 0; }
+:global(html.theme-aurora) .flow { --ink: #14161c; --muted: #8a8f99; --line: #f0f1f4; --soft: #f4f5f7; color: #14161c; }
+:global(html.theme-aurora) .step { padding: 22px 24px; border: 0; border-radius: 24px; background: #fff; }
+:global(html.theme-aurora) .step h2 { color: #14161c; font-size: 18px; font-weight: 700; }
+:global(html.theme-aurora) .step > header p { color: #555a66; font-size: 13px; }
+:global(html.theme-aurora) .steps { height: 40px; gap: 8px; }
+:global(html.theme-aurora) .steps a { height: 36px; padding: 0 14px; border-radius: 999px; background: #fff; color: #555a66; font-size: 13px; font-weight: 600; }
+:global(html.theme-aurora) .steps li[data-state=current] a { background: #14161c; color: #fff; }
+:global(html.theme-aurora) .sideCol .summary { grid-template-columns: minmax(0, 1fr); border-top: 0; }
+:global(html.theme-aurora) .sideCol .summary div { grid-template-columns: 4em minmax(0, 1fr); align-items: baseline; padding: 10px 0; }
+:global(html.theme-aurora) .sideCol .summary dt { color: #8a8f99; font-size: 13px; }
+:global(html.theme-aurora) .sideCol .summary dd { color: #14161c; font-size: 14px; font-weight: 600; }
+:global(html.theme-aurora) .flow .primary { min-height: 48px; border-radius: 999px; background: #14161c; color: #fff; font-size: 16px; font-weight: 700; }
+:global(html.theme-aurora) .sideCol .primary { justify-self: stretch; }
+:global(html.theme-aurora) .flow .primary:disabled { opacity: 1; background: #d5d8de; }
+@media (max-width: 1180px) { .columns { grid-template-columns: minmax(0, 1fr); } .sideCol { position: static; } }
+/* aurora-hand:end */

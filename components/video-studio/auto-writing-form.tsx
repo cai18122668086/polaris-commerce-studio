@@ -97,34 +97,30 @@ export function AutoWritingForm({ workspaceId, initial, productFacts, busy, onSt
     onStart({ platform: platforms[0], platforms, count, query: query.trim(), facts_text: text, facts: factsPayload(facts), goal, speaker, duration: plan.duration,
       restricted_claims: limits, forbidden_terms: forbidden.split(/[，,\n]/).map(s => s.trim()).filter(Boolean).slice(0, 50) });
   };
+  const [more, setMore] = useState<boolean | null>(null);
   const input = (key: keyof ShopFacts, label: string, placeholder: string, wide = false) => <label className={css.factField} data-wide={wide || undefined}>
     <span>{label}</span>
     <input value={facts[key]} maxLength={500} placeholder={placeholder} onChange={event => set(key)(event.target.value)} />
   </label>;
+  // 「更多设置」：选填项收起来；带出了上次填的选填项时默认展开
+  const optionalFilled = Boolean(facts.store_name || facts.location || facts.numbers || facts.promo || facts.cta || facts.extra);
+  const moreOpen = more ?? optionalFilled;
 
   return <form className={css.form} onSubmit={submit}>
+    <header className={css.formHead}>
+      <h1>写文案</h1>
+      <p>写清楚卖什么、想让人记住什么。AI 先找同类爆款参考结构，再写几条不同角度的文案，每条都有标题、发布正文和口播稿。</p>
+    </header>
     <fieldset className={css.block}>
       <legend className={css.blockHead}><b>你的店或产品</b>
         {remembered && <span className={css.blockAside}>已带出上次填的<button type="button" className={css.textButton} onClick={() => { setFacts(EMPTY_FACTS); setRemembered(false); setGoalPick(null); writeMemory(workspaceId, null); }}>清空</button></span>}
       </legend>
       <div className={css.factGrid}>
-        {input("store_name", "店名或品牌", "例如：恒志欧式家具店")}
-        {input("location", "在哪", "城市、商圈或街道，例如：新恒")}
         {input("offering", "卖什么", "例如：欧式家具、真皮沙发", true)}
         {input("highlights", "最想让人记住的 2–3 点", "用顿号或分号隔开，例如：高端设计；真皮；名师设计", true)}
-        {input("numbers", "能公开说的数字（选填）", "价格带、开了几年、多大面积、多少款…", true)}
-        {input("promo", "活动（选填）", "例如：周末到店送抱枕")}
-        <div className={css.factField} role="radiogroup" aria-label="希望观众做什么">
-          <span>希望观众做什么</span>
-          <div className={css.radioRow}>{CTAS.map(c => <Radio<Cta | ""> key={c.key} name="cta" value={c.key} current={facts.cta} onPick={v => setFacts(f => ({ ...f, cta: f.cta === v ? "" : v }))}>{c.label}</Radio>)}</div>
-        </div>
-        <label className={css.factField} data-wide>
-          <span>还有什么想说的（选填）</span>
-          <textarea rows={2} maxLength={500} value={facts.extra} placeholder="真实的经历、顾客反馈、服务细节…AI 只会用你写的内容" onChange={event => set("extra")(event.target.value)} />
-        </label>
       </div>
       <small className={css.hint} aria-live="polite">{thin
-        ? `信息偏少：这次先写 30 秒短稿，最多 ${THIN_MAX_COUNT} 条。补上数字或一段真实经历，可以写更长、更多条。`
+        ? `信息偏少：这次先写 30 秒短稿，最多 ${THIN_MAX_COUNT} 条。在「更多设置」里补上数字或一段真实经历，可以写更长、更多条。`
         : "没写的信息不会出现在稿子里；别人视频里的品牌、价格、功效也不会被搬过来。"}</small>
     </fieldset>
 
@@ -133,6 +129,24 @@ export function AutoWritingForm({ workspaceId, initial, productFacts, busy, onSt
       <div className={css.radioGrid} role="radiogroup" aria-label="这条视频想达到什么">
         {GOALS.map(g => <Radio key={g.key} name="goal" value={g.key} current={goal} onPick={setGoalPick}>{g.label}</Radio>)}
       </div>
+    </fieldset>
+
+    <details className={css.more} open={moreOpen} onToggle={event => setMore((event.target as HTMLDetailsElement).open)}>
+      <summary><b>更多设置</b><small>店名 · 在哪 · 数字 · 活动 · 谁来说</small></summary>
+      <div className={css.factGrid}>
+        {input("store_name", "店名或品牌", "例如：恒志欧式家具店")}
+        {input("location", "在哪", "城市、商圈或街道，例如：新恒")}
+        {input("numbers", "能公开说的数字", "价格带、开了几年、多大面积、多少款…", true)}
+        {input("promo", "活动", "例如：周末到店送抱枕", true)}
+        <div className={css.factField} data-wide role="radiogroup" aria-label="希望观众做什么">
+          <span>希望观众做什么</span>
+          <div className={css.radioRow}>{CTAS.map(c => <Radio<Cta | ""> key={c.key} name="cta" value={c.key} current={facts.cta} onPick={v => setFacts(f => ({ ...f, cta: f.cta === v ? "" : v }))}>{c.label}</Radio>)}</div>
+        </div>
+        <label className={css.factField} data-wide>
+          <span>还有什么想说的</span>
+          <textarea rows={2} maxLength={500} value={facts.extra} placeholder="真实的经历、顾客反馈、服务细节…AI 只会用你写的内容" onChange={event => set("extra")(event.target.value)} />
+        </label>
+      </div>
       <div className={css.subField}>
         <span className={css.subLabel}>谁来说</span>
         <div className={css.radioRow} role="radiogroup" aria-label="谁来说">
@@ -140,7 +154,7 @@ export function AutoWritingForm({ workspaceId, initial, productFacts, busy, onSt
         </div>
         {SPEAKERS.find(s => s.key === speaker)?.note && <small className={css.hint}>{SPEAKERS.find(s => s.key === speaker)?.note}。</small>}
       </div>
-    </fieldset>
+    </details>
 
     <fieldset className={css.block}>
       <legend className={css.blockHead}><b>发到哪、写几条</b></legend>

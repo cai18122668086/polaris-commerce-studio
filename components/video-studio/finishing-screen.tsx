@@ -9,8 +9,8 @@ import { editingHref, stepHref, worksHref } from "@/features/video-studio/flow-p
 import { BODY_LIMIT, COVER_TEXT_LIMIT, COVER_TEXT_SUGGESTED, TITLE_LIMITS, countChars, defaultCoverText, type Platform } from "@/features/video-studio/works";
 import { billableLabel, creditPhrase } from "@/features/video-studio/credit-notes";
 import { coverImageUrl, useBenchmarkCovers, useCoverActions, useCoverCandidates, useFinishingItems, useScriptPlatforms, useWorkVideo, type CoverCandidate, type CoverReference, type WorkItem } from "@/features/video-studio/use-finishing";
-import { GuidedEmpty } from "./page-hero";
 import styles from "./finish-works.module.css";
+import { brandImage } from "@/lib/brand-images";
 
 type Notify = (text: string, tone?: "success" | "error" | "info") => void;
 type Draft = { title: string; body: string; coverText: string; highlight: string; coverId: string | null; platform?: Platform; reference?: CoverReference | null };
@@ -27,6 +27,13 @@ function latestRound(covers: CoverCandidate[]): CoverCandidate[] {
   const first = covers.find(cover => !cover.parent_id);
   return first ? covers.filter(cover => cover.request_id === first.request_id).sort((a, b) => a.slot - b.slot) : [];
 }
+
+/** 没有待成片视频时的示例封面（2026-12-06，public/brand/v2-fin-*.webp，虚构人物和商品）。 */
+const FINISH_SAMPLES = [
+  { image: "v2-fin-1", label: "封面 · 回购第三盒" },
+  { image: "v2-fin-cover", label: "封面 · 整片柠檬" },
+  { image: "v2-fin-2", label: "封面 · 冷水也能冲" },
+];
 
 export function FinishingScreen({ workspaceId, batch, item, coverCredits, notify }: {
   workspaceId: string;
@@ -95,7 +102,17 @@ export function FinishingScreen({ workspaceId, batch, item, coverCredits, notify
     <header className={styles.finishHead}><div><h1>成片</h1><p>这一批还没有剪完的视频。第一条剪完就会出现在这里，可以先去忙别的。</p></div></header>
     {waitingNote}
   </section>;
-  if (!list.length) return <GuidedEmpty title="还没有待成片的视频" description="剪辑完成的视频会来到这里：配封面、定标题和正文，保存后出现在「我的作品」。" steps={["在「智能剪辑」剪好一批视频", "回到这里一键生成封面", "挑封面、改标题，保存到我的作品"]} action={<Link className={styles.primary} href={editingHref(batch)}>去智能剪辑</Link>} motif="works" />;
+  if (!list.length) return <section className={styles.finish} aria-label="成片">
+    <div className={styles.emptyHero}>
+      <div className={styles.emptyCovers} aria-hidden="true">{FINISH_SAMPLES.map(sample => <figure key={sample.image}><img src={brandImage(sample.image)} alt="" /><figcaption>{sample.label}</figcaption></figure>)}</div>
+      <div className={styles.emptyText}>
+        <h1>成片</h1>
+        <p>剪好的视频会来到这里：AI 出封面，定标题和发布正文，保存后进「我的作品」。封面上的字和你填的一字不差，不会压到人脸。</p>
+        <ol>{["在「剪辑」剪好一批视频", "回到这里一键生成封面", "挑封面、改标题，保存到我的作品"].map((text, index) => <li key={text}><b>{index + 1}</b>{text}</li>)}</ol>
+        <Link className={styles.primary} href={editingHref(batch)}>去剪辑</Link>
+      </div>
+    </div>
+  </section>;
 
   const pending = ready.filter(entry => entry.stage !== "done").length;
   const bulkCost = coverCredits != null ? pending * coverCredits : null;

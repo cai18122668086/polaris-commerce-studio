@@ -18,8 +18,10 @@ export function AppShell({
   flush = false,
   sidebar = true,
   featureId,
+  topLead,
 }: {
   children: React.ReactNode;
+  topLead?: React.ReactNode;
   flush?: boolean;
   sidebar?: boolean;
   featureId?: string;
@@ -38,6 +40,7 @@ export function AppShell({
     <div className={`app-shell${creationId ? " app-shell--creation" : ""}${pathname === "/" ? " app-shell--home" : ""}`} data-feature={creationId}>
       {pilotAccount ? <CreditAccountHeader /> : <TopNavigation
         compactAccountActions={Boolean(credits.data?.enforcement_enabled)}
+        lead={topLead}
         onOpenTasks={() => setTaskOpen(true)}
         onOpenSidebar={() => undefined}
         showMenu={false}

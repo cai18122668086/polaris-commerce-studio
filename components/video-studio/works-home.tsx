@@ -111,18 +111,9 @@ export function WorksHome({ userId, workspaceId, jobs, initialBatch, notify }: {
   const batchLabel = batches.find(entry => entry.id === batch)?.label ?? "";
 
   return <section className={styles.works} aria-label="我的作品">
-    <header className={styles.profile}>
-      <span className={styles.avatar} aria-hidden="true">{(name.data || "极").slice(0, 1)}</span>
-      <div className={styles.profileText}>
-        <h1>{name.data || "我的工作区"}</h1>
-        <p>剪好、配好封面的视频都在这里，点开看手机上的效果，复制文案直接去发布。</p>
-      </div>
-      <dl className={styles.profileFacts} aria-label="作品计数">
-        <div><dd>{counts.works}{edits.hasNextPage ? "+" : ""}</dd><dt>作品</dt></div>
-        <div><dd>{counts.finishing}</dd><dt>待成片</dt></div>
-        <div><dd>{counts.running}</dd><dt>生成中</dt></div>
-        <div><dd>{counts.unfinished}</dd><dt>未完成</dt></div>
-      </dl>
+    <header className={styles.sectionHead}>
+      <h2>数字人口播</h2>
+      <span>作品 {counts.works}{edits.hasNextPage ? "+" : ""} · 待成片 {counts.finishing} · 生成中 {counts.running} · 未完成 {counts.unfinished}</span>
     </header>
 
     <div className={styles.filters}>

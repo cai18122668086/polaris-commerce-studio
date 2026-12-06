@@ -8,7 +8,7 @@ import { type EcomCatalog, type EcomFreePlan, type EcomProject, type EcomScenari
 import { failureText } from "@/features/ecom-video/errors";
 import { acceptImages, aspectBlock, aspectFor, audioBlock, capsText, freeDurations, freePlanText, frameless, missingInput, modelBlock, modelLine, nearest, referenceHint, secondsBlock, secondsFor, secondsHint, shotCountFor, takesReferences, uploadFrameBlock } from "@/features/ecom-video/rules";
 import { COMING_SOON, comingSoon, defaultModel, soonNote } from "@/features/ecom-video/model-status";
-import { SampleCards, VideoSection } from "@/components/video-shell/video-parts";
+import { BigSamples, CreateSplit, VideoSection } from "@/components/video-shell/video-parts";
 import { DIGITAL_HUMAN_ROUTE, FREE_FEATURE } from "./sections";
 import { ECOM_SAMPLES, sampleNote, type EcomSample } from "./samples";
 import styles from "./ecom-video.module.css";
@@ -62,7 +62,7 @@ export function Options<T extends string | number>({ items, value, onPick, rende
 export type CreateFeature = { kind: "free" } | { kind: "scenario"; scenario: EcomScenario };
 
 /** 中间的创作框：素材槽位 + 描述（AI 润色）+ 偏好胶囊 + 生成。 */
-export function CreateBox({ feature, catalog, api, onCreated }: { feature: CreateFeature; catalog: EcomCatalog; api: EcomVideoApi; onCreated: (project: EcomProject) => void }) {
+export function CreateBox({ feature, catalog, api, onCreated, recent }: { feature: CreateFeature; catalog: EcomCatalog; api: EcomVideoApi; onCreated: (project: EcomProject) => void; recent?: ReactNode }) {
   const free = feature.kind === "free";
   const scenario = feature.kind === "scenario" ? feature.scenario : undefined;
   const maxImages = catalog.max_product_images || MAX_IMAGES_FALLBACK;
@@ -192,10 +192,10 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
     if (params.seconds && freeChoices.includes(params.seconds)) { setClipSeconds(params.seconds); applied.push(`时长 ${params.seconds} 秒`); }
     if (params.audio !== undefined) { setAudio(params.audio); applied.push(params.audio ? "带声音" : "不带声音"); }
     setSampleText(sampleNote(item.title, applied));
-    boxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    boxRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   };
 
-  return <section className={styles.create}>
+  const panel = <>
     <header className={styles.createHead}>
       <h1>{title}</h1>
       <p>{lead}</p>
@@ -289,6 +289,11 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
       : `将规划 ${shotCount} 段 × ${seconds} 秒，共约 ${shotCount * seconds} 秒。这一步只出分镜脚本，确认后再出分镜图和视频。`}
       {missing && <span> · {missing}</span>}</p>
     {sampleText && <p className={styles.sampleNote} role="status">{sampleText}</p>}
-    {samples.length > 0 && <VideoSection id="samples-free" title="看看样片" note="做同款只带画幅、时长这些设置，描述和图用你自己的"><SampleCards items={samples} onUse={applySample} /></VideoSection>}
+  </>;
+  return <section className={styles.create}>
+    <CreateSplit label={title} panel={panel} stage={<>
+      {samples.length > 0 && <VideoSection id="samples-free" title="看看样片" note="做同款只带画幅、时长这些设置，描述和图用你自己的"><BigSamples items={samples} onUse={applySample} /></VideoSection>}
+      {recent}
+    </>} />
   </section>;
 }

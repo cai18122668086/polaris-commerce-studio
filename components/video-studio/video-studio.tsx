@@ -4,7 +4,7 @@ import { ApiError } from "@/lib/api/api-error";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ArrowRight, Clapperboard, Play, Plus, Search,
+  ArrowRight, Clapperboard, PenLine, Play, Plus, Search,
   Volume2,
 } from "lucide-react";
 import styles from "./video-studio.module.css";
@@ -22,7 +22,7 @@ import libraryStyles from "./library-drawers.module.css";
 import { TalkingStudio } from "./talking-studio";
 import { GenerationPreview } from "./generation-preview";
 import { StudioEditingScreen } from "./studio-editing-screen";
-import { GuidedEmpty, PageHero } from "./page-hero";
+import { GuidedEmpty } from "./page-hero";
 import { ProjectStepBar } from "./project-step-bar";
 import { TaskCenter } from "./task-center";
 import { WritingStudio } from "./writing-studio";
@@ -30,7 +30,6 @@ import { GenerationConfirmation } from "./generation-confirmation";
 import { ScriptProofread } from "./script-proofread";
 import { Disclosure, MetadataGrid, Notice, TextDocument } from "./studio-content";
 import { GenerationWorkCard } from "./generation-work-card";
-import { StudioIntro } from "./studio-intro";
 import { ActiveBatches } from "./active-batches";
 import { useDoneNotice } from "@/features/video-studio/use-done-notice";
 import { ScriptHistory } from "./script-history";
@@ -38,6 +37,7 @@ import { ScriptLibraryPage } from "./script-library-page";
 import { parseFlowParams, voiceHref } from "@/features/video-studio/flow-params";
 import { FinishingScreen } from "./finishing-screen";
 import { WorksHome } from "./works-home";
+import { AllWorks } from "./all-works";
 import { StudioToast, type ToastMessage, type ToastTone } from "./studio-toast";
 import { useAutoReveal } from "@/features/video-studio/use-auto-reveal";
 import { billableLabel, FREE_TRIAL_TEXT, useVideoCredits } from "@/features/video-studio/credits";
@@ -52,6 +52,8 @@ import { useVideoLibrary, type VideoAvatar, type GenerationJob } from "@/feature
 import type { VideoDraft, VideoContent, VideoVersion } from "@/features/video-studio/projects";
 import { mediaUrl } from "@/lib/api/base-url";
 import { useVideoNav, type VideoNavKey } from "@/components/video-shell/video-shell";
+import { PageBar } from "@/components/video-shell/video-parts";
+import { brandImage } from "@/lib/brand-images";
 
 export type StudioScreen = "home" | "writing" | "create" | "avatars" | "voices" | "library" | "works" | "editing" | "finish";
 type Avatar = VideoAvatar;
@@ -76,8 +78,6 @@ export function VideoStudio({ screen, userId, workspaceId }: { screen: StudioScr
   const [libraryDrawer, setLibraryDrawer] = useState<"avatar" | "voice" | "persona" | null>(null);
   const credits = useVideoCredits(workspaceId);
   useDoneNotice(workspaceId);
-  // C9：头图数字与真实数据同源；形象/声音还在读取或读取失败时显示占位，不显示 0。
-  const counted = (value: number) => library.loading || (library.error && !value) ? "—" : value;
   const AVATARS = library.avatars;
   const VOICES = library.voices;
   const [templateAvatar, setTemplateAvatar] = useState<Avatar>();
@@ -286,12 +286,13 @@ export function VideoStudio({ screen, userId, workspaceId }: { screen: StudioScr
     return <><div className={`${styles.worksGrid} ${compact ? styles.compactGenerationWorks : ""}`}>{matchingJobs.map(job => <GenerationWorkCard key={job.id} job={job} avatar={AVATARS.find(a => a.id === job.avatar_id) || EMPTY_AVATAR} onPreview={() => { setRealPreview(job); setModal("real-preview"); }} onResume={() => attempt(() => library.resume(job.id))} resuming={library.resumingIds.includes(job.id)} />)}</div>{!matchingJobs.length && !!library.jobs.length && !works.length && <Empty icon={<Search size={25} />} title="没有找到匹配作品" description="换一个视频名称或形象关键词试试。" />}{works.length > 0 ? demoWorkList(compact) : !library.jobs.length && demoWorkList(compact)}<button type="button" className={styles.textButton} onClick={() => attempt(() => library.reload())}>刷新任务</button></>;
   };
 
-  const worksContent = <>
+  const taskCenter = <TaskCenter userId={userId} workspaceId={workspaceId} jobs={library.jobs} notify={notify} />;
+  const worksContent = <AllWorks workspaceId={workspaceId} actions={taskCenter} dh={<>
     <WorksHome userId={userId} workspaceId={workspaceId} jobs={library.jobs} initialBatch={flow.batch ?? null} notify={notify} />
     <Disclosure title="口播与形象任务记录" description="单条口播、形象动作的原始任务，可继续未完成的任务">
       <section aria-label="生成记录">{workList()}</section>
     </Disclosure>
-  </>;
+  </>} />;
 
 
   const stepBar = (step: "writing" | "create" | "editing" | "finish") => <ProjectStepBar flow={flow} workspaceId={workspaceId} projectId={projectId} saved={Boolean(persisted.revision)} screen={step} hasScript={Boolean(draft.text.trim())} jobs={library.jobs} onGo={go} />;
@@ -302,14 +303,20 @@ export function VideoStudio({ screen, userId, workspaceId }: { screen: StudioScr
     uploadAudio={library.uploadAudio} library={library} clones={clones} price={lipsyncNote.credits} available={credits.balance?.available} enforced={credits.balance?.enforced}
     notify={notify} stepBar={stepBar("create")} onBack={() => go("home")} onWriting={() => go("writing")} />;
 
-  const entries = [
-    { key: "writing", title: "文案", note: "推荐从这里开始", copy: "找对标写爆款，标题、发布正文、口播稿一起出，存进文案库后勾选几条就能去做口播。", step: "第 1 步", action: () => go("writing") },
-    { key: "create", title: "口播", copy: "文案库多选几条，每条配不同的数字人和声音，并行生成。", step: "第 2 步", action: () => go("create") },
-    { key: "editing", title: "剪辑", copy: "一批口播一起剪，选模板、补素材；已有视频也能直接上传来剪。", step: "第 3 步", action: () => go("editing") },
-    { key: "finish", title: "成片", copy: "AI 出封面，定标题和正文，保存到我的作品，点开就是手机上的样子。", step: "第 4 步", action: () => go("finish") },
+  const flowSteps: { key: StudioScreen; title: string; copy: string; image: string }[] = [
+    { key: "writing", title: "文案", copy: "找对标爆款，标题、发布正文、口播稿一起写好", image: "v2-step-write" },
+    { key: "create", title: "口播", copy: "勾几条文案，每条配不同的形象和声音，并行生成", image: "v2-step-talk" },
+    { key: "editing", title: "剪辑", copy: "一批口播一起剪：选模板，字幕、花字、音效自动排好", image: "v2-step-edit" },
+    { key: "finish", title: "成片", copy: "AI 出封面，定标题和正文，存进我的作品", image: "v2-step-final" },
   ];
-  const homeContent = <><StudioIntro avatarCount={!library.loading && AVATARS.some(a => a.ready) ? AVATARS.filter(a => a.ready).length : null} voiceCount={!library.loading && VOICES.length ? VOICES.filter(v => v.source !== "own").length : null} onCreate={() => go("writing")} /><ActiveBatches workspaceId={workspaceId} /><section className={styles.entryCards} aria-label="开始创作">{entries.map(entry => <button key={entry.key} type="button" className={`${styles.entryCard} ${entry.note ? styles.entryPrimary : ""}`} onClick={entry.action}><span className={styles.entryStep}>{entry.step}</span><h2>{entry.title}{entry.note && <small>{entry.note}</small>}</h2><p>{entry.copy}</p><span className={styles.entryGo}>开始 <ArrowRight size={14} /></span></button>)}</section><div className={styles.sectionHeading}><div><h2>素材库 · 公共数字人</h2><span>选一个形象，直接进入口播</span></div></div>{filters("搜索数字人")}{avatarGrid()}{!filteredAvatars.length && <Empty icon={<Search size={25} />} title="没有找到匹配的数字人" description="试试其他名字或筛选条件。" />}</>;
-  const assetContent = <><PageHero eyebrow={screen === "avatars" ? "形象" : "声音"} title={screen === "avatars" ? "为每个故事，" : "一个熟悉的声音，"} accent={screen === "avatars" ? "选对讲述者" : "更有温度"} description={screen === "avatars" ? "公共模特随时可用；上传一张清晰照片或一段出镜视频，就能创建你的数字分身。" : clones.config?.available ? "系统音色开箱即用；上传 10～20 秒本人录音，即可克隆专属声音。" : "系统音色开箱即用，点开就能试听；声音克隆开通后，也可以用本人录音创建专属声音。"} facts={screen === "avatars" ? [{ label: "可用形象", value: counted(AVATARS.filter(a => a.ready).length) }, { label: "我的定制", value: counted(AVATARS.filter(a => a.source === "self_owned").length) }] : [{ label: "系统音色", value: counted(VOICES.filter(v => v.source !== "own").length) }, { label: "我的声音", value: counted(Math.max(clones.voices.length, VOICES.filter(v => v.source === "own").length)) }]} actions={screen === "avatars" ? <button type="button" className={styles.primaryButton} onClick={() => setLibraryDrawer("avatar")}><Plus size={17} />定制新形象</button> : (() => { const entry = cloneEntry(clones.config); return <button type="button" className={entry.available ? styles.primaryButton : `${styles.outlineButton} ${libraryStyles.unavailableAction}`} aria-disabled={!entry.available || undefined} title={entry.hint || undefined} onClick={() => { if (entry.available) setLibraryDrawer("voice"); }}><Plus size={17} />{entry.label}</button>; })()} motif={screen === "avatars" ? "avatar" : "voice"} />{screen === "avatars" && <PersonaShelf personas={personas} onCreate={() => setLibraryDrawer("persona")} onUse={persona => { const { avatarId, voiceId, emotion, language } = personaDraftPatch(persona); updateDraft({ avatarId, voiceId, ...(emotion ? { emotion: emotion as Draft["emotion"] } : {}), ...(language ? { language } : {}) }); go("create"); }} onError={text => notify(text, "error")} />}{tabs([{ key: "own", label: screen === "avatars" ? "我的形象" : "我的声音" }, { key: "public", label: screen === "avatars" ? "公共形象" : "系统声音" }], assetTab, setAssetTab)}{assetTab === "own" && screen === "voices" ? <MyVoices clones={clones} onClone={() => setLibraryDrawer("voice")} onApply={id => attempt(async () => { await library.reload(); applyVoice(id); await session.save(); router.push(hrefOf("create") + "?project=" + session.state.projectId); })} onReload={library.reload} onError={text => notify(text, "error")} /> : <>{screen === "avatars" && filters("搜索数字人")}{screen === "avatars" ? <>{avatarGrid()}{!filteredAvatars.length && (AVATARS.length ? <Empty icon={<Search size={25} />} title="没有找到匹配的数字人" description="试试其他名字或筛选条件。" /> : <GuidedEmpty title={library.error ? "形象库暂时读不到" : "还没有可用的形象"} description={library.error ? "数字人服务暂时没有响应，已保存的口播和剪辑不受影响。稍后重新读取即可。" : "公共模特会显示在这里；也可以用一张清晰照片克隆你自己的数字分身。"} steps={["上传一张正面清晰照片或一段出镜视频", "预览生成的动作，确认满意", "加入形象库，写文案时直接选用"]} action={library.error ? <button type="button" className={styles.outlineButton} onClick={() => attempt(() => library.reload())}>重新读取</button> : <button type="button" className={styles.primaryButton} onClick={() => setLibraryDrawer("avatar")}><Plus size={16} />定制新形象</button>} motif="avatar" />)}</> : <><p className={styles.inlineNote}>选择适合视频风格的声音，点击试听预览</p>{voiceGrid()}</>}</>}</>;
+  const homeContent = <><PageBar title="数字人口播" description="一条好文案，变成一批能发的视频：文案、口播、剪辑、成片四步走完，封面、标题、正文一起备好。"
+    actions={<>{taskCenter}<button type="button" className={styles.primaryButton} onClick={() => go("writing")}><PenLine size={17} />从文案开始</button></>} />
+    <ol className={styles.flowCards} aria-label="四步做完一批视频">{flowSteps.map((step, index) => <li key={step.key}><button type="button" onClick={() => go(step.key)}>
+      <span className={styles.flowImage}><img src={brandImage(step.image)} alt="" loading="lazy" /><em data-first={index === 0 || undefined}>第 {index + 1} 步{index === 0 ? " · 推荐从这里开始" : ""}</em></span>
+      <span className={styles.flowText}><b>{step.title}<ArrowRight size={18} /></b><span>{step.copy}</span></span>
+    </button></li>)}</ol>
+    <ActiveBatches workspaceId={workspaceId} /><div className={styles.sectionHeading}><div><h2>公共形象</h2><span>点「使用」直接进入口播</span></div></div>{filters("搜索数字人")}{avatarGrid()}{!filteredAvatars.length && <Empty icon={<Search size={25} />} title="没有找到匹配的数字人" description="试试其他名字或筛选条件。" />}</>;
+  const assetContent = <><PageBar title={screen === "avatars" ? "形象" : "声音"} description={screen === "avatars" ? "公共模特随时可用；上传一张清晰照片或一段出镜视频，就能创建你的数字分身。" : clones.config?.available ? "系统音色开箱即用；上传 10～20 秒本人录音，即可克隆专属声音。" : "系统音色开箱即用，点开就能试听；声音克隆开通后，也可以用本人录音创建专属声音。"} actions={<>{taskCenter}{screen === "avatars" ? <button type="button" className={styles.primaryButton} onClick={() => setLibraryDrawer("avatar")}><Plus size={17} />定制新形象</button> : (() => { const entry = cloneEntry(clones.config); return <button type="button" className={entry.available ? styles.primaryButton : `${styles.outlineButton} ${libraryStyles.unavailableAction}`} aria-disabled={!entry.available || undefined} title={entry.hint || undefined} onClick={() => { if (entry.available) setLibraryDrawer("voice"); }}><Plus size={17} />{entry.label}</button>; })()}</>} />{screen === "avatars" && <PersonaShelf personas={personas} onCreate={() => setLibraryDrawer("persona")} onUse={persona => { const { avatarId, voiceId, emotion, language } = personaDraftPatch(persona); updateDraft({ avatarId, voiceId, ...(emotion ? { emotion: emotion as Draft["emotion"] } : {}), ...(language ? { language } : {}) }); go("create"); }} onError={text => notify(text, "error")} />}{tabs([{ key: "own", label: screen === "avatars" ? "我的形象" : "我的声音" }, { key: "public", label: screen === "avatars" ? "公共形象" : "系统声音" }], assetTab, setAssetTab)}{assetTab === "own" && screen === "voices" ? <MyVoices clones={clones} onClone={() => setLibraryDrawer("voice")} onApply={id => attempt(async () => { await library.reload(); applyVoice(id); await session.save(); router.push(hrefOf("create") + "?project=" + session.state.projectId); })} onReload={library.reload} onError={text => notify(text, "error")} /> : <>{screen === "avatars" && filters("搜索数字人")}{screen === "avatars" ? <>{avatarGrid()}{!filteredAvatars.length && (AVATARS.length ? <Empty icon={<Search size={25} />} title="没有找到匹配的数字人" description="试试其他名字或筛选条件。" /> : <GuidedEmpty title={library.error ? "形象库暂时读不到" : "还没有可用的形象"} description={library.error ? "数字人服务暂时没有响应，已保存的口播和剪辑不受影响。稍后重新读取即可。" : "公共模特会显示在这里；也可以用一张清晰照片克隆你自己的数字分身。"} steps={["上传一张正面清晰照片或一段出镜视频", "预览生成的动作，确认满意", "加入形象库，写文案时直接选用"]} action={library.error ? <button type="button" className={styles.outlineButton} onClick={() => attempt(() => library.reload())}>重新读取</button> : <button type="button" className={styles.primaryButton} onClick={() => setLibraryDrawer("avatar")}><Plus size={16} />定制新形象</button>} motif="avatar" />)}</> : <><p className={styles.inlineNote}>选择适合视频风格的声音，点击试听预览</p>{voiceGrid()}</>}</>}</>;
 
   const navActive: VideoNavKey = screen === "works" || screen === "avatars" || screen === "voices" || screen === "library" ? screen : "dh";
   const goRef = useRef(go);
@@ -331,7 +338,7 @@ export function VideoStudio({ screen, userId, workspaceId }: { screen: StudioScr
     {persisted.backupUnavailable && status !== "saved" && <div className={styles.persistenceNotice}>本机备份不可用，请等待保存成功后离开页面。</div>}
     {library.error && screen !== "editing" && <div role="alert" className={styles.persistenceNotice}>{library.error}<button onClick={() => attempt(() => library.reload())}>重试读取数字人库</button></div>}
     {persisted.legacyAvailable && !blocked && <div className={styles.persistenceNotice}><span>发现此浏览器的旧演示记录</span><button onClick={() => attempt(() => session.importLegacy())}>导入本机旧记录</button></div>}
-    <fieldset disabled={blocked} className={styles.persistenceBody}>{screen === "create" ? editor : <div className={styles.main}><div className={styles.studioHead}>{screen === "writing" || screen === "editing" || screen === "finish" ? stepBar(screen) : <span />}<TaskCenter userId={userId} workspaceId={workspaceId} jobs={library.jobs} notify={notify} /></div>{screen === "writing" ? <WritingStudio workspaceId={workspaceId} projectId={projectId} session={session} content={content} writing={writing} savedTexts={copies.map(copy => copy.text)} notify={notify} attempt={attempt} copyText={copyText} updateDraft={updateDraft} onSaveToLibrary={saveCopy} onUseForVoice={() => go("create")} onUseScripts={openVoiceWith} /> : screen === "home" ? homeContent : screen === "avatars" || screen === "voices" ? assetContent : screen === "library" ? <ScriptLibraryPage workspaceId={workspaceId} notify={notify} copyText={copyText} onUseScripts={openVoiceWith} onWrite={() => go("writing")} /> : screen === "works" ? worksContent : screen === "finish" ? <FinishingScreen workspaceId={workspaceId} batch={flow.batch ?? null} item={flow.item ?? null} coverCredits={credits.note(["cover_generate"]).credits ?? null} notify={notify} /> : <StudioEditingScreen cost={credits.note(["editing_planning", "editing_render"])} renderCredits={credits.note(["editing_render"]).credits} workspaceId={workspaceId} persisted={persisted} jobs={library.jobs} attempt={attempt} updateDraft={updateDraft} saveEditingProject={saveEditingProject} />}</div>}
+    <fieldset disabled={blocked} className={styles.persistenceBody}>{screen === "create" ? editor : <div className={styles.main}>{screen === "home" || screen === "avatars" || screen === "voices" || screen === "works" || screen === "library" ? null : <div className={styles.studioHead}>{screen === "writing" || screen === "editing" || screen === "finish" ? stepBar(screen) : <span />}{taskCenter}</div>}{screen === "writing" ? <WritingStudio workspaceId={workspaceId} projectId={projectId} session={session} content={content} writing={writing} savedTexts={copies.map(copy => copy.text)} notify={notify} attempt={attempt} copyText={copyText} updateDraft={updateDraft} onSaveToLibrary={saveCopy} onUseForVoice={() => go("create")} onUseScripts={openVoiceWith} /> : screen === "home" ? homeContent : screen === "avatars" || screen === "voices" ? assetContent : screen === "library" ? <ScriptLibraryPage workspaceId={workspaceId} notify={notify} copyText={copyText} onUseScripts={openVoiceWith} onWrite={() => go("writing")} headActions={taskCenter} /> : screen === "works" ? worksContent : screen === "finish" ? <FinishingScreen workspaceId={workspaceId} batch={flow.batch ?? null} item={flow.item ?? null} coverCredits={credits.note(["cover_generate"]).credits ?? null} notify={notify} /> : <StudioEditingScreen cost={credits.note(["editing_planning", "editing_render"])} renderCredits={credits.note(["editing_render"]).credits} workspaceId={workspaceId} persisted={persisted} jobs={library.jobs} attempt={attempt} updateDraft={updateDraft} saveEditingProject={saveEditingProject} />}</div>}
 
     </fieldset>
     {modal === "avatar-preview" && avatarPreview && <Dialog title={avatarPreview.name} onClose={() => setModal(null)}>{avatarPreview.preview_url ? <video controls playsInline preload="metadata" src={mediaUrl(avatarPreview.preview_url)} style={{ width: "100%", maxHeight: "60vh" }} /> : <img src={mediaUrl(imageOf(avatarPreview))} alt={avatarPreview.name} style={{ width: "100%", maxHeight: "60vh", objectFit: "contain" }} />}<p>{avatarPreview.source === "quanyu_public" ? "公共数字人，可直接用于口播生成" : avatarPreview.ready ? "极光原创数字人，动作模板已就绪" : "原创参考形象，生成动作模板后可用于口播"}</p><footer className={styles.dialogFooter}><button className={styles.primaryButton} onClick={() => { updateDraft({ avatarId: avatarPreview.id }); setModal(null); go("create"); }}>使用此形象</button></footer></Dialog>}

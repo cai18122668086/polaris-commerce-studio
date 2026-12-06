@@ -587,4 +587,22 @@ a.fnItem:hover { background: var(--soft); }
 :global(html.theme-aurora) .page .talkFields :is(input, textarea) { border: 0; border-radius: 14px; background: #f4f5f7; padding: 12px 14px; }
 :global(html.theme-aurora) .page .talkFields :is(input, textarea):focus { background: #fff; box-shadow: 0 0 0 2px #14161c; }
 :global(html.theme-aurora) .talkFields label > span { padding-top: 12px; color: #14161c; font-size: 14px; font-weight: 600; }
+/* 2026-12-06 创作页左右两栏（CreateSplit）：表单放进左面板（白底卡片由面板提供），去掉输入盒自己的卡片样式，主按钮占满一行 */
+:global(html.theme-aurora) .create .createHead { margin: 0; }
+:global(html.theme-aurora) .create .createHead h1 { font-size: 28px; }
+:global(html.theme-aurora) .create .createHead > p { margin-top: 6px; font-size: 14px; line-height: 1.65; }
+:global(html.theme-aurora) .create .box { margin-top: 18px; border-radius: 0; background: transparent; box-shadow: none; }
+:global(html.theme-aurora) .create .box:focus-within { box-shadow: none; }
+:global(html.theme-aurora) .create .box[data-dragging] { border: 0; border-radius: 16px; outline: 2px dashed #14161c; outline-offset: 6px; }
+:global(html.theme-aurora) .create .slots { padding: 0; gap: 10px; }
+:global(html.theme-aurora) .create .slot { width: 88px; height: 88px; }
+:global(html.theme-aurora) .create .talkFields { margin: 16px 0 0; gap: 12px; }
+:global(html.theme-aurora) .create .talkFields label { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 0; }
+:global(html.theme-aurora) .create .talkFields label > span { padding-top: 0; color: #555a66; font-size: 13px; font-weight: 600; }
+:global(html.theme-aurora) .create .describe { padding: 14px 0 0; }
+:global(html.theme-aurora) .create .boxFoot { flex-direction: column; align-items: stretch; gap: 16px; padding: 16px 0 0; }
+:global(html.theme-aurora) .create .actions { margin-left: 0; }
+:global(html.theme-aurora) .create .actions .primary { flex: 1; justify-content: center; }
+:global(html.theme-aurora) .create .boxNote { margin-top: 12px; line-height: 1.6; }
+@media (max-width: 640px) { :global(html.theme-aurora) .create .slot { width: 76px; height: 76px; } }
 /* aurora-hand:end */

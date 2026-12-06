@@ -91,6 +91,9 @@ export function EcomVideoStudio({ workspaceId }: { workspaceId: string }) {
   }, []);
   useVideoNav(navActive, navHandler);
 
+  const recent = <RecentGrid items={items} loaded={loaded} failed={listFailed} api={api} free={!talkFeature} title={FEATURE_TITLES[talkFeature ? currentId : FREE_FEATURE] ?? "电商视频"}
+    also={currentId === DESK_FEATURE ? ["手持讲解"] : []} onOpen={openFromHistory} onRemoved={refreshList} onRetry={refreshList} />;
+
   return <div className={`${styles.page} ${styles.app}`}>
     {project && <button type="button" className={styles.backLink} onClick={back}><ArrowLeft size={16} />返回{FEATURE_TITLES[featureOf(project)] ?? "创作"}</button>}
     {error && catalog && <p role="alert" className={`${styles.error} ${styles.pageError}`}>{error}</p>}
@@ -102,12 +105,9 @@ export function EcomVideoStudio({ workspaceId }: { workspaceId: string }) {
       ? <div className={styles.workspace}>{project.mode === "talk"
         ? <TalkView key={project.id} project={project} catalog={catalog} api={api} setProject={setProject} />
         : <ProjectView key={project.id} project={project} catalog={catalog} api={api} setProject={setProject} />}</div>
-      : <div className={styles.studio}>
-        <div className={styles.center}>{talkFeature
-          ? <TalkCreate key={currentId} feature={talkFeature} catalog={catalog} api={api} onCreated={show} />
-          : <CreateBox key="free" feature={{ kind: "free" }} catalog={catalog} api={api} onCreated={show} />}</div>
-        <RecentGrid items={items} loaded={loaded} failed={listFailed} api={api} free={!talkFeature} title={FEATURE_TITLES[talkFeature ? currentId : FREE_FEATURE] ?? "电商视频"}
-          also={currentId === DESK_FEATURE ? ["手持讲解"] : []} onOpen={openFromHistory} onRemoved={refreshList} onRetry={refreshList} />
+      : <div className={styles.studio}>{talkFeature
+        ? <TalkCreate key={currentId} feature={talkFeature} catalog={catalog} api={api} onCreated={show} recent={recent} />
+        : <CreateBox key="free" feature={{ kind: "free" }} catalog={catalog} api={api} onCreated={show} recent={recent} />}
       </div>)}
   </div>;
 }

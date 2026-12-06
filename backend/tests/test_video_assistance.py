@@ -169,7 +169,8 @@ def test_assistance_gray_gate_and_owner_isolation(assistance):
     client, auth, service, root, pid = assistance
     client.post(root + "/assistance-tasks", json=body(pid))
     task = jobs(client, root, pid)[0]
-    auth.identity = verified_identity(email="ordinary@example.com")
+    # 12-07 起全员开放，闸门仍拦没有邮箱的身份
+    auth.identity = verified_identity(email="")
     assert (
         client.get(
             root + "/assistance-tasks",

@@ -712,7 +712,8 @@ def test_asset_upload_refuses_bad_files(gen):
 
 def test_disabled_service_and_other_users_are_refused(gen, tmp_path):
     client, _, root, _ = gen
-    other = FakeExternalAuthBackend(identity=verified_identity(email="x@example.com"))
+    # 12-07 起全员开放，没有邮箱的身份仍拦
+    other = FakeExternalAuthBackend(identity=verified_identity(email=""))
     settings = client.app.state.settings
     with TestClient(create_app(settings.model_copy(), other)) as stranger:
         assert stranger.get(root + "/catalog").status_code == 404

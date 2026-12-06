@@ -964,6 +964,10 @@ FIXED = (
 # 中心放在画面正中：12-05 小样里 0.4 把胸前的商品裁掉了大半，近景只剩脸
 TALK_ZOOM = (1.35, 0.5, 0.5)
 INSERT_ZOOM = (1.3, 0.5, 0.55)
+# 第四轮商品摆在桌上（``on_desk``）：商品在画面下沿（12-05 小样首帧约 77%–95% 高），
+# 居中推 1.35 会把它裁掉一半。改成少推一点、贴着画面底边裁（中心 y=1，裁切框
+# 不出边界就是贴底）：商品整个留在画面里，脸也还在（可见约 17%–100% 的高度）
+DESK_TALK_ZOOM = (1.2, 0.5, 1.0)
 
 
 def cuts(script: dict[str, Any], index: int) -> list[tuple[int, float, float, float]]:
@@ -975,7 +979,10 @@ def cuts(script: dict[str, Any], index: int) -> list[tuple[int, float, float, fl
     lines = list(shots[index].get("lines") or [])
     if len(lines) < 2:
         return []
-    zoom = TALK_ZOOM if is_talk(script, index) else INSERT_ZOOM
+    if is_talk(script, index):
+        zoom = DESK_TALK_ZOOM if on_desk(script) else TALK_ZOOM
+    else:
+        zoom = INSERT_ZOOM
     return [(int(lines[1]), *zoom)]
 
 

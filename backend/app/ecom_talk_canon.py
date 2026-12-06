@@ -23,6 +23,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,6 +32,8 @@ from typing import Any
 from . import ecom_video_provider as provider
 from .config import Settings
 from .ecom_video_provider import EcomVideoError
+
+logger = logging.getLogger(__name__)
 
 FRONT, DETAIL, BACK, MULTI, IN_USE, PACKAGE, OTHER = (
     "front",
@@ -188,16 +191,34 @@ def make(
     model: str,
     number: int,
 ) -> str:
-    """合成一张白底标准图，存成 ``canon-N.*``，返回文件名。"""
+    """合成一张白底标准图，存成 ``canon-N.*``，返回文件名。
+
+    主通道额度不足、忙、连不上时，开了 ``ecom_frame_fallback`` 就改走首帧备用线路
+    （12-06 走查：主通道连不上时口播一直卡在「正在写口播稿」）。标准图只存在本地、
+    不送去出视频，所以不看视频型号；能切时主通道连不上不再原样重发（``fail_fast``）。
+    审核拒绝照旧原样再发 1 次，不切备用。"""
     prompt = MAKE_PROMPT + (f"商品外观要点：{look_text}。" if look_text else "")
     aspect = "16:9" if shape == "wide" else "9:16"
+    quick = provider.fallback_on(settings)
     try:
-        data, _hosted = provider.storyboard_image(settings, prompt, refs, aspect, model)
-    except provider.ImageRejected as exc:
-        if not exc.final:
+        try:
+            data, _hosted = provider.storyboard_image(
+                settings, prompt, refs, aspect, model, fail_fast=quick
+            )
+        except provider.ImageRejected as exc:
+            if not exc.final:
+                raise
+            time.sleep(MAKE_RETRY_WAIT)
+            data, _hosted = provider.storyboard_image(
+                settings, prompt, refs, aspect, model, fail_fast=quick
+            )
+    except EcomVideoError as exc:
+        if not provider.fallback_ready(settings, exc):
             raise
-        time.sleep(MAKE_RETRY_WAIT)
-        data, _hosted = provider.storyboard_image(settings, prompt, refs, aspect, model)
+        data = provider.fallback_image(settings, prompt, refs, aspect)
+        logger.warning(
+            "ecom canon fallback used dir=%s main_code=%s", directory.name, exc.code
+        )
     name = f"canon-{number}{provider.image_suffix(data)}"
     (directory / name).write_bytes(data)
     return name

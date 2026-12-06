@@ -95,7 +95,7 @@ def made(monkeypatch, tmp_path):
         assert len(images) == len(NAMES)
         return calls["answer"]
 
-    def draw(_settings, prompt, references, aspect, _model):
+    def draw(_settings, prompt, references, aspect, _model, fail_fast=False):
         calls["images"].append(([Path(p).name for p in references], aspect))
         return b"\x89PNG\r\n\x1a\n" + b"0" * 32, None
 
@@ -291,6 +291,42 @@ def test_koubo_full_cuts_the_talk_shots_into_mid_and_close():
     assert koubo.cuts({**script, "plan": "standard"}, 0) == []
 
 
+def test_koubo_on_desk_close_up_keeps_the_whole_product():
+    """商品摆在桌上（第四轮）：主播镜头近景少推一点、贴底裁，商品整个留在画面里。
+    数字取 12-05 第四轮小样两张主播首帧（864x1536）：商品约 77%–95% 高，眼睛约 25%。"""
+    script = {
+        "plan": "full",
+        "on_desk": True,
+        "shots": [
+            {"kind": koubo.TALK, "lines": [0, 1, 2]},
+            {"kind": koubo.CLOSE, "lines": [3, 4]},
+        ],
+    }
+    assert koubo.cuts(script, 0) == [(1, *koubo.DESK_TALK_ZOOM)]
+    assert koubo.cuts(script, 1) == [(4, *koubo.INSERT_ZOOM)]  # 插入镜头不变
+    zoom, cx, cy = koubo.DESK_TALK_ZOOM
+    assert 1.0 < zoom <= gen_compose.ZOOM_MAX
+    width, height = 720, 1280
+    filters = gen_compose.cut_filters(
+        0, Clip(Path("x.mp4"), 6.0, cuts=((2.0, zoom, cx, cy),)), width, height
+    )
+    crop = next(f for f in filters if "crop=" in f).split("crop=")[1].split(",")[0]
+    w, h, x, y = (int(v) for v in crop.split(":"))
+    assert y + h == height  # 贴着底边
+    assert y <= 0.95 * height - 0.18 * height  # 商品（77%–95%）整个在里面
+    assert y < 0.2 * height  # 眼睛（约 25%）还在
+    assert x <= 0.27 * width and x + w >= 0.77 * width  # 商品左右也在
+    # 原来居中推 1.35：商品下沿出了画面
+    old = gen_compose.cut_filters(
+        0, Clip(Path("x.mp4"), 6.0, cuts=((2.0, *koubo.TALK_ZOOM),)), width, height
+    )
+    crop = next(f for f in old if "crop=" in f).split("crop=")[1].split(",")[0]
+    _w, h, _x, y = (int(v) for v in crop.split(":"))
+    assert y + h < 0.95 * height
+    # 第三轮的稿子（没有 on_desk）照旧
+    assert koubo.cuts({**script, "on_desk": None}, 0) == [(1, *koubo.TALK_ZOOM)]
+
+
 # ------------------------------------------------------------------ 跳过 / 裁切
 
 
@@ -444,7 +480,7 @@ def test_a_refused_white_standard_is_sent_once_more_as_is(made, monkeypatch):
     monkeypatch.setattr(canon_kit, "MAKE_RETRY_WAIT", 0)
     prompts: list[str] = []
 
-    def refuse(_settings, prompt, _references, _aspect, _model):
+    def refuse(_settings, prompt, _references, _aspect, _model, fail_fast=False):
         prompts.append(prompt)
         raise provider.ImageRejected("ECOM_VIDEO_IMAGE_REJECTED", "审核", final=True)
 
@@ -453,6 +489,82 @@ def test_a_refused_white_standard_is_sent_once_more_as_is(made, monkeypatch):
         canon_kit.prepare(None, directory, NAMES, model="m")  # type: ignore[arg-type]
     # 原样再发 1 次，不改提示词；还不行就照旧报错
     assert len(prompts) == 2 and prompts[0] == prompts[1]
+
+
+def fallback_settings(tmp_path, on=True):
+    from tests.test_ecom_frame_fallback import settings_of
+
+    return settings_of(tmp_path, on=on)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        provider.ImageUnreachable("ECOM_VIDEO_IMAGE_UNAVAILABLE", "连不上"),
+        EcomVideoError("ECOM_VIDEO_IMAGE_UNAVAILABLE", provider.IMAGE_BUSY_MESSAGE),
+        EcomVideoError(provider.QUOTA_CODE, "额度"),
+    ],
+    ids=["unreachable", "busy", "quota"],
+)
+def test_a_white_standard_switches_to_the_fallback_route(
+    made, monkeypatch, tmp_path, error
+):
+    """12-06 走查：主通道出不了时，合成标准图和首帧一样切备用，不卡在写稿。"""
+    calls, directory = made
+    calls["answer"] = answer(*MESSY[:3], item("front", 6), MESSY[4])
+    fast: list[bool] = []
+
+    def down(_settings, _prompt, _references, _aspect, _model, fail_fast=False):
+        fast.append(fail_fast)
+        raise error
+
+    backup: list[str] = []
+
+    def fallback(_settings, _prompt, references, aspect, **_kwargs):
+        backup.append(aspect)
+        return b"\x89PNG\r\n\x1a\n" + b"1" * 32
+
+    monkeypatch.setattr(provider, "storyboard_image", down)
+    monkeypatch.setattr(provider, "fallback_image", fallback)
+    settings = fallback_settings(tmp_path)
+    canon = canon_kit.prepare(settings, directory, NAMES, model="m")
+    assert canon["source"] == canon_kit.MADE and canon["confirm"] == canon_kit.PENDING
+    assert (directory / canon["standard"]).read_bytes().endswith(b"1" * 32)
+    assert fast == [True] and backup == ["16:9"]  # 主通道只发一次，备用出横图
+
+
+def test_a_white_standard_without_the_switch_fails_as_before(
+    made, monkeypatch, tmp_path
+):
+    calls, directory = made
+    calls["answer"] = answer(*MESSY[:3], item("front", 6), MESSY[4])
+    fast: list[bool] = []
+
+    def down(_settings, _prompt, _references, _aspect, _model, fail_fast=False):
+        fast.append(fail_fast)
+        raise EcomVideoError("ECOM_VIDEO_IMAGE_UNAVAILABLE", "x")
+
+    monkeypatch.setattr(provider, "storyboard_image", down)
+    monkeypatch.setattr(
+        provider, "fallback_image", lambda *a, **k: pytest.fail("not expected")
+    )
+    with pytest.raises(EcomVideoError):
+        canon_kit.prepare(
+            fallback_settings(tmp_path, on=False), directory, NAMES, model="m"
+        )
+    assert fast == [False]
+    # 审核拒绝：开了备用也不切，照旧原样再发 1 次后报错
+    monkeypatch.setattr(canon_kit, "MAKE_RETRY_WAIT", 0)
+    review = provider.ImageRejected("ECOM_VIDEO_IMAGE_REJECTED", "审核", final=True)
+
+    def refuse(_settings, _prompt, _references, _aspect, _model, fail_fast=False):
+        fast.append(fail_fast)
+        raise review
+
+    monkeypatch.setattr(provider, "storyboard_image", refuse)
+    with pytest.raises(provider.ImageRejected):
+        canon_kit.prepare(fallback_settings(tmp_path), directory, NAMES, model="m")
+    assert fast == [False, True, True]
 
 
 def test_a_box_with_sachets_keeps_a_part_picture(made):

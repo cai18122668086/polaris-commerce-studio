@@ -702,7 +702,7 @@ def test_revoice_aims_at_the_existing_film_length_and_the_clips(talk, monkeypatc
 def _channel(monkeypatch, answers):
     calls: list[str] = []
 
-    def image(_settings, prompt, _references, _aspect, _model):
+    def image(_settings, prompt, _references, _aspect, _model, fail_fast=False):
         calls.append(prompt)
         answer = answers.pop(0)
         if isinstance(answer, Exception):

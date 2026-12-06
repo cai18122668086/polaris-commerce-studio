@@ -1124,6 +1124,7 @@ def run_image(factory: sessionmaker[Session], settings: Settings, shot_id: str) 
                 aspect,
                 model,
                 limit=len(references) if free else provider.EDIT_REFERENCES,
+                fail_fast=provider.fallback_possible(settings, video_model),
             )
         except EcomVideoError as exc:
             # 主通道出不了：开了备用线路、且这一镜的视频型号收 data URI 时改走备用

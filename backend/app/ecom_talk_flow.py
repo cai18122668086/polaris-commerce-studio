@@ -1853,18 +1853,25 @@ def draw_frame(
     主通道最后还是额度不足、不可用（5xx、超时、连不上）时，开了
     ``ecom_frame_fallback`` 就这一张改走备用线路（artflow）。备用出的图没有公网
     地址，所以只在 ``video_model`` 收 data URI 时切；只收公网地址的型号照原样失败。
-    积分不变：仍是这一镜首帧的那一笔。
+    能切备用时，主通道连不上（建连接超过 ``IMAGE_CONNECT_TIMEOUT`` 秒、连接被拒、
+    域名解析失败）不再原样重发，直接切。积分不变：仍是这一镜首帧的那一笔。
     """
+    quick = provider.fallback_possible(settings, video_model)
     for attempt in range(2):
         try:
             data, hosted = provider.storyboard_image(
-                settings, prompt, references, aspect, model
+                settings, prompt, references, aspect, model, fail_fast=quick
             )
         except EcomVideoError as exc:
-            # 通道额度用完（ChannelQuota）不在这两类里：重发也一样，立即失败
-            again = attempt == 0 and (
-                exc.code in FRAME_RETRY_CODES
-                or (isinstance(exc, provider.ImageRejected) and exc.final)
+            # 通道额度用完（ChannelQuota）不在这两类里：重发也一样，立即失败；
+            # 连不上（ImageUnreachable，只在能切备用时报）也不再重发
+            again = (
+                attempt == 0
+                and not isinstance(exc, provider.ImageUnreachable)
+                and (
+                    exc.code in FRAME_RETRY_CODES
+                    or (isinstance(exc, provider.ImageRejected) and exc.final)
+                )
             )
             usage.note(directory, "image_refused", shot=position, code=exc.code)
             logger.warning(

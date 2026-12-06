@@ -413,7 +413,6 @@ a.fnItem:hover { background: var(--soft); }
 .canonAsk { margin: 0; color: var(--ink); font-size: 13px; font-weight: 600; }
 .canonActs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .page .canonActs .primary, .page .canonActs .secondary { min-height: 42px; padding: 0 12px; font-size: 13.5px; font-weight: 600; }
-.canonUnused figure { opacity: .55; }
 
 /* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
 :global(.theme-aurora) .page{--ink:#191a1d;--muted:#636874;--faint:#999ea8;--line:rgb(27 28 31 / 0.1);--panel:#ffffff;--soft:#efeff1;--bg:#f0f0f2;--stage:#e9eaec;--warn:#a4391f}
@@ -557,4 +556,9 @@ a.fnItem:hover { background: var(--soft); }
 :global(html.theme-aurora) .tile:hover .mat { box-shadow: 0 16px 36px -18px rgb(15 25 40 / 30%); }
 :global(html.theme-aurora) .tile[data-selected] .mat { box-shadow: 0 0 0 2px #14161c; }
 :global(html.theme-aurora) .tileMeta strong { color: #14161c; font-weight: 700; }
+/* 没用来出画面的图：三列，缩略图在上、原因一行写在图下，写不下截断，悬停看全文（figure 的 title） */
+.canonUnused { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.canonUnused figure { margin: 0; min-width: 0; }
+.canonUnused img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: var(--soft); opacity: .55; }
+.canonUnused figcaption { margin-top: 5px; overflow: hidden; color: var(--muted); font-size: 12px; line-height: 1.4; white-space: nowrap; text-overflow: ellipsis; }
 /* aurora-hand:end */

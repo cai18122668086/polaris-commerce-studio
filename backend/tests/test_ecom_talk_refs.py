@@ -317,7 +317,7 @@ def _redraw(app, monkeypatch, shot_id):
     """把一镜的首帧重出一次（真实通道的路径，生图换成替身），返回带的参考图。"""
     seen: list[list[str]] = []
 
-    def frame(_settings, prompt, references, aspect, model):
+    def frame(_settings, prompt, references, aspect, model, fail_fast=False):
         seen.append([path.name for path in references])
         return flow._mock_frame(None, aspect, prompt), None
 

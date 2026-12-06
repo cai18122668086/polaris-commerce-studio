@@ -52,8 +52,8 @@ function CanonGroup({ canon, project, api, busy, onAction }: {
     </>}
     {unused.length > 0 && <>
       <p className={styles.hint}>这几张没用来出画面</p>
-      <div className={`${styles.thumbs} ${styles.canonUnused}`}>{unused.map(item => <figure key={item.file} title={item.why}>
-        <img src={api.file(project.id, item.file)} alt={item.why} /><figcaption className={own.thumbTag}>{item.why}</figcaption>
+      <div className={styles.canonUnused}>{unused.map(item => <figure key={item.file} title={item.why}>
+        <img src={api.file(project.id, item.file)} alt={item.why} /><figcaption>{item.why}</figcaption>
       </figure>)}</div>
     </>}
   </section>;

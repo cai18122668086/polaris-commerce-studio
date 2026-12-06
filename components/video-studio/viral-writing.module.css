@@ -185,3 +185,55 @@
 :global(.theme-plaster) .stats dd{font-weight:500}
 :global(html.theme-plaster) .layout{--vw-surface:#ffffff;--vw-warm:#ea4c13}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .layout{--vw-warm:#b4530a;--vw-surface:#ffffff}
+:global(.theme-aurora) .steps b{font-size:14px}
+:global(.theme-aurora) .steps small{font-size:12px}
+:global(.theme-aurora) .stepIndex{font-size:12px}
+:global(.theme-aurora) .stageHeader h2{font-size:16px}
+:global(.theme-aurora) .lead{font-size:14px}
+:global(.theme-aurora) .muted{font-size:14px}
+:global(.theme-aurora) .warn{font-size:14px}
+:global(.theme-aurora) .error{color:#b42318;font-size:14px}
+:global(.theme-aurora) .busy{font-size:14px}
+:global(.theme-aurora) .textButton{font-size:14px}
+:global(.theme-aurora) .emptyState p{font-size:14px}
+:global(.theme-aurora) .segment button,:global(.theme-aurora) .tabs button{font-size:14px}
+:global(.theme-aurora) .platforms label{font-size:14px}
+:global(.theme-aurora) .searchRow select,:global(.theme-aurora) .history select,:global(.theme-aurora) .draftHead select{font-size:14px}
+:global(.theme-aurora) .linkInput{font-size:14px}
+:global(.theme-aurora) .history{font-size:14px}
+:global(.theme-aurora) .duration{background:rgb(0 0 0 / 0.62);color:#ffffff;font-size:12px}
+:global(.theme-aurora) .check{border:1.5px solid #ffffff;background:rgb(0 0 0 / 0.25);color:#ffffff}
+:global(.theme-aurora) .cardTitle{font-size:14px}
+:global(.theme-aurora) .author{font-size:12px}
+:global(.theme-aurora) .metrics small{font-size:12px}
+:global(.theme-aurora) .ratio{font-size:12px}
+:global(.theme-aurora) .open{font-size:12px}
+:global(.theme-aurora) .tray{box-shadow:0 8px 28px rgb(15 25 40 / 0.08);border-radius:20px;font-size:14px}
+:global(.theme-aurora) .pickList b{font-size:14px}
+:global(.theme-aurora) .transcripts header b{font-size:14px}
+:global(.theme-aurora) .transcripts summary{font-size:14px}
+:global(.theme-aurora) .transcript{font-size:14px}
+:global(.theme-aurora) .panel h3{font-size:14px}
+:global(.theme-aurora) .panel p{font-size:14px}
+:global(.theme-aurora) .stats dt{font-size:12px}
+:global(.theme-aurora) .stats dd{font-size:20px}
+:global(.theme-aurora) .formula small{font-size:12px}
+:global(.theme-aurora) .tag{font-size:12px}
+:global(.theme-aurora) .table{font-size:14px}
+:global(.theme-aurora) .table th{font-size:12px}
+:global(.theme-aurora) .table td b{font-size:14px}
+:global(.theme-aurora) .table td small{font-size:12px}
+:global(.theme-aurora) .table textarea{font-size:14px}
+:global(.theme-aurora) .plain{font-size:14px}
+:global(.theme-aurora) .mainPick{font-size:14px}
+:global(.theme-aurora) .fact b{font-size:14px}
+:global(.theme-aurora) .fact textarea{font-size:14px}
+:global(.theme-aurora) .limits{font-size:14px}
+:global(.theme-aurora) .modeRow b{font-size:14px}
+:global(.theme-aurora) .notes{font-size:14px}
+:global(.theme-aurora) .draftHead b{font-size:16px}
+:global(.theme-aurora) .line{font-size:14px}
+/* aurora:end */

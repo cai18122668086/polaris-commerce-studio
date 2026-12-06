@@ -8,7 +8,9 @@ import { type EcomCatalog, type EcomFreePlan, type EcomProject, type EcomScenari
 import { failureText } from "@/features/ecom-video/errors";
 import { acceptImages, aspectBlock, aspectFor, audioBlock, capsText, freeDurations, freePlanText, frameless, missingInput, modelBlock, modelLine, nearest, referenceHint, secondsBlock, secondsFor, secondsHint, shotCountFor, takesReferences, uploadFrameBlock } from "@/features/ecom-video/rules";
 import { COMING_SOON, comingSoon, defaultModel, soonNote } from "@/features/ecom-video/model-status";
-import { DIGITAL_HUMAN_ROUTE } from "./sections";
+import { BigSamples, CreateSplit, VideoSection } from "@/components/video-shell/video-parts";
+import { DIGITAL_HUMAN_ROUTE, FREE_FEATURE } from "./sections";
+import { ECOM_SAMPLES, sampleNote, type EcomSample } from "./samples";
 import styles from "./ecom-video.module.css";
 
 const TOTALS = [10, 15, 20, 30, 45, 60];
@@ -60,7 +62,7 @@ export function Options<T extends string | number>({ items, value, onPick, rende
 export type CreateFeature = { kind: "free" } | { kind: "scenario"; scenario: EcomScenario };
 
 /** 中间的创作框：素材槽位 + 描述（AI 润色）+ 偏好胶囊 + 生成。 */
-export function CreateBox({ feature, catalog, api, onCreated }: { feature: CreateFeature; catalog: EcomCatalog; api: EcomVideoApi; onCreated: (project: EcomProject) => void }) {
+export function CreateBox({ feature, catalog, api, onCreated, recent }: { feature: CreateFeature; catalog: EcomCatalog; api: EcomVideoApi; onCreated: (project: EcomProject) => void; recent?: ReactNode }) {
   const free = feature.kind === "free";
   const scenario = feature.kind === "scenario" ? feature.scenario : undefined;
   const maxImages = catalog.max_product_images || MAX_IMAGES_FALLBACK;
@@ -179,7 +181,21 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
   const title = free ? "自由创作" : scenario!.title;
   const lead = free ? "写下想要的画面，可以放图作首帧或人物参考，直接生成视频；人物、风景、剧情、动画都可以。写了「0-5s：…」这样的时间线会按段生成再拼成一条。" : scenario!.goal;
   const aspectLabel = (item: string) => item === "9:16" ? "竖屏 9:16" : item === "16:9" ? "横屏 16:9" : item;
-  return <section className={styles.create}>
+  // 做同款（自由创作）：只带画幅、时长、声音，不带描述和图
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [sampleText, setSampleText] = useState("");
+  const samples = free ? ECOM_SAMPLES[FREE_FEATURE] ?? [] : [];
+  const applySample = (item: EcomSample) => {
+    const params = item.params;
+    const applied: string[] = [];
+    if (params.aspect && catalog.aspects.includes(params.aspect)) { setAspect(params.aspect); applied.push(`画幅 ${params.aspect}`); }
+    if (params.seconds && freeChoices.includes(params.seconds)) { setClipSeconds(params.seconds); applied.push(`时长 ${params.seconds} 秒`); }
+    if (params.audio !== undefined) { setAudio(params.audio); applied.push(params.audio ? "带声音" : "不带声音"); }
+    setSampleText(sampleNote(item.title, applied));
+    boxRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  };
+
+  const panel = <>
     <header className={styles.createHead}>
       <h1>{title}</h1>
       <p>{lead}</p>
@@ -188,7 +204,7 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
         <Link href={DIGITAL_HUMAN_ROUTE} className={styles.inlineLink}>数字人口播<ArrowUpRight size={12} /></Link>。</p>}
     </header>
 
-    <div className={styles.box} data-dragging={dragging || undefined}
+    <div ref={boxRef} className={styles.box} data-dragging={dragging || undefined}
       onDragOver={event => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)}
       onDrop={event => { event.preventDefault(); setDragging(false); onDrop(event.dataTransfer.files); }}>
       {noFrame && <p className={styles.slotNote}>{model?.label} 只按文字出片，不用放图{images.length ? "；已放的图这次不会用到" : ""}。想用图作首帧，换一个支持首帧的模型。</p>}
@@ -272,5 +288,12 @@ export function CreateBox({ feature, catalog, api, onCreated }: { feature: Creat
       ? (plan ? freePlanText(plan, model, images.length) : noFrame ? "画面完全按描述生成，没有首帧图。" : "写下描述后，这里会显示分几段、共几秒、约多少积分。")
       : `将规划 ${shotCount} 段 × ${seconds} 秒，共约 ${shotCount * seconds} 秒。这一步只出分镜脚本，确认后再出分镜图和视频。`}
       {missing && <span> · {missing}</span>}</p>
+    {sampleText && <p className={styles.sampleNote} role="status">{sampleText}</p>}
+  </>;
+  return <section className={styles.create}>
+    <CreateSplit label={title} panel={panel} stage={<>
+      {samples.length > 0 && <VideoSection id="samples-free" title="看看样片" note="做同款只带画幅、时长这些设置，描述和图用你自己的"><BigSamples items={samples} onUse={applySample} /></VideoSection>}
+      {recent}
+    </>} />
   </section>;
 }

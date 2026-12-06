@@ -127,3 +127,56 @@
 :global(html.theme-ember) .result[data-tone=bad]{border-color:rgb(240 122 43 / 40%)}
 .inlineLink{margin-left:6px;padding:0;border:0;background:none;color:var(--ink);font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .effectsRow{grid-column:1/-1;display:grid;min-width:0}
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .flow{--ink:#3a3d44;--muted:#878c98;--line:#e0e1e4;--soft:#f0f1f2;--paper:#ffffff;--accent:#b5121b}
+:global(.theme-aurora) .steps{--step-ink:#191a1d;--step-muted:#6c727f}
+:global(.theme-aurora) .steps a:focus-visible{outline:2px solid #e0571a}
+:global(.theme-aurora) .tabs{background:#eeeff0;border-radius:20px}
+:global(.theme-aurora) .tabs button{color:#747b88;border-radius:999px}
+:global(.theme-aurora) .tabs button[aria-selected=true]{box-shadow:0 1px 3px rgb(15 25 40 / 0.059)}
+:global(.theme-aurora) .batches b{font-size:14px}
+:global(.theme-aurora) .batches small{font-size:12px}
+:global(.theme-aurora) .card small{font-size:12px}
+:global(.theme-aurora) .thumb{color:#b3b6be;border-radius:20px}
+:global(.theme-aurora) .drop{border:1px dashed #caccd2;border-radius:20px}
+:global(.theme-aurora) .drop b{font-size:14px}
+:global(.theme-aurora) .drop small{font-size:12px}
+:global(.theme-aurora) .selected>b{font-size:14px}
+:global(.theme-aurora) .selected li small{font-size:12px}
+:global(.theme-aurora) .mini{color:#b3b6be}
+:global(.theme-aurora) .summary dt{font-size:12px}
+:global(.theme-aurora) .summary dd{font-size:14px}
+:global(.theme-aurora) .result[data-tone=bad]{border-color:#cdd0d5}
+:global(.theme-aurora) .resultBody>b{font-size:14px}
+:global(.theme-aurora) .resultBody>small{font-size:12px}
+:global(.theme-aurora) .state{font-size:14px}
+:global(.theme-aurora) .progress li{font-size:12px}
+:global(.theme-aurora) .progress li[data-current=true]{border-top-color:#a0a5ae}
+:global(.theme-aurora) .back{font-size:14px}
+:global(.theme-aurora) .redo select{font-size:14px}
+:global(.theme-aurora) .actionCost{font-size:12px}
+:global(.theme-aurora) .back a{color:var(--ink,#3a3d44)}
+/* aurora:end */
+
+/* aurora-hand:start — 墨夜极光手调（app 层写不到的模块内样式），各主题生成器都不读、不改，原样保留 */
+/* 2026-12-06 剪辑改左右两栏：左边选视频、模板、素材，右边「生成」汇总卡跟着滚动（像结算栏），宽屏铺满 */
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 20px; align-items: start; }
+.mainCol { display: grid; gap: 16px; min-width: 0; }
+.sideCol { position: sticky; top: calc(var(--nav-height, 68px) + 12px); min-width: 0; }
+:global(html.theme-aurora) .flow { --ink: #14161c; --muted: #8a8f99; --line: #f0f1f4; --soft: #f4f5f7; color: #14161c; }
+:global(html.theme-aurora) .step { padding: 22px 24px; border: 0; border-radius: 24px; background: #fff; }
+:global(html.theme-aurora) .step h2 { color: #14161c; font-size: 18px; font-weight: 700; }
+:global(html.theme-aurora) .step > header p { color: #555a66; font-size: 13px; }
+:global(html.theme-aurora) .steps { height: 40px; gap: 8px; }
+:global(html.theme-aurora) .steps a { height: 36px; padding: 0 14px; border-radius: 999px; background: #fff; color: #555a66; font-size: 13px; font-weight: 600; }
+:global(html.theme-aurora) .steps li[data-state=current] a { background: #14161c; color: #fff; }
+:global(html.theme-aurora) .sideCol .summary { grid-template-columns: minmax(0, 1fr); border-top: 0; }
+:global(html.theme-aurora) .sideCol .summary div { grid-template-columns: 4em minmax(0, 1fr); align-items: baseline; padding: 10px 0; }
+:global(html.theme-aurora) .sideCol .summary dt { color: #8a8f99; font-size: 13px; }
+:global(html.theme-aurora) .sideCol .summary dd { color: #14161c; font-size: 14px; font-weight: 600; }
+:global(html.theme-aurora) .flow .primary { min-height: 48px; border-radius: 999px; background: #14161c; color: #fff; font-size: 16px; font-weight: 700; }
+:global(html.theme-aurora) .sideCol .primary { justify-self: stretch; }
+:global(html.theme-aurora) .flow .primary:disabled { opacity: 1; background: #d5d8de; }
+@media (max-width: 1180px) { .columns { grid-template-columns: minmax(0, 1fr); } .sideCol { position: static; } }
+/* aurora-hand:end */

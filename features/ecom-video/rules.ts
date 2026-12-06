@@ -409,7 +409,7 @@ const HANDHELD_COPY: TalkCopy = {
   lead: "一只手拿着商品，在桌面上边展示边讲。全程配音，逐句字幕，像在家里用手机拍的。",
   slot: "商品图",
   imageHint: "",
-  namePlaceholder: "例如：OLAY 烟酰胺身体乳 260ml",
+  namePlaceholder: "例如：溪禾 烟酰胺身体乳 260ml",
   pointsPlaceholder: "写几条卖点，大白话就行。\n例如：按压泵头单手能用；质地轻、吸收快、不粘衣服；香味淡。",
   missingImages: "先上传商品图",
   note: "系统先写一份口播稿，这一步不扣费；确认后再出片。竖屏，镜头数由系统定。",
@@ -455,7 +455,7 @@ const TALK_COPY: Record<string, TalkCopy> = {
     lead: "真人出镜拿着商品对着镜头讲，中间插不出脸的镜头演示卖点：特写、上手、用起来的样子。全程配音，逐句字幕。",
     slot: "商品图",
     imageHint: "上传商品正面的图，品牌字清楚的最好：出镜的人会把这一面朝着镜头拿在手里。",
-    namePlaceholder: "例如：OLAY 烟酰胺身体乳 260ml",
+    namePlaceholder: "例如：溪禾 烟酰胺身体乳 260ml",
     pointsPlaceholder: "写几条卖点，大白话就行。\n例如：按压泵头单手能用；质地轻、吸收快、不粘衣服；香味淡。",
     missingImages: "先上传商品图",
     // 「出镜的人是不是虚构的」按有没有上传或选形象来说（refs.ts 的 refNote、personNote），不写在这里

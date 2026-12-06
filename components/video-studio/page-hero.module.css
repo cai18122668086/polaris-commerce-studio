@@ -148,6 +148,52 @@
 :global(html.theme-plaster) .empty li { color: #3d3c38; }
 :global(html.theme-plaster) .empty li span { border: 1px solid rgb(30 28 24 / 16%); color: #5d5c59; }
 
+
+/* ---------- C9（r2）：工作页首屏——有批次/结果时头图收成一行（≤72px），细线收尾，不放插画 ---------- */
+.heroCompact { display: flex; align-items: flex-end; gap: 24px; padding: 4px 0 14px; margin-bottom: 16px; border-bottom: 1px solid rgb(30 28 24 / 10%); }
+.compactCopy { flex: 1 1 auto; min-width: 0; display: grid; gap: 4px; }
+.heroCompact h1 { margin: 0; font-size: 22px; line-height: 1.3; font-weight: 400; letter-spacing: -.01em; color: #1a1a19; }
+.heroCompact h1 em { font-style: normal; margin-left: .15em; }
+.compactCopy p { margin: 0; font-size: 13px; line-height: 1.6; color: #5d5c59; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 72em; }
+.compactFacts { display: flex; gap: 22px; margin: 0; flex: none; }
+.compactFacts dt { font-size: 12px; color: #73726e; }
+.compactFacts dd { margin: 2px 0 0; font-size: 15px; font-variant-numeric: tabular-nums; color: #1a1a19; }
+.compactActions { display: flex; gap: 8px; flex: none; }
+@media (max-width: 720px) {
+  .heroCompact { flex-wrap: wrap; align-items: flex-start; gap: 10px 16px; padding-bottom: 12px; margin-bottom: 12px; }
+  .heroCompact h1 { font-size: 19px; }
+  .compactCopy { flex-basis: 100%; }
+  .compactCopy p { white-space: normal; }
+}
+:global(html.theme-ember) .heroCompact { border-bottom-color: rgb(255 240 225 / 12%); }
+:global(html.theme-ember) .heroCompact h1, :global(html.theme-ember) .compactFacts dd { color: #f2ede6; }
+:global(html.theme-ember) .compactCopy p, :global(html.theme-ember) .compactFacts dt { color: #b8b0a6; }
+
+
+
+/* aurora-hand:start — 墨夜极光手调（2026-12-06 视频工作台，模板 A 的页头）：标题 32/700、去掉插画和衬线强调、眉标改普通小字；空状态白卡。各主题生成器都不读、不改，原样保留 */
+:global(html.theme-aurora) .hero { display: block; min-height: 0; margin: 8px 0 24px; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+:global(html.theme-aurora) .hero::before, :global(html.theme-aurora) .hero::after, :global(html.theme-aurora) .hero > .scene { display: none; }
+:global(html.theme-aurora) .copy { gap: 8px; }
+:global(html.theme-aurora) .eyebrow { color: #8a8f99; font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+:global(html.theme-aurora) .hero h1 { color: #14161c; font-size: 32px; font-weight: 700; line-height: 1.25; letter-spacing: 0; }
+:global(html.theme-aurora) .hero h1 em, :global(html.theme-aurora) .heroCompact h1 em { margin-left: 0; color: inherit; font-family: inherit; font-weight: inherit; background: none; }
+:global(html.theme-aurora) .hero p { max-width: 64ch; color: #555a66; font-size: 15px; line-height: 1.7; }
+:global(html.theme-aurora) .facts { gap: 8px; margin-top: 8px; }
+:global(html.theme-aurora) .facts div { margin: 0; padding: 10px 16px; border: 0 !important; border-radius: 14px; background: #fff; }
+:global(html.theme-aurora) .facts dt { color: #8a8f99; font-size: 12px; letter-spacing: 0; }
+:global(html.theme-aurora) .facts dd { color: #14161c; font-size: 20px; font-weight: 700; }
+:global(html.theme-aurora) .heroCompact { margin: 8px 0 20px; padding: 0; border-bottom: 0; }
+:global(html.theme-aurora) .heroCompact h1 { color: #14161c; font-size: 24px; font-weight: 700; }
+:global(html.theme-aurora) .empty { padding: 28px; border: 0; border-radius: 24px; background: #fff; }
+:global(html.theme-aurora) .empty > .scene { display: none; }
+:global(html.theme-aurora) .empty b { color: #14161c; font-size: 20px; font-weight: 700; }
+:global(html.theme-aurora) .empty p { color: #555a66; font-size: 14px; }
+:global(html.theme-aurora) .empty li { color: #14161c; font-size: 14px; }
+:global(html.theme-aurora) .empty li span { width: 24px; height: 24px; background: #f4f5f7; color: #14161c; font-size: 12px; font-weight: 700; }
+@media (max-width: 640px) { :global(html.theme-aurora) .hero h1 { font-size: 26px; } }
+/* aurora-hand:end */
+
 /* plaster:start — 由 scripts/plaster-gen.py 生成，请勿手改 */
 :global(html.theme-plaster) .hero{background:linear-gradient(115deg, #e1e1de, #e9e8e7 60%, #e7e7e5);border:1px solid rgb(28 28 26 / 0.08);color:#1b1a19}
 :global(html.theme-plaster) .eyebrow{color:#716e66}
@@ -178,22 +224,31 @@
 :global(html.theme-plaster) .empty li span{border:1px solid rgb(28 28 26 / 0.16);color:#5b5953}
 /* plaster:end */
 
-/* ---------- C9（r2）：工作页首屏——有批次/结果时头图收成一行（≤72px），细线收尾，不放插画 ---------- */
-.heroCompact { display: flex; align-items: flex-end; gap: 24px; padding: 4px 0 14px; margin-bottom: 16px; border-bottom: 1px solid rgb(30 28 24 / 10%); }
-.compactCopy { flex: 1 1 auto; min-width: 0; display: grid; gap: 4px; }
-.heroCompact h1 { margin: 0; font-size: 22px; line-height: 1.3; font-weight: 400; letter-spacing: -.01em; color: #1a1a19; }
-.heroCompact h1 em { font-style: normal; margin-left: .15em; }
-.compactCopy p { margin: 0; font-size: 13px; line-height: 1.6; color: #5d5c59; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 72em; }
-.compactFacts { display: flex; gap: 22px; margin: 0; flex: none; }
-.compactFacts dt { font-size: 12px; color: #73726e; }
-.compactFacts dd { margin: 2px 0 0; font-size: 15px; font-variant-numeric: tabular-nums; color: #1a1a19; }
-.compactActions { display: flex; gap: 8px; flex: none; }
-@media (max-width: 720px) {
-  .heroCompact { flex-wrap: wrap; align-items: flex-start; gap: 10px 16px; padding-bottom: 12px; margin-bottom: 12px; }
-  .heroCompact h1 { font-size: 19px; }
-  .compactCopy { flex-basis: 100%; }
-  .compactCopy p { white-space: normal; }
-}
-:global(html.theme-ember) .heroCompact { border-bottom-color: rgb(255 240 225 / 12%); }
-:global(html.theme-ember) .heroCompact h1, :global(html.theme-ember) .compactFacts dd { color: #f2ede6; }
-:global(html.theme-ember) .compactCopy p, :global(html.theme-ember) .compactFacts dt { color: #b8b0a6; }
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .eyebrow{font-size:12px}
+:global(.theme-aurora) .hero p{font-size:14px}
+:global(.theme-aurora) .facts dt{font-size:12px}
+:global(.theme-aurora) .facts dd{font-size:16px}
+:global(.theme-aurora) .empty p{font-size:14px}
+:global(.theme-aurora) .empty li{font-size:14px}
+:global(.theme-aurora) .empty li span{font-size:12px}
+@media (max-width: 760px){:global(.theme-aurora) .hero h1{font-size:20px}}
+:global(.theme-aurora) .heroCompact{border-bottom:1px solid rgb(27 28 31 / 0.1)}
+:global(.theme-aurora) .heroCompact h1{color:#191a1d;font-size:20px}
+:global(.theme-aurora) .compactCopy p{color:#575c66;font-size:14px}
+:global(.theme-aurora) .compactFacts dt{color:#6c727f}
+:global(.theme-aurora) .compactFacts dd{color:#191a1d;font-size:16px}
+@media (max-width: 720px){:global(.theme-aurora) .heroCompact h1{font-size:20px}}
+:global(html.theme-aurora) .eyebrow{color:#898f9b;font-size:14px}
+:global(html.theme-aurora) .hero h1{color:#151619}
+:global(html.theme-aurora) .hero p{color:#555a64;font-size:16px}
+:global(html.theme-aurora) .facts div{background:#ffffff;border-radius:20px}
+:global(html.theme-aurora) .facts dt{color:#898f9b}
+:global(html.theme-aurora) .facts dd{color:#151619}
+:global(html.theme-aurora) .heroCompact h1{color:#151619;font-size:20px}
+:global(html.theme-aurora) .empty{background:#ffffff}
+:global(html.theme-aurora) .empty b{color:#151619}
+:global(html.theme-aurora) .empty p{color:#555a64}
+:global(html.theme-aurora) .empty li{color:#151619}
+:global(html.theme-aurora) .empty li span{background:#f0f1f2;color:#151619}
+/* aurora:end */

@@ -12,7 +12,7 @@ import { EditingBatchFlow } from "./editing-batch-flow";
 import flowStyles from "./editing-batch-flow.module.css";
 import { EditingWorkspace } from "./editing-workspace";
 import styles from "./video-studio.module.css";
-import { PageHero } from "./page-hero";
+import { VideoPageHead } from "@/components/video-shell/video-parts";
 
 type ProjectSessionState = ReturnType<typeof useProjectSession>;
 
@@ -57,13 +57,11 @@ export function StudioEditingScreen({ workspaceId, persisted, jobs, attempt, upd
     };
     // C9：有批次（?batch=，含已有结果）时头图收成一行，首屏留给步骤和结果；只有空状态才出完整头图。
     // 头图不再放「可用口播」：它只数口播结果、不含上传视频，会和下面的结果对不上。
-    const hero = flow.batch
-      ? <PageHero compact eyebrow="智能剪辑" title="智能剪辑" description="每条自动识别口播、编排字幕花字和动效，剪完直接导出高清，再去成片。" motif="edit" />
-      : <PageHero eyebrow="智能剪辑" title="一批口播，剪成" accent="一批成片" description="选好视频和模板，可选补充素材；每条自动识别口播、编排字幕花字和动效，剪完直接导出高清，再去成片。" motif="edit" />;
+    const hero = <VideoPageHead title="剪辑" description="选好视频和模板，每条自动识别口播、编排字幕花字和动效，剪完直接导出高清，再去成片。" />;
     return <>{hero}
       <EditingBatchFlow key={`${workspaceId}:${flow.batch ?? ""}`} workspaceId={workspaceId} batchId={flow.batch ?? null} jobs={jobs} uploadProjectId={projectId} ensureUploadProject={ensureUploadProject} cost={cost} renderCredits={renderCredits} /></>;
   }
-  return <><PageHero eyebrow="精修这一条" title="单条精修：" accent="字幕、画面逐段调整" description="校对字幕、调整本版画面或重新编排；确认高清后，这条作品会更新为最新版本。" facts={[{ label: "剪辑项目", value: persisted.projects.length }]} motif="edit" />
+  return <><VideoPageHead title="精修这一条" description="校对字幕、调整本版画面或重新编排；确认高清后，这条作品会更新为最新版本。" />
     {flow.batch && <p className={flowStyles.back}><a href={editingHref(flow.batch)}>← 回到这一批的剪辑结果</a></p>}
     <details className={styles.editingProject}><summary>{draft.name || "未命名视频"}</summary><div className={styles.editorHeader}>
       <label className={styles.projectName}><span>剪辑项目名称</span><input aria-label="剪辑项目名称" value={draft.name} maxLength={80} onChange={event => updateDraft({ name: event.target.value })} /></label>

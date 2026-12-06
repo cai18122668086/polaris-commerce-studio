@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, AudioLines, BookOpenText, Check, CopyCheck, Download, FileText, Flame, Pause, Play, Plus, RotateCcw, Search, Trash2, Upload, UsersRound, X } from "lucide-react";
+import { AudioLines, BookOpenText, Check, CopyCheck, Download, FileText, Flame, Pause, Play, Plus, RotateCcw, Search, Trash2, Upload, UsersRound, X } from "lucide-react";
 import type { useVideoLibrary, VideoAvatar, VideoVoice } from "@/features/video-studio/library";
 import type { useVoiceClones } from "@/features/video-studio/voice-clones";
 import { usePersonas, type VideoPersona } from "@/features/video-studio/personas";
@@ -28,6 +27,7 @@ import { VoicePicker } from "./voice-picker";
 import { avatarLabel, PresenterPicker, type PresenterChoice } from "./presenter-picker";
 import baseStyles from "./video-studio.module.css";
 import styles from "./talking-studio.module.css";
+import { CreateSplit } from "@/components/video-shell/video-parts";
 
 type Props = {
   userId: string; workspaceId: string;
@@ -424,16 +424,49 @@ export function TalkingStudio(props: Props) {
   const drawerRow = drawer ? (drawer.target === "all" ? (draft.mode === "same" ? shared : assignmentFor(draft, draft.scripts[0]?.key ?? "")) : assignmentFor(draft, drawer.target)) : {};
   const pickerTitle = pickerTarget === "all" || draft.mode === "same" ? "选择数字人" : `第 ${draft.scripts.findIndex(s => s.key === pickerTarget) + 1} 条的数字人`;
 
+  // 右边舞台（2026-12-06）：第一条稿的数字人做成手机预览，下面列出这次会生成哪几条。
+  const rowOf = (key: string) => draft.mode === "same" || draft.scripts.length <= 1 ? shared : assignmentFor(draft, key);
+  const lookOf = (row: Assignment) => {
+    const persona = personaOf(row.personaId);
+    const avatar = avatarOf(row.avatarId ?? persona?.avatar_id ?? undefined);
+    const voice = voiceOf(row.voiceId ?? persona?.voice_id ?? undefined);
+    return { cover: persona?.cover_url || avatar?.cover_url || undefined, who: persona?.name ?? (avatar ? avatarLabel(avatar).split(" · ")[0] : ""), voice: voice?.name ?? "" };
+  };
+  const firstScript = draft.scripts[0];
+  const firstLook = lookOf(firstScript ? rowOf(firstScript.key) : shared);
+  const firstLine = (firstScript?.script ?? "").split(/[。！？!?\n]/).find(line => line.trim())?.trim().slice(0, 30) ?? "";
+  const stage = <div className={styles.stage}>
+    <div className={styles.phoneCol}>
+      <div className={styles.phone}>
+        {firstLook.cover ? <img src={mediaUrl(firstLook.cover)} alt="" /> : <span className={styles.phoneEmpty}><UsersRound size={30} />选好数字人后在这里预览</span>}
+        {firstLook.cover && firstLine && <span className={styles.phoneSub}>{firstLine}</span>}
+      </div>
+      <p className={styles.phoneNote}>{firstLook.who ? [firstLook.who, textDrive ? firstLook.voice : "音频驱动"].filter(Boolean).join(" · ") : "9:16 竖屏 · 自动加字幕"}</p>
+    </div>
+    <div className={styles.stageCards}>
+      <section className={styles.stageCard}>
+        <h3>这次会生成<small>{draft.scripts.length ? `${draft.scripts.length} 条` : "还没有文案"}</small></h3>
+        {draft.scripts.length ? <ol className={styles.stageList}>{draft.scripts.map((script, index) => {
+          const look = lookOf(rowOf(script.key));
+          return <li key={script.key}>
+            {look.cover ? <img src={mediaUrl(look.cover)} alt="" /> : <span className={styles.stageThumb}>{index + 1}</span>}
+            <div><b>{displayTitle(script)}</b><span>{[look.who || "还没选数字人", textDrive ? look.voice || "还没选音色" : "音频驱动"].join(" · ")}</span></div>
+          </li>;
+        })}</ol> : <p>在左边第 1 步从文案库选几条，或者直接粘贴一条口播稿。</p>}
+      </section>
+      <section className={styles.stageCard}>
+        <h3>生成后</h3>
+        <p>每条单独生成，同时最多 {PARALLEL_LIMIT} 条，好了会出现在这一页。可以先离开，右上角「任务」里能看到进度；做完直接进「剪辑」。</p>
+      </section>
+    </div>
+  </div>;
+
   return <main className={styles.page}>
     <div className={styles.inner}>
       {props.stepBar}
-      <header className={styles.pageHead}>
-        <Link href="/video-studio" className={styles.back} aria-label="返回视频空间" onClick={event => { event.preventDefault(); props.onBack(); }}><ArrowLeft size={18} /></Link>
-        <div><h1>口播</h1><p>选好文案、数字人和音色，一次生成多条口播视频。</p></div>
-      </header>
       {!restored ? <div className={styles.loading} role="status">正在载入…</div> : batch ? <>{batchLine}{results}</> : <>
         {previous && <p className={styles.previousLine} role="status"><span>{previousBatchLine(previous)}</span><a href={`/video-studio/create?batch=${encodeURIComponent(previous.batch.id)}`} className={styles.linkButton} onClick={event => { event.preventDefault(); viewPrevious(); }}>查看</a></p>}
-        <div className={styles.steps}>{stepOne}{stepTwo}{stepThree}{stepFour}</div>
+        <CreateSplit label="口播" panel={<><h1 className={styles.panelTitle}>口播</h1><p className={styles.panelLead}>选好文案、数字人和音色，一次生成多条口播视频。</p><div className={styles.steps}>{stepOne}{stepTwo}{stepThree}{stepFour}</div></>} stage={stage} />
       </>}
     </div>
     {libraryOpen && <ScriptLibraryDialog api={api} chosen={new Set(draft.scripts.map(s => s.documentId).filter((id): id is string => !!id))} room={MAX_SCRIPTS - draft.scripts.length} onClose={() => setLibraryOpen(false)} onAdd={entries => { setDraft(current => addScripts(current.drive === "audio" ? switchDrive(current, "text") : current, entries.map(scriptFromLibrary))); setLibraryOpen(false); }} />}

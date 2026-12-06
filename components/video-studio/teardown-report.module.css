@@ -71,3 +71,30 @@
 :global(.theme-plaster) .flow li::before{font-weight:500}
 :global(.theme-plaster) .compare{--tr-warm:#c74110}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .report{--tr-warm:#b4530a}
+:global(.theme-aurora) .headText h3{font-size:16px}
+:global(.theme-aurora) .reason{font-size:14px}
+:global(.theme-aurora) .stats dt{font-size:12px}
+:global(.theme-aurora) .stats dd{font-size:20px}
+:global(.theme-aurora) .block h4,:global(.theme-aurora) .compare h4{font-size:14px}
+:global(.theme-aurora) .block p{font-size:14px}
+:global(.theme-aurora) .why li{font-size:14px}
+:global(.theme-aurora) .tag{font-size:12px}
+:global(.theme-aurora) .hook{font-size:16px}
+:global(.theme-aurora) .hookNotes b{font-size:12px}
+:global(.theme-aurora) .timeline b{font-size:12px}
+:global(.theme-aurora) .dot{font-size:12px}
+:global(.theme-aurora) .block p.technique{font-size:14px}
+:global(.theme-aurora) .block p.explain{font-size:14px}
+:global(.theme-aurora) .card b{font-size:14px}
+:global(.theme-aurora) .card q{font-size:14px}
+:global(.theme-aurora) .card p{font-size:14px}
+:global(.theme-aurora) .plain{font-size:14px}
+:global(.theme-aurora) .flow li{font-size:14px}
+:global(.theme-aurora) .compare{--tr-warm:#b4530a}
+:global(.theme-aurora) .compareGrid small{font-size:12px}
+:global(.theme-aurora) .compareGrid ul,:global(.theme-aurora) .compareGrid ol{font-size:14px}
+:global(.theme-aurora) .note{font-size:14px}
+/* aurora:end */

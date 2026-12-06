@@ -67,6 +67,10 @@
 .consent { color:#86758f; }
 .footer { position:sticky; bottom:0; z-index:3; flex-wrap:wrap; }
 
+
+
+.unavailableAction { opacity: .55; cursor: not-allowed; }
+
 /* ember-dark:start — 由 scripts/ember-dark-gen.py 生成，请勿手改 */
 :global(.theme-ember) .cloneDialog.cloneDialog.cloneDialog{border-color:#242220}
 :global(.theme-ember) .form .intro{color:#7f7971}
@@ -143,4 +147,42 @@
 :global(.theme-plaster) .consent{color:#7a776e}
 /* plaster:end */
 
-.unavailableAction { opacity: .55; cursor: not-allowed; }
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .cloneDialog.cloneDialog.cloneDialog{border-color:#e9eaec}
+:global(.theme-aurora) .cloneDialog > div > header h2{font-size:20px}
+:global(.theme-aurora) .form .intro{color:#818894}
+:global(.theme-aurora) .field{color:#3f4249}
+:global(.theme-aurora) .field input{background:#ffffff;border-radius:20px;font-size:14px}
+:global(.theme-aurora) .fieldHeading{color:#3f4249}
+:global(.theme-aurora) .fieldHeading small{color:#9297a2;font-size:12px}
+:global(.theme-aurora) .uploadArea{border:1px dashed #d5d7dc;background:#f2f3f4;border-radius:20px}
+:global(.theme-aurora) .uploadArea:hover{border-color:#979ca6;background:#f0f1f2}
+:global(.theme-aurora) .uploadArea:focus-within{outline:3px solid #dfe1e4}
+:global(.theme-aurora) .uploadIcon{color:#14161c;background:#ebecee;border-radius:20px}
+:global(.theme-aurora) .uploadArea b{color:#40444c;font-size:14px}
+:global(.theme-aurora) .uploadArea .uploadHint{color:#979ca6;font-size:12px}
+:global(.theme-aurora) .fileSelected{background:#f2f3f4}
+:global(.theme-aurora) .recording .fileHelp{color:#989da7;font-size:12px}
+:global(.theme-aurora) .consent{color:#808693;font-size:12px}
+:global(.theme-aurora) .consent input{accent-color:#14161c}
+:global(.theme-aurora) .footer{border-top:1px solid #ecedef;background:#ffffff}
+:global(.theme-aurora) .error{color:#a35e65}
+:global(.theme-aurora) .toolbar p,:global(.theme-aurora) .voice p{color:#727986}
+:global(.theme-aurora) .voice{border:1px solid #eaebed;background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .heading{color:#14161c}
+:global(.theme-aurora) .heading b{color:#2a2c31}
+:global(.theme-aurora) .progressMark{background:#eeeff0;color:#14161c}
+:global(.theme-aurora) .progressPanel[data-state="done"] .progressMark{background:#eeeff1;color:#14161c}
+:global(.theme-aurora) .progressPanel[data-state="stopped"] .progressMark{background:#eff0f1;color:#aa8569}
+:global(.theme-aurora) .progressHeading{color:#3f4249}
+:global(.theme-aurora) .cloneDialog .progressHeading h3,:global(.theme-aurora) .progressHeading h3{font-size:14px}
+:global(.theme-aurora) .progressHeading > span{color:#8d929e;font-size:12px}
+:global(.theme-aurora) .progressBar{background:#ebecee;accent-color:#14161c}
+:global(.theme-aurora) .progressBar::-webkit-progress-bar{background:#ebecee}
+:global(.theme-aurora) .progressBar::-webkit-progress-value{background:#14161c}
+:global(.theme-aurora) .progressBar::-moz-progress-bar{background:#14161c}
+:global(.theme-aurora) .progressBar:indeterminate{background:linear-gradient(90deg, #ebecee 20%, #14161c 45%, #ebecee 70%);background-size:220% 100%}
+:global(.theme-aurora) .progressPanel > p{color:#989da7;font-size:12px}
+:global(.theme-aurora) .form .fileHelp,:global(.theme-aurora) .uploadArea .uploadHint{color:#7c828f;font-size:12px}
+:global(.theme-aurora) .consent{color:#747b89}
+/* aurora:end */

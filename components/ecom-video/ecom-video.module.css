@@ -559,9 +559,79 @@ a.fnItem:hover { background: var(--soft); }
 :global(html.theme-aurora) .tile:hover .mat { box-shadow: 0 16px 36px -18px rgb(15 25 40 / 30%); }
 :global(html.theme-aurora) .tile[data-selected] .mat { box-shadow: 0 0 0 2px #14161c; }
 :global(html.theme-aurora) .tileMeta strong { color: #14161c; font-weight: 700; }
+/* 2026-12-06 视频工作台：电商视频放进主站外壳（二级导航在外壳里），不再整屏锁高；创作页单栏 + 样片 + 下方「最近生成」；项目页左面板右画布两块大圆角 */
+:global(html.theme-aurora) .page { min-height: 0; padding: 0; background: transparent; color: #14161c; font-family: inherit; }
+:global(html.theme-aurora) .app { height: auto; overflow: visible; }
+:global(html.theme-aurora) .studio { display: block; }
+:global(html.theme-aurora) .center { overflow: visible; padding: 0; }
+:global(html.theme-aurora) .create { max-width: none; margin: 0; }
+:global(html.theme-aurora) .createHead { margin: 8px 0 0; }
+:global(html.theme-aurora) .createHead > p { max-width: 720px; margin-top: 6px; font-size: 15px; }
+:global(html.theme-aurora) .box { margin-top: 20px; box-shadow: 0 1px 2px rgb(15 25 40 / 4%), 0 12px 32px -16px rgb(15 25 40 / 14%); }
+:global(html.theme-aurora) .slots { padding: 20px 20px 0; gap: 12px; }
+:global(html.theme-aurora) .slot { width: 96px; height: 96px; border-radius: 14px; }
+:global(html.theme-aurora) .talkFields { margin: 16px 20px 0; border-top: 0; }
+:global(html.theme-aurora) .boxFoot { padding: 14px 16px 16px 20px; border-top: 0; }
+:global(html.theme-aurora) .actions .primary { min-height: 48px; padding: 0 28px; font-size: 16px; }
+:global(html.theme-aurora) .page .boxNote { color: #8a8f99; font-size: 13px; }
+.sampleNote { margin-top: 12px; padding: 10px 14px; border-radius: 14px; background: #fff; color: #14161c; font-size: 14px; }
+.scope { display: inline-flex; padding: 3px; border-radius: 999px; background: #eceef2; }
+.page .scope button { height: 30px; padding: 0 12px; border-radius: 999px; color: #555a66; font-size: 13px; font-weight: 600; }
+.page .scope button[aria-pressed="true"] { background: #fff; color: #14161c; }
+.scope em { margin-left: 4px; font-style: normal; font-weight: 400; color: #8a8f99; font-variant-numeric: tabular-nums; }
+.recentMore { display: flex; justify-content: center; margin-top: 20px; }
+.recentError { margin-bottom: 12px; }
+.page .backLink { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; height: 36px; margin: 0 0 12px; padding: 0 14px 0 10px; border-radius: 999px; background: #fff; color: #14161c; font-size: 14px; font-weight: 600; }
+.page .backLink:hover { background: #eceef2; }
+:global(html.theme-aurora) .workspace { height: calc(100dvh - 148px); min-height: 560px; gap: 16px; grid-template-columns: 400px minmax(0, 1fr); }
+:global(html.theme-aurora) .rail { overflow: hidden; border: 0; border-radius: 24px; background: #fff; }
+:global(html.theme-aurora) .railFoot { border-top: 1px solid #eceef2; }
+:global(html.theme-aurora) .group { border-top-color: #eceef2; }
+:global(html.theme-aurora) .canvas { overflow: hidden; border-radius: 24px; background: #eceef2; }
+:global(html.theme-aurora) .canvasBar { border-bottom: 0; background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+:global(html.theme-aurora) .dock { background: #14161c; box-shadow: 0 16px 40px -12px rgb(15 25 40 / 40%); }
+:global(html.theme-aurora) .inspector { border-radius: 20px; box-shadow: 0 16px 40px -12px rgb(15 25 40 / 28%); }
+@media (max-width: 1180px) { :global(html.theme-aurora) .workspace { grid-template-columns: 340px minmax(0, 1fr); } }
+@media (max-width: 860px) {
+  :global(html.theme-aurora) .workspace { height: auto; min-height: 0; grid-template-columns: minmax(0, 1fr); }
+  :global(html.theme-aurora) .canvas { overflow: visible; }
+}
+@media (max-width: 640px) {
+  :global(html.theme-aurora) .createHead h1 { font-size: 26px; }
+  :global(html.theme-aurora) .slot { width: 76px; height: 76px; }
+}
+:global(html.theme-aurora) .talkFields { gap: 10px; }
+:global(html.theme-aurora) .talkFields label { border: 0; padding: 0; }
+:global(html.theme-aurora) .page .talkFields :is(input, textarea) { border: 0; border-radius: 14px; background: #f4f5f7; padding: 12px 14px; }
+:global(html.theme-aurora) .page .talkFields :is(input, textarea):focus { background: #fff; box-shadow: 0 0 0 2px #14161c; }
+:global(html.theme-aurora) .talkFields label > span { padding-top: 12px; color: #14161c; font-size: 14px; font-weight: 600; }
+/* 2026-12-06 创作页左右两栏（CreateSplit）：表单放进左面板（白底卡片由面板提供），去掉输入盒自己的卡片样式，主按钮占满一行 */
+:global(html.theme-aurora) .create .createHead { margin: 0; }
+:global(html.theme-aurora) .create .createHead h1 { font-size: 28px; }
+:global(html.theme-aurora) .create .createHead > p { margin-top: 6px; font-size: 14px; line-height: 1.65; }
+:global(html.theme-aurora) .create .box { margin-top: 18px; border-radius: 0; background: transparent; box-shadow: none; }
+:global(html.theme-aurora) .create .box:focus-within { box-shadow: none; }
+:global(html.theme-aurora) .create .box[data-dragging] { border: 0; border-radius: 16px; outline: 2px dashed #14161c; outline-offset: 6px; }
+:global(html.theme-aurora) .create .slots { padding: 0; gap: 10px; }
+:global(html.theme-aurora) .create .slot { width: 88px; height: 88px; }
+:global(html.theme-aurora) .create .talkFields { margin: 16px 0 0; gap: 12px; }
+:global(html.theme-aurora) .create .talkFields label { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 0; }
+:global(html.theme-aurora) .create .talkFields label > span { padding-top: 0; color: #555a66; font-size: 13px; font-weight: 600; }
+:global(html.theme-aurora) .create .describe { padding: 14px 0 0; }
+:global(html.theme-aurora) .create .boxFoot { flex-direction: column; align-items: stretch; gap: 16px; padding: 16px 0 0; }
+:global(html.theme-aurora) .create .actions { margin-left: 0; }
+:global(html.theme-aurora) .create .actions .primary { flex: 1; justify-content: center; }
+:global(html.theme-aurora) .create .boxNote { margin-top: 12px; line-height: 1.6; }
+@media (max-width: 640px) { :global(html.theme-aurora) .create .slot { width: 76px; height: 76px; } }
 /* 没用来出画面的图：三列，缩略图在上、原因一行写在图下，写不下截断，悬停看全文（figure 的 title） */
 .canonUnused { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .canonUnused figure { margin: 0; min-width: 0; }
 .canonUnused img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: var(--soft); opacity: .55; }
 .canonUnused figcaption { margin-top: 5px; overflow: hidden; color: var(--muted); font-size: 12px; line-height: 1.4; white-space: nowrap; text-overflow: ellipsis; }
+/* 2026-12-06 合入稳定性后：项目页镜头区（桌拍 / 口播）跟着右栏变宽，自适应网格；按钮整段换行、字不拆开 */
+:global(html.theme-aurora) .board:has(> .talkTile) { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 24px 20px; }
+:global(html.theme-aurora) .board > .talkTile { width: auto; }
+:global(html.theme-aurora) .talkActs { flex-wrap: wrap; gap: 4px 14px; }
+:global(html.theme-aurora) .page .talkActs button { white-space: nowrap; }
+@media (max-width: 640px) { :global(html.theme-aurora) .board:has(> .talkTile) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; } }
 /* aurora-hand:end */

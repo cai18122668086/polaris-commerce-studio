@@ -252,3 +252,91 @@
 :global(.theme-plaster) .stepper[data-invalid]{border-color:#b23a0e}
 :global(.theme-plaster) .groupHead{font-weight:500}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .page{--aw-warm:#b4530a;--aw-surface:#ffffff}
+:global(.theme-aurora) .label{font-size:14px}
+:global(.theme-aurora) .platforms label{font-size:14px}
+:global(.theme-aurora) .limits{font-size:14px}
+:global(.theme-aurora) .forbidden{font-size:14px}
+:global(.theme-aurora) .lead{font-size:14px}
+:global(.theme-aurora) .stages li{font-size:14px}
+:global(.theme-aurora) .stageMark{font-size:12px}
+:global(.theme-aurora) .picks li{font-size:14px}
+:global(.theme-aurora) .picks li span{font-size:14px}
+:global(.theme-aurora) .problem b{font-size:16px}
+:global(.theme-aurora) .problem p{font-size:14px}
+:global(.theme-aurora) .sectionHead h3{font-size:16px}
+:global(.theme-aurora) .textButton{font-size:14px}
+:global(.theme-aurora) .script{font-size:14px}
+:global(.theme-aurora) .editLines textarea{font-size:14px}
+:global(.theme-aurora) .muted{font-size:14px}
+:global(.theme-aurora) .tabs button{font-size:14px}
+:global(.theme-aurora) .tabs button small{font-size:12px}
+:global(.theme-aurora) .error{color:#b42318;font-size:14px}
+:global(.theme-aurora) .headText small{font-size:14px}
+:global(.theme-aurora) .stepper[data-invalid]{border-color:#b42318}
+:global(.theme-aurora) .split{font-size:14px}
+:global(.theme-aurora) .laneStatus{font-size:14px}
+:global(.theme-aurora) .notice{font-size:14px}
+:global(.theme-aurora) .blockHead b{font-size:16px}
+:global(.theme-aurora) .blockAside{font-size:14px}
+:global(.theme-aurora) .factField > span,:global(.theme-aurora) .subLabel{font-size:14px}
+:global(.theme-aurora) .hint{font-size:14px}
+:global(.theme-aurora) .advanced summary{font-size:14px}
+:global(.theme-aurora) .userSteps li{font-size:14px}
+:global(.theme-aurora) .briefLabel{font-size:14px}
+:global(.theme-aurora) .factLine{font-size:14px}
+:global(.theme-aurora) .factLine span{font-size:14px}
+:global(.theme-aurora) .picksHead b{font-size:14px}
+:global(.theme-aurora) .pickCover{font-size:12px}
+:global(.theme-aurora) .briefLine[data-compact]{font-size:14px}
+:global(.theme-aurora) .refLine{font-size:14px}
+:global(.theme-aurora) .listHead b{font-size:16px}
+:global(.theme-aurora) .selectAll{font-size:14px}
+:global(.theme-aurora) .shortfall{font-size:14px}
+:global(.theme-aurora) .listGroup h4{font-size:14px}
+:global(.theme-aurora) .back{font-size:14px}
+:global(.theme-aurora) .pickThis{font-size:14px}
+:global(.theme-aurora) .bar{font-size:14px}
+:global(.theme-aurora) .overlay{background:rgb(17 18 20 / 0.28)}
+/* aurora:end */
+
+/* aurora-hand:start — 墨夜极光手调（app 层写不到的模块内样式），各主题生成器都不读、不改，原样保留 */
+/* 2026-12-06 写文案放进左面板（CreateSplit）：去掉表单自己的卡片框，选项改成胶囊，选填项收进「更多设置」，提交按钮占满一行 */
+:global(html.theme-aurora) .form { gap: 22px; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.formHead h1 { margin: 0; color: #14161c; font-size: 28px; font-weight: 700; line-height: 1.25; }
+.formHead p { margin: 6px 0 0; color: #555a66; font-size: 14px; line-height: 1.65; }
+:global(html.theme-aurora) .block { gap: 12px; padding: 0; border-bottom: 0; }
+:global(html.theme-aurora) .blockHead { margin-bottom: 10px; }
+:global(html.theme-aurora) .blockHead b { color: #14161c; font-size: 15px; font-weight: 700; }
+:global(html.theme-aurora) .factGrid { gap: 12px; }
+:global(html.theme-aurora) .factField > span, :global(html.theme-aurora) .subLabel { color: #555a66; font-size: 13px; font-weight: 600; }
+:global(html.theme-aurora) .factField input, :global(html.theme-aurora) .factField textarea { padding: 11px 14px; border: 0; border-radius: 14px; background: #f4f5f7; }
+:global(html.theme-aurora) .factField input:focus, :global(html.theme-aurora) .factField textarea:focus { background: #fff; box-shadow: 0 0 0 2px #14161c; }
+:global(html.theme-aurora) .radioGrid, :global(html.theme-aurora) .radioRow { display: flex; min-height: 0; flex-wrap: wrap; gap: 8px; }
+:global(html.theme-aurora) .radio { height: 38px; padding: 0 16px; border-radius: 999px; background: #f4f5f7; color: #14161c; font-weight: 600; transition: background-color 160ms cubic-bezier(.22, .8, .2, 1); }
+:global(html.theme-aurora) .radio:hover { background: #eceef2; }
+:global(html.theme-aurora) .radio[data-active] { background: #14161c; color: #fff; }
+:global(html.theme-aurora) .radio[data-disabled]:hover { background: #f4f5f7; }
+:global(html.theme-aurora) .radio .dot { display: none; }
+:global(html.theme-aurora) .radio:has(input:focus-visible) { border-radius: 999px; }
+.more { border-radius: 18px; background: #f4f5f7; }
+.more summary { display: flex; align-items: center; gap: 10px; padding: 14px 16px; cursor: pointer; list-style: none; }
+.more summary::-webkit-details-marker { display: none; }
+.more summary b { flex: none; color: #14161c; font-size: 14px; font-weight: 700; }
+.more summary small { overflow: hidden; color: #8a8f99; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.more summary::after { flex: none; width: 8px; height: 8px; margin: -4px 2px 0 auto; border-right: 2px solid #8a8f99; border-bottom: 2px solid #8a8f99; content: ""; transform: rotate(45deg); transition: transform 160ms; }
+.more[open] summary::after { margin-top: 4px; transform: rotate(225deg); }
+.more summary:focus-visible { outline: 2px solid #14161c; outline-offset: 2px; border-radius: 18px; }
+.more > .factGrid, .more > .subField { padding: 0 16px 16px; }
+:global(html.theme-aurora) .more .factField input, :global(html.theme-aurora) .more .factField textarea, :global(html.theme-aurora) .more .radio { background: #fff; }
+:global(html.theme-aurora) .more .radio[data-active] { background: #14161c; }
+:global(html.theme-aurora) .advanced { padding: 14px 16px; border: 0; border-radius: 18px; background: #f4f5f7; }
+:global(html.theme-aurora) .platformCards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+:global(html.theme-aurora) .form > .actions { flex-direction: column; align-items: stretch; gap: 10px; }
+:global(html.theme-aurora) .form > .actions > small { color: #8a8f99; font-size: 12px; line-height: 1.6; }
+:global(html.theme-aurora) .form > .actions > button[type="submit"] { width: 100%; height: 48px; justify-content: center; font-size: 16px; }
+:global(html.theme-aurora) .form > .actions > button[type="button"] { order: 3; }
+@media (max-width: 640px) { :global(html.theme-aurora) .factGrid { grid-template-columns: minmax(0, 1fr); } }
+/* aurora-hand:end */

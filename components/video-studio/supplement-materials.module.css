@@ -240,3 +240,75 @@
 :global(.theme-plaster) .mgCard{box-shadow:0 4px 10px rgb(30 27 22 / 0.141);border-radius:11px}
 :global(.theme-plaster) .mgCard em{font-weight:500}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .panel{color:#3a3d44}
+:global(.theme-aurora) .head h3{font-size:16px}
+:global(.theme-aurora) .head p{color:#878c98}
+:global(.theme-aurora) .modeOption{border:1px solid #e0e1e4;background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .modeOption[data-checked=true]{border-color:#b5121b}
+:global(.theme-aurora) .modeOption input{accent-color:#b5121b}
+:global(.theme-aurora) .modeOption b{font-size:14px}
+:global(.theme-aurora) .modeOption small{color:#878c98;font-size:12px}
+:global(.theme-aurora) .card{border:1px solid #e0e1e4;background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .card:focus-within{outline:2px solid #b5121b}
+:global(.theme-aurora) .card[data-checked=true]{border-color:#b5121b;background:#f3f4f5}
+:global(.theme-aurora) .card[data-disabled=true]{background:#f0f1f2;color:#9fa3ad}
+:global(.theme-aurora) .cardBody b{font-size:14px}
+:global(.theme-aurora) .cardBody>span{color:#676c78;font-size:12px}
+:global(.theme-aurora) .cardBody small{color:#b5121b;font-size:12px}
+:global(.theme-aurora) .card[data-disabled=true] .cardBody>span,:global(.theme-aurora) .card[data-disabled=true] .cardBody small{color:#9fa3ad}
+:global(.theme-aurora) .tick{border:1px solid #d3d5da;color:#ffffff;background:#ffffff}
+:global(.theme-aurora) .card[data-checked=true] .tick{background:#b5121b;border-color:#b5121b}
+:global(.theme-aurora) .items{background:#eeeff0;border-radius:20px}
+:global(.theme-aurora) .items button{color:#747b88;border-radius:999px}
+:global(.theme-aurora) .items button[aria-pressed=true]{background:#ffffff;color:#3a3d44;box-shadow:0 1px 3px rgb(15 25 40 / 0.059)}
+:global(.theme-aurora) .items small{color:#9fa3ad;font-size:12px}
+:global(.theme-aurora) .section{border-top:1px solid #ebecee}
+:global(.theme-aurora) .sectionHead h4{font-size:14px}
+:global(.theme-aurora) .segment{background:#eeeff0;border-radius:999px}
+:global(.theme-aurora) .segment button{color:#747b88;border-radius:999px;font-size:12px}
+:global(.theme-aurora) .segment button[aria-checked=true]{background:#ffffff;color:#3a3d44;box-shadow:0 1px 3px rgb(15 25 40 / 0.059)}
+:global(.theme-aurora) .swatch{box-shadow:inset 0 0 0 1px rgb(15 25 40 / 0.078),inset -4px 0 0 var(--mg-accent)}
+:global(.theme-aurora) .drop{border:1px dashed #d1d3d8;background:#f2f3f4;color:#858b97;border-radius:20px}
+:global(.theme-aurora) .drop[data-dragging=true]{border-color:#b5121b;background:#f2f3f4}
+:global(.theme-aurora) .drop:focus-within{outline:2px solid #b5121b}
+:global(.theme-aurora) .drop b{color:#5a5f6a}
+:global(.theme-aurora) .drop small{color:#9ea2ac;font-size:12px}
+:global(.theme-aurora) .uploads li{color:#676c78;font-size:12px}
+:global(.theme-aurora) .uploads progress{accent-color:#b5121b}
+:global(.theme-aurora) .uploads button{color:#747b88;font-size:12px}
+:global(.theme-aurora) .tiles li{border:1px solid #e7e8eb;background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .tiles li[data-status=failed]{background:#f2f3f4}
+:global(.theme-aurora) .tiles select{border:1px solid #dfe0e3;background:#ffffff;color:#3a3d44;border-radius:14px;font-size:12px}
+:global(.theme-aurora) .thumb{background:#edeeef;color:#878c98}
+:global(.theme-aurora) .thumb em{background:rgb(255 255 255 / 0.922);color:#5a5f6a;font-size:12px}
+:global(.theme-aurora) .thumb i{color:#878c98;font-size:12px}
+:global(.theme-aurora) .tileName{color:#5a5f6a;font-size:12px}
+:global(.theme-aurora) .iconButton{border:1px solid #e0e1e4;background:#ffffff;color:#747b88;border-radius:999px}
+:global(.theme-aurora) .textButton{color:#b5121b;font-size:12px}
+:global(.theme-aurora) .textButton:disabled{color:#9fa3ad}
+:global(.theme-aurora) .primary{background:#b5121b;color:#ffffff;border-radius:999px}
+:global(.theme-aurora) .note{color:#878c98;font-size:12px}
+:global(.theme-aurora) .switchRow{color:#676d78}
+:global(.theme-aurora) .switchRow button{border:1px solid #d4d6db;background:#ffffff;color:#3a3d44;border-radius:999px}
+:global(.theme-aurora) .switchRow button:hover{border-color:#b5121b;color:#b5121b}
+:global(.theme-aurora) .empty{color:#8d929e}
+:global(.theme-aurora) .error{color:#b5121b}
+:global(.theme-aurora) .sentence{color:#3a3d44}
+:global(.theme-aurora) .sentence span,:global(.theme-aurora) .confirm li>span{color:#9fa3ad;font-size:12px}
+:global(.theme-aurora) .candidate{border:1px solid #e0e1e4;background:#edeeef;border-radius:14px}
+:global(.theme-aurora) .candidate[aria-pressed=true]{border-color:#b5121b;box-shadow:0 0 0 1px #0f1928}
+:global(.theme-aurora) .candidate em{background:rgb(255 255 255 / 0.922);color:#5a5f6a;font-size:12px}
+:global(.theme-aurora) .candidate i{background:rgb(255 255 255 / 0.78);color:#5a5f6a;font-size:12px}
+:global(.theme-aurora) .licence{color:#878c98;font-size:12px}
+:global(.theme-aurora) .licence a{color:#b5121b}
+:global(.theme-aurora) .confirm{border:1px solid #e7e8eb;background:#f2f3f4;border-radius:20px}
+:global(.theme-aurora) .confirm li small{color:#878c98;font-size:12px}
+:global(.theme-aurora) .confirmBar{border-top:1px solid #ebecee;color:#5a5f6a}
+:global(.theme-aurora) .mgPreview li>span{color:#747b88;font-size:12px}
+:global(.theme-aurora) .mgFrame{background:#d9dbdf;border-radius:20px}
+:global(.theme-aurora) .mgCard{box-shadow:0 4px 10px rgb(15 25 40 / 0.141);border-radius:14px}
+:global(.theme-aurora) .mgCard em{font-size:12px}
+:global(.theme-aurora) .mgCard small{font-size:12px}
+/* aurora:end */

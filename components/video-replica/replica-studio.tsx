@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Film, FolderOpen, House, Images, Layers, Plus, Upload, CircleHelp } from "lucide-react";
+import { ArrowLeft, ArrowRight, Film, Images, Layers, Upload, CircleHelp } from "lucide-react";
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { useVideoWorkspaceGate } from "@/components/ecom-video/ecom-video-gate";
 import {
@@ -15,24 +15,43 @@ import { errorMessage } from "@/lib/api/request";
 import { ReplicaProjectView, slotLabels } from "./replica-project";
 import { ReplicaResolutionSelect, useReplicaOutputResolutions } from "./replica-resolution";
 import styles from "./replica-studio.module.css";
+import { VideoShell, useVideoNav } from "@/components/video-shell/video-shell";
+import { CreateSplit, VideoSection } from "@/components/video-shell/video-parts";
+import { brandImage } from "@/lib/brand-images";
 
 export type ReplicaScreen = "home" | "projects" | "project" | "materials" | "batches" | "help";
 const projectHref = (id: string) => REPLICA_HOME + "/projects/" + id;
 const acceptVideo = ".mp4,.mov,.m4v,.webm,video/mp4,video/quicktime,video/webm";
 const acceptImage = "image/jpeg,image/png,image/webp";
 
-const navigation = [
-  { screen: "home", label: "首页", icon: House, path: REPLICA_HOME },
-  { screen: "projects", label: "我的项目", icon: FolderOpen, path: REPLICA_HOME + "/projects" },
-  { screen: "materials", label: "素材库", icon: Images, path: REPLICA_HOME + "/materials" },
-  { screen: "help", label: "使用帮助", icon: CircleHelp, path: REPLICA_HOME + "/help" },
-  { screen: "batches", label: "批量复刻", icon: Layers, path: REPLICA_HOME + "/batches" },
-] as const;
+const SUB_LABELS: Partial<Record<ReplicaScreen, string>> = { projects: "我的项目", project: "项目详情", materials: "素材库", batches: "批量复刻", help: "使用帮助" };
+const HELP_HINTS = [
+  "上传你有权使用的原片，支持 60 秒以内的 MP4、MOV 或 WebM，单条最大 200 MB。",
+  "填写复刻需求，按需补充人物、商品或场景图。继续讨论可以让助手更新镜头方案。",
+  "核对方案和积分后开始制作。制作进度、成片和历史版本都保存在原项目中。",
+  "批量复刻会把所选人物图与原片逐一配对，并使用同一份制作要求。",
+];
+/** 复刻示例（2026-12-06）：原片和成片同机位同动作，只换人和商品。图是品牌示意图（public/brand/v2-rep*.webp）。 */
+const EXAMPLES = [
+  { source: "v2-rep1-src", result: "v2-rep1-out", title: "手势舞卡点 → 换成你的模特", note: "保留机位、动作和节奏，换人换衣服" },
+  { source: "v2-rep2-src", result: "v2-rep2-out", title: "甩包转场 → 换成你的商品", note: "保留转场动作，换模特和包" },
+];
+
+/** 右上角的问号：点开是使用帮助的小气泡（原来的「使用帮助」页仍可直接打开）。 */
+function HelpButton() {
+  const [open, setOpen] = useState(false);
+  return <span className={styles.helpWrap} onKeyDown={event => { if (event.key === "Escape") setOpen(false); }}>
+    <button type="button" className={styles.helpButton} aria-label="使用帮助" aria-expanded={open} onClick={() => setOpen(value => !value)}><CircleHelp size={20} /></button>
+    {open && <div className={styles.helpPop} role="dialog" aria-label="使用帮助">
+      <b>怎么用</b>
+      <ol>{HELP_HINTS.map(hint => <li key={hint}>{hint}</li>)}</ol>
+    </div>}
+  </span>;
+}
 
 export function ReplicaGate(props: { screen: ReplicaScreen; projectId?: string }) {
   const gate = useVideoWorkspaceGate();
-  if (gate.node) return gate.node;
-  return <ReplicaStudio key={gate.userId + "/" + gate.workspaceId} workspaceId={gate.workspaceId!} {...props} />;
+  return <VideoShell>{gate.node ?? <ReplicaStudio key={gate.userId + "/" + gate.workspaceId} workspaceId={gate.workspaceId!} {...props} />}</VideoShell>;
 }
 
 function ReplicaStudio({ workspaceId, screen, projectId }: {
@@ -48,64 +67,63 @@ function ReplicaStudio({ workspaceId, screen, projectId }: {
   });
   const [filter, setFilter] = useState("");
   const open = (project: ReplicaSummary) => router.push(projectHref(project.id));
-  const selected = screen === "project" ? "projects" : screen;
   const listError = list.error && (screen === "projects" || screen === "home" || screen === "batches");
   const recent = list.data ?? [];
 
-  return <main className={styles.studio}>
-    <header className={styles.top}>
-      <Link href="/" className={styles.brand}>极光商绘</Link>
-      <span>{screen === "project" ? "Agent 制作空间" : "视频复刻"}</span>
-      <Link href="/video" className={styles.back}><ArrowLeft size={16} /> 返回视频创作</Link>
-    </header>
-    <div className={styles.shell}>
-      <aside className={styles.rail}>
-        <Link href={REPLICA_HOME + "#upload"} className={styles.primary}><Plus size={17} /> 新建制作</Link>
-        <nav aria-label="视频复刻导航">
-          {navigation.map(({ screen: item, label, icon: Icon, path }) =>
-            <Link key={item} href={path} aria-current={selected === item ? "page" : undefined}>
-              <Icon size={18} /><span>{label}</span>
-            </Link>
-          )}
-        </nav>
-      </aside>
-      <div className={screen === "project" ? styles.projectContent : styles.content}>
-        {listError && <div className={styles.error} role="alert">
-          {errorMessage(list.error)} <button type="button" onClick={() => void list.refetch()}>重新读取</button>
-        </div>}
-        {screen === "home" && <>
-          <h1>创作工作台</h1>
-          <p className={styles.lead}>上传原片，再和助手讨论想保留什么、改变什么。</p>
-          <UploadPanel api={api} onCreated={open} />
-          <section className={styles.recent} aria-labelledby="recent-title">
-            <header><h2 id="recent-title">最近制作</h2><Link href={REPLICA_HOME + "/projects"}>全部项目 →</Link></header>
-            <ProjectGrid api={api} projects={recent.slice(0, 6)} loading={list.isPending} />
-          </section>
-        </>}
-        {screen === "projects" && <>
-          <header className={styles.listHeading}>
-            <h1>我的项目</h1>
-            <input type="search" value={filter} onChange={event => setFilter(event.target.value)} placeholder="搜索项目" aria-label="搜索项目" />
-          </header>
-          <ProjectGrid api={api} projects={recent.filter(item => item.title.includes(filter.trim()))} loading={list.isPending} />
-        </>}
-        {screen === "project" && projectId &&
-          <ReplicaProjectView key={projectId} api={api} id={projectId} workspaceId={workspaceId} />}
-        {screen === "materials" && <MaterialsPage api={api} workspaceId={workspaceId} />}
-        {screen === "batches" &&
-          <BatchPage api={api} workspaceId={workspaceId} projects={recent} reload={async () => { await list.refetch(); }} />}
-        {screen === "help" && <section className={styles.panel}>
-          <h1>使用帮助</h1>
-          <ol className={styles.hints}>
-            <li>上传你有权使用的原片，支持 60 秒以内的 MP4、MOV 或 WebM，单条最大 200 MB。</li>
-            <li>填写复刻需求，按需补充人物、商品或场景图。继续讨论可以让助手更新镜头方案。</li>
-            <li>核对方案和积分后开始制作。制作进度、成片和历史版本都保存在原项目中。</li>
-            <li>批量复刻会把所选人物图与原片逐一配对，并使用同一份制作要求。</li>
-          </ol>
-        </section>}
-      </div>
+  useVideoNav("replica", undefined, SUB_LABELS[screen]);
+  const errorBox = listError && <div className={styles.error} role="alert">
+    {errorMessage(list.error)} <button type="button" onClick={() => void list.refetch()}>重新读取</button>
+  </div>;
+
+  if (screen === "home") return <div className={styles.studio}>
+    {errorBox}
+    <CreateSplit label="视频复刻" panel={<>
+      <h1>视频复刻</h1>
+      <p className={styles.lead}>上传一条爆款原片，和助手讨论想保留什么、改什么，换成你的人和商品照着拍。</p>
+      <UploadPanel api={api} onCreated={open} />
+    </>} stage={<>
+      <VideoSection id="replica-examples" title="复刻示例" note="左边原片，右边换人换货后的成片" action={<>
+        <Link href={REPLICA_HOME + "/batches"} className={styles.chip}><Layers size={16} />批量复刻</Link>
+        <Link href={REPLICA_HOME + "/materials"} className={styles.chip}><Images size={16} />素材库</Link>
+        <HelpButton />
+      </>}>
+        <ul className={styles.pairs}>{EXAMPLES.map(item => <li key={item.title} className={styles.pair}>
+          <div className={styles.pairTwo}>
+            <figure><img src={brandImage(item.source)} alt="" loading="lazy" /><figcaption>原片</figcaption></figure>
+            <ArrowRight size={22} aria-hidden="true" />
+            <figure><img src={brandImage(item.result)} alt="" loading="lazy" /><figcaption>成片</figcaption></figure>
+          </div>
+          <b>{item.title}</b><span>{item.note}</span>
+        </li>)}</ul>
+      </VideoSection>
+      <VideoSection id="recent-title" title="我的复刻" action={<Link href={REPLICA_HOME + "/projects"} className={styles.chip}>全部项目<ArrowRight size={16} /></Link>}>
+        <ProjectGrid api={api} projects={recent.slice(0, 12)} loading={list.isPending} empty="还没有复刻项目。左边上传一条原片就能开始。" />
+      </VideoSection>
+    </>} />
+  </div>;
+
+  return <div className={styles.studio}>
+    <Link href={REPLICA_HOME} className={styles.backLink}><ArrowLeft size={16} />返回视频复刻</Link>
+    <div className={screen === "project" ? styles.projectContent : styles.content}>
+      {errorBox}
+      {screen === "projects" && <>
+        <header className={styles.listHeading}>
+          <h1>我的项目</h1>
+          <input type="search" value={filter} onChange={event => setFilter(event.target.value)} placeholder="搜索项目" aria-label="搜索项目" />
+        </header>
+        <ProjectGrid api={api} projects={recent.filter(item => item.title.includes(filter.trim()))} loading={list.isPending} />
+      </>}
+      {screen === "project" && projectId &&
+        <ReplicaProjectView key={projectId} api={api} id={projectId} workspaceId={workspaceId} />}
+      {screen === "materials" && <MaterialsPage api={api} workspaceId={workspaceId} />}
+      {screen === "batches" &&
+        <BatchPage api={api} workspaceId={workspaceId} projects={recent} reload={async () => { await list.refetch(); }} />}
+      {screen === "help" && <section className={styles.panel}>
+        <h1>使用帮助</h1>
+        <ol className={styles.hints}>{HELP_HINTS.map(hint => <li key={hint}>{hint}</li>)}</ol>
+      </section>}
     </div>
-  </main>;
+  </div>;
 }
 
 function UploadPanel({ api, onCreated }: { api: ReplicaApi; onCreated: (value: ReplicaProject) => void }) {
@@ -128,35 +146,32 @@ function UploadPanel({ api, onCreated }: { api: ReplicaApi; onCreated: (value: R
   }
 
   return <section className={styles.upload} id="upload">
-    <div className={styles.uploadHeading}>
-      <div className={styles.uploadIcon}><Film size={25} /></div>
-      <div><h2>从原片开始复刻</h2><p>60 秒以内，MP4、MOV 或 WebM，最大 200 MB。</p></div>
-    </div>
+    <label className={styles.drop} data-disabled={!consent || pending || undefined}>
+      <span className={styles.dropIcon}><Upload size={28} /></span>
+      <b>{pending ? "正在上传…" : "上传原片"}</b>
+      <span>60 秒以内 · MP4、MOV、WebM · 最大 200 MB</span>
+      <span className={styles.dropButton}>选择文件</span>
+      <input className={styles.fileInput} type="file" aria-label="上传原片" accept={acceptVideo} disabled={!consent || pending}
+        onChange={event => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) void upload(file, crypto.randomUUID());
+        }} />
+    </label>
     <label className={styles.consent}>
       <input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} disabled={pending} />
-      我确认有权使用原片和参考素材
+      我确认有权使用原片和参考素材{!consent && <small>（勾选后才能选文件）</small>}
     </label>
-    <div className={styles.actions}>
-      <label className={styles.primary}>
-        <Upload size={17} /> {pending ? "正在上传…" : "上传原片"}
-        <input className={styles.fileInput} type="file" aria-label="上传原片" accept={acceptVideo} disabled={!consent || pending}
-          onChange={event => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            if (file) void upload(file, crypto.randomUUID());
-          }} />
-      </label>
-      <Link href={REPLICA_HOME + "/batches"} className={styles.button}><Layers size={16} /> 批量复刻</Link>
-      {retry && !pending && <button type="button" className={styles.button} disabled={!consent}
-        onClick={() => void upload(retry.file, retry.requestId)}>续传这条原片</button>}
-    </div>
+    {retry && !pending && <button type="button" className={styles.button} disabled={!consent}
+      onClick={() => void upload(retry.file, retry.requestId)}>续传这条原片</button>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
+    <p className={styles.uploadNote}>上传后先和助手确认方案和积分，确认了才开始制作。</p>
   </section>;
 }
 
-function ProjectGrid({ api, projects, loading }: { api: ReplicaApi; projects: ReplicaSummary[]; loading?: boolean }) {
+function ProjectGrid({ api, projects, loading, empty = "这里暂无项目。" }: { api: ReplicaApi; projects: ReplicaSummary[]; loading?: boolean; empty?: string }) {
   if (loading) return <p className={styles.empty} role="status">正在读取项目…</p>;
-  if (!projects.length) return <p className={styles.empty}>这里暂无项目。</p>;
+  if (!projects.length) return <p className={styles.empty}>{empty}</p>;
   return <div className={styles.projectGrid}>
     {projects.map(project => <Link key={project.id} href={projectHref(project.id)} className={styles.card}>
       <div className={styles.cardImage + " " + styles.projectCover}>

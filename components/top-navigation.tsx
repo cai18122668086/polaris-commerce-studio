@@ -9,7 +9,7 @@ import styles from "./top-navigation.module.css";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import { ChevronDown } from "lucide-react";
 import { Menu } from "@/components/aurora/filled-icons";
 import { AuroraIcon } from "./aurora/aurora-icon";
@@ -48,7 +48,10 @@ export function TopNavigation({
   showMenu = true,
   taskOpen,
   taskTriggerRef,
+  lead,
 }: {
+  /** 顶栏左侧换成别的内容（视频工作台放面包屑），不传就显示品牌字标。 */
+  lead?: ReactNode;
   onOpenTasks: () => void;
   onOpenSidebar: () => void;
   showMenu?: boolean;
@@ -141,7 +144,7 @@ export function TopNavigation({
     ? rewards.data?.checkin_enabled
     : publicGrowth.data?.checkin_enabled;
   return (
-    <header data-rewards-navigation={checkinVisible || undefined} className={`top-nav ${styles.header}`} data-transparent={isHome && !scrolled && !bannerVisible || undefined}>
+    <header data-rewards-navigation={checkinVisible || undefined} className={`top-nav ${styles.header}`} data-lead={lead ? "" : undefined} data-transparent={isHome && !scrolled && !bannerVisible || undefined}>
       <div className="top-nav__inner">
         {showMenu && (
           <button
@@ -152,9 +155,9 @@ export function TopNavigation({
             <Menu size={20} />
           </button>
         )}
-        <Link href="/" className="top-nav__brand" aria-label="返回首页">
+        {lead ?? <Link href="/" className="top-nav__brand" aria-label="返回首页">
           <BrandMark />
-        </Link>
+        </Link>}
         <nav ref={desktopNavigationRef} className="main-nav" aria-label="主导航">
           {PRIMARY_NAVIGATION_LINKS.slice(0, 5).map((item) => (
             <PrimaryNavigationLink key={item.href} href={item.href} label={item.label}

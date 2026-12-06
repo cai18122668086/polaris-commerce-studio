@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, BookOpenText, ChevronRight, PencilLine, Plus, Search, Sparkles, Trash2, X } from "lucide-react";
 import { billableLabel, useVideoCredits } from "@/features/video-studio/credits";
 import { LIBRARY_PAGE_SIZE, scriptLibraryApi, useScriptLibrary } from "@/features/video-studio/use-script-library";
@@ -10,7 +10,7 @@ import {
   type FillStatus, type LibraryEdit, type LibraryEntry, type LibraryPlatform, type LibrarySource,
 } from "@/features/video-studio/script-library-format";
 import type { ToastTone } from "./studio-toast";
-import { PageHero } from "./page-hero";
+import { PageBar } from "@/components/video-shell/video-parts";
 import { Empty } from "./studio-primitives";
 import { ScriptReader } from "./script-reader";
 import studio from "./video-studio.module.css";
@@ -146,9 +146,11 @@ function GroupSection({ workspaceId, group, filters, version, defaultOpen, selec
 
 /* --------------------------------------------------------------- 页面 */
 
-export function ScriptLibraryPage({ workspaceId, notify, copyText, onUseScripts, onWrite }: {
+export function ScriptLibraryPage({ workspaceId, notify, copyText, onUseScripts, onWrite, headActions }: {
   workspaceId: string; notify: (text: string, tone?: ToastTone) => void; copyText: (text: string) => void;
   onUseScripts: (ids: string[]) => void; onWrite: () => void;
+  /** 页头右边多放的按钮（数字人口播页传「任务」进来）。 */
+  headActions?: ReactNode;
 }) {
   const lib = useScriptLibrary(workspaceId);
   const fillNote = useVideoCredits(workspaceId).note(["writing_publish_fill"]);
@@ -198,10 +200,8 @@ export function ScriptLibraryPage({ workspaceId, notify, copyText, onUseScripts,
   };
   const filters = { q: lib.query.trim(), platform: lib.platform, source: lib.source };
   return <div className={css.page} data-selecting={selected.length > 0 || undefined}>
-    <PageHero eyebrow="文案库" title="写好的文案，" accent="都在这里"
-      description="爆款文案写好的文案存进文案库后都在这里：标题、发布正文和口播稿一起保存。可以挑一条或几条直接去做口播，不要的可以一次删掉。"
-      facts={[{ label: "已存文案", value: lib.page ? total : "—" }]}
-      actions={<button type="button" className={studio.primaryButton} onClick={onWrite}><Plus size={16} />写爆款文案</button>} motif="library" compact={total > 0} />
+    <PageBar title="文案库" description={<>写好的文案都存在这里：标题、发布正文和口播稿一起保存{lib.page ? <>，共 <b>{total}</b> 条</> : ""}。勾几条就能直接去做口播。</>}
+      actions={<>{headActions}<button type="button" className={studio.primaryButton} onClick={onWrite}><Plus size={16} />写爆款文案</button></>} />
     <div className={css.toolbar}>
       <label className={css.search}><Search size={15} /><input data-bare type="search" aria-label="搜索文案" placeholder="搜索标题或正文" value={lib.query} onChange={event => lib.search(event.target.value)} /></label>
       <div className={css.filters} role="radiogroup" aria-label="按平台筛选">

@@ -89,3 +89,32 @@
 :global(.theme-plaster) .proofread textarea[readonly]{color:#77746c;background:#f2f2f1;border-color:#e3e2e0}
 :global(.theme-plaster) .proofreadStatus{color:#7a776e}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .timingGroup{background:#f2f3f4;border:1px solid #ecedef;border-radius:20px}
+:global(.theme-aurora) .stageNumber{background:#ebecee;color:#14161c;border-radius:999px;font-size:12px}
+:global(.theme-aurora) .timingGroup b{color:#41454c}
+:global(.theme-aurora) .timingGroup small{color:#838995;font-size:12px}
+:global(.theme-aurora) .timingGroup strong{color:#555a64}
+:global(.theme-aurora) .timingGroup[data-state=active]{border-color:#d1d3d8;background:#f0f0f2}
+:global(.theme-aurora) .timingTrace li{border-bottom:1px solid #edeeef;color:#5d626d;font-size:12px}
+:global(.theme-aurora) .timingTrace time{color:#858b97}
+:global(.theme-aurora) .timingTrace em{color:#9a764c;background:#f2f2f4;font-size:12px}
+:global(.theme-aurora) .traceDot{background:#b4b8c0}
+:global(.theme-aurora) .media{background:#edeef0;border-radius:20px}
+:global(.theme-aurora) .timestamp{color:#838995;font-size:12px}
+:global(.theme-aurora) .actions{border-top:1px solid #e9eaec;background:#ffffff}
+:global(.theme-aurora) .handoffNote{color:#848a96;font-size:12px}
+:global(.theme-aurora) .review{border:1px solid #eaebed;background:#f2f3f4;border-radius:20px}
+:global(.theme-aurora) .review > img{background:#eaebed;border-radius:14px}
+:global(.theme-aurora) .review h3{font-size:16px}
+:global(.theme-aurora) .review span{color:#707683}
+:global(.theme-aurora) .review small{color:#8b919d;font-size:12px}
+:global(.theme-aurora) .proofreadIntro{color:#7a818e}
+:global(.theme-aurora) .proofread > label{border:1px solid #e9eaec;background:#f2f3f4;border-radius:20px}
+:global(.theme-aurora) .proofread label > span{color:#4d525a;font-size:14px}
+:global(.theme-aurora) .proofread label small{color:#7b828f;background:#eaecee;font-size:12px}
+:global(.theme-aurora) .proofread textarea{font-size:14px}
+:global(.theme-aurora) .proofread textarea[readonly]{color:#727986;background:#f2f3f4;border-color:#e9eaec}
+:global(.theme-aurora) .proofreadStatus{color:#747b89;font-size:12px}
+/* aurora:end */

@@ -20,6 +20,15 @@
 @media(max-width:540px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.templateScroll{max-height:460px}.selectedSummary>span:last-child{flex-basis:100%}.gallery{padding:16px}.sectionHeading h2{font-size:17px}.eyebrow{font-size:9px}.gallery .moreTemplates{font-size:11px}}
 @media(prefers-reduced-motion:reduce){.card{transition:none}}
 
+
+.cardNeed{font-size:10px;line-height:1.5;color:#858c97}
+.card[data-short] .cover{opacity:.45}
+.card[data-short] .cardNeed{color:#2f3540}
+.card .needLink{display:block;width:auto!important;min-height:0;margin:0 11px 11px;padding:0!important;border:0!important;border-radius:0!important;background:none!important;color:#2f3540!important;font-size:11px;text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+:global(.theme-ember) .card[data-short] .cardNeed,:global(.theme-ember) .card .needLink{color:inherit!important}
+
+@media(max-width:620px){.templateLibraryDialog .chooseCard small,.templateLibraryDialog .cardDetail{display:none}.templateLibraryDialog .card .chooseCard{min-height:42px;place-content:center;padding:7px 5px!important;text-align:center}.templateLibraryDialog .card .play{width:27px!important;height:27px;min-height:27px;justify-content:center;padding:0!important}.templateLibraryDialog .play span{display:none}.templateLibraryDialog .card .favorite{width:24px!important;height:24px}}
+
 /* ember-dark:start — 由 scripts/ember-dark-gen.py 生成，请勿手改 */
 :global(.theme-ember) .gallery{--edit-accent:#fa682a;border:1px solid #21201e;background:#0f0e0d;color:#e9e8e6}
 :global(.theme-ember) .eyebrow{color:#6b665f}
@@ -131,10 +140,71 @@
 :global(.theme-plaster) .templatePreviewDialog .sampleTabs button{color:#8f8d84;border-radius:999px}
 :global(.theme-plaster) .templatePreviewDialog .sampleTabs button[aria-pressed=true]{background:#ffffff;color:#3c3a36;box-shadow:0 1px 4px rgb(30 27 22 / 0.067)}
 /* plaster:end */
-.cardNeed{font-size:10px;line-height:1.5;color:#858c97}
-.card[data-short] .cover{opacity:.45}
-.card[data-short] .cardNeed{color:#2f3540}
-.card .needLink{display:block;width:auto!important;min-height:0;margin:0 11px 11px;padding:0!important;border:0!important;border-radius:0!important;background:none!important;color:#2f3540!important;font-size:11px;text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-:global(.theme-ember) .card[data-short] .cardNeed,:global(.theme-ember) .card .needLink{color:inherit!important}
 
-@media(max-width:620px){.templateLibraryDialog .chooseCard small,.templateLibraryDialog .cardDetail{display:none}.templateLibraryDialog .card .chooseCard{min-height:42px;place-content:center;padding:7px 5px!important;text-align:center}.templateLibraryDialog .card .play{width:27px!important;height:27px;min-height:27px;justify-content:center;padding:0!important}.templateLibraryDialog .play span{display:none}.templateLibraryDialog .card .favorite{width:24px!important;height:24px}}
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .gallery{--edit-accent:#b5121b;border:1px solid #eaebed;background:#ffffff;color:#2a2d32;border-radius:20px}
+:global(.theme-aurora) .sectionHeading h2{font-size:20px}
+:global(.theme-aurora) .eyebrow{color:#959aa5;font-size:12px}
+:global(.theme-aurora) .gallery .moreTemplates{border:1px solid #e9eaec;background:#ffffff;color:#5c626c;border-radius:14px}
+:global(.theme-aurora) .card{border:1px solid #eaebed;background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .card:hover{border-color:#bbbec5;box-shadow:0 5px 16px rgb(15 25 40 / 0.051)}
+:global(.theme-aurora) .card.selected{border-color:#b5121b;box-shadow:0 0 0 2px rgb(15 25 40 / 0.094)}
+:global(.theme-aurora) .cover{background:#efeff1}
+:global(.theme-aurora) .posterSelect:focus-visible{outline:3px solid #b5121b}
+:global(.theme-aurora) .coverText{color:#3c4047;background:#efeff1}
+:global(.theme-aurora) .coverText strong{font-size:20px}
+:global(.theme-aurora) .coverText small,:global(.theme-aurora) .coverText span{font-size:12px}
+:global(.theme-aurora) .selectionBadge{background:#b5121b;color:#ffffff;box-shadow:0 2px 6px rgb(15 25 40 / 0.133)}
+:global(.theme-aurora) .card .favorite{border:1px solid rgb(255 255 255 / 0.502);background:rgb(255 255 255 / 0.941)!important;color:#6a707c!important;box-shadow:0 1px 5px rgb(15 25 40 / 0.067)}
+:global(.theme-aurora) .card .favorite[aria-pressed=true]{color:#b5121b!important}
+:global(.theme-aurora) .card .play{border:1px solid rgb(255 255 255 / 0.439);background:rgb(255 255 255 / 0.941)!important;color:#35393f!important;box-shadow:0 2px 8px rgb(15 25 40 / 0.133);font-size:12px}
+:global(.theme-aurora) .card .chooseCard{background:#ffffff!important;color:#32353b!important}
+:global(.theme-aurora) .chooseCard small{color:#8b919c;font-size:12px}
+:global(.theme-aurora) .chooseCard small>span{color:#a0a5ae}
+:global(.theme-aurora) .cardDetail{color:#868c98;font-size:12px}
+:global(.theme-aurora) .selected .chooseCard{background:#f3f3f5!important}
+:global(.theme-aurora) .selected .chooseCard small>span{color:#b5121b}
+:global(.theme-aurora) .selectedSummary{border-top:1px solid #eeeff0}
+:global(.theme-aurora) .selectedSummary>span:last-child{color:#9096a1;font-size:12px}
+:global(.theme-aurora) .selectionLabel{color:#b5121b;font-size:12px}
+:global(.theme-aurora) .templateLibraryDialog{--edit-accent:#b5121b;color:#34373d}
+:global(.theme-aurora) .templateLibraryDialog .chooseCard small{font-size:12px}
+:global(.theme-aurora) .templateLibraryDialog .cardDetail{font-size:12px}
+:global(.theme-aurora) .libraryFilters{background:#ffffff;border-bottom:1px solid #edeef0}
+:global(.theme-aurora) .templateLibraryDialog .libraryTabs button{background:#ffffff;color:#8b919c;font-size:14px}
+:global(.theme-aurora) .templateLibraryDialog .libraryTabs button[aria-pressed=true]{color:#2b2e33;border-bottom-color:#b5121b}
+:global(.theme-aurora) .templateLibraryDialog .libraryTabs span{color:#9a9fa9;font-size:12px}
+:global(.theme-aurora) .searchBox{color:#949aa4}
+:global(.theme-aurora) .templateLibraryDialog .templateSearch{border:1px solid #ebecee;background:#f2f2f4;color:#393c42;border-radius:20px;font-size:14px}
+:global(.theme-aurora) .templateLibraryDialog .filters button{background:#f1f1f3;color:#727986;border-radius:999px}
+:global(.theme-aurora) .templateLibraryDialog .filters button[aria-pressed=true]{border-color:#d9dbdf;background:#f0f1f3;color:#b5121b}
+:global(.theme-aurora) .resultCount{color:#9298a2}
+:global(.theme-aurora) .templateLibraryDialog .filters button span{font-size:12px}
+:global(.theme-aurora) .modalFooter{background:rgb(255 255 255 / 0.961);border-top:1px solid #edeeef}
+:global(.theme-aurora) .modalFooter>span{color:#717885}
+:global(.theme-aurora) .modalFooter button,:global(.theme-aurora) .templatePreviewDialog .useTemplate{background:#b5121b;color:#ffffff;font-size:14px}
+:global(.theme-aurora) .secondaryAction{background:#ffffff!important;color:#676d79!important;border:1px solid #e8e9eb!important;border-radius:999px}
+:global(.theme-aurora) .noTemplates{color:#8d939e;font-size:14px}
+:global(.theme-aurora) .noTemplates button{border:1px solid #eaebed;background:#ffffff;color:#5a5f6a;border-radius:999px}
+:global(.theme-aurora) .templatePreviewDialog{--edit-accent:#b5121b}
+:global(.theme-aurora) .previewStage{background:#191a1d}
+:global(.theme-aurora) .previewScreen{background:#111214;border-radius:14px}
+:global(.theme-aurora) .previewNavigation{color:#9a9fa9;font-size:12px}
+:global(.theme-aurora) .templatePreviewDialog .previewNavigation button{border:1px solid rgb(255 255 255 / 0.094);background:rgb(255 255 255 / 0.031);color:#e9eaec}
+:global(.theme-aurora) .templateCategory{color:#b5121b;background:#f0f1f2;font-size:12px}
+:global(.theme-aurora) .previewDetails h3{color:#34373d;font-size:20px}
+:global(.theme-aurora) .previewDetails p{color:#8c929d}
+:global(.theme-aurora) .previewDetails .signature{color:#535761}
+:global(.theme-aurora) .previewDetails ul{background:#f2f2f4;color:#6c737f;border-radius:20px}
+:global(.theme-aurora) .previewDetails small{color:#9ca1ab;font-size:12px}
+:global(.theme-aurora) .sampleTabs{background:#f0f0f2;border-radius:14px}
+:global(.theme-aurora) .templatePreviewDialog .sampleTabs button{color:#8c929d;border-radius:999px;font-size:12px}
+:global(.theme-aurora) .templatePreviewDialog .sampleTabs button[aria-pressed=true]{background:#ffffff;color:#393c43;box-shadow:0 1px 4px rgb(15 25 40 / 0.067)}
+@media(max-width:620px){:global(.theme-aurora) .modalFooter>span{font-size:12px}}
+@media(max-width:540px){:global(.theme-aurora) .sectionHeading h2{font-size:16px}}
+@media(max-width:540px){:global(.theme-aurora) .eyebrow{font-size:12px}}
+@media(max-width:540px){:global(.theme-aurora) .gallery .moreTemplates{font-size:12px}}
+:global(.theme-aurora) .cardNeed{color:#868c98;font-size:12px}
+:global(.theme-aurora) .card[data-short] .cardNeed{color:#32353b}
+:global(.theme-aurora) .card .needLink{color:#32353b!important;font-size:12px}
+/* aurora:end */

@@ -32,3 +32,15 @@
 :global(.theme-plaster) .steps[data-outcome="cancelled"] li[data-state="current"]::before{background:#b4b2ac}
 :global(.theme-plaster) .status{color:#6d6a63}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .steps{color:#878d99}
+:global(.theme-aurora) .steps li::before{background:#e9eaec}
+:global(.theme-aurora) .steps li[data-state="done"]::before{background:#2a2c31}
+:global(.theme-aurora) .steps li[data-state="current"]::before{background:var(--edit-accent,#b5121b)}
+:global(.theme-aurora) .steps li[data-state="current"]{color:#2a2c31}
+:global(.theme-aurora) .steps li[data-state="done"]{color:#494d55}
+:global(.theme-aurora) .steps[data-outcome="failed"] li[data-state="current"]::before{background:#c2410c}
+:global(.theme-aurora) .steps[data-outcome="cancelled"] li[data-state="current"]::before{background:#b5b8c0}
+:global(.theme-aurora) .status{color:#686e7a}
+/* aurora:end */

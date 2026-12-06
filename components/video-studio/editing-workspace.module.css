@@ -115,3 +115,38 @@
 :global(.theme-plaster) .materialTiles details{color:#8b887f}
 :global(.theme-plaster) .panel .materialTiles a{color:#1a1a19}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .panel{background:#ffffff;border:1px solid #eaebed;color:#2e3036;border-radius:20px}
+:global(.theme-aurora) .intro b{font-size:20px}
+:global(.theme-aurora) .intro p,:global(.theme-aurora) .note{color:#6a707d;font-size:14px}
+:global(.theme-aurora) .panel label{font-size:14px}
+:global(.theme-aurora) .panel select,:global(.theme-aurora) .panel input{border:1px solid #d6d8dc;background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .panel button,:global(.theme-aurora) .panel a{background:#14161c;color:#ffffff;font-size:14px}
+:global(.theme-aurora) .error{color:#a32d37}
+:global(.theme-aurora) .tasks article{border-top:1px solid #eaebed}
+:global(.theme-aurora) .tasks article:focus{outline:2px solid #14161c}
+:global(.theme-aurora) .taskHeading{font-size:14px}
+:global(.theme-aurora) .taskHeading time{color:#767d8b}
+:global(.theme-aurora) .tasks video{background:#121315;border-radius:20px}
+:global(.theme-aurora) .correction{background:#f2f3f4;border:1px solid #e7e9eb;border-radius:20px}
+:global(.theme-aurora) .correction textarea,:global(.theme-aurora) .materials textarea{border:1px solid #d6d8dc;background:#ffffff;border-radius:20px}
+:global(.theme-aurora) .materialList li{border:1px solid #eaebed}
+:global(.theme-aurora) .materialPreview{background:#f0f1f2;border-radius:14px}
+:global(.theme-aurora) .panel .materialList a{color:#14161c}
+:global(.theme-aurora) .panel .reviewCheck input{accent-color:#14161c}
+:global(.theme-aurora) .templatePicker{border:1px solid #e7e9eb}
+:global(.theme-aurora) .panel .templateOption{border:1px solid #e7e9eb;background:#f2f3f4;border-radius:20px}
+:global(.theme-aurora) .templateOption:has(input:checked){border-color:#14161c;background:#edeef0}
+:global(.theme-aurora) .panel .templateOption input{accent-color:#14161c}
+:global(.theme-aurora) .templateOption small{color:#5e636e}
+:global(.theme-aurora) .templateSample video{background:#121315;border-radius:14px}
+:global(.theme-aurora) .panel .utterances button{background:#ecedef;color:#14161c}
+:global(.theme-aurora) .utterances time{color:#14161c}
+:global(.theme-aurora) .materialTiles li{border:1px solid #e7e9eb;background:#f3f4f5;border-radius:14px}
+:global(.theme-aurora) .materialTiles li:has(input:checked){border-color:#14161c;background:#f1f2f3}
+:global(.theme-aurora) .materialTiles label{font-size:12px}
+:global(.theme-aurora) .materialTiles details{color:#878d99;font-size:12px}
+:global(.theme-aurora) .materialTiles details p{font-size:12px}
+:global(.theme-aurora) .panel .materialTiles a{color:#14161c;font-size:12px}
+/* aurora:end */

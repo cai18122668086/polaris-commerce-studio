@@ -385,7 +385,7 @@ export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, 
       <a href={`#editing-step-${index + 1}`} aria-current={stepState(index) === "current" ? "step" : undefined}>{index + 1} · {title}{stepState(index) === "done" && <Check size={12} aria-label="已完成" />}</a>
     </li>)}</ol>
 
-    {!started && <>
+    {!started && <div className={styles.columns}><div className={styles.mainCol}>
       <section id="editing-step-1" className={styles.step}>
         <header><h2>选视频</h2><p>选好的每条视频都会单独剪成一条成片，可以一次剪多条。</p></header>
         <div className={styles.tabs} role="tablist" aria-label="视频来源">
@@ -436,6 +436,7 @@ export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, 
         {!workItems.length && plan.kind === "create" && template && <button type="button" className={styles.secondary} disabled={busy} onClick={() => { setBusy(true); void ensureBatch().catch(caught => setError(editingMessage(caught, "暂时无法准备素材位置，请重试。"))).finally(() => setBusy(false)); }}>为每条视频添加素材</button>}
       </section>
 
+      </div><aside className={styles.sideCol} aria-label="生成">
       <section id="editing-step-4" className={styles.step} data-locked={!template || !count}>
         <header><h2>生成</h2></header>
         <dl className={styles.summary}>
@@ -452,7 +453,7 @@ export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, 
           {busy ? "正在提交…" : supplement.pending > 0 ? "素材还在准备…" : count ? `开始剪辑 ${count} 条` : "先选视频"}
         </button>
       </section>
-    </>}
+    </aside></div>}
 
     {!started && conflict && <p role="alert" className={styles.error}>{conflict}</p>}
     {error && <p role="alert" className={styles.error}>{error}</p>}

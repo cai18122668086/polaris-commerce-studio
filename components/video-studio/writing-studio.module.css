@@ -48,3 +48,17 @@
 :global(.theme-plaster) .stage{background:#ffffff;border-radius:999px}
 :global(.theme-plaster) .facts label,:global(.theme-plaster) .final label{font-weight:500}
 /* plaster:end */
+
+/* aurora:start — 由 scripts/aurora-gen.py 生成，请勿手改 */
+:global(.theme-aurora) .steps button[aria-current="step"]{background:#ffffff}
+:global(.theme-aurora) .steps b{font-size:14px}
+:global(.theme-aurora) .steps small{font-size:12px}
+:global(.theme-aurora) .stepIndex{font-size:12px}
+:global(.theme-aurora) .steps button[aria-current="step"] .stepIndex{color:#ffffff}
+:global(.theme-aurora) .stage{background:#ffffff;border-radius:999px}
+:global(.theme-aurora) .stageHeader span{font-size:12px}
+:global(.theme-aurora) .stageHeader h2{font-size:16px}
+:global(.theme-aurora) .facts label,:global(.theme-aurora) .final label{font-size:14px}
+:global(.theme-aurora) .empty p{font-size:14px}
+:global(.theme-aurora) .switch{font-size:14px}
+/* aurora:end */

@@ -1,0 +1,15 @@
+/* ember-dark:skip — 墨夜极光专用组件，取值来自 design/DESIGN.md「视频工作台」，不走主题生成器 */
+.list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.card { display: flex; min-width: 0; flex-direction: column; padding: 18px; border-radius: 24px; background: #fff; }
+.platform { align-self: flex-start; height: 24px; padding: 0 10px; border-radius: 999px; background: #f4f5f7; color: #555a66; font-size: 12px; font-weight: 600; line-height: 24px; }
+.card b { margin-top: 12px; color: #14161c; font-size: 17px; font-weight: 700; line-height: 1.45; }
+.card p { margin: 8px 0 0; color: #555a66; font-size: 14px; line-height: 1.75; }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 12px; color: #8a8f99; font-size: 12px; }
+.ref { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 14px; border-top: 1px solid #f0f1f4; color: #8a8f99; font-size: 12px; }
+.card .ref { margin-top: 14px; }
+.ref img { width: 30px; height: 40px; flex: none; border-radius: 8px; object-fit: cover; }
+.flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 20px 0 0; padding: 0; list-style: none; }
+.flow li { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-radius: 18px; background: #eceef2; color: #14161c; font-size: 14px; font-weight: 600; }
+.flow b { display: grid; width: 28px; height: 28px; flex: none; place-items: center; border-radius: 50%; background: #14161c; color: #fff; font-size: 13px; }
+@media (max-width: 1100px) { .flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .list { grid-template-columns: minmax(0, 1fr); } }

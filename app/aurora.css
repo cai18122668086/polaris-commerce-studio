@@ -268,6 +268,8 @@ html.theme-aurora:where(:not([data-video-studio])) .top-nav .brand-mark { displa
 html.theme-aurora:where(:not([data-video-studio])) .top-nav .brand-lockup .brand-copy strong { color: var(--ps-text); font-size: 20px; font-weight: 700; letter-spacing: .02em; }
 html.theme-aurora:where(:not([data-video-studio])) .top-nav .brand-lockup .brand-copy small { display: none; }
 html.theme-aurora:where(:not([data-video-studio])) .top-nav__actions { gap: 12px; margin-left: auto; }
+/* 顶栏左侧换成面包屑的页面（视频工作台）：内容区不限宽、靠左，顶栏也不限宽，面包屑和二级导航左边对齐 */
+html.theme-aurora .top-nav[data-lead] .top-nav__inner { max-width: none; margin: 0; }
 /* 旧首页为了透明顶栏把内容上移了一个顶栏高度，新外壳顶栏是实底，取消 */
 html.theme-aurora:where(:not([data-video-studio])) .app-shell--home .app-shell__body { margin-top: 0; }
 html.theme-aurora:where(:not([data-video-studio])) .main-content { padding-inline: 40px; }

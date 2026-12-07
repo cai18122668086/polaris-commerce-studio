@@ -691,12 +691,18 @@ function Membership({
   navigate: (page: Page) => void;
   openOrder: (id: string) => void;
 }) {
-  // 定价 v2：会员分月付 / 季付 / 年付，默认季付
-  const [period, setPeriod] = useState<1 | 3 | 12>(3),
+  // 定价 v2：会员分月付 / 季付 / 年付，默认季付；目录里没有的周期不显示，选中的周期不在目录里就退回月付
+  const [chosen, setPeriod] = useState<1 | 3 | 12>(3),
     [selected, setSelected] = useState<Product | null>(null);
   const catalog = useCreditProducts(workspaceId),
     credits = useCreditAccount(workspaceId),
     create = useCreatePurchase(workspaceId);
+  const offered = ([1, 3, 12] as const).filter(months => catalog.data?.packages.some(
+    product => product.kind === "membership" && product.months === months,
+  ));
+  const period = offered.length === 0 || offered.includes(chosen)
+    ? chosen
+    : offered.includes(1) ? 1 : offered[0];
   const currentMembership = useMembership(workspaceId);
   const newcomer = catalog.data?.packages.find(product => product.id === "newcomer_pack");
   const products = catalog.data?.packages.filter(product => tab === "pack"
@@ -763,7 +769,7 @@ function Membership({
             role="group"
             aria-label="会员付费周期"
           >
-            {([[1, "按月付", ""], [3, "按季付", "省 5%"], [12, "按年付", "约省 20%"]] as const).map(([months, label, save]) => (
+            {([[1, "按月付", ""], [3, "按季付", "省 5%"], [12, "按年付", "约省 20%"]] as const).filter(([months]) => offered.length === 0 || offered.includes(months)).map(([months, label, save]) => (
               <button
                 key={months}
                 className={period === months ? "active" : ""}

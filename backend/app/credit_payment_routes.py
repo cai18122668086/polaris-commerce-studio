@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import re
+from collections.abc import Iterable
 from datetime import UTC, timedelta
 from typing import Annotated, Any, Literal, cast
 from urllib.parse import parse_qsl, urlencode, urlsplit
@@ -99,7 +100,7 @@ def _ever_member(session: Session, workspace_id: str) -> bool:
         .limit(1)
     ):
         return True
-    paid = session.scalars(
+    paid: Iterable[dict[str, Any] | None] = session.scalars(
         select(CreditPurchaseRecord.product_snapshot).where(
             CreditPurchaseRecord.workspace_id == workspace_id,
             CreditPurchaseRecord.status.in_(["paid", "partially_refunded", "refunded"]),

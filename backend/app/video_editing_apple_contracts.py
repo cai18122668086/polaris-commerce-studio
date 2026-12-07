@@ -356,6 +356,29 @@ def _display(text: str) -> str:
     return _LINE_BREAKS.sub("", text)
 
 
+def display_transcript(transcript: Transcript) -> Transcript:
+    """The recorded words as the video shows them: script line breaks removed.
+
+    Word ids, clocks and every other field stay the same, so captions, reveal
+    clocks and labels still bind to the recorded words. Plans are verified on
+    the unchanged transcript; only what is drawn uses this copy.
+    """
+    if not any(_LINE_BREAKS.search(t.text) for t in transcript.tokens):
+        return transcript
+    return transcript.model_copy(
+        update={
+            "tokens": [
+                t.model_copy(update={"text": _display(t.text)})
+                for t in transcript.tokens
+            ],
+            "utterances": [
+                u.model_copy(update={"text": _display(u.text)})
+                for u in transcript.utterances
+            ],
+        }
+    )
+
+
 def _join(parts: list[str]) -> str:
     result = ""
     for part in parts:
@@ -668,6 +691,7 @@ def compile_render_input(
             plan, transcript, cards, allow_mixed_body=recipe_compiler is not None
         )
     )
+    transcript = display_transcript(transcript)
     positions = _index(transcript)
     options = _creative(
         creative_options, allow_description_only=recipe_compiler is not None

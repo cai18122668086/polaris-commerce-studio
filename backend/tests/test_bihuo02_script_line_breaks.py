@@ -5,8 +5,10 @@ script's line breaks in its word text ("对款式。\\n"), because the words mus
 reproduce the script exactly. The last feature label ended on such a word, the
 capsule runtime used it as the list's conclusion row, and capsule_list_v1._text
 rejected the embedded newline (ValueError -> EDITING_INTERNAL_ERROR, identical
-on every retry). Display labels now drop the script's line breaks; the word
-text, word clock and captions stay exactly as recorded.
+on every retry). Everything drawn (labels, captions, caption lines, the word
+list handed to the template) now drops the script's line breaks. The saved
+transcript, word ids and word clock stay exactly as recorded, and the plan is
+still verified against the recorded words.
 """
 
 from __future__ import annotations
@@ -89,11 +91,50 @@ def test_multiline_script_compiles_with_clean_capsule_list(tmp_path):
     texts = [spec["title"], spec["conclusion"]["text"]]
     texts += [row["text"] for row in spec["items"]]
     assert texts and not any("\n" in text or "\r" in text for text in texts)
-    # The recorded words and their clock are untouched.
+    # The saved transcript is untouched; the template gets the same words,
+    # ids and clock, only without the script's line breaks.
     assert "".join(t.text for t in transcript.tokens) == script
-    assert [t["text"] for t in config["resolved_plan"]["tokens"]] == [
-        t.text for t in transcript.tokens
+    shown = config["resolved_plan"]["tokens"]
+    assert [(t["id"], t["start_ms"], t["end_ms"]) for t in shown] == [
+        (t.id, t.start_ms, t.end_ms) for t in transcript.tokens
     ]
+    assert [t["text"] for t in shown] == [
+        t.text.replace("\n", "") for t in transcript.tokens
+    ]
+
+
+def test_captions_carry_no_script_line_breaks(tmp_path):
+    transcript, plan = multiline_script()
+    config = compile_bihuo02(tmp_path, transcript, plan)["config"]
+    captions = config["captions"]
+    assert len(captions) == len(plan["captions"])
+    script = "".join(t.text for t in transcript.tokens)
+    assert "\n" in script
+    # Same words, same order, same clock; only the line breaks are gone.
+    assert "".join(cue["text"] for cue in captions) == script.replace("\n", "")
+    for cue in captions:
+        assert "\n" not in cue["text"]
+        assert "".join(line["text"] for line in cue["lines"]) == cue["text"]
+        for line in cue["lines"]:
+            assert "\n" not in line["text"]
+            for a, b in line["emphasis_spans"]:
+                assert 0 <= a < b <= len(line["text"])
+    first = transcript.tokens[0]
+    assert captions[0]["time"][0] == first.start_ms / 1000
+
+
+def test_display_transcript_keeps_ids_and_clock():
+    transcript, _plan = multiline_script()
+    shown = contracts.display_transcript(transcript)
+    assert [(t.id, t.start_ms, t.end_ms) for t in shown.tokens] == [
+        (t.id, t.start_ms, t.end_ms) for t in transcript.tokens
+    ]
+    assert not any("\n" in t.text for t in shown.tokens)
+    assert any("\n" in t.text for t in transcript.tokens)  # input not mutated
+    plain = Transcript.model_validate(
+        json.loads(FIXTURE.read_text("utf-8"))["transcript"]
+    )
+    assert contracts.display_transcript(plain) is plain
 
 
 def test_display_drops_only_line_breaks():

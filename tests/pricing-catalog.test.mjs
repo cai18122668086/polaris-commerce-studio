@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CREDIT_PACKS, FIRST_MEMBERSHIP_BONUS_PERCENT, MEMBERSHIP_PLANS, WELCOME_CREDITS, WELCOME_CREDITS_VALIDITY_DAYS, yuan } from "../lib/pricing-catalog.ts";
+import { CREDIT_PACKS, FIRST_MEMBERSHIP_BONUS_PERCENT, MEMBERSHIP_PLANS, OUTPUT_ESTIMATES, WELCOME_CREDITS, WELCOME_CREDITS_VALIDITY_DAYS, yuan } from "../lib/pricing-catalog.ts";
 
 const products = readFileSync(new URL("../backend/app/credit_products.py", import.meta.url), "utf8");
 const welcome = readFileSync(new URL("../backend/app/welcome_credits.py", import.meta.url), "utf8");
@@ -49,4 +49,18 @@ test("首页价格区不再写死价格，也不宣传尚未上线的能力", ()
   for (const claim of ["1,200 积分", "多人协作", "品牌素材库", "发票", "优先排队"]) {
     assert.ok(!landing.includes(claim), `首页仍包含「${claim}」`);
   }
+});
+
+test("购买页「能做多少」口径与后端现价一致", () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  const billing = read("../backend/app/credit_billing.py");
+  const video = read("../backend/app/video_credit_prices.py");
+  const catalog = read("../backend/app/gen_catalog.py");
+  const price = (key) => Number(new RegExp(`"${key}": (\\d+)`).exec(video)?.[1]);
+  const per = Object.fromEntries(OUTPUT_ESTIMATES.map((item) => [item.id, item.credits]));
+  assert.equal(per.image, Number(/^SINGLE_IMAGE_CREDITS = (\d+)$/m.exec(billing)?.[1]));
+  assert.equal(per.talk, price("writing_generate") + price("lipsync") + price("editing_planning") + price("editing_render"));
+  const muse = Number(/"muse-video"[\s\S]*?per_second=(\d+)/.exec(catalog)?.[1]);
+  assert.equal(muse, 5);
+  assert.equal(per.video, muse * 30 + 4 * per.image + 2);
 });

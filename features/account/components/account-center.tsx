@@ -57,6 +57,7 @@ import styles from "./account-center.module.css";
 import { withBasePath } from "@/lib/base-path";
 import { brandImage } from "@/lib/brand-images";
 import { AuroraIcon } from "@/components/aurora/aurora-icon";
+import { OUTPUT_ESTIMATES, outputCount } from "@/lib/pricing-catalog";
 
 type Page =
   | "overview"
@@ -855,8 +856,8 @@ function Membership({
                   </div>
                 )}
                 <div className={styles.outputEstimates}>
-                  <span>{tab === "member" ? "每月预计出图" : "预计出图"}</span>
-                  <dl>{([["灵感", 5], ["快速", 8], ["精致", 15]] as const).map(([label, unit]) => <div key={label}><dt>{label}<small>{unit} 积分/张</small></dt><dd><b>{fmt(Math.floor(product.credits / unit))}</b><span>张</span></dd></div>)}</dl>
+                  <span>{tab === "member" ? "每月可做（三选一）" : "可做（三选一）"}</span>
+                  <dl>{OUTPUT_ESTIMATES.map(item => <div key={item.id}><dt>{item.label}<small>{item.id === "image" ? "" : "约 "}{item.credits} 积分/{item.unit}</small></dt><dd><b>{fmt(outputCount(product.credits, item.credits))}</b><span>{item.unit}</span></dd></div>)}</dl>
                 </div>
                 <Button
                   variant={featured ? "lime-button" : "outline"}
@@ -1639,8 +1640,8 @@ function AssetDialog({
 
 const faqs = [
   [
-    "灵感、快速版与精致版怎样扣积分？",
-    "灵感专区 5 积分/张、快速版 8 积分/张、精致版 15 积分/张；其他单图工具以生成前报价为准。例如六张主图快速版 48 积分、精致版 90 积分。提交时预留，按成功交付结算；历史任务按原预留价格结算。",
+    "生成图片和视频怎样扣积分？",
+    "直接生成单张图 5 积分/张；主图 8 积分/张（六张 48 积分）；详情页 15 积分/屏。视频按秒计费，例如 Muse 5 积分/秒，一条 30 秒电商视频连首帧图和配音约 172 积分；一条口播视频（写文案、数字人口播、剪辑）约 90 积分。每次生成前都会显示本次消耗；提交时预留，按成功交付结算，失败不扣；历史任务按原预留价格结算。",
   ],
   [
     "月卡积分与充值积分有什么区别？",

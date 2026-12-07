@@ -12,7 +12,7 @@ import { useWorkspace } from "@/features/workspaces/api/workspaces";
 import { useAssetAccessUrl } from "@/features/assets/api/assets";
 import type { Asset } from "@/lib/api/types";
 import { SiteFilingLine } from "@/components/site-filing";
-import { CREDIT_PACKS, FIRST_MEMBERSHIP_BONUS_PERCENT, MEMBERSHIP_PLANS, WELCOME_CREDITS, WELCOME_CREDITS_VALIDITY_DAYS, formatCredits, yuan } from "@/lib/pricing-catalog";
+import { CREDIT_PACKS, FIRST_MEMBERSHIP_BONUS_PERCENT, MEMBERSHIP_PLANS, OUTPUT_ESTIMATES, WELCOME_CREDITS, WELCOME_CREDITS_VALIDITY_DAYS, formatCredits, outputCount, yuan } from "@/lib/pricing-catalog";
 import { AuroraIcon } from "./aurora-icon";
 import styles from "./aurora-home.module.css";
 
@@ -183,8 +183,8 @@ const PERIODS = [
 ] as const;
 type Period = (typeof PERIODS)[number];
 const PLAN_FOR: Record<string, string> = { light: "偶尔上新的个人店主", pro: "持续上新的商家", team: "多店铺、高频上新" };
-/** 每月积分大约够做多少：灵感图 5 积分/张，视频 5 积分/秒 */
-const roughly = (credits: number) => `约 ${formatCredits(Math.floor(credits / 5))} 张图，或 ${Math.floor(credits / 5 / 60)} 分钟视频`;
+/** 每月积分能做多少（三选一，口径见 OUTPUT_ESTIMATES） */
+const roughly = (credits: number) => "每月可做 " + OUTPUT_ESTIMATES.map(item => `${formatCredits(outputCount(credits, item.credits))} ${item.unit}${item.label}`).join("，或 ");
 
 function planPrice(plan: (typeof MEMBERSHIP_PLANS)[number], period: Period) {
   return period.months === 1 ? plan.monthlyFen : period.months === 3 ? plan.quarterlyFen : plan.annualFen;

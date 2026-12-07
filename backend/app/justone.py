@@ -370,11 +370,14 @@ def fetch_product(token: str, platform: str, item_id: str, canonical: str) -> di
     except ApiError as error:
         if platform not in {"taobao", "tmall"} or error.code not in {
             "PRODUCT_UNAVAILABLE",
+            "PRODUCT_PROVIDER_202",
             "PRODUCT_PROVIDER_301",
         }:
             raise
-    # V6 can fail collection (301) or report a live item as unavailable. Try
-    # V3 once, never recursively or after transport, quota, or balance failures.
+    # V6 can fail collection (301), reject an item ID its version does not
+    # support (202, "try another version"; newer Taobao IDs hit this), or report
+    # a live item as unavailable. Try V3 once, never recursively or after
+    # transport, quota, or balance failures.
     product = _fetch_endpoint(
         token, platform, item_id, canonical, TAOBAO_FALLBACK_ENDPOINT
     )
@@ -420,6 +423,7 @@ def _fetch_endpoint(
     if code != 0:
         messages = {
             100: "商品服务凭证失效，请联系管理员。",
+            202: "采集服务暂不支持这个商品，请更换链接或上传参考图。",
             301: "该商品暂时获取失败，请更换链接或上传参考图。",
             302: "商品服务繁忙，请稍后重试。",
             303: "今日商品查询额度已用完，请联系管理员。",

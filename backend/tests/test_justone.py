@@ -116,7 +116,8 @@ def test_code_zero_with_unavailable_text_is_a_collection_failure(monkeypatch, te
 
 @pytest.mark.parametrize("platform", ["taobao", "tmall"])
 @pytest.mark.parametrize(
-    "failure", [{"code": 0, "data": "商品不存在或已下架"}, {"code": 301}]
+    "failure",
+    [{"code": 0, "data": "商品不存在或已下架"}, {"code": 202}, {"code": 301}],
 )
 def test_collection_failure_in_v6_uses_v3_once(monkeypatch, platform, failure):
     calls = stub_provider(
@@ -151,7 +152,8 @@ def test_collection_failure_in_v6_uses_v3_once(monkeypatch, platform, failure):
 
 @pytest.mark.parametrize("returned_id", [None, "987654321"])
 @pytest.mark.parametrize(
-    "failure", [{"code": 0, "data": "商品不存在或已下架"}, {"code": 301}]
+    "failure",
+    [{"code": 0, "data": "商品不存在或已下架"}, {"code": 202}, {"code": 301}],
 )
 def test_fallback_rejects_missing_or_different_product_id(
     monkeypatch, returned_id, failure
@@ -180,6 +182,7 @@ def test_fallback_rejects_missing_or_different_product_id(
     ("failure", "expected_code"),
     [
         ({"code": 0, "data": "商品不存在或已下架"}, "PRODUCT_UNAVAILABLE"),
+        ({"code": 202}, "PRODUCT_PROVIDER_202"),
         ({"code": 301}, "PRODUCT_PROVIDER_301"),
     ],
 )
@@ -232,6 +235,24 @@ def test_collection_failure_in_both_endpoints_stops_after_one_fallback(
     with pytest.raises(ApiError) as caught:
         fetch_product("test-token", platform, ITEM_ID, CANONICAL)
     assert caught.value.code == "PRODUCT_PROVIDER_301"
+    assert [urlparse(call.full_url).path for call in calls] == [
+        "/api/taobao/get-item-detail/v6",
+        TAOBAO_FALLBACK_ENDPOINT,
+    ]
+
+
+@pytest.mark.parametrize("platform", ["taobao", "tmall"])
+def test_unsupported_version_in_both_endpoints_has_actionable_error(
+    monkeypatch, platform
+):
+    # 2026-12-07: V6 answered 202 ("try another version") for new Taobao IDs
+    # and users only saw a generic "service error, retry later".
+    calls = stub_provider(monkeypatch, [{"code": 202}] * 2)
+    with pytest.raises(ApiError) as caught:
+        fetch_product("test-token", platform, ITEM_ID, CANONICAL)
+    assert caught.value.code == "PRODUCT_PROVIDER_202"
+    assert "更换链接或上传参考图" in caught.value.message
+    assert "稍后重试" not in caught.value.message
     assert [urlparse(call.full_url).path for call in calls] == [
         "/api/taobao/get-item-detail/v6",
         TAOBAO_FALLBACK_ENDPOINT,
@@ -321,7 +342,8 @@ def test_failed_product_is_visible_and_only_explicit_retry_queries_again(
 
 
 @pytest.mark.parametrize(
-    "failure", [{"code": 0, "data": "商品不存在或已下架"}, {"code": 301}]
+    "failure",
+    [{"code": 0, "data": "商品不存在或已下架"}, {"code": 202}, {"code": 301}],
 )
 def test_fallback_product_is_cached_without_requery(client, monkeypatch, failure):
     calls = stub_provider(

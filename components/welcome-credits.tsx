@@ -15,6 +15,7 @@ import { apiClient } from "@/lib/api/client";
 import { errorMessage, unwrapApiResponse } from "@/lib/api/request";
 import { WECHAT_SUPPORT_QR, WECHAT_SUPPORT_URL } from "@/lib/customer-support";
 import { newcomerDialogBlocks } from "@/lib/newcomer-offer-policy";
+import { WELCOME_CREDITS, WELCOME_CREDITS_VALIDITY_DAYS } from "@/lib/pricing-catalog";
 import styles from "./welcome-credits.module.css";
 
 const registerHref = withReturnTo("/auth/register", "/account#rewards");
@@ -31,7 +32,7 @@ export function WelcomeCreditsBanner({ compact = false }: { compact?: boolean })
   const canRequestSupport = newcomer && !rewards.data?.support_claimed;
   const showSignedInBanner = signedIn && (newcomer || rewards.data?.checkin_enabled || rewards.data?.referral_enabled);
   const heading = signedIn ? newcomer ? "注册福利" : "每日创作福利" : "注册就送";
-  const amount = signedIn ? newcomer ? "50 积分已到账" : "" : "50 积分";
+  const amount = signedIn ? newcomer ? `${WELCOME_CREDITS} 积分已到账` : "" : `${WELCOME_CREDITS} 积分`;
   const subheading = !signedIn || canRequestSupport
     ? "联系客服，再领 50 积分"
     : rewards.data?.checkin_enabled ? "每日签到领积分" : "邀请好友，返赠积分";
@@ -85,14 +86,14 @@ export function WelcomeCreditsBanner({ compact = false }: { compact?: boolean })
     {open && eligible && <dialog ref={dialog} className={styles.dialog} data-welcome-dialog aria-labelledby="welcome-credits-title" onCancel={event => { event.preventDefault(); setOpen(false); }}>
       <header className={styles.modalTop}>
         <button type="button" className={styles.close} aria-label="关闭注册福利" onClick={() => setOpen(false)}><X size={23} /></button>
-        <h2 id="welcome-credits-title">注册就送 50 积分</h2>
+        <h2 id="welcome-credits-title">注册就送 {WELCOME_CREDITS} 积分</h2>
         <p>联系客服，再领 50 积分</p>
       </header>
       <div className={styles.modalBody}>
         <button className={styles.primary} type="button" onClick={() => { setOpen(false); router.push(registerHref); }}>立即注册领取<ArrowUpRight size={21} /></button>
         <button className={styles.secondary} type="button" onClick={() => setOpen(false)}>稍后领取</button>
         <footer className={styles.terms}>新人专享 · 每项奖励限领一次
-          <details><summary>领取规则</summary><p>新用户完成邮箱验证后，50 积分自动到账。联系极光商绘客服并通过核实后，再送 50 积分。两笔积分分别自到账起 30 天有效。</p></details>
+          <details><summary>领取规则</summary><p>新用户完成邮箱验证后，{WELCOME_CREDITS} 积分自动到账，{WELCOME_CREDITS_VALIDITY_DAYS} 天内有效；通过好友邀请注册再多送 50 积分，同样 7 天有效。联系极光商绘客服并通过核实后，再送 50 积分，30 天有效。</p></details>
         </footer>
       </div>
     </dialog>}

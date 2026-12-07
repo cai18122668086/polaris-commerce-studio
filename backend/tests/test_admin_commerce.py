@@ -270,9 +270,17 @@ def test_expiry_during_refund_keeps_hold_then_releases_expired_lot(admin):
 
 def test_membership_refund_pauses_future_grants_and_completion_cancels_order(admin):
     order = buy(admin, "pro_annual", "948.00")
-    assert prepare(admin, order, amount=94800, credits=1500).status_code == 422
+    # 1500 for the first month + the 30% first-membership bonus (its own lot of
+    # the same order): a full membership refund takes back both.
+    assert prepare(admin, order, amount=94800, credits=1950).status_code == 422
+    assert (
+        prepare(
+            admin, order, amount=94800, credits=1500, cancel_future_membership=True
+        ).status_code
+        == 422
+    )
     row = prepare(
-        admin, order, amount=94800, credits=1500, cancel_future_membership=True
+        admin, order, amount=94800, credits=1950, cancel_future_membership=True
     ).json()
     state = admin.get(BASE + "/membership").json()
     assert state["refund_pending"] is True and state["next_grant_at"] is None
@@ -281,14 +289,14 @@ def test_membership_refund_pauses_future_grants_and_completion_cancels_order(adm
         later = add_months(member.starts_at, 1) + timedelta(seconds=1)
         refresh(session, WORKSPACE, now=later)
         session.commit()
-        assert len(list(session.scalars(select(CreditGrantRecord)))) == 1
+        assert len(list(session.scalars(select(CreditGrantRecord)))) == 2
     assert resolve(admin, row).status_code == 200
     with admin.app.state.session_factory() as session:
         member = session.scalar(select(CreditMembershipRecord))
         assert member.cancelled_at is not None
         refresh(session, WORKSPACE, now=later)
         session.commit()
-        assert len(list(session.scalars(select(CreditGrantRecord)))) == 1
+        assert len(list(session.scalars(select(CreditGrantRecord)))) == 2
     assert admin.get(BASE + "/membership").json()["plan_id"] is None
     invariant(admin)
 

@@ -199,8 +199,8 @@ def test_quote_uses_the_same_price_as_the_hold(gen, monkeypatch):
         gen_catalog, "_enabled_video", ("muse-video", "Muse-15秒", "Muse-30秒")
     )
     cases = [
-        (video_body(), 10),  # muse-video 5 秒 × 2
-        (video_body(model="Muse-15秒", params={"prompt": "x"}), 15),
+        (video_body(), 25),  # muse-video 5 秒 × 5
+        (video_body(model="Muse-15秒", params={"prompt": "x"}), 75),
         (
             {
                 "kind": "image",
@@ -209,15 +209,15 @@ def test_quote_uses_the_same_price_as_the_hold(gen, monkeypatch):
             },
             15,
         ),
-        ({"kind": "text", "model": "text-default", "params": {"prompt": "写一句"}}, 1),
+        ({"kind": "text", "model": "text-default", "params": {"prompt": "写一句"}}, 2),
     ]
     for body, credits in cases:
         quoted = client.post(root + "/quote", json=body)
         assert quoted.status_code == 200, quoted.text
         assert quoted.json() == {"credits": credits}
     created = client.post(root + "/jobs", json=cases[0][0]).json()
-    assert created["credits_reserved"] == 10
-    assert account(client, workspace) == (1000, 10)
+    assert created["credits_reserved"] == 25
+    assert account(client, workspace) == (1000, 25)
 
 
 @pytest.mark.parametrize(
@@ -328,7 +328,7 @@ def test_video_job_flows_to_ready_asset_and_settles(gen):
     done = client.get(root + f"/jobs/{job['id']}").json()
     assert done["status"] == "ready", done
     assert done["stage"] is None and done["finished_at"]
-    assert done["credits_charged"] == 10
+    assert done["credits_charged"] == 25
     [asset] = done["output_assets"]
     assert done["outputs"] == [asset["id"]]
     assert asset["kind"] == "video" and asset["origin"] == "generated"
@@ -340,8 +340,8 @@ def test_video_job_flows_to_ready_asset_and_settles(gen):
     assert asset["meta"]["has_audio"] is False  # 模拟片没有音轨
     assert client.get(asset["url"]).status_code == 200
     assert client.get(asset["thumb_url"]).headers["content-type"] == "image/jpeg"
-    assert account(client, workspace) == (990, 0)
-    assert ledger(client, workspace) == [("reserve", 0, 10), ("settle", -10, -10)]
+    assert account(client, workspace) == (975, 0)
+    assert ledger(client, workspace) == [("reserve", 0, 25), ("settle", -25, -25)]
     # 产物也出现在资产库里
     listed = client.get(root + "/assets?origin=generated").json()
     assert [a["id"] for a in listed] == [asset["id"]]
@@ -404,7 +404,7 @@ def test_provider_failure_refunds(gen, monkeypatch):
     assert "积分已退回" in failed["error"]
     assert failed["credits_charged"] == 0 and failed["output_assets"] == []
     assert account(client, workspace) == (1000, 0)
-    assert ledger(client, workspace) == [("reserve", 0, 10), ("release", 0, -10)]
+    assert ledger(client, workspace) == [("reserve", 0, 25), ("release", 0, -25)]
 
 
 def test_submit_rejection_refunds(gen, monkeypatch):
@@ -437,7 +437,7 @@ def test_download_504_is_retried_on_a_later_round(gen, monkeypatch):
     drive(client, engine, rounds=3)
     assert client.get(root + f"/jobs/{job['id']}").json()["status"] == "ready"
     assert len(attempts) == 2
-    assert account(client, workspace) == (990, 0)
+    assert account(client, workspace) == (975, 0)
 
 
 def test_timeout_fails_and_refunds(gen, monkeypatch):
@@ -535,8 +535,8 @@ def test_text_job_is_ready_when_created(gen):
     assert text.status_code == 200 and text.text == asset["text"]
     download = client.get(asset["url"] + "?download=true")
     assert download.headers["content-disposition"].startswith("attachment")
-    assert job["credits_charged"] == 1
-    assert account(client, workspace) == (999, 0)
+    assert job["credits_charged"] == 2
+    assert account(client, workspace) == (998, 0)
 
 
 def test_text_job_failure_returns_failed_and_refunds(gen, monkeypatch):
@@ -774,8 +774,8 @@ def test_text_reply_refusal_is_resubmitted_and_charged_once(gen, monkeypatch):
     done = client.get(root + f"/jobs/{job['id']}").json()
     assert done["status"] == "ready", done
     assert len(submits) == 2
-    assert account(client, workspace) == (990, 0)
-    assert ledger(client, workspace) == [("reserve", 0, 10), ("settle", -10, -10)]
+    assert account(client, workspace) == (975, 0)
+    assert ledger(client, workspace) == [("reserve", 0, 25), ("settle", -25, -25)]
 
 
 def test_text_reply_three_times_fails_and_refunds(gen, monkeypatch):
@@ -838,8 +838,8 @@ def test_busy_gateway_on_submit_is_resubmitted_later(gen, monkeypatch):
     done = client.get(root + f"/jobs/{job['id']}").json()
     assert done["status"] == "ready", done
     assert len(calls) == 2
-    assert account(client, workspace) == (990, 0)
-    assert ledger(client, workspace) == [("reserve", 0, 10), ("settle", -10, -10)]
+    assert account(client, workspace) == (975, 0)
+    assert ledger(client, workspace) == [("reserve", 0, 25), ("settle", -25, -25)]
 
 
 def test_busy_gateway_three_times_fails_and_refunds(gen, monkeypatch):
@@ -896,13 +896,13 @@ def test_mock_text_reply_marker_retries_twice_then_fails(gen):
     mid = get_job(client, root, job["id"])
     assert mid["status"] == "running" and mid["stage"] == "submitting"
     assert mid["auto_retries"] == 1
-    assert account(client, workspace) == (1000, 10)  # 仍是那一笔预扣
+    assert account(client, workspace) == (1000, 25)  # 仍是那一笔预扣
     drive(client, engine, rounds=8)
     failed = get_job(client, root, job["id"])
     assert failed["status"] == "failed" and failed["auto_retries"] == 2
     assert "连续几次没有生成成功" in failed["error"]
     assert account(client, workspace) == (1000, 0)
-    assert ledger(client, workspace) == [("reserve", 0, 10), ("release", 0, -10)]
+    assert ledger(client, workspace) == [("reserve", 0, 25), ("release", 0, -25)]
 
 
 def test_mock_busy_marker_takes_the_gateway_retry_path(gen):

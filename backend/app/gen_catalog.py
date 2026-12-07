@@ -185,7 +185,7 @@ MODELS: tuple[ModelSpec, ...] = (
         "按秒计价最便宜，自带声音",
         False,
         MUSE_CAPS,
-        Credits(per_second=2),
+        Credits(per_second=5),  # 定价 v2：¥0.3/秒（成本 ¥0.02/秒）
         seconds=(3, 4, 5, 6, 8, 10),
         default_seconds=5,
         # 12-02 小样 12 条：单镜 1.5–17 分钟。原来登记的 210 偏乐观
@@ -211,7 +211,7 @@ MODELS: tuple[ModelSpec, ...] = (
             "一次直出整段，自带声音",
             False,
             MUSE_CAPS,
-            Credits(per_second=1),
+            Credits(per_second=5),  # 定价 v2：同主通道 Muse（无夜 ¥1.4/2.8/5.8）
             seconds=(length,),
             default_seconds=length,
             # 15 秒约 3 分钟；30 秒 12-02 实测 5–11 分钟；60 秒没实测
@@ -312,35 +312,35 @@ MODELS: tuple[ModelSpec, ...] = (
                 "seedance-2.0-mini",
                 "Seedance 2.0 Mini",
                 "带环境音，Seedance 里单价最低；首帧只收线上图片",
-                5,  # ≈ ¥0.0495/秒（实扣）
+                3,  # 定价 v2：成本 ≈ ¥0.0495/秒（实扣）+ 一两毛
                 360,
             ),
             (
                 "seedance-2.0-fast",
                 "Seedance 2.0 Fast",
                 "带环境音，快速档；首帧只收线上图片",
-                8,  # ≈ ¥0.080/秒（按倍率 1.825 折算）
+                4,  # 定价 v2：成本 ≈ ¥0.080/秒（折算）
                 None,
             ),
             (
                 "seedance-2.0",
                 "Seedance 2.0",
                 "带环境音，标准档；首帧只收线上图片",
-                10,  # ≈ ¥0.099/秒（按倍率 2.268 折算）
+                5,  # 定价 v2：成本 ≈ ¥0.099/秒（折算）
                 None,
             ),
             (
                 "seedance-2.5-flash",
                 "Seedance 2.5 Flash",
                 "带环境音，新一代快速档；首帧只收线上图片",
-                10,  # ≈ ¥0.099/秒（按倍率 2.268 折算）
+                5,  # 定价 v2：成本 ≈ ¥0.099/秒（折算）
                 None,
             ),
             (
                 "seedance-2.5",
                 "Seedance 2.5",
                 "带环境音，新一代标准档，单价最高；首帧只收线上图片",
-                16,  # ≈ ¥0.151/秒（按倍率 3.452 折算）
+                6,  # 定价 v2：成本 ≈ ¥0.151/秒（折算）
                 None,
             ),
         )
@@ -356,7 +356,7 @@ MODELS: tuple[ModelSpec, ...] = (
         "只按文字出片，带声音，出片快",
         False,
         Caps(text_only=True, first_frame=False, audio_out=True),
-        Credits(per_second=4),  # ¥0.0356/秒（价格接口 + 实扣）
+        Credits(per_second=10),  # 定价 v2：¥0.6/秒（成本 ¥0.0356/秒）
         seconds=(4, 5, 6, 8, 10),
         default_seconds=5,
         typical_seconds=120,
@@ -433,7 +433,7 @@ MODELS: tuple[ModelSpec, ...] = (
             max_ref_videos=3,
             max_ref_audios=3,
         ),
-        Credits(per_item=5),  # 无夜 ¥0.3/次
+        Credits(per_second=10),  # 定价 v2：和主通道 H3 同价（无夜 ¥0.3/次）
         seconds=(4, 6, 8, 15, 20, 30),
         default_seconds=6,
         aspects=("9:16", "16:9"),
@@ -461,7 +461,7 @@ MODELS: tuple[ModelSpec, ...] = (
         "出片快、单价低，只收图片参考",
         False,
         Caps(text_only=False, first_frame=True, last_frame=True, max_ref_images=7),
-        Credits(per_item=8),  # 无夜 ¥0.6/次
+        Credits(per_second=10),  # 定价 v2（无夜 ¥0.6/次；默认不启用）
         seconds=(3, 5, 10, 15),
         default_seconds=5,
         aspects=("9:16", "16:9"),
@@ -520,7 +520,7 @@ MODELS: tuple[ModelSpec, ...] = (
             max_ref_images=7,
             max_ref_audios=3,
         ),
-        Credits(per_item=12),  # 无夜 ¥1.2/次
+        Credits(per_item=30, per_second=10),  # 定价 v2：起步 30 保底（无夜 ¥1.2/次）
         seconds=tuple(range(1, 16)),
         default_seconds=5,
         aspects=("9:16", "16:9"),
@@ -545,7 +545,7 @@ MODELS: tuple[ModelSpec, ...] = (
             max_ref_videos=1,
             max_ref_audios=3,
         ),
-        Credits(per_item=12),  # 无夜 ¥1.2/次
+        Credits(per_second=10),  # 定价 v2：15 秒 = 150（无夜 ¥1.2/次）
         seconds=(15,),
         default_seconds=15,
         aspects=("9:16", "16:9"),
@@ -576,7 +576,7 @@ MODELS: tuple[ModelSpec, ...] = (
             max_ref_videos=3,
             max_ref_audios=3,
         ),
-        Credits(per_item=25),  # 无夜 ¥2.4/次
+        Credits(per_item=30, per_second=10),  # 定价 v2：起步 30 保底（无夜 ¥2.4/次）
         seconds=tuple(range(5, 29)),
         default_seconds=5,
         aspects=("9:16", "16:9"),
@@ -614,7 +614,7 @@ MODELS: tuple[ModelSpec, ...] = (
         "细节更好，最多 4 张参考图",
         True,
         Caps(max_ref_images=4),
-        Credits(per_item=8),
+        Credits(per_item=5),  # 定价 v2：生图统一 ¥0.3/张
         aspects=IMAGE_ASPECTS,
         max_count=4,
         channel="main",
@@ -655,7 +655,7 @@ MODELS: tuple[ModelSpec, ...] = (
         "写提示词、改文案、看图说话",
         True,
         Caps(max_ref_images=4),
-        Credits(base=1),
+        Credits(base=2),  # 定价 v2
         channel="llm",
     ),
     # ------------------------------------------------------------ 音频（先只留接口）

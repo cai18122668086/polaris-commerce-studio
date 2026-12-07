@@ -595,10 +595,8 @@ def compile_render_input(
         timed, record = sync.apply(resolved, template_id, sync_policy)
         payload = prepare(
             _fit_capsule_captions(
-                recipe_compiler(
-                    native_caption_text(timed, verified, transcript), **options
-                ),
-                transcript,
+                recipe_compiler(native_caption_text(timed, verified, shown), **options),
+                shown,
             )
         )
         payload = _hold_capsule_card(payload)
@@ -623,6 +621,9 @@ def compile_render_input(
 
     cards = [{**asset, "id": ident} for ident, asset in asset_files.items()]
     verified = verify_plan(plan, transcript, cards)
+    # The words as drawn (no script line breaks), the same copy the shared
+    # resolver below uses for every caption, label and reveal clock.
+    shown = contracts.display_transcript(transcript)
     kwargs: dict[str, Any] = dict(
         creative_options=creative_options,
         music=music,

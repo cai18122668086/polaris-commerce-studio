@@ -342,6 +342,43 @@ def _at(ident: str, positions: dict[str, int]) -> int:
     return positions[ident]
 
 
+_LINE_BREAKS = re.compile(r"[\r\n]+")
+
+
+def _display(text: str) -> str:
+    """Word text as shown on a card, title or label.
+
+    A confirmed script's line breaks stay in its aligned word text, because the
+    words must reproduce the script exactly. They lay out the script, not the
+    video: a label ending at "对款式。\\n" must read "对款式。". Native widgets
+    (bihuo-02's capsule list) reject embedded newlines outright.
+    """
+    return _LINE_BREAKS.sub("", text)
+
+
+def display_transcript(transcript: Transcript) -> Transcript:
+    """The recorded words as the video shows them: script line breaks removed.
+
+    Word ids, clocks and every other field stay the same, so captions, reveal
+    clocks and labels still bind to the recorded words. Plans are verified on
+    the unchanged transcript; only what is drawn uses this copy.
+    """
+    if not any(_LINE_BREAKS.search(t.text) for t in transcript.tokens):
+        return transcript
+    return transcript.model_copy(
+        update={
+            "tokens": [
+                t.model_copy(update={"text": _display(t.text)})
+                for t in transcript.tokens
+            ],
+            "utterances": [
+                u.model_copy(update={"text": _display(u.text)})
+                for u in transcript.utterances
+            ],
+        }
+    )
+
+
 def _join(parts: list[str]) -> str:
     result = ""
     for part in parts:
@@ -369,7 +406,7 @@ def _span(
     if first > last:
         raise ValueError("Reversed recorded word span")
     words = transcript.tokens[first : last + 1]
-    text = _join([word.text for word in words])
+    text = _join([_display(word.text) for word in words])
     if (
         not re.search(r"[\w\u3400-\u9fff]", text)
         or capacity is not None
@@ -654,6 +691,7 @@ def compile_render_input(
             plan, transcript, cards, allow_mixed_body=recipe_compiler is not None
         )
     )
+    transcript = display_transcript(transcript)
     positions = _index(transcript)
     options = _creative(
         creative_options, allow_description_only=recipe_compiler is not None

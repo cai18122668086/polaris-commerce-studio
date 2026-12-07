@@ -165,8 +165,8 @@ def test_registration_awards_once_per_verified_email_and_existing_accounts_are_e
     client, _ = site
     assert balance(client, login(site, "old", age=3)) == 0
     base = login(site, "new")
-    assert balance(client, base) == 50
-    assert balance(client, login(site, "new")) == 50
+    assert balance(client, base) == 100
+    assert balance(client, login(site, "new")) == 100
     assert balance(client, login(site, "same-email", email="NEW@example.test")) == 0
 
 
@@ -187,7 +187,7 @@ def test_checkin_and_customer_support_grants_are_idempotent(site):
         for _ in range(2)
     ]
     assert first.status_code == 201 and retry.json()["id"] == first.json()["id"]
-    assert balance(client, base) == 60
+    assert balance(client, base) == 110
     staff_url = "/api/v1/admin/commerce/cases/" + first.json()["id"]
     decision = {
         "status": "resolved",
@@ -198,7 +198,7 @@ def test_checkin_and_customer_support_grants_are_idempotent(site):
     login(site, "operator", age=3)
     assert client.patch(staff_url, json=decision).status_code == 200
     assert client.patch(staff_url, json=decision).status_code == 200
-    assert balance(client, login(site, "new")) == 110
+    assert balance(client, login(site, "new")) == 160
 
 
 def test_newcomer_catalog_payment_referral_and_refund(site):
@@ -206,12 +206,15 @@ def test_newcomer_catalog_payment_referral_and_refund(site):
     inviter_base = login(site, "inviter", age=3)
     code = client.get(inviter_base + "/invitations").json()["invite_code"]
     buyer_base = login(site, "buyer", invite=code)
-    asset_id = produce_images(client, buyer_base, 10)
+    # 100 signup credits + 50 for signing up with an invitation.
+    assert balance(client, buyer_base) == 150
+    assert balance(client, login(site, "buyer", invite=code)) == 150
+    asset_id = produce_images(client, buyer_base, 30)
     view = buyer_base + "/promotions/newcomer-offer/viewed"
     assert client.post(view, json={"asset_id": asset_id}).json()["eligible"]
     catalog = client.get(buyer_base + "/credits/packages").json()["packages"]
     product = next(row for row in catalog if row["id"] == welcome_credits.PRODUCT.id)
-    assert (product["amount_fen"], product["credits"]) == (990, 180)
+    assert (product["amount_fen"], product["credits"]) == (990, 150)
     with ThreadPoolExecutor(max_workers=2) as pool:
         orders = list(
             pool.map(lambda _: buy(client, buyer_base, product["id"]), range(2))
@@ -222,7 +225,7 @@ def test_newcomer_catalog_payment_referral_and_refund(site):
     callback = paid_fields(order, money="9.90")
     assert client.get(NOTIFY, params=callback).text == "success"
     assert client.get(NOTIFY, params=callback).text == "success"
-    assert balance(client, buyer_base) == 180
+    assert balance(client, buyer_base) == 150
     assert buy(client, buyer_base, product["id"]).status_code == 403
     with client.app.state.session_factory() as session:
         lot = session.scalar(
@@ -235,10 +238,10 @@ def test_newcomer_catalog_payment_referral_and_refund(site):
         ) < timedelta(seconds=5)
 
     login(site, "inviter", age=3)
-    assert balance(client, inviter_base) == 18
+    assert balance(client, inviter_base) == 15
     assert client.get(inviter_base + "/invitations").json()["paid_count"] == 1
     login(site, "operator", age=3)
-    refund = prepare(client, order, amount=990, credits=180)
+    refund = prepare(client, order, amount=990, credits=150)
     assert refund.status_code == 201, refund.text
     result = resolve(client, refund.json())
     assert result.status_code == 200, result.text
@@ -255,12 +258,12 @@ def test_only_visible_result_from_a_depleting_paid_image_job_unlocks_offer(site)
     assert initial["waiting_for_result"]
     assert not initial["eligible"] and not initial["result_asset_ids"]
     older_asset = produce_images(client, base, 1)
-    assert balance(client, base) == 45
+    assert balance(client, base) == 95
     assert not client.post(endpoint + "/viewed", json={"asset_id": older_asset}).json()[
         "eligible"
     ]
 
-    latest_asset = produce_images(client, base, 9)
+    latest_asset = produce_images(client, base, 19)
     assert balance(client, base) == 0
     awaiting_view = client.get(endpoint).json()
     assert (

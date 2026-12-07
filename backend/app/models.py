@@ -1606,7 +1606,7 @@ class CreditMembershipRecord(TimestampMixin, Base):
     __tablename__ = "credit_memberships"
     __table_args__ = (
         CheckConstraint(
-            "months IN (1, 12) AND monthly_credits > 0 AND ends_at > starts_at",
+            "months IN (1, 3, 12) AND monthly_credits > 0 AND ends_at > starts_at",
             name="ck_credit_membership_terms",
         ),
     )

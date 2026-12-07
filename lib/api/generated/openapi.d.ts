@@ -8344,6 +8344,11 @@ export interface components {
             amount_fen: number;
             /** Credits */
             credits: number;
+            /**
+             * First Month Bonus
+             * @default 0
+             */
+            first_month_bonus: number;
             /** Id */
             id: string;
             /** Kind */

@@ -4,7 +4,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import func, select
 
-from app import services
+from app import credit_payment_routes, services
 from app.credit_memberships import add_months, aware, membership_state, refresh
 from app.models import (
     CreditGrantRecord,
@@ -23,6 +23,13 @@ from tests.test_credit_payments import (
     pilot_client as pilot_client,
 )
 from tests.test_customer_credit_billing import seed_job
+
+
+@pytest.fixture(autouse=True)
+def no_first_month_bonus(monkeypatch):
+    # Period and expiry mechanics are easier to read without the first-month
+    # bonus lot; the bonus itself is covered in test_pricing_v2.py.
+    monkeypatch.setattr(credit_payment_routes, "FIRST_MONTH_BONUS_PCT", 0)
 
 
 def buy(client, product="pro_monthly", money="99.00", trade=None):
@@ -45,6 +52,9 @@ def buy(client, product="pro_monthly", money="99.00", trade=None):
         ("light_monthly", "49.00", 600, 1),
         ("pro_monthly", "99.00", 1500, 1),
         ("team_monthly", "299.00", 5000, 1),
+        ("light_quarterly", "139.00", 600, 3),
+        ("pro_quarterly", "279.00", 1500, 3),
+        ("team_quarterly", "849.00", 5000, 3),
         ("light_annual", "468.00", 600, 12),
         ("pro_annual", "948.00", 1500, 12),
         ("team_annual", "2868.00", 5000, 12),
@@ -62,7 +72,7 @@ def test_approved_membership_catalog_and_first_period_only(
     assert member["monthly_credits"] == credits
     ledger = pilot_client.get(BASE + "/ledger").json()["items"]
     assert ledger[0]["released_credits"] == 0
-    assert bool(member["next_grant_at"]) == (months == 12)
+    assert bool(member["next_grant_at"]) == (months > 1)
 
 
 def test_calendar_months_use_china_timezone_and_restore_month_end_anchor():

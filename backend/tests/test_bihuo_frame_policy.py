@@ -322,7 +322,7 @@ def test_compile_records_the_frame_policy(monkeypatch):
     ):
         planning.compile_render_input(
             {},
-            SimpleNamespace(),
+            SimpleNamespace(tokens=[]),
             {},
             "/tmp/source.mp4",
             {},
@@ -334,7 +334,7 @@ def test_compile_records_the_frame_policy(monkeypatch):
     with pytest.raises(ValueError):
         planning.compile_render_input(
             {},
-            SimpleNamespace(),
+            SimpleNamespace(tokens=[]),
             {},
             "/tmp/source.mp4",
             {},

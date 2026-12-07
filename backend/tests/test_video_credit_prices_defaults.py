@@ -1,4 +1,4 @@
-"""Pin the default video credit prices (docs/video-pricing-20261125.md)."""
+"""Pin the default video credit prices (pricing v2, 2026-12-07)."""
 
 import pytest
 
@@ -10,14 +10,14 @@ EXPECTED = {
     "avatar_motion": 60,
     "avatar_register": 5,
     "voice_clone": 30,
-    "editing_planning": 10,
+    "editing_planning": 15,
     "editing_render": 10,
-    "benchmark_search": 5,
-    "writing_generate": 10,
+    "benchmark_search": 10,
+    "writing_generate": 15,
     "cover_generate": 7,
     "editing_auto_image": 7,
     "avatar_polish": 7,
-    "writing_publish_fill": 2,
+    "writing_publish_fill": 3,
 }
 
 

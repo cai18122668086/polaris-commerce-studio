@@ -82,14 +82,14 @@ def test_free_creation_holds_the_clip_and_settles_when_it_is_ready(ecom, monkeyp
     project = _create(client, root, mode="single", info="杯子在晨光里转一圈").json()
     [shot] = project["shots"]
     assert shot["video_status"] == "running"
-    assert account(app, root) == (1000, 10)  # muse-video 5 秒 × 2
+    assert account(app, root) == (1000, 25)  # muse-video 5 秒 × 5
     assert holds(app) == [("gen_video", "active", 0)]
 
     run_clip(app, shot["id"], monkeypatch)
     after = project_of(client, root, project["id"])
     assert after["shots"][0]["video_status"] == "ready"
-    assert account(app, root) == (990, 0)
-    assert holds(app) == [("gen_video", "settled", 10)]
+    assert account(app, root) == (975, 0)
+    assert holds(app) == [("gen_video", "settled", 25)]
     # 产物登记为资产：镜头视频有，上传图补边的首帧没有
     [clip] = assets(app)
     assert clip.kind == "video" and clip.origin == "generated"
@@ -105,7 +105,7 @@ def test_free_creation_holds_the_clip_and_settles_when_it_is_ready(ecom, monkeyp
             session, app.state.settings, project["id"], [shot["id"]]
         )
         session.commit()
-    assert len(assets(app)) == 1 and account(app, root) == (990, 0)
+    assert len(assets(app)) == 1 and account(app, root) == (975, 0)
 
 
 def test_short_balance_is_402_and_nothing_is_created(ecom):  # noqa: F811
@@ -115,8 +115,8 @@ def test_short_balance_is_402_and_nothing_is_created(ecom):  # noqa: F811
     assert response.status_code == 402
     error = response.json()["error"]
     assert error["code"] == "GEN_CREDITS_INSUFFICIENT"
-    assert error["details"] == {"required_credits": 10, "available_credits": 5}
-    assert "镜头视频需要 10 积分" in error["message"]
+    assert error["details"] == {"required_credits": 25, "available_credits": 5}
+    assert "镜头视频需要 25 积分" in error["message"]
     assert client.get(root + "/projects").json() == []
     assert account(app, root) == (5, 0) and holds(app) == []
 
@@ -148,7 +148,7 @@ def test_batch_clips_need_the_whole_amount_up_front(ecom):  # noqa: F811
     assert response.status_code == 402
     error = response.json()["error"]
     assert error["code"] == "GEN_CREDITS_INSUFFICIENT"
-    assert "3 段镜头视频需要 30 积分" in error["message"]
+    assert "3 段镜头视频需要 75 积分" in error["message"]
     shots = project_of(client, root, project["id"])["shots"]
     assert {s["video_status"] for s in shots} == {"idle"}  # 一镜都没开始
     assert account(app, root) == (25, 0)
@@ -175,7 +175,7 @@ def test_deleting_a_project_releases_its_holds(ecom):  # noqa: F811
     client, root, app, *_ = ecom
     set_balance(app, root, 1000)
     project = _create(client, root, mode="single", info="杯子在晨光里转一圈").json()
-    assert account(app, root) == (1000, 10)
+    assert account(app, root) == (1000, 25)
     assert client.delete(root + f"/projects/{project['id']}").status_code == 204
     assert account(app, root) == (1000, 0)
     assert holds(app) == [("gen_video", "released", 0)]
@@ -192,7 +192,7 @@ def test_sweep_releases_a_hold_whose_shot_is_gone(ecom):  # noqa: F811
             )
         )
         session.commit()
-    assert account(app, root) == (1000, 10)
+    assert account(app, root) == (1000, 25)
     assert project_billing.sweep(app.state.session_factory, app.state.settings) == 1
     assert account(app, root) == (1000, 0)
 
@@ -353,8 +353,8 @@ def test_shot_refused_with_a_text_reply_is_resubmitted_once_charged(
     shot = project_of(client, root, project["id"])["shots"][0]
     assert shot["video_status"] == "ready"
     assert len(submits) == 2
-    assert holds(app) == [("gen_video", "settled", 10)]
-    assert account(app, root) == (990, 0)
+    assert holds(app) == [("gen_video", "settled", 25)]
+    assert account(app, root) == (975, 0)
 
 
 def test_shot_refused_three_times_fails_refunds_and_manual_retry_starts_over(
@@ -380,8 +380,8 @@ def test_shot_refused_three_times_fails_refunds_and_manual_retry_starts_over(
     assert client.post(path).status_code == 200
     submits = push(app, shot_id, monkeypatch, TEXT_REPLY, provider.VideoState("done"))
     assert len(submits) == 2
-    assert holds(app) == [("gen_video", "released", 0), ("gen_video", "settled", 10)]
-    assert account(app, root) == (990, 0)
+    assert holds(app) == [("gen_video", "released", 0), ("gen_video", "settled", 25)]
+    assert account(app, root) == (975, 0)
 
 
 def test_other_shot_failures_keep_the_plain_message(ecom, monkeypatch):  # noqa: F811
@@ -534,8 +534,8 @@ def test_busy_gateway_on_submit_waits_and_resubmits_once_charged(
     shot = project_of(client, root, project["id"])["shots"][0]
     assert shot["video_status"] == "ready"
     assert len(calls) == 2
-    assert holds(app) == [("gen_video", "settled", 10)]
-    assert account(app, root) == (990, 0)
+    assert holds(app) == [("gen_video", "settled", 25)]
+    assert account(app, root) == (975, 0)
 
 
 def test_busy_gateway_used_up_fails_with_a_busy_reason(ecom, monkeypatch):  # noqa: F811
@@ -669,7 +669,7 @@ def test_retrying_the_first_shot_brings_the_chained_shot_back(ecom, monkeypatch)
     assert [s["video_status"] for s in shots] == ["ready"] * 3
     for shot_id in (one, two, three):
         assert holds_of(app, shot_id).count("settled") == 1
-    clips = sum(2 * s["seconds"] for s in shots)
+    clips = sum(5 * s["seconds"] for s in shots)
     images = 2 * 5  # 第 1、3 镜的分镜图；接镜的第 2 镜不出图
     assert account(app, root) == (1000 - clips - images, 0)
 
@@ -686,7 +686,7 @@ def test_short_credits_retry_only_the_first_shot_then_generate_all(
     )
     push(app, one, monkeypatch, FAILED)
     first = project_of(client, root, project_id)["shots"][0]
-    set_balance(app, root, 2 * first["seconds"])  # 只够第 1 镜
+    set_balance(app, root, 5 * first["seconds"])  # 只够第 1 镜
 
     response = client.post(path + f"/shots/{one}/video")
     assert response.status_code == 200  # 第 1 镜照样重试

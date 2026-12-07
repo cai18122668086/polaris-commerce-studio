@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
 from sqlalchemy import func, select
 
-from app import services
+from app import credit_payment_routes, services
 from app.config import Settings
 from app.credit_payment_routes import epay_sign, parse_epay_form
 from app.errors import ApiError
@@ -31,7 +31,11 @@ SECRET = "test-only-merchant-key-0123456789"
 
 
 @pytest.fixture
-def pilot_client(settings):
+def pilot_client(settings, monkeypatch):
+    # Most payment tests use the retired credits_1500 pack as their sample
+    # product: they cover how orders created before pricing v2 settle. New
+    # orders for it are refused; see test_retired_pack_refuses_new_orders.
+    monkeypatch.setattr(credit_payment_routes, "RETIRED_PRODUCT_IDS", frozenset())
     settings.workspace_credit_enforcement_enabled = False
     settings.workspace_credit_pilot_ids = [WORKSPACE]
     settings.provider_quota_enabled = False

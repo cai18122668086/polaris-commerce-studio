@@ -443,7 +443,8 @@ def test_minimax_models_are_registered_but_off_by_default(make_gen):
     for model_id, upstream in MINIMAX_UPSTREAMS.items():
         spec = gen_catalog.MODEL_IDS[model_id]
         assert spec.channel == "wuye" and spec.upstream == upstream
-        assert spec.credits.per_item > 0 and spec.credits.per_second == 0  # 按次
+        # 定价 v2：无夜按次扣费，网站按秒收（803、2K 另有起步价）
+        assert spec.credits.per_second > 0 or spec.banned
         assert spec.checks, model_id  # 都还没实测
         assert spec.resolutions and spec.aspects == ("9:16", "16:9")
     assert not set(MINIMAX_UPSTREAMS) & set(gen_catalog.DEFAULT_ENABLED_VIDEO)
@@ -509,3 +510,24 @@ def test_wuye_model_unavailable_is_resubmitted(monkeypatch, tmp_path):
     assert legacy.WUYE_UNAVAILABLE in gen_provider.RETRY_CODES
     failed = {"status": "failed", "error": "model_temporarily_unavailable（系统异常）"}
     assert legacy.failure_detail(failed)[0] == legacy.WUYE_UNAVAILABLE
+
+
+# 无夜每次实扣（分，1:1）。1 积分按 6 分（¥0.06）折算，任何可选时长的报价都不低于
+# 成本两倍（最紧：803 选 1 秒，起步 30 + 10 = 40 积分 = ¥2.4，对 ¥1.2；12-07 定）。
+WUYE_COST_FEN = {
+    "minimax-h3-720p": 30,
+    "minimax-h3-608p": 60,
+    "minimax-h3-803": 120,
+    "minimax-h3-913": 120,
+    "minimax-h3-2k": 240,
+    "Muse-15秒": 140,
+    "Muse-30秒": 280,
+    "Muse-60秒": 580,
+}
+
+
+def test_wuye_quotes_never_below_twice_the_cost():
+    for model_id, cost in WUYE_COST_FEN.items():
+        spec = gen_catalog.MODEL_IDS[model_id]
+        cheapest = min(gen_catalog.quote(spec, {"seconds": s}) for s in spec.seconds)
+        assert cheapest * 6 >= cost * 2, (model_id, cheapest)

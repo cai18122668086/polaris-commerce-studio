@@ -34,15 +34,16 @@ PRICING_VERSION = "video-credits-config-v1"
 # Flat credits per successful action: vendor cost (conservative) x 3 / 0.06 CNY
 # per credit (cheapest plan rate), rounded up to a friendly number. See
 # docs/video-pricing-20261125.md before changing any value.
+# 定价 v2（2026-12-07）：文案生成、剪辑规划 15，补写 3，对标搜索 10；其余不变。
 DEFAULT_PRICES: dict[str, int] = {
     "lipsync": 50,
     "avatar_motion": 60,
     "avatar_register": 5,
     "voice_clone": 30,
-    "editing_planning": 10,
+    "editing_planning": 15,
     "editing_render": 10,
-    "benchmark_search": 5,
-    "writing_generate": 10,
+    "benchmark_search": 10,
+    "writing_generate": 15,
     # Image actions are a flat 7 credits per image (approved 2026-11-28).
     "cover_generate": 7,
     # AI 补充配图：¥0.1/张 ×1.25 失败余量 ×3 ÷ ¥0.06 → 7（负责人定价）
@@ -51,7 +52,7 @@ DEFAULT_PRICES: dict[str, int] = {
     "avatar_polish": 7,
     # 旧文案补写标题和正文：一次小文本调用（约千 token），远小于整篇写稿（10），
     # 按 2 积分；失败不扣（W1，2026-11-28，待负责人确认）。
-    "writing_publish_fill": 2,
+    "writing_publish_fill": 3,
 }
 
 

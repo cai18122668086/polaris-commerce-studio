@@ -236,7 +236,7 @@ def test_plan_preview_says_how_many_segments_and_credits(ecom):  # noqa: F811
     assert body["inputs"] == "frame" and body["frames"] == 3
     image = gen_catalog.for_upstream("image", "gpt-image-2")
     assert image is not None
-    assert body["credits"] == 28 * 2 + 3 * gen_catalog.quote(image, {"count": 1})
+    assert body["credits"] == 28 * 5 + 3 * gen_catalog.quote(image, {"count": 1})
     one = client.post(
         root + "/free/plan",
         json={"info": "猫", "video_model": "muse-video", "images": 1},
@@ -269,7 +269,7 @@ def test_timeline_project_holds_every_segment_and_uses_all_images(ecom):  # noqa
     owners = [s["id"] for s in shots]
     held = _holds(app, owners)
     assert [h for h in held if h[0] == "gen_video"] == sorted(
-        ("gen_video", s["seconds"] * 2, "active") for s in shots
+        ("gen_video", s["seconds"] * 5, "active") for s in shots
     )
     assert len([h for h in held if h[0] == "gen_image"]) == 3
 
@@ -331,7 +331,7 @@ def test_failed_segment_is_refunded_and_the_film_is_composed_when_all_are_ready(
     run(ids[1], "failed")
     run(ids[2], "done")
     held = dict(((h[0], h[1]), h[2]) for h in _holds(app, ids[1:2]))  # 失败的段退回
-    assert held == {("gen_video", 20): "released"}
+    assert held == {("gen_video", 50): "released"}
     after = client.get(root + f"/projects/{project['id']}").json()
     assert after["final_status"] == "idle"  # 还缺一段，不拼
     # 重做失败的段：出好后自动拼成片

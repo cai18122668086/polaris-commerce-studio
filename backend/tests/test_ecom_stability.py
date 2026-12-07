@@ -145,8 +145,8 @@ def test_text_reply_is_resubmitted_twice_with_growing_waits(ecom, monkeypatch): 
     engine.step(shot_id)  # 出片
     assert project_of(client, root, pid)["shots"][0]["video_status"] == "ready"
     assert len(calls) == 3
-    assert holds(app) == [("gen_video", "settled", 10)]  # 只扣一次
-    assert account(app, root) == (990, 0)
+    assert holds(app) == [("gen_video", "settled", 25)]  # 只扣一次
+    assert account(app, root) == (975, 0)
 
 
 def test_text_reply_three_times_fails_with_a_reason_and_refunds(ecom, monkeypatch):  # noqa: F811
@@ -181,8 +181,8 @@ def test_gateway_jitter_and_text_replies_no_longer_use_each_other_up(
         "auto_retries_gateway": 1,
         "auto_retries_refusal": 2,
     }
-    assert holds(app) == [("gen_video", "settled", 10)]
-    assert account(app, root) == (990, 0)
+    assert holds(app) == [("gen_video", "settled", 25)]
+    assert account(app, root) == (975, 0)
 
 
 def test_all_kinds_together_stop_at_the_total(ecom, monkeypatch):  # noqa: F811
@@ -212,7 +212,7 @@ def test_gateway_busy_waits_twenty_then_sixty_seconds(ecom, monkeypatch):  # noq
     engine.step(shot_id)  # 提交成功
     engine.step(shot_id)
     assert project_of(client, root, pid)["shots"][0]["video_status"] == "ready"
-    assert len(calls) == 3 and account(app, root) == (990, 0)
+    assert len(calls) == 3 and account(app, root) == (975, 0)
 
 
 def test_no_result_for_too_long_is_resubmitted_once_then_fails(ecom, monkeypatch):  # noqa: F811
@@ -292,7 +292,7 @@ def test_a_finished_task_without_a_video_is_resubmitted(ecom, monkeypatch):  # n
     engine.step(shot_id)
     engine.step(shot_id)
     assert project_of(client, root, pid)["shots"][0]["video_status"] == "ready"
-    assert len(calls) == 2 and account(app, root) == (990, 0)
+    assert len(calls) == 2 and account(app, root) == (975, 0)
 
 
 def test_retries_survive_a_restart_and_are_not_counted_again(ecom, monkeypatch):  # noqa: F811
@@ -371,7 +371,7 @@ def test_job_text_reply_waits_and_is_charged_once(gen, monkeypatch):  # noqa: F8
     drive(client, engine, rounds=8)
     done = client.get(root + f"/jobs/{job['id']}").json()
     assert done["status"] == "ready" and done["auto_retries"] == 2
-    assert job_account(client, workspace) == (990, 0)
+    assert job_account(client, workspace) == (975, 0)
 
 
 # 12-04 真实验证：通道把「地区不可用」那类回复换成了 upstream_selection_required
@@ -399,8 +399,8 @@ def test_selection_required_is_resubmitted_like_a_text_reply(ecom, monkeypatch):
     assert project_of(client, root, pid)["shots"][0]["video_status"] == "ready"
     assert len(calls) == 3
     assert retries_on_hold(app, shot_id)["auto_retries_refusal"] == 2
-    assert holds(app) == [("gen_video", "settled", 10)]
-    assert account(app, root) == (990, 0)
+    assert holds(app) == [("gen_video", "settled", 25)]
+    assert account(app, root) == (975, 0)
 
 
 def test_selection_required_every_time_fails_and_refunds_without_naming_it(
@@ -444,7 +444,7 @@ def test_job_selection_required_is_resubmitted_and_charged_once(gen, monkeypatch
     drive(client, engine, rounds=10)
     done = client.get(root + f"/jobs/{job['id']}").json()
     assert done["status"] == "ready" and done["auto_retries"] == 2
-    assert job_account(client, workspace) == (990, 0)
+    assert job_account(client, workspace) == (975, 0)
 
 
 # 12-06 23:08 起 yy 通道 muse-video 约 30% 的任务判「上游 Session 已失效」，重提可过
@@ -475,8 +475,8 @@ def test_session_expired_is_resubmitted_within_the_same_limit(ecom, monkeypatch)
     assert project_of(client, root, pid)["shots"][0]["video_status"] == "ready"
     assert len(calls) == 3
     assert retries_on_hold(app, shot_id)["auto_retries_refusal"] == 2
-    assert holds(app) == [("gen_video", "settled", 10)]
-    assert account(app, root) == (990, 0)
+    assert holds(app) == [("gen_video", "settled", 25)]
+    assert account(app, root) == (975, 0)
 
 
 def test_session_expired_every_time_fails_and_refunds_without_naming_it(
@@ -521,7 +521,7 @@ def test_job_session_expired_is_resubmitted_and_charged_once(gen, monkeypatch): 
     drive(client, engine, rounds=10)
     done = client.get(root + f"/jobs/{job['id']}").json()
     assert done["status"] == "ready" and done["auto_retries"] == 2
-    assert job_account(client, workspace) == (990, 0)
+    assert job_account(client, workspace) == (975, 0)
 
 
 def test_job_session_expired_every_time_fails_and_refunds(gen, monkeypatch):  # noqa: F811
@@ -589,7 +589,7 @@ def test_job_whose_video_cannot_be_fetched_is_resubmitted(gen, monkeypatch):  # 
     done = client.get(root + f"/jobs/{job['id']}").json()
     assert done["status"] == "ready" and done["auto_retries"] == 1
     assert len(attempts) == 5
-    assert job_account(client, workspace) == (990, 0)
+    assert job_account(client, workspace) == (975, 0)
 
 
 def test_shots_at_the_channel_count_against_the_job_limit(gen):  # noqa: F811

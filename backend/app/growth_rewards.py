@@ -40,6 +40,9 @@ CHECKIN = "daily-checkin-v1"
 REFERRAL = "referral-credits-v1"
 DAILY_CREDITS = 10
 REWARD_BPS = 1000
+# Pricing v2: the invited user also gets credits when the signup is bound.
+INVITEE_BONUS_CREDITS = 50
+INVITEE_BONUS_VALIDITY_DAYS = 7
 BONUS_VALIDITY_DAYS = 30
 INVITE_PATTERN = re.compile(r"JG[A-F0-9]{10}")
 
@@ -107,6 +110,15 @@ def bind_signup_invitation(session: Session, user: UserRecord, code: object) -> 
                     resource_id=user.id,
                     details={"inviter_user_id": inviter.id},
                 )
+            )
+            grant(
+                session,
+                refresh(session, personal_workspace_id(user.id)),
+                "invitee-welcome",
+                INVITEE_BONUS_CREDITS,
+                aware(utc_now()) + timedelta(days=INVITEE_BONUS_VALIDITY_DAYS),
+                f"受邀注册加赠 {INVITEE_BONUS_CREDITS} 积分",
+                kind="invitee_bonus",
             )
     except IntegrityError:
         # Attribution is optional; a competing valid registration must never

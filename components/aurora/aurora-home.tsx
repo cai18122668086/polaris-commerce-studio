@@ -12,7 +12,7 @@ import { useWorkspace } from "@/features/workspaces/api/workspaces";
 import { useAssetAccessUrl } from "@/features/assets/api/assets";
 import type { Asset } from "@/lib/api/types";
 import { SiteFilingLine } from "@/components/site-filing";
-import { CREDIT_PACKS, MEMBERSHIP_PLANS, WELCOME_CREDITS, WELCOME_CREDITS_VALIDITY_DAYS, formatCredits, yuan } from "@/lib/pricing-catalog";
+import { CREDIT_PACKS, FIRST_MEMBERSHIP_BONUS_PERCENT, MEMBERSHIP_PLANS, WELCOME_CREDITS, WELCOME_CREDITS_VALIDITY_DAYS, formatCredits, yuan } from "@/lib/pricing-catalog";
 import { AuroraIcon } from "./aurora-icon";
 import styles from "./aurora-home.module.css";
 
@@ -174,39 +174,53 @@ function CaseGallery() {
   );
 }
 
-/** 价格：价目来自 lib/pricing-catalog.ts（与后端价目逐项对照），未登录也能看。 */
-const PLANS = [
-  { id: "trial", name: "体验", price: "¥0", unit: "新用户", note: "无需绑卡，注册即可开始", items: [`注册赠送 ${WELCOME_CREDITS} 创作积分`, `${WELCOME_CREDITS_VALIDITY_DAYS} 天内有效`, "全部单图与套图工具可用", "生成失败不扣积分"], cta: "免费开始", href: "/auth/register", pro: false },
-  ...MEMBERSHIP_PLANS.map(plan => ({
-    id: plan.id,
-    name: plan.name,
-    price: `¥${yuan(plan.monthlyFen)}`,
-    unit: "月",
-    note: `年付 ¥${yuan(plan.annualFen)}，折合 ¥${yuan(Math.round(plan.annualFen / 12))} / 月`,
-    items: [`每月 ${formatCredits(plan.monthlyCredits)} 创作积分`, "全部单图与套图工具", "年付积分逐月发放", "一次购买，不自动续费"],
-    cta: `开通${plan.name}`,
-    href: "/account#membership",
-    pro: plan.id === "pro",
-  })),
-];
+/** 价格：价目来自 lib/pricing-catalog.ts（与后端价目逐项对照），未登录也能看。
+    定价 v2：只摆 3 张会员卡 + 月付/季付/年付切换（默认季付）；积分包放在下面一行。 */
+const PERIODS = [
+  { months: 1, label: "月付", unit: "月", save: "" },
+  { months: 3, label: "季付", unit: "季", save: "省 5%" },
+  { months: 12, label: "年付", unit: "年", save: "省 20%" },
+] as const;
+type Period = (typeof PERIODS)[number];
+const PLAN_FOR: Record<string, string> = { light: "偶尔上新的个人店主", pro: "持续上新的商家", team: "多店铺、高频上新" };
+/** 每月积分大约够做多少：灵感图 5 积分/张，视频 5 积分/秒 */
+const roughly = (credits: number) => `约 ${formatCredits(Math.floor(credits / 5))} 张图，或 ${Math.floor(credits / 5 / 60)} 分钟视频`;
+
+function planPrice(plan: (typeof MEMBERSHIP_PLANS)[number], period: Period) {
+  return period.months === 1 ? plan.monthlyFen : period.months === 3 ? plan.quarterlyFen : plan.annualFen;
+}
 
 function Pricing() {
+  const [period, setPeriod] = useState<Period>(PERIODS[1]);
   return (
     <section className={styles.section} id="pricing" aria-labelledby="aurora-pricing">
-      <div className={styles.sectionHead}><h2 id="aurora-pricing">价格</h2><span className={styles.sectionMeta}>按成功生成的张数扣积分，失败不扣</span></div>
+      <div className={styles.sectionHead}><h2 id="aurora-pricing">价格</h2><span className={styles.sectionMeta}>新用户注册送 {WELCOME_CREDITS} 积分（{WELCOME_CREDITS_VALIDITY_DAYS} 天有效）· 生成失败不扣积分</span></div>
+      <div className={styles.periods} role="group" aria-label="付费周期">
+        {PERIODS.map(item => <button key={item.months} type="button" aria-pressed={item.months === period.months} onClick={() => setPeriod(item)}>{item.label}{item.save && <small>{item.save}</small>}</button>)}
+      </div>
       <div className={styles.plans}>
-        {PLANS.map(plan => (
-          <div key={plan.id} className={styles.plan} data-pro={plan.pro || undefined}>
-            <h3>{plan.name}{plan.pro && <em className={styles.planTag}>推荐</em>}</h3>
-            <p className={styles.planPrice}><b>{plan.price}</b> / {plan.unit}</p>
-            <p className={styles.planNote}>{plan.note}</p>
-            <ul>{plan.items.map(item => <li key={item}><AuroraIcon name="check" size={16} />{item}</li>)}</ul>
-            <Link href={plan.href} className={styles.planCta}>{plan.cta}</Link>
-          </div>
-        ))}
+        {MEMBERSHIP_PLANS.map(plan => {
+          const fen = planPrice(plan, period);
+          const pro = plan.id === "pro";
+          return (
+            <div key={plan.id} className={styles.plan} data-pro={pro || undefined}>
+              <h3>{plan.name}{pro && <em className={styles.planTag}>推荐</em>}</h3>
+              <p className={styles.planFor}>{PLAN_FOR[plan.id]}</p>
+              <p className={styles.planPrice}><b>¥{yuan(fen)}</b> / {period.unit}</p>
+              <p className={styles.planNote}>{period.months > 1 ? `折合 ¥${yuan(Math.round(fen / period.months))} / 月` : `季付 ¥${yuan(plan.quarterlyFen)}，更划算`}</p>
+              <ul>
+                <li><AuroraIcon name="check" size={16} />每月 {formatCredits(plan.monthlyCredits)} 创作积分</li>
+                <li><AuroraIcon name="check" size={16} />{roughly(plan.monthlyCredits)}</li>
+                <li><AuroraIcon name="check" size={16} />首次开通，首月多送 {FIRST_MEMBERSHIP_BONUS_PERCENT}%</li>
+                <li><AuroraIcon name="check" size={16} />全部图片与视频工具，到期不自动扣款</li>
+              </ul>
+              <Link href="/account#membership" className={styles.planCta}>开通{plan.name}</Link>
+            </div>
+          );
+        })}
       </div>
       <div className={styles.packs}>
-        <div><b>只想按需补充？</b><span>单独购买积分包，到账后 {CREDIT_PACKS[0].validityMonths} 个月内有效</span></div>
+        <div><b>只想按需补充？</b><span>积分包到账后 {CREDIT_PACKS[0].validityMonths} 个月内有效；同样的钱，会员积分更多</span></div>
         <ul>{CREDIT_PACKS.map(pack => <li key={pack.id}><span>{pack.name}</span><b>¥{yuan(pack.amountFen)}</b><small>{formatCredits(pack.credits)} 积分</small></li>)}</ul>
         <Link href="/account#membership" className={styles.packCta}>购买积分包</Link>
       </div>

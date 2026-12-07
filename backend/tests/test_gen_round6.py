@@ -393,8 +393,8 @@ def test_refused_job_is_resubmitted_on_the_same_hold(gen, monkeypatch):  # noqa:
     done = client.get(root + f"/jobs/{job['id']}").json()
     assert done["status"] == "ready", done
     assert len(calls) == 2
-    assert account(client, workspace) == (990, 0)
-    assert ledger(client, workspace) == [("reserve", 0, 10), ("settle", -10, -10)]
+    assert account(client, workspace) == (975, 0)
+    assert ledger(client, workspace) == [("reserve", 0, 25), ("settle", -25, -25)]
 
 
 def test_job_refused_every_time_fails_and_refunds(gen, monkeypatch):  # noqa: F811
@@ -427,8 +427,8 @@ def test_refused_shot_is_resubmitted_and_charged_once(ecom, monkeypatch):  # noq
     shot = project_of(client, root, project["id"])["shots"][0]
     assert shot["video_status"] == "ready"
     assert len(calls) == 2
-    assert holds(app) == [("gen_video", "settled", 10)]
-    assert project_account(app, root) == (990, 0)
+    assert holds(app) == [("gen_video", "settled", 25)]
+    assert project_account(app, root) == (975, 0)
 
 
 def storyboard(monkeypatch, tmp_path, *answers):

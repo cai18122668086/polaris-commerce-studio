@@ -490,7 +490,7 @@ def test_sweep_keeps_the_holds_of_a_talk_project_waiting_for_voice_and_frames(
     image, video = prices(app, project_id, shot_ids[0])
     held = hold_everything(app, project_id, shot_ids)
     # 配音 + 3 张首帧 + 3 段 8 秒 muse-video
-    assert image > 0 and video == 16
+    assert image > 0 and video == 40
     assert held == project_billing.voice_price(160) + 3 * image + 3 * video
     assert account(app, root) == (1000, held)
     # 配音阶段：镜头的首帧和视频都还是 idle，每分钟的兜底扫描不能退
@@ -752,7 +752,7 @@ def test_engine_works_while_the_talk_flow_module_does_not_exist(
         engine._talk_flow("sweep")
         engine._talk_flow("advance", project_id)
     assert status_of(app, shot_id) == "ready"
-    assert account(app, root) == (990, 0)  # 照常结算
+    assert account(app, root) == (975, 0)  # 照常结算
     assert not [r for r in caplog.records if "talk flow" in r.getMessage()]
 
 
@@ -805,7 +805,7 @@ def test_engine_swallows_whatever_the_talk_flow_raises(
         engine = finish_clip(app, shot_id, monkeypatch)
         engine._talk_flow("sweep")
     assert status_of(app, shot_id) == "ready"
-    assert account(app, root) == (990, 0)
+    assert account(app, root) == (975, 0)
     assert [call[0] for call in calls] == ["advance", "sweep"]
     # 出片后的抽帧核对（clip_problem）、advance、sweep 各报一次，片段照样 ready
     assert len([r for r in caplog.records if "talk flow" in r.getMessage()]) == 3

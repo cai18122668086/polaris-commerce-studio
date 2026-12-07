@@ -21,7 +21,7 @@ from . import welcome_credits
 from .auth import SessionDependency, WorkspaceDependency, WorkspaceWriteDependency
 from .config import Settings
 from .credit_memberships import add_months, aware, grant, membership_state, refresh
-from .credit_products import LEGACY_PACK_ID, PRODUCTS
+from .credit_products import LEGACY_PACK_ID, PRODUCTS, RETIRED_PRODUCT_IDS, Product
 from .errors import ApiError
 from .models import (
     AuditEventRecord,
@@ -88,6 +88,30 @@ def money_fen(value: str) -> int:
     return int(whole) * 100 + int(fraction.ljust(2, "0") or "0")
 
 
+FIRST_MONTH_BONUS_PCT = 30
+
+
+def _ever_member(session: Session, workspace_id: str) -> bool:
+    """True once the workspace has any membership period or paid membership order."""
+    if session.scalar(
+        select(CreditMembershipRecord.id)
+        .where(CreditMembershipRecord.workspace_id == workspace_id)
+        .limit(1)
+    ):
+        return True
+    paid = session.scalars(
+        select(CreditPurchaseRecord.product_snapshot).where(
+            CreditPurchaseRecord.workspace_id == workspace_id,
+            CreditPurchaseRecord.status.in_(["paid", "partially_refunded", "refunded"]),
+        )
+    )
+    return any((terms or {}).get("kind") == "membership" for terms in paid)
+
+
+def _first_month_bonus(product: Product) -> int:
+    return product.credits * FIRST_MONTH_BONUS_PCT // 100
+
+
 def _creation_key(settings: Settings) -> str:
     if not settings.credit_payments_enabled:
         raise ApiError(503, "PAYMENTS_UNAVAILABLE", "充值暂未开放。")
@@ -126,6 +150,9 @@ class CreditPackage(BaseModel):
     plan_id: str | None
     months: int
     validity_months: int
+    # Extra credits granted with the first period when this workspace has never
+    # had a membership (pricing v2); 0 for packs and returning members.
+    first_month_bonus: int = 0
 
 
 class CreditPackageCatalog(BaseModel):
@@ -200,10 +227,20 @@ def packages(
     available = list(PRODUCTS.values())
     if eligible:
         available.append(welcome_credits.PRODUCT)
+    first_member = (
+        enabled
+        and include_memberships
+        and not _ever_member(session, workspace.workspace_id)
+    )
     return CreditPackageCatalog(
         enabled=enabled,
         packages=[
-            CreditPackage(**product.snapshot())
+            CreditPackage(
+                **product.snapshot(),
+                first_month_bonus=_first_month_bonus(product)
+                if first_member and product.kind == "membership"
+                else 0,
+            )
             for product in available
             if product.id != LEGACY_PACK_ID
             and (include_memberships or product.kind == "pack")
@@ -241,7 +278,7 @@ def create_purchase(
             )
         else:
             session.get(UserRecord, workspace.principal.user_id, with_for_update=True)
-    if product is None:
+    if product is None or product.id in RETIRED_PRODUCT_IDS:
         raise ApiError(422, "INVALID_CREDIT_PACKAGE", "充值套餐不存在。")
     request_key = require_idempotency_key(idempotency_header)
     statement = select(CreditPurchaseRecord).where(
@@ -277,7 +314,12 @@ def create_purchase(
         )
         if pending:
             return _response(pending)
-        terms["validity_days"] = welcome_credits.VALIDITY_DAYS
+        terms["validity_days"] = welcome_credits.NEWCOMER_VALIDITY_DAYS
+    if product.kind == "membership" and not _ever_member(
+        session, workspace.workspace_id
+    ):
+        # First membership: 30% more credits in the first month (pricing v2).
+        terms["first_month_bonus"] = _first_month_bonus(product)
     order_id = new_id("pay")
     parameters = {
         "pid": settings.credit_epay_pid,
@@ -646,6 +688,19 @@ def _settle_verified_purchase(session: Session, parameters: dict[str, str]) -> N
                 f"{member.plan_name} · 第 1 期积分",
             )
             order.ledger_entry_id = lot.ledger_entry_id
+            bonus = int(terms.get("first_month_bonus") or 0)
+            if bonus > 0:
+                # A separate lot: referral rewards and refunds follow the paid
+                # credits only; the bonus expires with the first period.
+                grant(
+                    session,
+                    account,
+                    f"{order.id}:first-bonus",
+                    bonus,
+                    add_months(begins, 1),
+                    f"{member.plan_name} · 首月多送 {FIRST_MONTH_BONUS_PCT}%",
+                    kind="first_month_bonus",
+                )
         else:
             entry = CreditLedgerEntryRecord(
                 workspace_id=order.workspace_id,

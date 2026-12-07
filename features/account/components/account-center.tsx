@@ -676,7 +676,7 @@ function TaskRows({ jobs, workspaceId }: { jobs: Job[]; workspaceId: string }) {
 const planCopy: Record<string, { name: string; description: string }> = {
   light: { name: "轻享版", description: "偶尔上新，也能从容出图" },
   pro: { name: "专业版", description: "为持续上新的商家准备" },
-  team: { name: "团队版", description: "为高频创作准备更多额度" },
+  team: { name: "商家版", description: "多店铺、高频上新，额度最足" },
 };
 function Membership({
   workspaceId,
@@ -691,7 +691,8 @@ function Membership({
   navigate: (page: Page) => void;
   openOrder: (id: string) => void;
 }) {
-  const [annual, setAnnual] = useState(false),
+  // 定价 v2：会员分月付 / 季付 / 年付，默认季付
+  const [period, setPeriod] = useState<1 | 3 | 12>(3),
     [selected, setSelected] = useState<Product | null>(null);
   const catalog = useCreditProducts(workspaceId),
     credits = useCreditAccount(workspaceId),
@@ -700,7 +701,7 @@ function Membership({
   const newcomer = catalog.data?.packages.find(product => product.id === "newcomer_pack");
   const products = catalog.data?.packages.filter(product => tab === "pack"
     ? product.kind === "pack" && product.id !== "newcomer_pack"
-    : product.kind === "membership" && product.months === (annual ? 12 : 1),
+    : product.kind === "membership" && product.months === period,
   ) ?? [];
   function select(product: Product) {
     create.newIntent();
@@ -712,7 +713,7 @@ function Membership({
         <div>
           <span className="eyebrow">给想法更多空间</span>
           <h2>给创作，留足发挥空间。</h2>
-          <p>创作积分全站通用，单图、套图、详情页随心创作。</p>
+          <p>创作积分全站通用，图片、详情页、视频随心创作。</p>
         </div>
         <div className="pricing-balance">
           <Coins size={22} />
@@ -744,7 +745,7 @@ function Membership({
             onClick={() => setTab("member")}
           >
             <Crown size={17} />
-            会员月卡
+            会员套餐
           </button>
           <button
             role="tab"
@@ -762,20 +763,16 @@ function Membership({
             role="group"
             aria-label="会员付费周期"
           >
-            <button
-              className={!annual ? "active" : ""}
-              aria-pressed={!annual}
-              onClick={() => setAnnual(false)}
-            >
-              按月付
-            </button>
-            <button
-              className={annual ? "active" : ""}
-              aria-pressed={annual}
-              onClick={() => setAnnual(true)}
-            >
-              按年付<span>约省 20%</span>
-            </button>
+            {([[1, "按月付", ""], [3, "按季付", "省 5%"], [12, "按年付", "约省 20%"]] as const).map(([months, label, save]) => (
+              <button
+                key={months}
+                className={period === months ? "active" : ""}
+                aria-pressed={period === months}
+                onClick={() => setPeriod(months)}
+              >
+                {label}{save && <span>{save}</span>}
+              </button>
+            ))}
           </div>
         ) : (
           <span className="purchase-hint">
@@ -834,18 +831,23 @@ function Membership({
                   <span>¥</span>
                   <strong>{money(product.amount_fen)}</strong>
                   <small>
-                    / {tab === "pack" ? "次" : annual ? "年" : "月"}
+                    / {tab === "pack" ? "次" : period === 12 ? "年" : period === 3 ? "季" : "月"}
                   </small>
                 </div>
-                {annual && tab === "member" && (
+                {period > 1 && tab === "member" && (
                   <div className="annual-note">
-                    折合 ¥{money(product.amount_fen / 12)} / 月，按年一次支付
+                    折合 ¥{money(product.amount_fen / period)} / 月，一次支付
                   </div>
                 )}
                 <div className="plan-credit">
                   <strong>{fmt(product.credits)}</strong>
                   <span>创作积分{tab === "member" ? " / 月" : ""}</span>
                 </div>
+                {tab === "member" && product.first_month_bonus > 0 && (
+                  <div className="annual-note">
+                    首次开通 · 首月多送 {fmt(product.first_month_bonus)} 积分
+                  </div>
+                )}
                 <div className={styles.outputEstimates}>
                   <span>{tab === "member" ? "每月预计出图" : "预计出图"}</span>
                   <dl>{([["灵感", 5], ["快速", 8], ["精致", 15]] as const).map(([label, unit]) => <div key={label}><dt>{label}<small>{unit} 积分/张</small></dt><dd><b>{fmt(Math.floor(product.credits / unit))}</b><span>张</span></dd></div>)}</dl>
@@ -862,9 +864,9 @@ function Membership({
                 <div className="plan-features">
                   {[
                     `${tab === "member" ? "每月发放" : "到账"} ${fmt(product.credits)} 创作积分`,
-                    "全部单图与套图工具",
+                    "全部图片与视频工具",
                     tab === "member"
-                      ? "年付积分逐月发放，月卡积分当期有效"
+                      ? "积分逐月发放，每期积分当期有效"
                       : product.validity_months
                         ? `${product.validity_months} 个月有效，按需使用`
                         : "购买积分无固定到期日，按需使用",
@@ -910,6 +912,12 @@ function Membership({
               </span>
               <strong>{fmt(selected.credits)} 积分</strong>
             </div>
+            {selected.kind === "membership" && selected.first_month_bonus > 0 && (
+              <div>
+                <span>首月加赠</span>
+                <strong>+{fmt(selected.first_month_bonus)} 积分</strong>
+              </div>
+            )}
             <div>
               <span>应付金额</span>
               <strong>¥{money(selected.amount_fen)}</strong>
@@ -917,7 +925,7 @@ function Membership({
           </div>
           <p className="checkout-note">
             {selected.kind === "membership"
-              ? `${selected.months === 12 ? "年付一次支付，分 12 期按月发放" : "月卡按一个月周期发放"}，每期积分当期有效。已有会员时顺延生效。`
+              ? `${selected.months > 1 ? `一次支付，分 ${selected.months} 期按月发放` : "月卡按一个月周期发放"}，每期积分当期有效。已有会员时顺延生效。`
               : selected.id === "newcomer_pack"
                 ? "积分到账后 30 天有效。"
                 : selected.validity_months
@@ -1219,6 +1227,8 @@ function Ledger({
     support_bonus: "添加客服赠分",
     daily_checkin: "每日签到",
     referral_bonus: "邀请奖励",
+    invitee_bonus: "受邀注册加赠",
+    first_month_bonus: "首月加赠",
     referral_reversal: "邀请奖励调整",
     reward_adjustment: "赠送积分调整",
     gift: "赠送", compensation: "补偿", refund: "退款扣回",
@@ -1628,7 +1638,7 @@ const faqs = [
   ],
   [
     "月卡积分与充值积分有什么区别？",
-    "会员积分按月发放，在对应周期内使用；当前独立积分包无固定到期日。年付一次支付，分 12 期逐月发放。优先使用即将到期的积分，历史订单按购买时的条款处理。",
+    "会员积分按月发放，在对应周期内使用；季付、年付一次支付，分 3 期、12 期逐月发放。积分包到账后 12 个月有效。首次开通会员，第一个月多送 30% 积分，随第一期一起到期。优先使用即将到期的积分，历史订单按购买时的条款处理。",
   ],
   [
     "生成失败会扣积分吗？",

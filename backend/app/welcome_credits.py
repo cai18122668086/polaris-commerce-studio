@@ -28,11 +28,18 @@ from .onboarding import personal_workspace_id
 
 WELCOME = "welcome-credits-v1"
 NEWCOMER = "newcomer-pack-v1"
-WELCOME_CREDITS = 50
-VALIDITY_DAYS = 30
+# Pricing v2 (2026-12-07): 100 credits that expire after 7 days, so a new user
+# can try a short video and is nudged to use them right away.
+WELCOME_CREDITS = 100
+VALIDITY_DAYS = 7
+# The 添加客服 bonus keeps its original terms.
+SUPPORT_CREDITS = 50
+SUPPORT_VALIDITY_DAYS = 30
+# The ¥9.9 newcomer pack: 150 credits (the 专业版 unit price), 30 days.
+NEWCOMER_VALIDITY_DAYS = 30
 OFFER_DURATION = timedelta(hours=24)
 REMINDER_DELAY = timedelta(seconds=30)
-PRODUCT = Product("newcomer_pack", "新人首单体验包", 990, 180, "pack")
+PRODUCT = Product("newcomer_pack", "新人首单体验包", 990, 150, "pack")
 
 
 def register_growth(
@@ -67,7 +74,7 @@ def register_growth(
         "signup-welcome",
         WELCOME_CREDITS,
         aware(utc_now()) + timedelta(days=VALIDITY_DAYS),
-        "新用户注册赠送 50 积分",
+        f"新用户注册赠送 {WELCOME_CREDITS} 积分",
         kind="signup_bonus",
     )
 
@@ -103,9 +110,9 @@ def grant_support_bonus(
         session,
         account,
         "support-welcome",
-        WELCOME_CREDITS,
-        aware(utc_now()) + timedelta(days=VALIDITY_DAYS),
-        "添加客服赠送 50 积分",
+        SUPPORT_CREDITS,
+        aware(utc_now()) + timedelta(days=SUPPORT_VALIDITY_DAYS),
+        f"添加客服赠送 {SUPPORT_CREDITS} 积分",
         kind="support_bonus",
     ), True
 
@@ -234,5 +241,5 @@ def offer_state(
         "window_ends_at": deadline.isoformat() if deadline else None,
         "amount_fen": PRODUCT.amount_fen,
         "credits": PRODUCT.credits,
-        "validity_days": VALIDITY_DAYS,
+        "validity_days": NEWCOMER_VALIDITY_DAYS,
     }

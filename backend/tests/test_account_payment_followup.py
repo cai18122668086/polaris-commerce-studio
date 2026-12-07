@@ -75,10 +75,10 @@ def test_account_catalog_restores_three_original_packs(pilot_client):
         (p["id"], p["amount_fen"], p["credits"], p["validity_months"]) for p in packs
     ] == [
         ("pack_small", 2990, 300, 12),
-        ("pack_medium", 9900, 1100, 12),
-        ("pack_large", 29900, 3600, 12),
+        ("pack_medium", 9900, 1000, 12),
+        ("pack_large", 29900, 3200, 12),
     ]
-    assert len([p for p in catalog["packages"] if p["kind"] == "membership"]) == 6
+    assert len([p for p in catalog["packages"] if p["kind"] == "membership"]) == 9
     # Pack-only clients also see all three offers; old order terms stay frozen.
     packs_only = pilot_client.get(BASE + "/packages").json()["packages"]
     assert [p["id"] for p in packs_only] == ["pack_small", "pack_medium", "pack_large"]
@@ -86,7 +86,7 @@ def test_account_catalog_restores_three_original_packs(pilot_client):
 
 @pytest.mark.parametrize(
     "product,credits",
-    [("pack_small", 300), ("pack_medium", 1100), ("pack_large", 3600)],
+    [("pack_small", 300), ("pack_medium", 1000), ("pack_large", 3200)],
 )
 def test_new_pack_callback_replay_and_twelve_month_expiry(
     pilot_client, product, credits
@@ -109,11 +109,12 @@ def test_new_pack_callback_replay_and_twelve_month_expiry(
 
 
 @pytest.mark.parametrize(
-    "product,credits",
-    [("pack_medium", 1100), ("pro_monthly", 1500), ("pro_annual", 1500)],
+    "product,credits,lots",
+    # A first membership also gets the 30% first-month bonus as its own lot.
+    [("pack_medium", 1000, 1), ("pro_monthly", 1950, 2), ("pro_annual", 1950, 2)],
 )
 def test_server_query_recovers_paid_order_once_without_callback(
-    pilot_client, monkeypatch, product, credits
+    pilot_client, monkeypatch, product, credits, lots
 ):
     order = create(pilot_client, product)
     payload = gateway_response(order)
@@ -132,7 +133,9 @@ def test_server_query_recovers_paid_order_once_without_callback(
     assert pilot_client.get(NOTIFY, params=fields).status_code == 200
     assert balance(pilot_client) == credits
     with pilot_client.app.state.session_factory() as session:
-        assert session.scalar(select(func.count()).select_from(CreditGrantRecord)) == 1
+        assert (
+            session.scalar(select(func.count()).select_from(CreditGrantRecord)) == lots
+        )
         assert session.scalar(
             select(func.count()).select_from(CreditMembershipRecord)
         ) == (product != "pack_medium")

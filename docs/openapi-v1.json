@@ -4663,6 +4663,11 @@
             "title": "Credits",
             "type": "integer"
           },
+          "first_month_bonus": {
+            "default": 0,
+            "title": "First Month Bonus",
+            "type": "integer"
+          },
           "id": {
             "title": "Id",
             "type": "string"

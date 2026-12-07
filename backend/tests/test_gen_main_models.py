@@ -68,16 +68,16 @@ def test_caps_are_what_was_measured():
     assert muse.caps.first_frame and not muse.needs_hosted_frames
 
 
-def test_credits_follow_cost_at_the_muse_ratio():
-    """占位积分：muse-video 的 2 积分 ↔ ¥0.02/秒，按各型号成本向上取整。"""
+def test_credits_follow_pricing_v2():
+    """定价 v2：Muse ¥0.3/秒、H3 ¥0.6/秒、Seedance 成本加一两毛（1 积分≈¥0.06）。"""
     per_second = {
-        "muse-video": 2,
-        "minimax-h3": 4,
-        "seedance-2.0-mini": 5,
-        "seedance-2.0-fast": 8,
-        "seedance-2.0": 10,
-        "seedance-2.5-flash": 10,
-        "seedance-2.5": 16,
+        "muse-video": 5,
+        "minimax-h3": 10,
+        "seedance-2.0-mini": 3,
+        "seedance-2.0-fast": 4,
+        "seedance-2.0": 5,
+        "seedance-2.5-flash": 5,
+        "seedance-2.5": 6,
     }
     for model_id, credits in per_second.items():
         spec = gen_catalog.MODEL_IDS[model_id]
@@ -264,12 +264,12 @@ def test_text_only_job_runs_and_a_frame_is_a_400(make_gen, monkeypatch):  # noqa
         ),
     )
     assert made.status_code == 200, made.text
-    assert made.json()["credits_reserved"] == 64  # 16 积分/秒 × 4 秒
+    assert made.json()["credits_reserved"] == 24  # 6 积分/秒 × 4 秒
     drive(client, engine)
     job_id = made.json()["id"]
     done = client.get(root + f"/jobs/{job_id}").json()
     assert done["status"] == "ready"
-    assert account(client, workspace) == (1000 - 64, 0)
+    assert account(client, workspace) == (1000 - 24, 0)
 
     frame = upload(client, root)
     refused = client.post(

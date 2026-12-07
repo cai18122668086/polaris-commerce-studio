@@ -330,4 +330,4 @@ def template_catalog(settings: Settings, workspace_id: str) -> list[dict]:
             f"/editing-template-catalog/{card['id']}/example/cover"
             f"?v={entry['cover']['sha256'][:16]}"
         )
-    return sorted(cards, key=lambda card: card["category"] != "开拍系列")
+    return sorted(cards, key=lambda card: card["category"] != "网感口播系列")

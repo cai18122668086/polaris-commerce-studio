@@ -101,7 +101,7 @@ export function EditingTemplateGallery({ workspaceId, projectId, selected, onSel
   // Hidden templates stay valid for projects that already use them; they are just not offered again.
   const listed = cards.filter(card => isTemplateListed(card.id));
   const selectedCard = cards.find(card => card.id === selected);
-  const shortlist = listed.filter(card => card.category === "开拍系列").slice(0, 8);
+  const shortlist = listed.filter(card => card.category === "网感口播系列").slice(0, 8);
   for (const id of recommended) {
     const card = listed.find(item => item.id === id);
     if (card && shortlist.length < 8 && !shortlist.some(item => item.id === id)) shortlist.push(card);
@@ -109,7 +109,7 @@ export function EditingTemplateGallery({ workspaceId, projectId, selected, onSel
   for (const card of listed) if (shortlist.length < 8 && !shortlist.some(item => item.id === card.id)) shortlist.push(card);
   if (selectedCard && !shortlist.some(card => card.id === selected)) shortlist.push(selectedCard);
   const collectionOrder = TEMPLATE_COLLECTIONS
-    .filter(row => row.name !== "开拍系列" || listed.some(card => card.category === row.name))
+    .filter(row => row.name !== "网感口播系列" || listed.some(card => card.category === row.name))
     .map(row => row.name as string);
   const ordered = [...listed].sort((a, b) => collectionOrder.indexOf(templateAppearance(a).collection) - collectionOrder.indexOf(templateAppearance(b).collection));
   const inScope = (card: TemplateCard) => !favoritesOnly || favorites.includes(card.id);

@@ -1,7 +1,7 @@
 /** User-facing labels only. IDs and immutable native fields stay in API payloads. */
 // One user-facing identity per template: a single name, exactly one collection, one short detail.
 export const TEMPLATE_COLLECTIONS = [
-  { name: "开拍系列", hint: "按开拍样片校准的字幕、标题和人物画面" },
+  { name: "网感口播系列", hint: "按热门口播样片校准的字幕、标题和人物画面" },
   { name: "卡片讲解", hint: "白底卡片排版，适合清单、步骤和知识点讲解" },
   { name: "新闻资讯", hint: "深色光框与信息卡，适合资讯、热点和观点解读" },
   { name: "人物出镜", hint: "人物占主画面配大字，适合口播和观点表达" },
@@ -65,7 +65,7 @@ const hidden = new Set<string>([
 ]);
 
 const fallbackCollection: Record<string, TemplateCollection> = {
-  开拍系列: "开拍系列",
+  网感口播系列: "网感口播系列", 开拍系列: "网感口播系列",
   知识口播: "卡片讲解", 应用窗口: "卡片讲解", 文字动效: "卡片讲解", 实景教程: "卡片讲解",
   资讯解读: "新闻资讯", 新闻解读: "新闻资讯",
   口播模板: "人物出镜", 人物场景: "人物出镜", 观点叙事: "人物出镜",

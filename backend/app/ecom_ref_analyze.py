@@ -60,12 +60,15 @@ def _run(args: list[str], timeout: float) -> subprocess.CompletedProcess[str]:
 # ------------------------------------------------------------------ 媒体信息
 
 
-def probe(settings: Settings, video: Path) -> dict[str, Any]:
+def probe(settings: Settings, video: Path, *, mp4_only: bool = False) -> dict[str, Any]:
     """Duration, display size and whether there is sound, from ``ffmpeg -i``.
 
     Only ffmpeg is required (ffprobe is not installed everywhere).
     """
-    result = _run([settings.video_editing_ffmpeg, "-hide_banner", "-i", str(video)], 60)
+    args = [settings.video_editing_ffmpeg, "-hide_banner"]
+    if mp4_only:
+        args += ["-protocol_whitelist", "file,pipe", "-f", "mov", "-enable_drefs", "0"]
+    result = _run([*args, "-i", str(video)], 60)
     text = result.stderr
     found = re.search(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", text)
     duration = (

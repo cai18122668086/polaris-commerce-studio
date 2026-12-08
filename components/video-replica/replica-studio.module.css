@@ -249,7 +249,27 @@
 .drop[data-disabled] .dropButton { background: #d5d8de; }
 :global(html.theme-aurora) .consent { display: flex; align-items: center; gap: 8px; color: #14161c; font-size: 14px; }
 .consent small { color: #8a8f99; font-size: 12px; }
-.uploadNote { color: #8a8f99; font-size: 12px; line-height: 1.6; }
+.sourceOptions {
+  display: flex; gap: 4px; padding: 4px; border-radius: 16px; background: var(--soft);
+}
+.sourceOptions button {
+  flex: 1; min-height: 38px; border: 1px solid transparent; border-radius: 13px;
+  background: transparent; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600;
+}
+.sourceOptions button[aria-pressed="true"] {
+  background: var(--panel); border-color: var(--line); color: var(--ink);
+}
+.linkForm, .replaceSource { display: grid; gap: 12px; }
+.linkField { position: relative; min-width: 0; }
+.linkField > svg { position: absolute; top: 14px; left: 12px; color: var(--muted); pointer-events: none; }
+.studio .linkField > textarea {
+  display: block; min-height: 88px; padding: 12px 14px 12px 38px;
+  font-size: 14px; line-height: 1.55; overflow-wrap: anywhere;
+}
+.studio .linkField > textarea:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.linkForm .consent { margin: 0; }
+.studio .linkForm .primary { width: 100%; min-height: 40px; }
+@media (max-width: 420px) { .studio .linkField > textarea { min-height: 110px; } }
 .chip { display: inline-flex; height: 36px; align-items: center; gap: 6px; padding: 0 14px; border-radius: 999px; background: #fff; color: #14161c; font-size: 14px; font-weight: 600; }
 .chip:hover { background: #eceef2; }
 .helpWrap { position: relative; }

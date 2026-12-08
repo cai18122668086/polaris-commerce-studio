@@ -183,6 +183,8 @@ class Settings(BaseSettings):
     # The standalone replica workbench uses its own Wuye video token.
     video_replica_wuye_api_key: SecretStr = SecretStr("")
     video_replica_wuye_api_key_file: Path | None = None
+    video_replica_everyinfra_api_key: SecretStr = SecretStr("")
+    video_replica_everyinfra_api_key_file: Path | None = None
     video_replica_delivery_origin: str = ""
     video_replica_delivery_upload_origin: str = ""
     video_replica_delivery_key: SecretStr = SecretStr("")

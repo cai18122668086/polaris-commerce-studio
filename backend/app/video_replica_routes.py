@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import shutil
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal, cast
@@ -27,6 +30,7 @@ from . import ecom_video_provider as provider
 from . import ecom_video_routes as video
 from . import gen_project_billing as billing
 from . import video_replica_delivery as delivery
+from . import video_replica_import as link_import
 from . import video_replica_upscale as upscale
 from . import video_replica_wuye as wuye
 from .auth import SessionDependency, WorkspaceContext, require_workspace_write
@@ -64,6 +68,16 @@ ReplicaStatus = Literal[
     "reconciliation",
 ]
 MAX_BATCH_FILES = 10
+
+
+class LinkImportRequest(StrictVideoModel):
+    share_text: str = Field(min_length=1, max_length=8192)
+    request_id: UUID
+    consent: bool = False
+
+
+class ReplaceLinkRequest(LinkImportRequest):
+    revision: int = Field(ge=0)
 
 
 class DraftChange(StrictVideoModel):
@@ -280,15 +294,33 @@ async def _upload_source(
     suffix = Path(upload.filename or "").suffix.lower()
     if suffix not in reference.VIDEO_SUFFIXES:
         raise ApiError(422, "REPLICA_VIDEO_TYPE", "请选择 MP4、MOV 或 WebM 原片。")
+
+    async def store(path: Path) -> None:
+        await reference._store(upload, path, reference.VIDEO_BYTES, "原片最大 200 MB。")
+
+    return await _stage_source(settings, row, suffix, store)
+
+
+async def _stage_source(
+    settings: Settings,
+    row: VideoReplicaRecord,
+    suffix: str,
+    store: Callable[[Path], Awaitable[None]],
+    *,
+    mp4_only: bool = False,
+) -> EcomRefAnalysisRecord:
     analysis_id = f"{VIDEO_REPLICA_ANALYSIS_PREFIX}{uuid4().hex}"
     directory = analyze.ref_dir(settings, analysis_id)
     directory.mkdir(parents=True)
     name = f"reference{suffix}"
     try:
-        await reference._store(
-            upload, directory / name, reference.VIDEO_BYTES, "原片最大 200 MB。"
-        )
-        info = await run_in_threadpool(analyze.probe, settings, directory / name)
+        await store(directory / name)
+        if mp4_only:
+            info = await run_in_threadpool(
+                analyze.probe, settings, directory / name, mp4_only=True
+            )
+        else:
+            info = await run_in_threadpool(analyze.probe, settings, directory / name)
         if info["duration"] > reference.MAX_REMAKE_SECONDS + 0.5:
             raise ApiError(
                 422, "REPLICA_VIDEO_TOO_LONG", "请使用 60 秒以内的参考视频。"
@@ -310,6 +342,38 @@ async def _upload_source(
         prompts={},
         consent_at=datetime.now(UTC),
     )
+
+
+async def _import_source(
+    settings: Settings, row: VideoReplicaRecord, name: str, url: str, request_id: UUID
+) -> EcomRefAnalysisRecord:
+    async def store(path: Path) -> None:
+        await run_in_threadpool(
+            link_import.download_reference, settings, name, url, path
+        )
+
+    analysis = await _stage_source(settings, row, ".mp4", store, mp4_only=True)
+    analysis.result = {**analysis.result, "link_import_id": str(request_id)}
+    return analysis
+
+
+@contextmanager
+def _link_import_lock(
+    settings: Settings, workspace: WorkspaceContext
+) -> Iterator[None]:
+    # The media volume is shared by video-api processes. A file lock survives
+    # across requests while keeping a database connection free during downloads.
+    directory = analyze.ref_dir(settings, "replica-import-locks")
+    directory.mkdir(parents=True, exist_ok=True)
+    name = hashlib.sha256(workspace.principal.user_id.encode()).hexdigest()
+    with (directory / name).open("a+b") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ApiError(
+                409, "REPLICA_LINK_BUSY", "已有视频正在导入，请稍候。"
+            ) from None
+        yield
 
 
 def _new_row(workspace: WorkspaceContext, id: str, title: str) -> VideoReplicaRecord:
@@ -561,17 +625,30 @@ async def upload(
     settings = _settings(request)
     require_workspace_write(workspace)
     _require_consent(consent)
-    id = str(
-        uuid5(
-            NAMESPACE_URL,
-            f"aurora-video-replica:{workspace.workspace_id}:{workspace.principal.user_id}:{request_id}",
-        )
-    )
-    existing = session.get(VideoReplicaRecord, id)
+    project_id = _intake_project_id(workspace, request_id)
+    existing = session.get(VideoReplicaRecord, project_id)
     if existing is not None:
         return _detail(session, existing)
-    row = _new_row(workspace, id, Path(video_file.filename or "").stem)
+    row = _new_row(workspace, project_id, Path(video_file.filename or "").stem)
     analysis = await _upload_source(settings, video_file, row)
+    return _save_new_project(session, settings, row, analysis)
+
+
+def _intake_project_id(workspace: WorkspaceContext, request_id: UUID) -> str:
+    name = (
+        f"aurora-video-replica:{workspace.workspace_id}:"
+        f"{workspace.principal.user_id}:{request_id}"
+    )
+    return str(uuid5(NAMESPACE_URL, name))
+
+
+def _save_new_project(
+    session: Session,
+    settings: Settings,
+    row: VideoReplicaRecord,
+    analysis: EcomRefAnalysisRecord,
+) -> ReplicaProject:
+    project_id = row.id
     try:
         session.add(analysis)
         session.flush()
@@ -581,7 +658,7 @@ async def upload(
     except IntegrityError:
         session.rollback()
         shutil.rmtree(analyze.ref_dir(settings, analysis.id))
-        existing = session.get(VideoReplicaRecord, id)
+        existing = session.get(VideoReplicaRecord, project_id)
         if existing is not None:
             return _detail(session, existing)
         raise
@@ -589,6 +666,30 @@ async def upload(
         shutil.rmtree(analyze.ref_dir(settings, analysis.id))
         raise
     return _detail(session, row)
+
+
+@router.post("/reference-import", response_model=ReplicaProject)
+async def import_reference(
+    request: Request,
+    body: LinkImportRequest,
+    workspace: VideoWorkspace,
+    session: SessionDependency,
+) -> ReplicaProject:
+    settings = _settings(request)
+    require_workspace_write(workspace)
+    _require_consent(body.consent)
+    name, url = link_import.parse_share_text(body.share_text)
+    project_id = _intake_project_id(workspace, body.request_id)
+    with _link_import_lock(settings, workspace):
+        existing = session.get(VideoReplicaRecord, project_id)
+        if existing is not None:
+            return _detail(session, existing)
+        row = _new_row(
+            workspace, project_id, f"{link_import.PLATFORMS[name].label}视频复刻"
+        )
+        session.rollback()
+        analysis = await _import_source(settings, row, name, url, body.request_id)
+        return _save_new_project(session, settings, row, analysis)
 
 
 @router.get("/projects/{project_id}", response_model=ReplicaProject)
@@ -646,6 +747,16 @@ async def replace_source(
     row = _project(session, workspace, project_id)
     _match_revision(row, revision)
     analysis = await _upload_source(settings, video_file, row)
+    return _save_replacement(session, settings, row, analysis, revision)
+
+
+def _save_replacement(
+    session: Session,
+    settings: Settings,
+    row: VideoReplicaRecord,
+    analysis: EcomRefAnalysisRecord,
+    revision: int,
+) -> ReplicaProject:
     try:
         session.refresh(row, with_for_update=True)
         _match_revision(row, revision)
@@ -658,6 +769,29 @@ async def replace_source(
         shutil.rmtree(analyze.ref_dir(settings, analysis.id))
         raise
     return _detail(session, row)
+
+
+@router.post("/projects/{project_id}/reference-import", response_model=ReplicaProject)
+async def replace_reference(
+    request: Request,
+    project_id: UUID,
+    body: ReplaceLinkRequest,
+    workspace: VideoWorkspace,
+    session: SessionDependency,
+) -> ReplicaProject:
+    settings = _settings(request)
+    require_workspace_write(workspace)
+    _require_consent(body.consent)
+    name, url = link_import.parse_share_text(body.share_text)
+    with _link_import_lock(settings, workspace):
+        row = _project(session, workspace, project_id)
+        current = _analysis(session, row.analysis_id)
+        if (current.result or {}).get("link_import_id") == str(body.request_id):
+            return _detail(session, row)
+        _match_revision(row, body.revision)
+        session.rollback()
+        analysis = await _import_source(settings, row, name, url, body.request_id)
+        return _save_replacement(session, settings, row, analysis, body.revision)
 
 
 @router.get("/materials", response_model=list[LibraryMaterial])

@@ -15773,6 +15773,33 @@
         "title": "LibraryUpdate",
         "type": "object"
       },
+      "LinkImportRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "consent": {
+            "default": false,
+            "title": "Consent",
+            "type": "boolean"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "share_text": {
+            "maxLength": 8192,
+            "minLength": 1,
+            "title": "Share Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "share_text",
+          "request_id"
+        ],
+        "title": "LinkImportRequest",
+        "type": "object"
+      },
       "LocalEditConfiguration": {
         "properties": {
           "execution_path": {
@@ -18846,6 +18873,39 @@
           "result_note"
         ],
         "title": "RefundResult",
+        "type": "object"
+      },
+      "ReplaceLinkRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "consent": {
+            "default": false,
+            "title": "Consent",
+            "type": "boolean"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "share_text": {
+            "maxLength": 8192,
+            "minLength": 1,
+            "title": "Share Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "share_text",
+          "request_id",
+          "revision"
+        ],
+        "title": "ReplaceLinkRequest",
         "type": "object"
       },
       "ReplaceSlot": {
@@ -34074,6 +34134,73 @@
         ]
       }
     },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/replica/projects/{project_id}/reference-import": {
+      "post": {
+        "operationId": "replace_reference_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__reference_import_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplicaProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Replace Reference",
+        "tags": [
+          "video-replica"
+        ]
+      }
+    },
     "/api/v1/ecom-video/workspaces/{workspace_id}/replica/projects/{project_id}/source": {
       "get": {
         "operationId": "source_file_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__source_get",
@@ -34455,6 +34582,63 @@
           }
         ],
         "summary": "Edit Shot",
+        "tags": [
+          "video-replica"
+        ]
+      }
+    },
+    "/api/v1/ecom-video/workspaces/{workspace_id}/replica/reference-import": {
+      "post": {
+        "operationId": "import_reference_api_v1_ecom_video_workspaces__workspace_id__replica_reference_import_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplicaProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Import Reference",
         "tags": [
           "video-replica"
         ]

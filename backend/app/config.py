@@ -180,6 +180,12 @@ class Settings(BaseSettings):
     ecom_video_wuye_base_url: str = "https://www.wuyeai.cn"
     ecom_video_wuye_api_key: SecretStr = SecretStr("")
     ecom_video_wuye_api_key_file: Path | None = None
+    # 视频通道轮换的顺序（POLARIS_ECOM_VIDEO_ROUTE_ORDER，逗号分隔的通道名：
+    # main = yy 主通道，wuye = 无夜）。登记了备用线路的型号（目前只有
+    # muse-video → 无夜 Muse-15秒）
+    # 提交时按这个顺序试：前一条「没受理」（无可用渠道、429、5xx、连不上、额度不足…）
+    # 立即换下一条。只写 main = 关掉轮换；无夜没配密钥时也只走主通道。
+    ecom_video_route_order: str = "main,wuye"
     # The standalone replica workbench uses its own Wuye video token.
     video_replica_wuye_api_key: SecretStr = SecretStr("")
     video_replica_wuye_api_key_file: Path | None = None

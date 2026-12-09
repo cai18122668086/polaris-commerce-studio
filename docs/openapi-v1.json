@@ -24698,7 +24698,7 @@
     },
     "/api/ecommerce/capabilities": {
       "get": {
-        "description": "Expose non-sensitive adapter wiring for local UI/service diagnostics.\n\nThis endpoint intentionally returns capability metadata only. It does not\nreveal profile paths, cookies, tokens, or any browser-session contents.",
+        "description": "Expose non-sensitive adapter wiring for local UI/service diagnostics.\n\nSigned-in callers only: the web app never reads it before login.\n\nThis endpoint intentionally returns capability metadata only. It does not\nreveal profile paths, cookies, tokens, or any browser-session contents.",
         "operationId": "ecommerce_capabilities_api_ecommerce_capabilities_get",
         "responses": {
           "200": {
@@ -24714,6 +24714,11 @@
             "description": "Successful Response"
           }
         },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
         "summary": "Ecommerce Capabilities",
         "tags": [
           "ecommerce"

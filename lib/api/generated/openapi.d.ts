@@ -55,6 +55,8 @@ export interface paths {
          * Ecommerce Capabilities
          * @description Expose non-sensitive adapter wiring for local UI/service diagnostics.
          *
+         *     Signed-in callers only: the web app never reads it before login.
+         *
          *     This endpoint intentionally returns capability metadata only. It does not
          *     reveal profile paths, cookies, tokens, or any browser-session contents.
          */

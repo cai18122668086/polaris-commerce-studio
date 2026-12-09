@@ -2292,6 +2292,13 @@ _IMAGE_NOT_ACCEPTED_TEXT = re.compile(
     r"无可用|暂无可用|不可用|繁忙|过载|负载|限流|稍后再试",
     re.I,
 )
+# Stricter wording for 502: generic "unavailable" may describe an upstream that
+# failed after taking the job, so only explicit capacity refusals count.
+_IMAGE_502_NOT_ACCEPTED_TEXT = re.compile(
+    r"overload|no available|no channel|capacity|too many requests|rate.?limit|"
+    r"try again later|busy|无可用|暂无可用|繁忙|过载|负载|限流|稍后再试",
+    re.I,
+)
 
 
 def _image_not_accepted(status: int, payload: Mapping[str, Any] | None) -> bool:
@@ -2299,7 +2306,9 @@ def _image_not_accepted(status: int, payload: Mapping[str, Any] | None) -> bool:
 
     Such a failure is safe to send to the next account even for single-dispatch
     callers: nothing was generated or billed.  A content refusal is never a
-    route problem.  504/500/408 without a clear refusal stay "outcome unknown".
+    route problem.  502/504/500/408 without a clear refusal stay "outcome
+    unknown": a bare 502 may come from a gateway whose upstream already took
+    the job, so single-dispatch callers must not resend it elsewhere.
     """
 
     from .provider_diagnostics import image_content_refusal, known_image_route_rejection
@@ -2309,7 +2318,7 @@ def _image_not_accepted(status: int, payload: Mapping[str, Any] | None) -> bool:
         return False
     if any(body.get(key) for key in _IMAGE_RESULT_KEYS):
         return False
-    if status in {401, 402, 403, 404, 429, 502, 503}:
+    if status in {401, 402, 403, 404, 429, 503}:
         return True
     error = body.get("error")
     # A text-only reply means the upstream did run the job: not a refusal.
@@ -2325,6 +2334,8 @@ def _image_not_accepted(status: int, payload: Mapping[str, Any] | None) -> bool:
     elif isinstance(error, str):
         text = error
     text = f"{text} {body.get('message') or ''}"[:2400]
+    if status == 502:
+        return bool(_IMAGE_502_NOT_ACCEPTED_TEXT.search(text))
     return status >= 500 and bool(_IMAGE_NOT_ACCEPTED_TEXT.search(text))
 
 

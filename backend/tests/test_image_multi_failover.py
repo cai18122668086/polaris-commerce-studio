@@ -192,7 +192,7 @@ def test_per_route_concurrency_queues(tmp_path: Path) -> None:
     [
         (503, OVERLOADED),
         (503, NO_ACCOUNTS),
-        (502, {"error": {"message": "Bad gateway"}}),
+        (502, {"error": {"message": "No available compatible accounts"}}),
         (429, {"error": {"code": "rate_limit_exceeded"}}),
         (500, {"error": {"message": "system memory overloaded"}}),
         (500, {"error": {"message": "当前分组上游负载已饱和，请稍后再试"}}),
@@ -300,6 +300,27 @@ def test_non_single_dispatch_also_skips_unreachable_accounts(tmp_path: Path) -> 
     assert transport.urls == [PRIMARY, YY]
 
 
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {},
+        {"error": {"message": "Bad gateway"}},
+        {"error": {"message": "upstream unavailable"}},
+    ],
+)
+def test_single_dispatch_bare_502_stays_unknown_and_is_not_resent(
+    tmp_path: Path, payload: Any
+) -> None:
+    """A bare 502 may hide a job the upstream already took: never resend it."""
+    transport = Script(**{"image-primary": [(502, payload)]})
+    gateway = _gateway(
+        transport, _settings(image_failover_routes=_routes_json(tmp_path))
+    )
+    result = asyncio.run(gateway.edit(_request()))
+    assert transport.urls == [PRIMARY]
+    assert result.outcome == ProviderOutcome.OUTCOME_UNKNOWN
+
+
 # -- all routes fail ------------------------------------------------------
 
 
@@ -310,7 +331,7 @@ def test_every_account_refusing_is_a_retryable_failure_not_unknown(
         **{
             "image-primary": [(503, OVERLOADED)],
             "yy": [(503, NO_ACCOUNTS)],
-            "oo": [(502, {})],
+            "oo": [(503, {})],
         }
     )
     gateway = _gateway(
@@ -320,7 +341,7 @@ def test_every_account_refusing_is_a_retryable_failure_not_unknown(
     assert transport.urls == [PRIMARY, YY, OO]
     assert result.outcome == ProviderOutcome.FAILED
     assert result.error_code == "IMAGE_REQUEST_FAILED"
-    assert result.retryable is True and result.http_status == 502
+    assert result.retryable is True and result.http_status == 503
     assert result.artifact is None
 
 

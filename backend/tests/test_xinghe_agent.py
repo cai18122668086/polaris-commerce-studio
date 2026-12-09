@@ -3415,11 +3415,25 @@ def test_backup_queue_outage_never_posts_and_does_not_block_primary(monkeypatch)
         quality='high', idempotency_key='child-image', size='1024x1024',
         single_dispatch=True, preserve_provider_artifact=True, image_route='image-failover',
     )
-    failed = asyncio.run(gateway.edit(request))
-    assert failed.outcome == ProviderOutcome.FAILED
-    assert failed.error_code == 'IMAGE_ROUTE_QUEUE_UNAVAILABLE'
-    assert failed.raw_usage['network_requests'] == gateway.external_network_request_count == 0
-    assert transport.multipart_calls == []
+    # The backup queue outage never posts to the backup; nothing was dispatched,
+    # so the request moves on to the next route (primary).
+    moved = asyncio.run(gateway.edit(request))
+    assert moved.outcome == ProviderOutcome.SUCCEEDED
+    assert moved.raw_usage['network_requests'] == gateway.external_network_request_count == 1
+    assert [c['url'] for c in transport.multipart_calls] == [
+        'https://primary.example/v1/images/edits'
+    ]
     succeeded = asyncio.run(gateway.edit(replace(request, image_route='primary')))
     assert succeeded.outcome == ProviderOutcome.SUCCEEDED
-    assert len(transport.multipart_calls) == gateway.external_network_request_count == 1
+    assert len(transport.multipart_calls) == gateway.external_network_request_count == 2
+    # When the unavailable queue is the only route: fail closed, nothing posted.
+    solo = TengliOpenAICompatibleGateway(
+        api_key='primary-key', base_url='https://primary.example',
+        planner_model='planner', image_model='gpt-image-2.5-flare',
+        transport=transport,
+    )
+    solo._image_route_queues['primary'] = queue
+    failed = asyncio.run(solo.edit(request))
+    assert failed.outcome == ProviderOutcome.FAILED
+    assert failed.error_code == 'IMAGE_ROUTE_QUEUE_UNAVAILABLE'
+    assert failed.raw_usage['network_requests'] == solo.external_network_request_count == 0

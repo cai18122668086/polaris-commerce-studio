@@ -66,7 +66,16 @@ export async function sendVerificationEmail() {
   initialise();
   return EmailVerification.sendVerificationEmail();
 }
+/** 登录、注册、找回密码等接口按 IP 限频；超限时 SDK 直接抛出 429 Response。 */
+export function rateLimitMessage(retryAfter: string | null): string {
+  const seconds = Number(retryAfter);
+  const minutes = Number.isFinite(seconds) && seconds > 90 ? Math.min(60, Math.ceil(seconds / 60)) : 1;
+  return `操作太频繁了，请 ${minutes} 分钟后再试。`;
+}
 export function authErrorMessage(error: unknown, fallback = "请求未能完成，请稍后重试。"): string {
+  if (typeof Response !== "undefined" && error instanceof Response && error.status === 429) {
+    return rateLimitMessage(error.headers.get("Retry-After"));
+  }
   return error instanceof Error && error.message ? error.message : fallback;
 }
 export function fieldErrorsToMap(errors: AuthFieldError[]): Record<string, string> {

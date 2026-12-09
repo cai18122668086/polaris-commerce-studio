@@ -163,6 +163,14 @@ def _transactional_email_html(
 </html>"""
 
 
+def _disable_email_exists_api(original: Any) -> Any:
+    """Turn off GET .../email/exists: the sign-up form never calls it and it
+    would let anyone check whether an email address has an account (404)."""
+
+    original.disable_email_exists_get = True
+    return original
+
+
 def _override_password_email_service(service: Any, app_name: str) -> Any:
     async def get_content(template_vars: Any, _user_context: dict[str, Any]) -> Any:
         from supertokens_python.ingredients.emaildelivery.types import EmailContent
@@ -373,7 +381,12 @@ class SuperTokensAuthAdapter:
                         api_key=api_key,
                     ),
                     recipe_list=[
-                        emailpassword.init(email_delivery=password_email_delivery),
+                        emailpassword.init(
+                            email_delivery=password_email_delivery,
+                            override=emailpassword.InputOverrideConfig(
+                                apis=_disable_email_exists_api
+                            ),
+                        ),
                         emailverification.init(
                             "REQUIRED",
                             email_delivery=verification_email_delivery,

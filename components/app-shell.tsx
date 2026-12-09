@@ -68,7 +68,8 @@ export function AppShell({
         onClose={() => setTaskOpen(false)}
         triggerRef={taskTriggerRef}
       />}
-      {!pilotAccount && <AnnouncementPrompt />}
+      {/* 置顶公告弹窗只给已登录用户；未登录访客在公告栏里仍能看到公告 */}
+      {!pilotAccount && workspace && <AnnouncementPrompt />}
     </div>
   );
 }

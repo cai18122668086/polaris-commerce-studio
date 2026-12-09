@@ -12,8 +12,11 @@ import hashlib
 import ipaddress
 import json
 import logging
+import os
+import re
 import time
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from http.cookies import SimpleCookie
 from typing import Any
 
@@ -21,17 +24,114 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 logger = logging.getLogger(__name__)
 
+# ARGV[i] is the expiry of KEYS[i]; a missing value falls back to ARGV[1].
 COUNT = """
 local out = {}
 for i, key in ipairs(KEYS) do
   local n = redis.call('INCR', key)
-  if n == 1 then redis.call('EXPIRE', key, tonumber(ARGV[1])) end
+  if n == 1 then redis.call('EXPIRE', key, tonumber(ARGV[i] or ARGV[1])) end
   out[i] = n
 end
 return out
 """
 EXEMPT_PREFIXES = ("/health",)
 RATE_LIMITED_MESSAGE = "请求过于频繁，请稍后再试。"
+AUTH_RATE_LIMITED_MESSAGE = "操作太频繁了，请{wait}后再试。"
+
+
+@dataclass(frozen=True)
+class PathRule:
+    """Extra per-IP budget for a few sensitive endpoints (sign-in, mail)."""
+
+    name: str
+    methods: frozenset[str]
+    paths: frozenset[str]
+    limit: int
+    window_seconds: int
+
+    def matches(self, method: str, path: str) -> bool:
+        return method in self.methods and path in self.paths
+
+
+def _env_int(name: str, default: int) -> int:
+    try:
+        return max(0, int(os.environ.get(name, "").strip() or default))
+    except ValueError:
+        return default
+
+
+def auth_rules(
+    base_path: str | None = None,
+    *,
+    per_minute: int | None = None,
+    mail_per_hour: int | None = None,
+) -> tuple[PathRule, ...]:
+    """SuperTokens endpoints that guess passwords, probe accounts or send mail.
+
+    Defaults: 10 per IP per minute for each endpoint, and 20 per IP per hour
+    across the two endpoints that send email. Environment overrides:
+    POLARIS_RATE_LIMIT_AUTH_PER_MINUTE, POLARIS_RATE_LIMIT_AUTH_MAIL_PER_HOUR
+    (0 disables that budget).
+    """
+
+    base = _normal_path(
+        base_path or os.environ.get("POLARIS_SUPERTOKENS_API_BASE_PATH") or "/api/auth"
+    )
+    minute = (
+        per_minute
+        if per_minute is not None
+        else _env_int("POLARIS_RATE_LIMIT_AUTH_PER_MINUTE", 10)
+    )
+    hour = (
+        mail_per_hour
+        if mail_per_hour is not None
+        else _env_int("POLARIS_RATE_LIMIT_AUTH_MAIL_PER_HOUR", 20)
+    )
+    post, get = frozenset({"POST"}), frozenset({"GET"})
+    endpoints = (
+        ("signin", post, ("/signin",)),
+        ("signup", post, ("/signup",)),
+        ("email-exists", get, ("/signup/email/exists", "/emailpassword/email/exists")),
+        ("password-reset-mail", post, ("/user/password/reset/token",)),
+        ("password-reset", post, ("/user/password/reset",)),
+        ("verify-mail", post, ("/user/email/verify/token",)),
+        ("verify-code", post, ("/user/email/verify",)),
+    )
+    rules = [
+        PathRule(name, methods, frozenset(base + p for p in paths), minute, 60)
+        for name, methods, paths in endpoints
+        if minute
+    ]
+    if hour:
+        rules.append(
+            PathRule(
+                "mail-hour",
+                post,
+                frozenset(
+                    {
+                        base + "/user/password/reset/token",
+                        base + "/user/email/verify/token",
+                    }
+                ),
+                hour,
+                3600,
+            )
+        )
+    return tuple(rules)
+
+
+def _normal_path(path: str) -> str:
+    """Collapse duplicate slashes and drop a trailing one, as the SDK does."""
+
+    return re.sub(r"/{2,}", "/", path).rstrip("/") or "/"
+
+
+def _wait_text(seconds: int) -> str:
+    if seconds <= 90:
+        return " 1 分钟"
+    return f" {min(60, -(-seconds // 60))} 分钟"
+
+
 # Proxies whose X-Forwarded-For / X-Real-IP are believed: loopback and the
 # private ranges Docker networks use. Anything else is the client itself.
 DEFAULT_TRUSTED_PROXIES = (
@@ -141,6 +241,7 @@ class RateLimitMiddleware:
         clock: Callable[[], float] = time.time,
         trusted_proxies: Sequence[str] = DEFAULT_TRUSTED_PROXIES,
         cooldown_seconds: float = 15,
+        path_rules: Sequence[PathRule] | None = None,
     ) -> None:
         self.app = app
         self.redis_url = redis_url
@@ -152,6 +253,7 @@ class RateLimitMiddleware:
         self.clock = clock
         self.cooldown = cooldown_seconds
         self.trusted = parse_networks(trusted_proxies)
+        self.path_rules = tuple(auth_rules() if path_rules is None else path_rules)
         self._clients: dict[int, Any] = {}
         self._paused_until = 0.0
 
@@ -188,41 +290,84 @@ class RateLimitMiddleware:
             await self.app(scope, receive, send)
             return
         window_id = int(now // self.window)
-        checks: list[tuple[str, int]] = []
+        # (key, limit, window seconds, is a sensitive-endpoint budget)
+        checks: list[tuple[str, int, int, bool]] = []
         address = client_ip(scope, self.trusted)
         if self.per_ip and address:
-            checks.append((f"polaris:rl:v1:ip:{address}:{window_id}", self.per_ip))
+            checks.append(
+                (
+                    f"polaris:rl:v1:ip:{address}:{window_id}",
+                    self.per_ip,
+                    self.window,
+                    False,
+                )
+            )
         session = user_key(scope)
         if self.per_user and session:
-            checks.append((f"polaris:rl:v1:user:{session}:{window_id}", self.per_user))
+            checks.append(
+                (
+                    f"polaris:rl:v1:user:{session}:{window_id}",
+                    self.per_user,
+                    self.window,
+                    False,
+                )
+            )
+        if address and self.path_rules:
+            method = scope.get("method") or ""
+            path = _normal_path(scope.get("path") or "")
+            for rule in self.path_rules:
+                if rule.matches(method, path):
+                    bucket = int(now // rule.window_seconds)
+                    checks.append(
+                        (
+                            f"polaris:rl:v1:auth:{rule.name}:{address}:{bucket}",
+                            rule.limit,
+                            rule.window_seconds,
+                            True,
+                        )
+                    )
         if not checks:
             await self.app(scope, receive, send)
             return
         try:
             counts = await self._client().eval(
-                COUNT, len(checks), *[key for key, _ in checks], str(self.window + 1)
+                COUNT,
+                len(checks),
+                *[check[0] for check in checks],
+                *[str(check[2] + 1) for check in checks],
             )
         except Exception:  # fail open on any Redis problem
             self._paused_until = now + self.cooldown
             logger.warning("rate_limit_redis_unavailable; failing open", exc_info=True)
             await self.app(scope, receive, send)
             return
-        if any(
-            int(count) > limit
-            for count, (_, limit) in zip(counts, checks, strict=False)
-        ):
-            retry_after = max(1, int(self.window - (now % self.window)) + 1)
-            await self._reject(send, retry_after)
+        exceeded = [
+            check
+            for count, check in zip(counts, checks, strict=False)
+            if int(count) > check[1]
+        ]
+        if exceeded:
+            retry_after = max(
+                max(1, int(window - (now % window)) + 1) for _, _, window, _ in exceeded
+            )
+            message = (
+                AUTH_RATE_LIMITED_MESSAGE.format(wait=_wait_text(retry_after))
+                if any(sensitive for *_, sensitive in exceeded)
+                else RATE_LIMITED_MESSAGE
+            )
+            await self._reject(send, retry_after, message)
             return
         await self.app(scope, receive, send)
 
     @staticmethod
-    async def _reject(send: Send, retry_after: int) -> None:
+    async def _reject(
+        send: Send, retry_after: int, message: str = RATE_LIMITED_MESSAGE
+    ) -> None:
         body = json.dumps(
             {
                 "error": {
                     "code": "RATE_LIMITED",
-                    "message": RATE_LIMITED_MESSAGE,
+                    "message": message,
                     "details": {"retry_after_seconds": retry_after},
                     "retryable": True,
                 }

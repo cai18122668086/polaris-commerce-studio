@@ -27,6 +27,10 @@ return 1
 """
 
 
+class ImageCapacityBusy(RuntimeError):
+    """No slot became free within the caller's bounded wait."""
+
+
 class ImageCapacity:
     def __init__(
         self, url: str, limit: int, *, key: str = "polaris:image-capacity:v1"
@@ -36,8 +40,12 @@ class ImageCapacity:
         self.key = key
 
     @asynccontextmanager
-    async def slot(self) -> AsyncIterator[None]:
+    async def slot(
+        self, *, max_wait_seconds: float | None = None
+    ) -> AsyncIterator[None]:
+        """Hold one slot; wait without bound unless ``max_wait_seconds`` is set."""
         token = uuid4().hex
+        deadline = None if max_wait_seconds is None else time() + max_wait_seconds
         while not await asyncio.to_thread(
             self.client.eval,
             ACQUIRE,
@@ -48,6 +56,8 @@ class ImageCapacity:
             str(self.limit),
             token,
         ):
+            if deadline is not None and time() >= deadline:
+                raise ImageCapacityBusy(self.key)
             await asyncio.sleep(0.25)
 
         async def renew() -> None:

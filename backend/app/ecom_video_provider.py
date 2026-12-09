@@ -42,11 +42,16 @@ class SubmitBusy(EcomVideoError):
 
     ``kind`` is ``gateway`` (502/503/504 from the gateway) or ``connect`` (no
     answer at all; the channel may have created the task anyway).
+
+    ``sent``: the request may have reached the channel. False only when the
+    connection itself failed (refused, DNS, connect timeout): nothing was
+    created, so another channel can be tried at once.
     """
 
-    def __init__(self, code: str, message: str, *, kind: str):
+    def __init__(self, code: str, message: str, *, kind: str, sent: bool = True):
         super().__init__(code, message)
         self.kind = kind
+        self.sent = sent
 
 
 class ImageRejected(EcomVideoError):
@@ -280,6 +285,15 @@ def video_gateway(settings: Settings, model: str) -> tuple[str, str]:
     spec = VIDEO_MODEL_IDS.get(model)
     if spec is None or spec.channel == "main":
         return gateway(settings)
+    return channel_gateway(settings, spec.channel, spec.label)
+
+
+def channel_gateway(
+    settings: Settings, channel: str, label: str = ""
+) -> tuple[str, str]:
+    """Base URL and key of a channel by name (``main`` | ``wuye``)."""
+    if channel == "main":
+        return gateway(settings)
     base = settings.ecom_video_wuye_base_url.strip().rstrip("/")
     key = _secret(
         settings.ecom_video_wuye_api_key, settings.ecom_video_wuye_api_key_file
@@ -287,7 +301,7 @@ def video_gateway(settings: Settings, model: str) -> tuple[str, str]:
     if not settings.ecom_video_enabled or not base.startswith("https://") or not key:
         raise EcomVideoError(
             "ECOM_VIDEO_NOT_CONFIGURED",
-            f"{spec.label} 这条线路尚未配置，请联系管理员。",
+            f"{label or '视频'} 这条线路尚未配置，请联系管理员。",
         )
     return base, key
 
@@ -983,6 +997,63 @@ def submit_clip(
         )
     if settings.ecom_video_mock:
         return Submitted(f"{MOCK_PREFIX}{time.time():.3f}-{uuid4().hex[:10]}", length)
+
+    def own_channel() -> str:
+        return _submit_own(
+            settings,
+            spec,
+            entry,
+            prompt=prompt,
+            length=length,
+            aspect=aspect,
+            resolution=resolution,
+            first_frame=first_frame,
+            last_frame=last_frame,
+            reference_images=reference_images,
+            reference_videos=reference_videos,
+            reference_audios=reference_audios,
+        )
+
+    task_id = submit_rotating(
+        settings,
+        entry,
+        own_channel,
+        prompt=prompt,
+        seconds=length,
+        aspect=aspect,
+        first=first_frame,
+        extra_inputs=bool(
+            last_frame or reference_images or reference_videos or reference_audios
+        ),
+        busy=("ECOM_VIDEO_SUBMIT_BUSY", BUSY_MESSAGE),
+        unavailable="ECOM_VIDEO_MODEL_UNAVAILABLE",
+    )
+    return Submitted(task_id, length)
+
+
+# 提交视频建连接最多等几秒：连不上就算「没受理」，有备用线路时立即换（出片本身仍按
+# 总超时等）
+SUBMIT_CONNECT_TIMEOUT = 20.0
+SUBMIT_TIMEOUT = httpx.Timeout(120.0, connect=SUBMIT_CONNECT_TIMEOUT)
+
+
+def _submit_own(
+    settings: Settings,
+    spec: VideoModel,
+    entry: registry.ModelSpec,
+    *,
+    prompt: str,
+    length: int,
+    aspect: str,
+    resolution: str,
+    first_frame: Ref | None,
+    last_frame: Ref | None,
+    reference_images: Sequence[Ref],
+    reference_videos: Sequence[Ref],
+    reference_audios: Sequence[Ref],
+) -> str:
+    """One submission on the model's own channel; returns the task id."""
+    model = spec.id
     base, key = video_gateway(settings, model)
     pictures = [first_frame, last_frame]
     if not entry.ref_reference:
@@ -1044,54 +1115,359 @@ def submit_clip(
             base + "/v1/videos",
             headers={"Authorization": f"Bearer {key}"},
             json=body,
-            timeout=120,
+            timeout=SUBMIT_TIMEOUT,
         )
-    except httpx.HTTPError:
+    except httpx.HTTPError as exc:
         # 引擎最多自动重发 1 次：超时的那次可能已经建了任务（约 ¥0.2，总控定的取舍）
-        raise SubmitBusy(
-            "ECOM_VIDEO_SUBMIT_UNAVAILABLE",
-            "视频服务暂时连不上，请稍后重试。",
-            kind="connect",
-        ) from None
+        raise unreachable_error(exc) from None
     if response.status_code >= 400:
-        logger.warning(
-            "ecom video submit rejected model=%s status=%s body=%s",
-            model,
-            response.status_code,
-            response.text[:300],
+        raise submit_refusal(
+            response, channel=spec.channel, model=model, label=spec.label
         )
-        if says_quota(response.status_code, response.text):
-            # 额度用完：不自动重提，立即失败
-            raise quota_error(spec.channel, "video", model, response.status_code)
-        if says_no_channel(response.text):
-            # 先于「503 繁忙」判：这条线路没有渠道，重提也一样
-            raise EcomVideoError(
-                "ECOM_VIDEO_MODEL_UNAVAILABLE",
-                f"{spec.label} 这条线路暂时不可用，请稍后再试。",
-            )
-        if response.status_code in GATEWAY_BUSY or says_resubmit(response.text):
-            raise SubmitBusy("ECOM_VIDEO_SUBMIT_BUSY", BUSY_MESSAGE, kind="gateway")
-        if says_text_reply(response.text):
-            raise SubmitBusy("ECOM_VIDEO_SUBMIT_REFUSED", REFUSED_MESSAGE, kind=REFUSED)
-        if (
-            "source_fetch_failed" in response.text
-            or "reference_images_unreachable" in response.text
-            or "素材下载失败" in response.text
-        ):
-            raise EcomVideoError(
-                "ECOM_VIDEO_REFERENCE_EXPIRED",
-                "分镜图的在线地址已失效，请重出这一镜的分镜图再生成。",
-            )
-        raise EcomVideoError(
-            "ECOM_VIDEO_SUBMIT_REJECTED", "视频服务没有接受这个镜头，请稍后重试。"
-        )
+    return task_id_of(response)
+
+
+def unreachable_error(exc: httpx.HTTPError) -> SubmitBusy:
+    """A submission without an answer; ``sent=False`` when it never connected."""
+    return SubmitBusy(
+        "ECOM_VIDEO_SUBMIT_UNAVAILABLE",
+        "视频服务暂时连不上，请稍后重试。",
+        kind="connect",
+        sent=not isinstance(exc, _UNREACHABLE),
+    )
+
+
+def task_id_of(response: httpx.Response) -> str:
     try:
-        task_id = response.json()["id"]
+        body = response.json()
+        task_id = body.get("id") or body.get("task_id")
     except Exception:
         task_id = None
     if not isinstance(task_id, str) or not task_id:
         raise EcomVideoError("ECOM_VIDEO_SUBMIT_INVALID", "视频服务没有返回任务编号。")
-    return Submitted(task_id, length)
+    return task_id
+
+
+def submit_refusal(
+    response: httpx.Response, *, channel: str, model: str, label: str
+) -> EcomVideoError:
+    """The error for a refused submission (status >= 400)."""
+    logger.warning(
+        "ecom video submit rejected channel=%s model=%s status=%s body=%s",
+        channel,
+        model,
+        response.status_code,
+        response.text[:300],
+    )
+    if says_quota(response.status_code, response.text):
+        # 额度用完：不自动重提，立即失败（有备用线路时换线）
+        return quota_error(channel, "video", model, response.status_code)
+    if says_no_channel(response.text):
+        # 先于「503 繁忙」判：这条线路没有渠道，重提也一样
+        return EcomVideoError(
+            "ECOM_VIDEO_MODEL_UNAVAILABLE",
+            f"{label} 这条线路暂时不可用，请稍后再试。",
+        )
+    if says_busy(response.status_code, response.text):
+        return SubmitBusy("ECOM_VIDEO_SUBMIT_BUSY", BUSY_MESSAGE, kind="gateway")
+    if says_text_reply(response.text):
+        return SubmitBusy("ECOM_VIDEO_SUBMIT_REFUSED", REFUSED_MESSAGE, kind=REFUSED)
+    if (
+        "source_fetch_failed" in response.text
+        or "reference_images_unreachable" in response.text
+        or "素材下载失败" in response.text
+    ):
+        return EcomVideoError(
+            "ECOM_VIDEO_REFERENCE_EXPIRED",
+            "分镜图的在线地址已失效，请重出这一镜的分镜图再生成。",
+        )
+    return EcomVideoError(
+        "ECOM_VIDEO_SUBMIT_REJECTED", "视频服务没有接受这个镜头，请稍后重试。"
+    )
+
+
+def says_busy(status: int, text: str) -> bool:
+    """The channel did not take the submission for now: 429, any 5xx, or
+    ``model_temporarily_unavailable``. Quota and "no channel" are decided first."""
+    return status == 429 or status >= 500 or says_resubmit(text)
+
+
+# ------------------------------------------------------------------ 通道轮换
+#
+# 登记了备用线路（``ModelSpec.backups``）的型号，提交时按 ``ecom_video_route_order``
+# 的通道顺序试：一条「没受理」就立即换下一条（不等、不算自动重提次数）。没受理 =
+# 连不上（没建上连接）、429 / 5xx / 网关忙、无可用渠道、额度不足、提交时就被文字回复
+# 式拒绝、线路尚未配置。已受理后失败（任务失败、超时、取不到片）照旧走引擎的自动重提，
+# 重提时再按顺序从头试。读超时（请求可能已经到了通道）不换线，仍按「连不上」重发。
+#
+# 备用线路建的任务，任务编号前面带通道名（``wuye:task_xxx``），存在镜头 / 任务原来的
+# 任务编号字段里：查询、下载都按它找通道，也方便对账。用户看到的型号、时长和积分都
+# 不变：无夜 Muse 只有 15/30/60 秒整段，取不短于所需的最短一档，下载后裁回所选时长。
+
+#
+# 备用线路只发验证过的请求形状：JSON，首帧放 referenceImages（公网地址），或者不带图。
+# 首帧只有本机文件（上传图、首帧备用线路出的图）时不换线：12-09 实测无夜 Muse-15秒
+# 以表单文件带首帧、提示词另加「只取前 5 秒」，提交受理（3.5 秒）但 235 秒后判失败
+# （video_generation_failed，积分退回）；带公网地址的首帧 + 原提示词 12-0x 出过片。
+# 提示词也原样发，不加「只取前 N 秒」之类的话。
+
+ROUTE_SEP = ":"
+BACKUP_CHANNELS = frozenset({"wuye"})
+
+
+def route_task(channel: str, task_id: str) -> str:
+    """The stored task id of a task created on a backup channel."""
+    return f"{channel}{ROUTE_SEP}{task_id}"
+
+
+def task_channel(task_id: str) -> tuple[str | None, str]:
+    """``(backup channel, channel's own id)``; ``(None, task_id)`` for the model's
+    own channel (ids stored before rotation existed included)."""
+    head, sep, rest = task_id.partition(ROUTE_SEP)
+    if sep and rest and head in BACKUP_CHANNELS:
+        return head, rest
+    return None, task_id
+
+
+def route_order(settings: Settings) -> list[str]:
+    order: list[str] = []
+    for item in str(getattr(settings, "ecom_video_route_order", "") or "").split(","):
+        name = item.strip().lower()
+        if name and name not in order:
+            order.append(name)
+    return order
+
+
+def channel_ready(settings: Settings, channel: str) -> bool:
+    try:
+        channel_gateway(settings, channel)
+    except EcomVideoError:
+        return False
+    return True
+
+
+def plan_routes(
+    settings: Settings,
+    entry: registry.ModelSpec,
+    *,
+    seconds: int,
+    aspect: str,
+    first: Ref | None,
+    extra_inputs: bool,
+) -> list[registry.ModelSpec]:
+    """Registry entries to try in order: ``entry`` and its usable backups.
+
+    A backup is skipped when its channel is not configured, it lacks the
+    aspect, cannot cover ``seconds``, or there is a first frame without a
+    public URL (or one it cannot take). Inputs beyond the
+    first frame (tail frame, references) never switch: the backups were only
+    checked with a first frame.
+    """
+    if not entry.backups or extra_inputs:
+        return [entry]
+    candidates: dict[str, registry.ModelSpec] = {entry.channel: entry}
+    for backup_id in entry.backups:
+        backup = registry.MODEL_IDS.get(backup_id)
+        if (
+            backup is None
+            or backup.kind != "video"
+            or backup.channel in candidates
+            or backup.channel not in BACKUP_CHANNELS
+            or aspect not in backup.aspects
+            or registry.seconds_at_least(backup, seconds) is None
+            or (first is not None and not (backup.caps.first_frame and first[1]))
+            or not channel_ready(settings, backup.channel)
+        ):
+            continue
+        candidates[backup.channel] = backup  # 同一通道取最短的一档（按短到长登记）
+    order = [candidates[name] for name in route_order(settings) if name in candidates]
+    return order or [entry]
+
+
+def not_accepted(exc: EcomVideoError) -> bool:
+    """The channel did not take the submission: worth trying another channel."""
+    if isinstance(exc, ChannelQuota):
+        return True
+    if isinstance(exc, SubmitBusy):
+        return exc.kind != "connect" or not exc.sent
+    return exc.code.endswith(("_MODEL_UNAVAILABLE", "_NOT_CONFIGURED"))
+
+
+def submit_rotating(
+    settings: Settings,
+    entry: registry.ModelSpec,
+    own_channel: Any,
+    *,
+    prompt: str,
+    seconds: int,
+    aspect: str,
+    first: Ref | None,
+    extra_inputs: bool,
+    busy: tuple[str, str],
+    unavailable: str,
+) -> str:
+    """Submit on the channels in the configured order; returns the stored task id.
+
+    ``own_channel()`` submits on ``entry``'s channel exactly as before rotation
+    existed. When every channel missed: a busy-type miss (the engine waits and
+    resubmits) wins, then a quota miss of the first channel, otherwise a
+    "no line available" error (code ``unavailable``).
+    """
+    routes = plan_routes(
+        settings,
+        entry,
+        seconds=seconds,
+        aspect=aspect,
+        first=first,
+        extra_inputs=extra_inputs,
+    )
+    if routes == [entry]:
+        return str(own_channel())
+    misses: list[EcomVideoError] = []
+    for index, route in enumerate(routes):
+        try:
+            if route is entry:
+                task_id = str(own_channel())
+            else:
+                task_id = submit_backup(
+                    settings,
+                    route,
+                    prompt=prompt,
+                    seconds=seconds,
+                    aspect=aspect,
+                    first=first,
+                )
+        except EcomVideoError as exc:
+            if index == 0 and not not_accepted(exc):
+                raise  # 第一条线路明确拒绝（审核、素材问题…）：换线也一样
+            logger.warning(
+                "video route missed model=%s channel=%s route=%s code=%s kind=%s",
+                entry.id,
+                route.channel,
+                route.id,
+                exc.code,
+                getattr(exc, "kind", "-"),
+            )
+            misses.append(exc)
+            continue
+        if index:
+            logger.warning(
+                "video route switched model=%s channel=%s route=%s seconds=%s task=%s",
+                entry.id,
+                route.channel,
+                route.id,
+                seconds,
+                task_id,
+            )
+        return task_id
+    busy_miss = next((m for m in misses if isinstance(m, SubmitBusy)), None)
+    if busy_miss is not None:
+        if busy_miss is misses[0]:
+            raise busy_miss
+        raise SubmitBusy(busy[0], busy[1], kind=busy_miss.kind, sent=busy_miss.sent)
+    if isinstance(misses[0], ChannelQuota):
+        raise misses[0]
+    raise EcomVideoError(
+        unavailable, f"{entry.label} 的生成线路暂时都不可用，请稍后再试。"
+    )
+
+
+def submit_backup(
+    settings: Settings,
+    spec: registry.ModelSpec,
+    *,
+    prompt: str,
+    seconds: int,
+    aspect: str,
+    first: Ref | None,
+) -> str:
+    """One submission on a backup channel (无夜 /v1/videos, JSON); returns
+    ``route_task(channel, id)``.
+
+    The length is the shortest one the backup makes that covers ``seconds``
+    (the clip is cut back on download). The first frame, if any, goes as its
+    public URL in ``referenceImages`` (``plan_routes`` only lets frames with
+    one through); the prompt is sent as it is.
+    """
+    if first is not None and not first[1]:
+        raise EcomVideoError(
+            "ECOM_VIDEO_REFERENCE_URL_REQUIRED", f"{spec.label} 需要首帧的在线地址。"
+        )
+    base, key = channel_gateway(settings, spec.channel, spec.label)
+    length = registry.seconds_at_least(spec, seconds) or max(spec.seconds)
+    images, lead = wuye_images(first, (), None)
+    model = spec.upstream or spec.id
+    body: dict[str, Any] = {
+        "model": model,
+        "prompt": lead + prompt,
+        "duration": length,
+        "ratio": aspect,
+        "resolution": spec.resolutions[0] if spec.resolutions else "720p",
+    }
+    if images:
+        body["referenceImages"] = [link for _, link in images]
+    try:
+        response = httpx.post(
+            base + "/v1/videos",
+            headers={"Authorization": f"Bearer {key}"},
+            json=body,
+            timeout=SUBMIT_TIMEOUT,
+        )
+    except httpx.HTTPError as exc:
+        raise unreachable_error(exc) from None
+    if response.status_code >= 400:
+        raise submit_refusal(
+            response, channel=spec.channel, model=model, label=spec.label
+        )
+    return route_task(spec.channel, task_id_of(response))
+
+
+def trim_clip(settings: Settings, path: Path, seconds: float) -> None:
+    """Cut a backup channel's longer clip back to the length that was asked for."""
+    out = path.with_name(path.stem + ".trim.mp4")
+    args = [
+        settings.video_editing_ffmpeg,
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-i",
+        str(path),
+        "-t",
+        f"{float(seconds):.3f}",
+        "-map",
+        "0:v:0",
+        "-map",
+        "0:a:0?",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "18",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "128k",
+        "-movflags",
+        "+faststart",
+        str(out),
+    ]
+    try:
+        result = subprocess.run(args, capture_output=True, timeout=300, check=False)
+        ok = result.returncode == 0 and out.is_file() and out.stat().st_size > 10_000
+    except (OSError, subprocess.SubprocessError):
+        ok = False
+    if not ok:
+        out.unlink(missing_ok=True)
+        path.unlink(missing_ok=True)  # 没裁的整段不能当成这一镜用
+        logger.warning("video backup clip trim failed file=%s", path.name)
+        raise EcomVideoError(
+            "ECOM_VIDEO_DOWNLOAD_FAILED", "视频已生成但处理失败，请重试这个镜头。"
+        )
+    out.replace(path)
 
 
 @dataclass(frozen=True)
@@ -1188,10 +1564,15 @@ def video_result(
         created = float(task_id.split("-")[1])
         ready = time.time() - created >= settings.ecom_video_mock_seconds
         return VideoState("done" if ready else "pending")
-    base, key = video_gateway(settings, model)
+    channel, own_id = task_channel(task_id)
+    base, key = (
+        channel_gateway(settings, channel)
+        if channel
+        else video_gateway(settings, model)
+    )
     try:
         response = httpx.get(
-            f"{base}/v1/videos/{task_id}",
+            f"{base}/v1/videos/{own_id}",
             headers={"Authorization": f"Bearer {key}"},
             timeout=45,
         )
@@ -1296,14 +1677,21 @@ def download_video(
     if task_id.startswith(MOCK_PREFIX):
         _mock_clip(settings, mock_source, seconds, target)
         return
-    base, key = video_gateway(settings, model)
+    channel, own_id = task_channel(task_id)
+    base, key = (
+        channel_gateway(settings, channel)
+        if channel
+        else video_gateway(settings, model)
+    )
     headers = {"Authorization": f"Bearer {key}"}
     partial = target.with_suffix(".part")
     for attempt in range(4):
         try:
-            stream_to_file(f"{base}/v1/videos/{task_id}/content", headers, partial)
+            stream_to_file(f"{base}/v1/videos/{own_id}/content", headers, partial)
             if partial.stat().st_size > 10_000:
                 partial.replace(target)
+                if channel:
+                    trim_clip(settings, target, seconds)  # 备用线路的整段裁回所选时长
                 return
         except (httpx.HTTPError, OSError) as exc:
             logger.warning(

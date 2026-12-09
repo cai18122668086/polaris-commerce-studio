@@ -149,6 +149,10 @@ class ModelSpec:
     send_resolution: bool = False
     # 禁用：用户明确不让用。配置里写了也不启用，任何可选清单里都不出现
     banned: bool = False
+    # 同一个模型在别的通道上的登记 id（通道轮换的备用线路，按时长从短到长）。
+    # 本通道没受理时由 ``ecom_video_provider.submit_rotating`` 按配置的通道顺序换过去；
+    # 备用型号不用进启用清单，用户看到的型号和计价都不变
+    backups: tuple[str, ...] = ()
     extra: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -196,6 +200,9 @@ MODELS: tuple[ModelSpec, ...] = (
         channel="main",
         upstream="muse-video",
         reference="data",
+        # 12-07 yy 报「muse-video 没有可用渠道」10 个镜头失败：没受理时换无夜 Muse。
+        # 无夜只有 15/30/60 秒整段：取不短于所需的最短一档，下载后裁回所选时长
+        backups=("Muse-15秒", "Muse-30秒", "Muse-60秒"),
         checks=(
             "1:1 画幅出片尺寸",
             "首帧传公网地址（目前只实测过 data URI）",

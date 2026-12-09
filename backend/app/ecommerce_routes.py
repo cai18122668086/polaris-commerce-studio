@@ -455,8 +455,10 @@ def _log_image_diagnostics(stage: str, result: object) -> None:
 
 
 @router.get("/capabilities")
-def ecommerce_capabilities(request: Request) -> dict:
+def ecommerce_capabilities(request: Request, _principal: PrincipalDependency) -> dict:
     """Expose non-sensitive adapter wiring for local UI/service diagnostics.
+
+    Signed-in callers only: the web app never reads it before login.
 
     This endpoint intentionally returns capability metadata only. It does not
     reveal profile paths, cookies, tokens, or any browser-session contents.

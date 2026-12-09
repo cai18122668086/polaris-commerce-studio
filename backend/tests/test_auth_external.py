@@ -255,3 +255,29 @@ def test_external_email_sync_and_disabled_user_rejection(tmp_path: Path) -> None
     assert disabled.status_code == 403
     assert disabled.json()["error"]["code"] == "ACCOUNT_DISABLED"
     assert user_count == 1
+
+
+def test_ecommerce_capabilities_require_a_session(tmp_path: Path) -> None:
+    backend = FakeExternalAuthBackend()
+    with TestClient(create_app(external_settings(tmp_path), backend)) as client:
+        anonymous = client.get("/api/ecommerce/capabilities")
+        backend.identity = verified_identity()
+        signed_in = client.get("/api/ecommerce/capabilities")
+
+    assert anonymous.status_code == 401
+    assert "platforms" not in anonymous.text
+    assert signed_in.status_code == 200
+    assert signed_in.json()["data"]["platforms"]["jd"]["enabled"] is True
+
+
+def test_email_exists_endpoint_is_disabled() -> None:
+    from supertokens_python.recipe.emailpassword.api.implementation import (
+        APIImplementation,
+    )
+
+    from app.supertokens_auth import _disable_email_exists_api
+
+    api = _disable_email_exists_api(APIImplementation())
+    assert api.disable_email_exists_get is True
+    assert api.disable_sign_in_post is False
+    assert api.disable_sign_up_post is False

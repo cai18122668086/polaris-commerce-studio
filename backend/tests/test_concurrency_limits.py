@@ -25,6 +25,7 @@ from app.rate_limit import (
     DEFAULT_TRUSTED_PROXIES,
     RATE_LIMITED_MESSAGE,
     RateLimitMiddleware,
+    auth_rules,
     client_ip,
     parse_networks,
     user_key,
@@ -439,3 +440,136 @@ def test_plan_confirmation_respects_running_cap(client):
         services.set_user_active_image_job_limit(0)
     with client.app.state.session_factory() as session:
         services.enforce_running_image_job_limit(session, WORKSPACE)  # disabled
+
+
+# --- Sign-in / mail endpoint budgets -----------------------------------------
+
+
+def auth_app(redis, *, now=lambda: 1000.0, per_ip=6000, rules=None):
+    app = FastAPI()
+
+    @app.post("/api/auth/signin")
+    def signin():
+        return {"status": "OK"}
+
+    @app.post("/api/auth/signup")
+    def signup():
+        return {"status": "OK"}
+
+    @app.post("/api/auth/user/password/reset/token")
+    def reset_mail():
+        return {"status": "OK"}
+
+    @app.post("/api/auth/user/email/verify/token")
+    def verify_mail():
+        return {"status": "OK"}
+
+    @app.post("/api/auth/session/refresh")
+    def refresh():
+        return {"status": "OK"}
+
+    @app.get("/api/auth/signup/email/exists")
+    def exists():
+        return {"exists": False}
+
+    app.add_middleware(
+        RateLimitMiddleware,
+        redis_url="redis://unused",
+        window_seconds=60,
+        per_ip=per_ip,
+        per_user=0,
+        client_factory=lambda: redis,
+        clock=now,
+        path_rules=auth_rules("/api/auth") if rules is None else rules,
+    )
+    return app
+
+
+def test_auth_rules_default_to_ten_a_minute_and_twenty_mails_an_hour(monkeypatch):
+    monkeypatch.delenv("POLARIS_RATE_LIMIT_AUTH_PER_MINUTE", raising=False)
+    monkeypatch.delenv("POLARIS_RATE_LIMIT_AUTH_MAIL_PER_HOUR", raising=False)
+    rules = {rule.name: rule for rule in auth_rules("/api/auth/")}
+    assert rules["signin"].limit == 10 and rules["signin"].window_seconds == 60
+    assert rules["email-exists"].paths == {
+        "/api/auth/signup/email/exists",
+        "/api/auth/emailpassword/email/exists",
+    }
+    assert rules["mail-hour"].limit == 20 and rules["mail-hour"].window_seconds == 3600
+    assert rules["mail-hour"].paths == {
+        "/api/auth/user/password/reset/token",
+        "/api/auth/user/email/verify/token",
+    }
+    monkeypatch.setenv("POLARIS_RATE_LIMIT_AUTH_PER_MINUTE", "5")
+    monkeypatch.setenv("POLARIS_RATE_LIMIT_AUTH_MAIL_PER_HOUR", "0")
+    rules = {rule.name: rule for rule in auth_rules()}
+    assert rules["signin"].limit == 5 and "mail-hour" not in rules
+
+
+def test_signin_is_limited_per_ip_with_a_friendly_429():
+    redis = FakeRedis()
+    client = TestClient(auth_app(redis))
+    statuses = [client.post("/api/auth/signin").status_code for _ in range(10)]
+    assert statuses == [200] * 10
+    blocked = client.post("/api/auth/signin")
+    assert blocked.status_code == 429
+    assert blocked.json()["error"]["code"] == "RATE_LIMITED"
+    assert blocked.json()["error"]["message"] == "操作太频繁了，请 1 分钟后再试。"
+    assert 1 <= int(blocked.headers["retry-after"]) <= 61
+    # Each endpoint has its own budget; session refresh is not limited here.
+    assert client.post("/api/auth/signup").status_code == 200
+    refresh = [client.post("/api/auth/session/refresh").status_code for _ in range(20)]
+    assert refresh == [200] * 20
+    # Trailing slash and GET probes on the account lookup are counted too.
+    assert client.post("/api/auth/signin/").status_code == 429
+    probes = [client.get("/api/auth/signup/email/exists") for _ in range(11)]
+    assert probes[-1].status_code == 429
+
+
+def test_auth_budget_is_per_real_client_and_resets_each_minute():
+    redis = FakeRedis()
+    clock = {"now": 1000.0}
+    caddy = {"X-Forwarded-For": "198.51.100.1"}
+    other = {"X-Forwarded-For": "198.51.100.2"}
+    # Requests arrive from the gateway (a trusted Docker address).
+    app = auth_app(redis, now=lambda: clock["now"])
+    proxied = TestClient(app, client=("172.18.0.4", 5000))
+    for _ in range(10):
+        assert proxied.post("/api/auth/signin", headers=caddy).status_code == 200
+    assert proxied.post("/api/auth/signin", headers=caddy).status_code == 429
+    assert proxied.post("/api/auth/signin", headers=other).status_code == 200
+    clock["now"] += 60
+    assert proxied.post("/api/auth/signin", headers=caddy).status_code == 200
+
+
+def test_mail_endpoints_share_an_hourly_budget():
+    redis = FakeRedis()
+    clock = {"now": 3600.0 * 1000}
+    client = TestClient(auth_app(redis, now=lambda: clock["now"]))
+    sent = []
+    for minute in range(4):
+        clock["now"] = 3600.0 * 1000 + minute * 60
+        for path in ("password/reset/token", "email/verify/token"):
+            sent += [
+                client.post(f"/api/auth/user/{path}").status_code for _ in range(5)
+            ]
+    assert sent.count(200) == 20
+    clock["now"] = 3600.0 * 1000 + 10 * 60
+    blocked = client.post("/api/auth/user/email/verify/token")
+    assert blocked.status_code == 429
+    assert int(blocked.headers["retry-after"]) > 60
+    assert "分钟后再试" in blocked.json()["error"]["message"]
+    assert blocked.json()["error"]["message"] != RATE_LIMITED_MESSAGE
+    # Sign-in is unaffected by the mail budget.
+    assert client.post("/api/auth/signin").status_code == 200
+    clock["now"] = 3600.0 * 1001
+    assert client.post("/api/auth/user/email/verify/token").status_code == 200
+
+
+def test_global_limit_keeps_the_generic_message():
+    redis = FakeRedis()
+    client = TestClient(auth_app(redis, per_ip=2))
+    assert client.post("/api/auth/session/refresh").status_code == 200
+    assert client.post("/api/auth/session/refresh").status_code == 200
+    blocked = client.post("/api/auth/session/refresh")
+    assert blocked.status_code == 429
+    assert blocked.json()["error"]["message"] == RATE_LIMITED_MESSAGE

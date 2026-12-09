@@ -13,6 +13,7 @@ import {
 import { REPLICA_HOME } from "@/features/video-replica/routes";
 import { errorMessage } from "@/lib/api/request";
 import { ReplicaProjectView, slotLabels } from "./replica-project";
+import { ReplicaLinkForm, ReplicaSourceOptions, type SourceMode } from "./replica-source-link";
 import { ReplicaResolutionSelect, useReplicaOutputResolutions } from "./replica-resolution";
 import styles from "./replica-studio.module.css";
 import { VideoShell, useVideoNav } from "@/components/video-shell/video-shell";
@@ -26,7 +27,7 @@ const acceptImage = "image/jpeg,image/png,image/webp";
 
 const SUB_LABELS: Partial<Record<ReplicaScreen, string>> = { projects: "我的项目", project: "项目详情", materials: "素材库", batches: "批量复刻", help: "使用帮助" };
 const HELP_HINTS = [
-  "上传你有权使用的原片，支持 60 秒以内的 MP4、MOV 或 WebM，单条最大 200 MB。",
+  "上传或通过链接导入你有权使用的原片，支持 60 秒以内的视频，单条最大 200 MB。",
   "填写复刻需求，按需补充人物、商品或场景图。继续讨论可以让助手更新镜头方案。",
   "核对方案和积分后开始制作。制作进度、成片和历史版本都保存在原项目中。",
   "批量复刻会把所选人物图与原片逐一配对，并使用同一份制作要求。",
@@ -79,10 +80,9 @@ function ReplicaStudio({ workspaceId, screen, projectId }: {
     {errorBox}
     <CreateSplit label="视频复刻" panel={<>
       <h1>视频复刻</h1>
-      <p className={styles.lead}>上传一条爆款原片，和助手讨论想保留什么、改什么，换成你的人和商品照着拍。</p>
       <UploadPanel api={api} onCreated={open} />
     </>} stage={<>
-      <VideoSection id="replica-examples" title="复刻示例" note="左边原片，右边换人换货后的成片" action={<>
+      <VideoSection id="replica-examples" title="复刻示例" action={<>
         <Link href={REPLICA_HOME + "/batches"} className={styles.chip}><Layers size={16} />批量复刻</Link>
         <Link href={REPLICA_HOME + "/materials"} className={styles.chip}><Images size={16} />素材库</Link>
         <HelpButton />
@@ -97,7 +97,7 @@ function ReplicaStudio({ workspaceId, screen, projectId }: {
         </li>)}</ul>
       </VideoSection>
       <VideoSection id="recent-title" title="我的复刻" action={<Link href={REPLICA_HOME + "/projects"} className={styles.chip}>全部项目<ArrowRight size={16} /></Link>}>
-        <ProjectGrid api={api} projects={recent.slice(0, 12)} loading={list.isPending} empty="还没有复刻项目。左边上传一条原片就能开始。" />
+        <ProjectGrid api={api} projects={recent.slice(0, 12)} loading={list.isPending} empty="还没有复刻项目。添加一条原片就能开始。" />
       </VideoSection>
     </>} />
   </div>;
@@ -131,6 +131,19 @@ function UploadPanel({ api, onCreated }: { api: ReplicaApi; onCreated: (value: R
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState<{ file: File; requestId: string } | null>(null);
+  const [mode, setMode] = useState<SourceMode>("file");
+
+  async function importReference(text: string, requestId: string) {
+    setPending(true);
+    setError("");
+    try {
+      onCreated(await api.importReference(text, requestId));
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setPending(false);
+    }
+  }
 
   async function upload(file: File, requestId: string) {
     setPending(true);
@@ -145,27 +158,37 @@ function UploadPanel({ api, onCreated }: { api: ReplicaApi; onCreated: (value: R
     }
   }
 
+  const rights = <label className={styles.consent}>
+    <input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} disabled={pending} />
+    我确认有权使用原片和参考素材
+  </label>;
+
   return <section className={styles.upload} id="upload">
-    <label className={styles.drop} data-disabled={!consent || pending || undefined}>
-      <span className={styles.dropIcon}><Upload size={28} /></span>
-      <b>{pending ? "正在上传…" : "上传原片"}</b>
-      <span>60 秒以内 · MP4、MOV、WebM · 最大 200 MB</span>
-      <span className={styles.dropButton}>选择文件</span>
-      <input className={styles.fileInput} type="file" aria-label="上传原片" accept={acceptVideo} disabled={!consent || pending}
-        onChange={event => {
-          const file = event.target.files?.[0];
-          event.target.value = "";
-          if (file) void upload(file, crypto.randomUUID());
-        }} />
-    </label>
-    <label className={styles.consent}>
-      <input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} disabled={pending} />
-      我确认有权使用原片和参考素材{!consent && <small>（勾选后才能选文件）</small>}
-    </label>
-    {retry && !pending && <button type="button" className={styles.button} disabled={!consent}
-      onClick={() => void upload(retry.file, retry.requestId)}>续传这条原片</button>}
+    <ReplicaSourceOptions mode={mode} disabled={pending} onChange={value => {
+      setMode(value);
+      setError("");
+    }} />
+    <div hidden={mode !== "link"}>
+      <ReplicaLinkForm consent={consent} pending={pending} onImport={importReference}>{rights}</ReplicaLinkForm>
+    </div>
+    {mode === "file" && <>
+      <label className={styles.drop} data-disabled={!consent || pending || undefined}>
+        <span className={styles.dropIcon}><Upload size={28} /></span>
+        {pending && <b role="status">正在上传…</b>}
+        <span>60 秒以内 · MP4、MOV、WebM · 最大 200 MB</span>
+        <span className={styles.dropButton}>选择文件</span>
+        <input className={styles.fileInput} type="file" aria-label="选择原片文件" accept={acceptVideo} disabled={!consent || pending}
+          onChange={event => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) void upload(file, crypto.randomUUID());
+          }} />
+      </label>
+      {rights}
+      {retry && !pending && <button type="button" className={styles.button} disabled={!consent}
+        onClick={() => void upload(retry.file, retry.requestId)}>续传这条原片</button>}
+    </>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
-    <p className={styles.uploadNote}>上传后先和助手确认方案和积分，确认了才开始制作。</p>
   </section>;
 }
 

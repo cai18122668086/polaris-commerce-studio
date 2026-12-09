@@ -553,8 +553,8 @@ class GenEngine:
             else:
                 # 首帧不是目标画幅时有的模型会改输出尺寸：先裁/补成目标画幅
                 upload = files.fit_first_frame(frame, aspect, prepared)
-        if spec.reference == "data":
-            url = None
+        # 收 data URI 的型号在自己的通道上照旧传文件内容（provider 不看这个地址）；
+        # 地址留着给通道轮换的备用线路用（无夜只收公网地址）
         new_task = provider.submit_video(
             self.settings,
             spec,

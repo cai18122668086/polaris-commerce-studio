@@ -184,7 +184,7 @@ const PERIODS = [
 type Period = (typeof PERIODS)[number];
 const PLAN_FOR: Record<string, string> = { light: "偶尔上新的个人店主", pro: "持续上新的商家", team: "多店铺、高频上新" };
 /** 每月积分能做多少（三选一，口径见 OUTPUT_ESTIMATES） */
-const roughly = (credits: number) => "每月可做 " + OUTPUT_ESTIMATES.map(item => `${formatCredits(outputCount(credits, item.credits))} ${item.unit}${item.label}`).join("，或 ");
+const roughly = (credits: number) => "每月可做 " + OUTPUT_ESTIMATES.map(item => `${formatCredits(outputCount(credits, item.credits))} ${item.unit}${/^\d/.test(item.label) ? " " : ""}${item.label}`).join("，或 ");
 
 function planPrice(plan: (typeof MEMBERSHIP_PLANS)[number], period: Period) {
   return period.months === 1 ? plan.monthlyFen : period.months === 3 ? plan.quarterlyFen : plan.annualFen;

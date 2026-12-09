@@ -52,6 +52,14 @@ export function videoReplicaApi(workspaceId: string) {
       data.set("consent", "true");
       return read(apiClient.POST(PROJECTS, multipart(workspace, data)));
     },
+    importReference: (share_text: string, request_id: string) =>
+      read(apiClient.POST(`${ROOT}/reference-import`, {
+        ...options(workspace, 360_000), body: { share_text, request_id, consent: true },
+      })),
+    replaceReference: (id: string, share_text: string, request_id: string, revision: number) =>
+      read(apiClient.POST(`${PROJECT}/reference-import`, {
+        ...options(path(id), 360_000), body: { share_text, request_id, revision, consent: true },
+      })),
     replaceSource: (id: string, file: File, revision: number) => {
       const data = new FormData();
       data.set("video_file", file);

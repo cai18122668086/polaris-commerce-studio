@@ -39,12 +39,37 @@ test("auth and legal routes are public and account does not require a workspace"
   assert.equal(routes.isPublicRoute("/inspiration"), true);
   assert.equal(routes.routeRequiresWorkspace("/"), false);
   assert.equal(routes.isPublicRoute("/assets"), false);
-  assert.equal(routes.isPublicRoute("/helpdesk"), false);
+  // 不存在的页面显示 404，不跳登录；需要登录的目录下的未知子路径仍要登录
+  assert.equal(routes.isPublicRoute("/helpdesk"), true);
+  assert.equal(routes.isPublicRoute("/no-such-page-xyz"), true);
+  assert.equal(routes.isPublicRoute("/pricing"), true);
+  assert.equal(routes.isPublicRoute("/workspace/no-such"), false);
+  assert.equal(routes.isPublicRoute("/video-studio/x"), false);
   assert.equal(routes.isPublicRoute("/admin"), false);
   assert.equal(routes.isPublicRoute("/commerce-crawler"), false);
   assert.equal(routes.routeRequiresWorkspace("/account"), false);
   assert.equal(routes.routeRequiresWorkspace("/legal/privacy"), false);
   assert.equal(routes.routeRequiresWorkspace("/assets"), true);
+});
+
+test("every top-level app route is either public or listed as signed-in", async () => {
+  const { readdir } = await import("node:fs/promises");
+  const routes = await importBundled("lib/auth/routes.ts");
+  const publicRoots = new Set(["auth", "legal", "help", "inspiration", "pricing"]);
+  const entries = await readdir(path.join(root, "app"), { withFileTypes: true });
+  const roots = entries.filter((entry) => entry.isDirectory() && !/^[(_@[]/.test(entry.name)).map((entry) => entry.name);
+  for (const name of roots) {
+    if (publicRoots.has(name)) continue;
+    assert.ok(routes.SIGNED_IN_ROUTE_ROOTS.includes(name), `app/${name} 需要加进 SIGNED_IN_ROUTE_ROOTS`);
+    assert.equal(routes.isPublicRoute(`/${name}`), false, name);
+  }
+});
+
+test("rate-limited auth requests show a friendly message", async () => {
+  const { rateLimitMessage } = await importBundled("features/auth/api/auth.ts");
+  assert.equal(rateLimitMessage("30"), "操作太频繁了，请 1 分钟后再试。");
+  assert.equal(rateLimitMessage(null), "操作太频繁了，请 1 分钟后再试。");
+  assert.equal(rateLimitMessage("1800"), "操作太频繁了，请 30 分钟后再试。");
 });
 
 test("auth checks terminate stalled SDK work and abort slow requests", async () => {

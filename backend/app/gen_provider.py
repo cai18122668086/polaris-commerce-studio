@@ -31,6 +31,8 @@ from .gen_catalog import ASPECTS, ModelSpec
 logger = logging.getLogger(__name__)
 
 MOCK_PREFIX = legacy.MOCK_PREFIX
+# 提交视频：建连接最多等 20 秒（连不上算没受理，可换线），出片接口总共等 180 秒
+SUBMIT_TIMEOUT = httpx.Timeout(180.0, connect=legacy.SUBMIT_CONNECT_TIMEOUT)
 DONE = legacy.DONE
 FAILED = legacy.FAILED
 # 9:16、16:9 和视频画幅同比例（见 legacy.IMAGE_SIZES）：出来的图不用再裁，公网地址
@@ -140,6 +142,52 @@ def submit_video(
         if MOCK_BUSY in prompt:
             raise SubmitBusy("GEN_SUBMIT_BUSY", BUSY_MESSAGE, kind="gateway")
         return mock_task_id(_mock_flag(prompt))
+
+    def own_channel() -> str:
+        return _submit_own(
+            settings,
+            spec,
+            prompt=prompt,
+            seconds=seconds,
+            aspect=aspect,
+            resolution=resolution,
+            first_frame=first_frame,
+            first_frame_url=first_frame_url,
+            extras=extras,
+            reconcile_uncertain=reconcile_uncertain,
+        )
+
+    if reconcile_uncertain:
+        return own_channel()  # 复刻工作台：固定无夜一条线，不轮换
+    # 登记了备用线路的型号（muse-video）：没受理就换通道（legacy.submit_rotating）
+    return legacy.submit_rotating(
+        settings,
+        spec,
+        own_channel,
+        prompt=prompt,
+        seconds=seconds,
+        aspect=aspect,
+        first=(first_frame, first_frame_url) if first_frame is not None else None,
+        extra_inputs=any(items for items in (extras or {}).values()),
+        busy=("GEN_SUBMIT_BUSY", BUSY_MESSAGE),
+        unavailable="GEN_MODEL_UNAVAILABLE",
+    )
+
+
+def _submit_own(
+    settings: Settings,
+    spec: ModelSpec,
+    *,
+    prompt: str,
+    seconds: int,
+    aspect: str,
+    resolution: str,
+    first_frame: Path | None,
+    first_frame_url: str | None,
+    extras: dict[str, list[tuple[Path, str | None]]] | None,
+    reconcile_uncertain: bool,
+) -> str:
+    """One submission on ``spec``'s own channel; returns the task id."""
     base, key = _gateway(settings, spec)
     headers = {"Authorization": f"Bearer {key}"}
     try:
@@ -179,14 +227,16 @@ def submit_video(
                         link or _data_uri(path) for path, link in items
                     ]
             response = httpx.post(
-                base + "/v1/videos", headers=headers, json=body, timeout=180
+                base + "/v1/videos", headers=headers, json=body, timeout=SUBMIT_TIMEOUT
             )
-    except httpx.HTTPError:
-        # 引擎最多自动重发 1 次：超时的那次可能已经建了任务
+    except httpx.HTTPError as exc:
+        # 引擎最多自动重发 1 次：超时的那次可能已经建了任务。连接都没建上的
+        # （sent=False）有备用线路时立即换线
         raise legacy.SubmitBusy(
             "GEN_SUBMIT_UNAVAILABLE",
             "视频服务暂时连不上，积分已退回，请稍后重试。",
             kind="connect",
+            sent=not isinstance(exc, legacy._UNREACHABLE),
         ) from None
     if reconcile_uncertain and (
         response.status_code >= 500 or response.status_code in {408, 409, 425}
@@ -207,9 +257,8 @@ def submit_video(
         if legacy.says_no_channel(response.text):
             # 先于「503 繁忙」判：没有渠道，重提也一样（legacy.NO_CHANNEL_WORDS）
             raise _submit_error(spec, response.text)
-        if response.status_code in legacy.GATEWAY_BUSY or legacy.says_resubmit(
-            response.text
-        ):
+        if legacy.says_busy(response.status_code, response.text):
+            # 429、5xx、model_temporarily_unavailable：没受理，等一会儿自动重提
             raise legacy.SubmitBusy("GEN_SUBMIT_BUSY", BUSY_MESSAGE, kind="gateway")
         if legacy.says_text_reply(response.text):
             # 提交时就被文字回复式拒绝（比如说地区不支持）：等一会儿自动重提
@@ -389,11 +438,16 @@ def video_result(
         if parts[-1] == "textreply":
             return VideoState("failed", TEXT_REPLY, "模拟通道：这个视频我没能生成出来")
         return VideoState("done")
-    base, key = _gateway(settings, spec)
+    channel, own_id = legacy.task_channel(task_id)
+    base, key = (
+        legacy.channel_gateway(settings, channel)
+        if channel
+        else _gateway(settings, spec)
+    )
     for attempt in range(3):
         try:
             response = httpx.get(
-                f"{base}/v1/videos/{task_id}",
+                f"{base}/v1/videos/{own_id}",
                 headers={"Authorization": f"Bearer {key}"},
                 timeout=45,
             )
@@ -443,17 +497,25 @@ def download_video(
     if task_id.startswith(MOCK_PREFIX):
         legacy._mock_clip(settings, mock_source, seconds, target)
         return
-    base, key = _gateway(settings, spec)
+    channel, own_id = legacy.task_channel(task_id)
+    base, key = (
+        legacy.channel_gateway(settings, channel)
+        if channel
+        else _gateway(settings, spec)
+    )
     partial = target.with_suffix(".part")
     for attempt in range(4):
         try:
             legacy.stream_to_file(
-                f"{base}/v1/videos/{task_id}/content",
+                f"{base}/v1/videos/{own_id}/content",
                 {"Authorization": f"Bearer {key}"},
                 partial,
             )
             if partial.stat().st_size > 10_000:
                 partial.replace(target)
+                if channel:
+                    # 备用线路的整段（无夜 Muse 15 秒）裁回所选时长
+                    legacy.trim_clip(settings, target, seconds)
                 return
         except (httpx.HTTPError, OSError) as exc:
             logger.warning(

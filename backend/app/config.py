@@ -72,6 +72,92 @@ def default_development_provider_env_file() -> Path:
     return Path(__file__).resolve().parents[1] / ".env"
 
 
+_IMAGE_ROUTE_NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{0,39}$")
+_IMAGE_ROUTE_KEYS = frozenset(
+    {"name", "base_url", "api_key_file", "model", "concurrency", "size_map",
+     "quality_map", "omit_fields"}
+)
+# Fields the gateway always needs; a route may never drop these.
+_IMAGE_ROUTE_REQUIRED_FIELDS = frozenset({"model", "prompt", "n", "size"})
+
+
+def parse_image_failover_routes(raw: str) -> list[dict]:
+    """Validate POLARIS_IMAGE_FAILOVER_ROUTES; an empty value means "not set".
+
+    Key files are only named here (never read): the gateway builder reads them.
+    """
+    import json
+    from urllib.parse import urlparse
+
+    if not raw or not raw.strip():
+        return []
+    try:
+        routes = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError(
+            f"image_failover_routes is not valid JSON: {exc.msg}"
+        ) from None
+    if not isinstance(routes, list):
+        raise ValueError("image_failover_routes must be a JSON array")
+    normalized: list[dict] = []
+    seen: set[str] = set()
+    for index, item in enumerate(routes):
+        where = f"image_failover_routes[{index}]"
+        if not isinstance(item, dict):
+            raise ValueError(f"{where} must be an object")
+        unknown = set(item) - _IMAGE_ROUTE_KEYS
+        if unknown:
+            raise ValueError(f"{where} has unknown keys: {sorted(unknown)}")
+        name = str(item.get("name") or "").strip().lower()
+        if not _IMAGE_ROUTE_NAME.match(name) or name in {"primary", "image-failover"}:
+            raise ValueError(
+                f"{where}.name must be a short unique id other than primary"
+            )
+        if name in seen:
+            raise ValueError(f"{where}.name {name!r} is duplicated")
+        seen.add(name)
+        base_url = str(item.get("base_url") or "").strip()
+        parsed = urlparse(base_url)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise ValueError(f"{where}.base_url must be an absolute HTTP(S) URL")
+        key_file = str(item.get("api_key_file") or "").strip()
+        if not key_file.startswith("/"):
+            raise ValueError(f"{where}.api_key_file must be an absolute path")
+        model = str(item.get("model") or "").strip()
+        if not model:
+            raise ValueError(f"{where}.model is required")
+        concurrency = item.get("concurrency", 4)
+        if type(concurrency) is not int or not 1 <= concurrency <= 200:
+            raise ValueError(
+                f"{where}.concurrency must be an integer from 1 through 200"
+            )
+        maps: dict[str, dict[str, str]] = {}
+        for key in ("size_map", "quality_map"):
+            value = item.get(key) or {}
+            if not isinstance(value, dict) or not all(
+                isinstance(k, str) and isinstance(v, str) and k and v
+                for k, v in value.items()
+            ):
+                raise ValueError(f"{where}.{key} must map strings to strings")
+            maps[key] = dict(value)
+        omit = item.get("omit_fields") or []
+        if not isinstance(omit, list) or not all(isinstance(v, str) for v in omit):
+            raise ValueError(f"{where}.omit_fields must be a list of field names")
+        if set(omit) & _IMAGE_ROUTE_REQUIRED_FIELDS:
+            raise ValueError(f"{where}.omit_fields cannot drop model/prompt/n/size")
+        normalized.append({
+            "name": name,
+            "base_url": base_url.rstrip("/") + "/",
+            "api_key_file": key_file,
+            "model": model,
+            "concurrency": concurrency,
+            "size_map": maps["size_map"],
+            "quality_map": maps["quality_map"],
+            "omit_fields": sorted(set(omit)),
+        })
+    return normalized
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -180,9 +266,17 @@ class Settings(BaseSettings):
     ecom_video_wuye_base_url: str = "https://www.wuyeai.cn"
     ecom_video_wuye_api_key: SecretStr = SecretStr("")
     ecom_video_wuye_api_key_file: Path | None = None
+    # 视频通道轮换的顺序（POLARIS_ECOM_VIDEO_ROUTE_ORDER，逗号分隔的通道名：
+    # main = yy 主通道，wuye = 无夜）。登记了备用线路的型号（目前只有
+    # muse-video → 无夜 Muse-15秒）
+    # 提交时按这个顺序试：前一条「没受理」（无可用渠道、429、5xx、连不上、额度不足…）
+    # 立即换下一条。只写 main = 关掉轮换；无夜没配密钥时也只走主通道。
+    ecom_video_route_order: str = "main,wuye"
     # The standalone replica workbench uses its own Wuye video token.
     video_replica_wuye_api_key: SecretStr = SecretStr("")
     video_replica_wuye_api_key_file: Path | None = None
+    video_replica_everyinfra_api_key: SecretStr = SecretStr("")
+    video_replica_everyinfra_api_key_file: Path | None = None
     video_replica_delivery_origin: str = ""
     video_replica_delivery_upload_origin: str = ""
     video_replica_delivery_key: SecretStr = SecretStr("")
@@ -421,6 +515,15 @@ class Settings(BaseSettings):
     # Opt in only on the isolated one-click replica API/worker.
     replica_image_failover_enabled: bool = False
     replica_image_failover_concurrency: int = Field(default=4, ge=1, le=20)
+    # 出图备用通道（POLARIS_IMAGE_FAILOVER_ROUTES，JSON 数组，按顺序排在主通道
+    # image_base_url 后面）：主图、详情、复刻出图都用。每项
+    # {"name", "base_url", "api_key_file", "model", "concurrency",
+    #  可选 "size_map": {"请求尺寸": "发给该通道的尺寸"}, "quality_map": {...},
+    #  "omit_fields": ["input_fidelity", ...]}。
+    # 只有「没被受理」的失败（连不上、429、502/503 没出图、overloaded / no available
+    # accounts 之类）才换下一条；已受理但结果未知的照旧不重发。配置了它就不再用
+    # 上面 replica_image_failover_* 的自家中转备用；留空 = 和原来完全一样。
+    image_failover_routes: str = ""
     tengli_smoke_budget_usd: float = Field(
         default=200,
         gt=0,
@@ -557,6 +660,12 @@ class Settings(BaseSettings):
             "http://localhost:3001",
         ]
     )
+
+    @field_validator("image_failover_routes")
+    @classmethod
+    def validate_image_failover_routes(cls, value: str) -> str:
+        parse_image_failover_routes(value)
+        return value
 
     @field_validator("xinghe_concurrency", "image_global_concurrency", mode="before")
     @classmethod

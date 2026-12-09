@@ -19,4 +19,6 @@ Build the `video-api` and `frontend` targets of `replica-workbench.Dockerfile` f
 
 Configure the media issuer on `video-api`. Set `POLARIS_VIDEO_REPLICA_DELIVERY_ORIGIN=https://www.jgshai.cn`, `POLARIS_VIDEO_REPLICA_DELIVERY_UPLOAD_ORIGIN=http://127.0.0.1:8000`, and `POLARIS_VIDEO_REPLICA_DELIVERY_STORAGE_DIR` to a private directory within the existing writable video media volume. Mount the publisher credential and the two replica service credentials as read-only files, then set the corresponding `POLARIS_VIDEO_REPLICA_*_KEY_FILE` values in the server-local configuration. Caddy's existing `/api/v1/ecom-video/*` matcher forwards the replica media route.
 
+For reference link imports, mount the same EveryInfra credential used by the Fukeshi service as a read-only secret on Tengli's video API and set `POLARIS_VIDEO_REPLICA_EVERYINFRA_API_KEY_FILE` to the mounted path. Verify a supported public work link creates a draft in the signed-in workspace and its source plays through the ordinary project media route.
+
 Check a short-lived test asset from outside the server, including the complete bytes and a byte range. Verify normal authenticated project creation and film download. The workbench displays the requested and delivered resolution, with the service credentials and material URLs available only to the backend.

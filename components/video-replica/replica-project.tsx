@@ -11,6 +11,7 @@ import {
 import { REPLICA_HOME } from "@/features/video-replica/routes";
 import { errorMessage } from "@/lib/api/request";
 import { ReplicaResolutionSelect, resolutionLabels, useReplicaOutputResolutions } from "./replica-resolution";
+import { ReplicaLinkForm, ReplicaSourceOptions, type SourceMode } from "./replica-source-link";
 import styles from "./replica-studio.module.css";
 
 export const slotLabels: Record<Slot, string> = { person: "人物图", product: "商品图", scene: "场景图" };
@@ -76,6 +77,8 @@ function ProjectBody({ api, project, workspaceId, version, selectVersion, apply,
   const [zoom, setZoom] = useState<"source" | "film" | null>(null);
   const [replace, setReplace] = useState(false);
   const [replacementConsent, setReplacementConsent] = useState(false);
+  const [replacementMode, setReplacementMode] = useState<SourceMode>("file");
+
   const changeField = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft(old => ({ ...old, [key]: value }));
   const result = useRef<HTMLElement>(null);
   const assistant = useRef<HTMLTextAreaElement>(null);
@@ -106,6 +109,14 @@ function ProjectBody({ api, project, workspaceId, version, selectVersion, apply,
       return null;
     } finally {
       setPending(false);
+    }
+  }
+
+  async function replaceWith(action: Action) {
+    const response = await run(action, "原片已更换");
+    if (response) {
+      setExpandedVersion(current?.id);
+      setReplace(false);
     }
   }
 
@@ -144,6 +155,12 @@ function ProjectBody({ api, project, workspaceId, version, selectVersion, apply,
   const canDiscuss = !locked && !running && project.status !== "reconciliation"
     && Boolean(draft.requirement.trim() || project.materials.length || message.trim());
 
+  const replacementRights = <label className={styles.consent}>
+    <input type="checkbox" checked={replacementConsent} disabled={pending}
+      onChange={event => setReplacementConsent(event.target.checked)} />
+    我确认有权使用这条原片
+  </label>;
+
   return <>
     <div className={styles.workspace}>
       <div className={styles.mainColumn}>
@@ -175,7 +192,7 @@ function ProjectBody({ api, project, workspaceId, version, selectVersion, apply,
             </header>
             {compact ? <div className={styles.summaryActions}>
               <span><FileVideo size={16} aria-hidden="true" />{project.source_duration
-                ? project.source_duration.toFixed(1) + " 秒" : "已上传原片"}</span>
+                ? project.source_duration.toFixed(1) + " 秒" : "已添加原片"}</span>
               <button type="button" className={styles.textButton} onClick={() => setZoom("source")} aria-label="预览原片">预览</button>
               {!historical && <button type="button" className={styles.textButton} disabled={locked}
                 onClick={() => setReplace(true)}>更换</button>}
@@ -316,20 +333,25 @@ function ProjectBody({ api, project, workspaceId, version, selectVersion, apply,
         : <video className={styles.sourceVideo} src={source} controls playsInline preload="metadata" aria-label="原片放大预览" />}
     </Dialog>}
     {replace && <Dialog title="更换原片" onClose={() => setReplace(false)}>
-      <p>既有版本会继续使用当时的原片。更换后可重新讨论并制作新版本。</p>
-      <label className={styles.consent}><input type="checkbox" checked={replacementConsent}
-        onChange={event => setReplacementConsent(event.target.checked)} />我确认有权使用这条原片</label>
-      <label className={styles.primary}>选择新原片<input type="file" className={styles.fileInput} aria-label="选择新原片"
-        accept=".mp4,.mov,.m4v,.webm" disabled={!replacementConsent || pending} onChange={event => {
-          const file = event.target.files?.[0];
-          if (file) void run(() => api.replaceSource(project.id, file, project.revision), "原片已更换").then(response => {
-            if (response) {
-              setExpandedVersion(current?.id);
-              setReplace(false);
-            }
-          });
-        }} /></label>
-      {error && <p className={styles.error} role="alert">{error}</p>}
+      <div className={styles.replaceSource}>
+        <p>既有版本会继续使用当时的原片。更换后可重新讨论并制作新版本。</p>
+        <ReplicaSourceOptions mode={replacementMode} disabled={pending} onChange={mode => {
+          setReplacementMode(mode);
+          setError("");
+        }} />
+        {replacementMode === "link" ? <ReplicaLinkForm consent={replacementConsent} pending={pending}
+          onImport={(text, requestId) => replaceWith(() => api.replaceReference(project.id, text, requestId, project.revision))}>
+          {replacementRights}
+        </ReplicaLinkForm> : <div>
+          {replacementRights}
+          <label className={styles.primary}>选择新原片<input type="file" className={styles.fileInput} aria-label="选择新原片"
+            accept=".mp4,.mov,.m4v,.webm" disabled={!replacementConsent || pending} onChange={event => {
+              const file = event.target.files?.[0];
+              if (file) void replaceWith(() => api.replaceSource(project.id, file, project.revision));
+            }} /></label>
+        </div>}
+        {error && <p className={styles.error} role="alert">{error}</p>}
+      </div>
     </Dialog>}
   </>;
 }

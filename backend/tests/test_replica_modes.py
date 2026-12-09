@@ -314,7 +314,7 @@ def test_refined_unknown_retry_preserves_successful_pixels_and_backup_route(
         }
     assert asyncio.run(runner.run(child)) == "completed"
     assert [r.group_key for r in gateway.image_requests] == ["M001", "M002", "M002"]
-    assert gateway.image_requests[-1].image_route == "image-failover"
+    assert gateway.image_requests[-1].image_route is None
     with runner.session_factory() as db:
         assert (
             db.get(ReplicaDocumentRecord, doc["id"]).payload["native_executions"][

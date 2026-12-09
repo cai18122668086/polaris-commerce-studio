@@ -87,12 +87,14 @@ def bind_retry(
             "本套图片已自动补试一次，可手动重试未完成图片。",
         )
     prior_route = (source.configuration.get("_replica_retry") or {}).get("image_route")
+    # No longer pin the retry to the legacy backup account (it may be dead):
+    # None lets the gateway walk its healthy routes in configured order and
+    # move on whenever an account refuses the job.  A known rate limit on an
+    # explicitly chosen route keeps that preference.
     route = (
         prior_route
         if source.error_code == "IMAGE_RATE_LIMITED" and prior_route
-        else "primary"
-        if prior_route == "image-failover"
-        else "image-failover"
+        else None
     )
     grant = {
         **authority,

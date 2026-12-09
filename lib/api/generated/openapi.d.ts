@@ -55,6 +55,8 @@ export interface paths {
          * Ecommerce Capabilities
          * @description Expose non-sensitive adapter wiring for local UI/service diagnostics.
          *
+         *     Signed-in callers only: the web app never reads it before login.
+         *
          *     This endpoint intentionally returns capability metadata only. It does not
          *     reveal profile paths, cookies, tokens, or any browser-session contents.
          */
@@ -2311,6 +2313,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/replica/projects/{project_id}/reference-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replace Reference */
+        post: operations["replace_reference_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__reference_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ecom-video/workspaces/{workspace_id}/replica/projects/{project_id}/source": {
         parameters: {
             query?: never;
@@ -2378,6 +2397,23 @@ export interface paths {
         head?: never;
         /** Edit Shot */
         patch: operations["edit_shot_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__versions__version_id__shots__shot_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/ecom-video/workspaces/{workspace_id}/replica/reference-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Reference */
+        post: operations["import_reference_api_v1_ecom_video_workspaces__workspace_id__replica_reference_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/ecom-video/workspaces/{workspace_id}/talk/image-roles": {
@@ -12476,6 +12512,21 @@ export interface components {
             /** Script */
             script: string;
         };
+        /** LinkImportRequest */
+        LinkImportRequest: {
+            /**
+             * Consent
+             * @default false
+             */
+            consent: boolean;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /** Share Text */
+            share_text: string;
+        };
         /** LocalEditConfiguration */
         LocalEditConfiguration: {
             /**
@@ -13659,6 +13710,23 @@ export interface components {
              * @enum {string}
              */
             status: "completed" | "rejected";
+        };
+        /** ReplaceLinkRequest */
+        ReplaceLinkRequest: {
+            /**
+             * Consent
+             * @default false
+             */
+            consent: boolean;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /** Revision */
+            revision: number;
+            /** Share Text */
+            share_text: string;
         };
         /**
          * ReplaceSlot
@@ -20656,6 +20724,42 @@ export interface operations {
             };
         };
     };
+    replace_reference_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__reference_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplicaProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     source_file_api_v1_ecom_video_workspaces__workspace_id__replica_projects__project_id__source_get: {
         parameters: {
             query?: {
@@ -20814,6 +20918,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ShotChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplicaProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_reference_api_v1_ecom_video_workspaces__workspace_id__replica_reference_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkImportRequest"];
             };
         };
         responses: {

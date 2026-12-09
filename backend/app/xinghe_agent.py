@@ -147,7 +147,7 @@ from .domestic_detail.review_provenance import (
     pair_review_contract,
     review_runtime_hash,
 )
-from .image_capacity import ImageCapacity
+from .image_capacity import ImageCapacity, ImageCapacityBusy
 from .masked_repair import (
     MaskedEditCallResult,
     MaskedEditGatewayRequest,
@@ -453,6 +453,9 @@ class XingheAgentError(RuntimeError):
         self.json_pointer = json_pointer
         self.validation_errors = tuple(dict(error) for error in validation_errors)
         self.planner_response: dict[str, Any] | None = None
+        # False only when the request provably never reached the upstream
+        # (connect/send failure, local queue outage); unknown stays True.
+        self.request_dispatched = True
 
 
 @dataclass(frozen=True)
@@ -2140,6 +2143,10 @@ class _ProviderRoute:
     image_api_key: str
     image_base_url: str
     image_model: str
+    # Optional per-route image request adjustments (configured failover routes).
+    image_size_map: tuple[tuple[str, str], ...] = ()
+    image_quality_map: tuple[tuple[str, str], ...] = ()
+    image_omit_fields: frozenset[str] = frozenset()
 
 
 # Review-style planner profiles whose observed latency is 20-140 s.  A route
@@ -2252,6 +2259,89 @@ class PlannerRouteCircuitBreaker:
             self._failures.clear()
             self._open_until.clear()
 
+
+class ImageRouteCircuitBreaker(PlannerRouteCircuitBreaker):
+    """Health of image accounts: routes that keep refusing work go last.
+
+    Only failures where the upstream provably did not take the request
+    (connection refused, 429, 502/503 without output, "overloaded", "no
+    available accounts", ...) count; a parked route is still tried after the
+    healthy ones, so parking never removes the last usable account.
+    """
+
+    _PREFIX = "polaris:image-route-breaker:"
+
+    def __init__(self, threshold: int = 2, cooldown_seconds: float = 120) -> None:
+        super().__init__(threshold=threshold, cooldown_seconds=cooldown_seconds)
+
+    @staticmethod
+    def _key(route: _ProviderRoute) -> str:
+        return hashlib.sha256(
+            (route.image_base_url + "\0" + route.image_api_key).encode()
+        ).hexdigest()
+
+
+_IMAGE_RESULT_KEYS = (
+    "data", "images", "output", "url", "b64_json", "generation_id", "task_id"
+)
+# Upstream wording for "this account/channel did not take the job".  Matched
+# only on error responses that carry no image output.
+_IMAGE_NOT_ACCEPTED_TEXT = re.compile(
+    r"overload|no available|not available|unavailable|no channel|"
+    r"capacity|too many requests|rate.?limit|try again later|busy|"
+    r"无可用|暂无可用|不可用|繁忙|过载|负载|限流|稍后再试",
+    re.I,
+)
+# Stricter wording for 502: generic "unavailable" may describe an upstream that
+# failed after taking the job, so only explicit capacity refusals count.
+_IMAGE_502_NOT_ACCEPTED_TEXT = re.compile(
+    r"overload|no available|no channel|capacity|too many requests|rate.?limit|"
+    r"try again later|busy|无可用|暂无可用|繁忙|过载|负载|限流|稍后再试",
+    re.I,
+)
+
+
+def _image_not_accepted(status: int, payload: Mapping[str, Any] | None) -> bool:
+    """True when an image call failed before the upstream accepted the job.
+
+    Such a failure is safe to send to the next account even for single-dispatch
+    callers: nothing was generated or billed.  A content refusal is never a
+    route problem.  502/504/500/408 without a clear refusal stay "outcome
+    unknown": a bare 502 may come from a gateway whose upstream already took
+    the job, so single-dispatch callers must not resend it elsewhere.
+    """
+
+    from .provider_diagnostics import image_content_refusal, known_image_route_rejection
+
+    body = payload if isinstance(payload, Mapping) else {}
+    if status < 400 or image_content_refusal(body):
+        return False
+    if any(body.get(key) for key in _IMAGE_RESULT_KEYS):
+        return False
+    if status in {401, 402, 403, 404, 429, 503}:
+        return True
+    error = body.get("error")
+    # A text-only reply means the upstream did run the job: not a refusal.
+    if (
+        known_image_route_rejection(status, body)
+        and isinstance(error, Mapping)
+        and error.get("code") != "upstream_text_reply"
+    ):
+        return True
+    text = ""
+    if isinstance(error, Mapping):
+        text = f"{error.get('code') or ''} {error.get('type') or ''} {error.get('message') or ''}"
+    elif isinstance(error, str):
+        text = error
+    text = f"{text} {body.get('message') or ''}"[:2400]
+    if status == 502:
+        return bool(_IMAGE_502_NOT_ACCEPTED_TEXT.search(text))
+    return status >= 500 and bool(_IMAGE_NOT_ACCEPTED_TEXT.search(text))
+
+
+# Local admission failures: nothing reached any upstream, never parks a route.
+_LOCAL_ROUTE_ERRORS = frozenset({"IMAGE_ROUTE_QUEUE_UNAVAILABLE", "IMAGE_ROUTE_BUSY"})
+_ROUTE_QUEUE_HANDOFF_SECONDS = 1.0
 
 _PARKING_HTTP_STATUSES = frozenset({502, 503, 504})
 _PLANNER_DEADLINE_GRACE_SECONDS = 5.0
@@ -2381,11 +2471,16 @@ class UrllibOpenAITransport:
             response_headers = exc.headers or {}
             error_status = True
         except (TimeoutError, URLError, OSError) as exc:
-            raise XingheAgentError(
+            failure = XingheAgentError(
                 "PROVIDER_TRANSPORT_FAILED",
                 f"Provider transport failed ({type(exc).__name__}).",
                 retryable=True,
-            ) from exc
+            )
+            # urllib wraps failures while connecting / sending the request in
+            # URLError; anything raised later (read timeout, reset while
+            # waiting for the reply) may follow an accepted request.
+            failure.request_dispatched = not isinstance(exc, URLError)
+            raise failure from exc
         try:
             payload = json.loads(raw)
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -2457,6 +2552,7 @@ class TengliOpenAICompatibleGateway:
         image_failover_base_url: str | None = None,
         image_failover_model: str | None = None,
         image_failover_queue: ImageCapacity | None = None,
+        image_failover_routes: Sequence[Mapping[str, Any]] | None = None,
         rotation_order: str = "primary,failover",
         planner_streaming_enabled: bool = False,
         planner_recovery_enabled: bool = False,
@@ -2565,6 +2661,42 @@ class TengliOpenAICompatibleGateway:
                 image_base_url=image_url.rstrip("/") + "/",
                 image_model=image_failover_model or self.image_model,
             )
+        # Ordered, configurable image failover accounts.  When present they
+        # replace the legacy single "image-failover" route entirely.
+        self._image_route_queues: dict[str, ImageCapacity] = {}
+        if self._image_failover_route is not None and image_failover_queue:
+            self._image_route_queues["image-failover"] = image_failover_queue
+        configured: list[_ProviderRoute] = []
+        for spec in image_failover_routes or ():
+            name = str(spec["name"]).strip().lower()
+            spec_url = str(spec["base_url"]).strip()
+            parsed_spec = urlparse(spec_url)
+            if parsed_spec.scheme not in {"http", "https"} or not parsed_spec.netloc:
+                raise ValueError("Image failover base URL must be absolute HTTP(S).")
+            spec_key = str(spec.get("api_key") or "").strip()
+            spec_model = str(spec.get("model") or "").strip()
+            if (
+                not name or name == "primary" or not spec_key or not spec_model
+                or any(route.name == name for route in configured)
+            ):
+                raise ValueError("Image failover routes need unique names, keys and models.")
+            configured.append(replace(
+                primary_route,
+                name=name,
+                image_api_key=spec_key,
+                image_base_url=spec_url.rstrip("/") + "/",
+                image_model=spec_model,
+                image_size_map=tuple(sorted((spec.get("size_map") or {}).items())),
+                image_quality_map=tuple(sorted((spec.get("quality_map") or {}).items())),
+                image_omit_fields=frozenset(spec.get("omit_fields") or ()),
+            ))
+            if spec.get("queue") is not None:
+                self._image_route_queues[name] = spec["queue"]
+        self._configured_image_failover_routes = tuple(configured)
+        if configured:
+            self._image_failover_route = None
+            self._image_route_queues.pop("image-failover", None)
+        self.image_route_breaker = ImageRouteCircuitBreaker()
         self._provider_routes = routes
         self._rotation_order = tuple(
             name.strip().lower()
@@ -2594,6 +2726,35 @@ class TengliOpenAICompatibleGateway:
         if self._image_failover_route is not None:
             return (*image_routes, self._image_failover_route)
         return image_routes
+
+    def _edit_image_routes(
+        self, preferred: str | None = None
+    ) -> tuple[_ProviderRoute, ...]:
+        """Routes for whole-image generation: primary, then failover accounts.
+
+        Configured routes (POLARIS_IMAGE_FAILOVER_ROUTES) follow the primary in
+        their configured order; without them this is exactly ``_image_routes``.
+        Routes that recently refused work move behind healthy ones, and an
+        explicitly preferred route (replica retry grant) goes first.
+        """
+
+        base = self._image_routes()
+        if self._configured_image_failover_routes:
+            base = (*base[:1], *self._configured_image_failover_routes)
+        routes = list(base)
+        if len(routes) > 1:
+            parked = {route.name for route in routes if self.image_route_breaker.is_open(route)}
+            if parked and len(parked) < len(routes):
+                routes = [r for r in routes if r.name not in parked] + [
+                    r for r in routes if r.name in parked
+                ]
+        if preferred:
+            chosen = [route for route in routes if route.name == preferred]
+            routes = chosen + [route for route in routes if route.name != preferred]
+        return tuple(routes)
+
+    def image_route_names(self) -> tuple[str, ...]:
+        return tuple(route.name for route in self._edit_image_routes())
 
     def _visual_review_route(self, attempt: int = 0) -> _ProviderRoute:
         routes = self._ordered_routes()
@@ -3202,17 +3363,16 @@ class TengliOpenAICompatibleGateway:
             for source in request.sources
         ]
         try:
-            routes = self._image_routes()
-            if request.image_route:
-                preferred = tuple(route for route in routes if route.name == request.image_route)
-                routes = preferred or routes[:1]
-            if request.single_dispatch:
-                routes = routes[:1]
+            # Primary first, then failover accounts.  Every caller may move to
+            # the next account when the current one provably did not accept
+            # the job; only non-single-dispatch callers also move on other
+            # retryable statuses (their own contract tolerates a re-send).
+            routes = self._edit_image_routes(request.image_route)
             last_route_index = len(routes) - 1
             response: Mapping[str, Any] | None = None
+            status = 0
             for route_index, route in enumerate(routes):
-                route_fields = list(fields)
-                route_fields[0] = ("model", route.image_model)
+                route_fields = self._route_image_fields(route, fields)
                 try:
                     transport = (
                         NativeUrllibOpenAITransport()
@@ -3224,14 +3384,27 @@ class TengliOpenAICompatibleGateway:
                         route, transport, request.idempotency_key,
                         fields=route_fields,
                         files=files,
+                        # A full failover account hands the job to the next
+                        # one quickly; only the last route waits for a slot.
+                        max_queue_wait_seconds=(
+                            None if route_index == last_route_index
+                            else _ROUTE_QUEUE_HANDOFF_SECONDS
+                        ),
                     )
                 except XingheAgentError as error:
+                    dispatched = error.request_dispatched and error.code not in _LOCAL_ROUTE_ERRORS
                     attempts.append({
                         "route": route.name, "host": urlparse(route.image_base_url).hostname,
                         "model": route.image_model, "http_status": None,
                         "request_id": None, "error": {"code": error.code},
-                        **({"request_dispatched": False} if error.code == "IMAGE_ROUTE_QUEUE_UNAVAILABLE" else {}),
+                        **({} if dispatched else {"request_dispatched": False}),
                     })
+                    if not dispatched:
+                        if error.code not in _LOCAL_ROUTE_ERRORS:
+                            self.image_route_breaker.record_failure(route)
+                        if route_index < last_route_index:
+                            continue
+                        error.request_dispatched = False
                     raise
                 attempts.append({
                     "route": route.name, "host": urlparse(route.image_base_url).hostname,
@@ -3239,19 +3412,30 @@ class TengliOpenAICompatibleGateway:
                     "request_id": _safe_request_id(response),
                     **({"error": _provider_error_summary(response)} if status >= 400 else {}),
                 })
+                refused = _image_not_accepted(status, response)
+                if status < 400:
+                    self.image_route_breaker.record_success(route)
+                elif refused:
+                    self.image_route_breaker.record_failure(route)
                 if (
-                    not image_content_refusal(response)
+                    route_index < last_route_index
+                    and not image_content_refusal(response)
                     and (
-                        self._should_failover_status(status)
-                        or known_image_route_rejection(status, response)
+                        refused
+                        or (
+                            not request.single_dispatch
+                            and (
+                                self._should_failover_status(status)
+                                or known_image_route_rejection(status, response)
+                            )
+                        )
                     )
-                    and route_index < last_route_index
                 ):
                     continue
                 break
             raw_usage = _raw_usage(response)  # type: ignore[arg-type]
             normalized = normalize_usage(raw_usage)
-            raw_usage = {**(raw_usage or {}), "_provider_usage_reported": normalized["reported"], "network_requests": len(attempts),
+            raw_usage = {**(raw_usage or {}), "_provider_usage_reported": normalized["reported"], "network_requests": sum(a.get("request_dispatched", True) for a in attempts),
                          "metrics": {"provider_attempts": attempts}}
             estimated_cost = (
                 self.high_price_micros
@@ -3260,8 +3444,13 @@ class TengliOpenAICompatibleGateway:
             )
             if status >= 400:
                 content_rejected = image_content_refusal(response or {})
-                uncertain = not content_rejected and request.single_dispatch and (
-                    status >= 500 or status in {408, 409}
+                # A refusal that provably was not accepted (503 overloaded, no
+                # available accounts, ...) is a plain failure: safe to retry.
+                uncertain = (
+                    not content_rejected
+                    and request.single_dispatch
+                    and (status >= 500 or status in {408, 409})
+                    and not _image_not_accepted(status, response or {})
                 )
                 rate_limited = status == 429
                 raw_error = _provider_error_summary(response)  # type: ignore[arg-type]
@@ -3309,7 +3498,7 @@ class TengliOpenAICompatibleGateway:
                 http_status=status,
             )
         except XingheAgentError as exc:
-            unknown = exc.code != "IMAGE_ROUTE_QUEUE_UNAVAILABLE" and (request.single_dispatch or exc.code in {
+            unknown = exc.code not in _LOCAL_ROUTE_ERRORS and exc.request_dispatched and (request.single_dispatch or exc.code in {
                 "PROVIDER_TRANSPORT_FAILED",
                 "PROVIDER_RESPONSE_INVALID",
             })
@@ -3334,15 +3523,46 @@ class TengliOpenAICompatibleGateway:
                 retryable=exc.retryable and not unknown,
             )
 
+    @staticmethod
+    def _route_image_fields(
+        route: _ProviderRoute, fields: Sequence[tuple[str, str]]
+    ) -> list[tuple[str, str]]:
+        """Apply one account's model, optional size/quality maps and omissions."""
+
+        sizes, qualities = dict(route.image_size_map), dict(route.image_quality_map)
+        routed: list[tuple[str, str]] = []
+        for key, value in fields:
+            if key in route.image_omit_fields:
+                continue
+            if key == "model":
+                value = route.image_model
+            elif key == "size":
+                value = sizes.get(value, value)
+            elif key == "quality":
+                value = qualities.get(value, value)
+            routed.append((key, value))
+        return routed
+
     async def _post_image(
         self, route: _ProviderRoute, transport: OpenAICompatibleTransport,
         idempotency_key: str, *, fields: Sequence[tuple[str, str]],
         files: Sequence[tuple[str, str, str, bytes]],
+        max_queue_wait_seconds: float | None = None,
     ) -> tuple[int, Mapping[str, Any]]:
         async with AsyncExitStack() as stack:
-            if route.name == "image-failover" and self._image_failover_queue:
+            queue = self._image_route_queues.get(route.name)
+            if queue is not None:
                 try:
-                    await stack.enter_async_context(self._image_failover_queue.slot())
+                    await stack.enter_async_context(
+                        queue.slot(max_wait_seconds=max_queue_wait_seconds)
+                        if max_queue_wait_seconds is not None
+                        else queue.slot()
+                    )
+                except ImageCapacityBusy:
+                    raise XingheAgentError(
+                        "IMAGE_ROUTE_BUSY", "图片通道并发已满，换下一条通道。",
+                        retryable=True,
+                    ) from None
                 except RedisError:
                     raise XingheAgentError(
                         "IMAGE_ROUTE_QUEUE_UNAVAILABLE", "图片通道排队暂不可用，请稍后重试。",
@@ -3850,6 +4070,39 @@ class TengliOpenAICompatibleGateway:
         }
 
 
+def _configured_image_failover_routes(settings: Settings) -> list[dict[str, Any]]:
+    """Resolve POLARIS_IMAGE_FAILOVER_ROUTES; keys are read from their files.
+
+    A route whose key file is missing or empty is skipped with a warning (the
+    rest keep working); malformed JSON is rejected earlier by Settings.
+    """
+
+    from .config import parse_image_failover_routes
+
+    resolved: list[dict[str, Any]] = []
+    for spec in parse_image_failover_routes(settings.image_failover_routes):
+        try:
+            api_key = Path(spec["api_key_file"]).read_text(encoding="utf-8").strip()
+        except OSError:
+            api_key = ""
+        if not api_key or any(ch.isspace() for ch in api_key):
+            logger.warning(
+                "image failover route %s skipped: key file unreadable or invalid",
+                spec["name"],
+            )
+            continue
+        queue = None
+        if settings.task_runner == "tengli":
+            queue = ImageCapacity(
+                settings.celery_broker_url, spec["concurrency"],
+                key="polaris:image-capacity:backup:" + hashlib.sha256(
+                    (spec["base_url"].rstrip("/") + "\0" + api_key).encode()
+                ).hexdigest(),
+            )
+        resolved.append({**spec, "api_key": api_key, "queue": queue})
+    return resolved
+
+
 def build_tengli_gateway(settings: Settings) -> TengliOpenAICompatibleGateway:
     """Build the real adapter explicitly; callers control whether it is used."""
 
@@ -3880,7 +4133,9 @@ def build_tengli_gateway(settings: Settings) -> TengliOpenAICompatibleGateway:
         ),
         image_failover_api_key=(
             settings.tengli_api_key.get_secret_value()
-            if settings.replica_image_failover_enabled else None
+            if settings.replica_image_failover_enabled
+            and not settings.image_failover_routes.strip()
+            else None
         ),
         image_failover_base_url=settings.tengli_base_url,
         image_failover_model=settings.tengli_image_model,
@@ -3892,8 +4147,10 @@ def build_tengli_gateway(settings: Settings) -> TengliOpenAICompatibleGateway:
                 ).hexdigest(),
             )
             if settings.replica_image_failover_enabled and settings.task_runner == "tengli"
+            and not settings.image_failover_routes.strip()
             else None
         ),
+        image_failover_routes=_configured_image_failover_routes(settings),
         rotation_order=settings.provider_rotation_order,
         planner_streaming_enabled=settings.planner_streaming_enabled,
         planner_recovery_enabled=settings.planner_recovery_enabled,
@@ -3904,6 +4161,8 @@ def build_tengli_gateway(settings: Settings) -> TengliOpenAICompatibleGateway:
         planner_receipt_root=settings.aurora_work_root / "planner-transport",
     )
     PLANNER_ROUTE_BREAKER.configure_redis(settings.celery_broker_url)
+    if settings.task_runner == "tengli":
+        gateway.image_route_breaker.configure_redis(settings.celery_broker_url)
     from .image_capacity import limit_gateway
 
     return limit_gateway(gateway, settings.celery_broker_url, settings.image_global_concurrency)

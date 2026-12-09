@@ -92,7 +92,12 @@ def test_automatic_retry_uses_backup_once_and_reuses_successful_image_and_charge
     after = client.get("/api/v1/workspaces/ws_test/jobs/" + child).json()
     assert any(a["asset_id"] == asset for a in after["assets"])
     assert len(gateway.plans) == 1
-    assert seen.count(("F001", None)) == seen.count(("F001", "image-failover")) == 1
+    # The retry is no longer pinned to the legacy backup account: the gateway
+    # walks its healthy routes in order (see test_xinghe_agent multi-route tests).
+    assert seen.count(("F001", None)) == 2
+    with runner.session_factory() as db:
+        grant = db.get(JobRecord, child).configuration["_replica_retry"]
+        assert grant["image_route"] is None
     assert sum(k == "F002" for k, _ in seen) == 1
     assert after["cost"]["actual_credits"] == 8
     assert before["cost"]["actual_credits"] == 8
@@ -144,7 +149,7 @@ def test_retry_failure_stops_after_one_automatic_attempt_and_manual_retry_remain
     with runner.session_factory() as db:
         assert (
             db.get(JobRecord, latest).configuration["_replica_retry"]["image_route"]
-            == "primary"
+            is None
         )
 
 
@@ -205,7 +210,7 @@ def test_known_backup_rate_limit_manual_retry_keeps_same_route_and_reuses_output
     async def rate_limited(request):
         nonlocal rejected
         result = await original(request)
-        if request.image_route == "image-failover" and not rejected:
+        if request.image_route == "yy" and not rejected:
             rejected = True
             return replace(
                 result,
@@ -222,6 +227,18 @@ def test_known_backup_rate_limit_manual_retry_keeps_same_route_and_reuses_output
     child = client.get(ROUTE + "/documents/" + doc["id"]).json()["payload"]["job_ids"][
         0
     ]
+    with runner.session_factory() as db:
+        # An explicitly chosen account (e.g. an operator-pinned "yy") that
+        # answered 429 stays preferred on the manual retry.
+        row = db.get(JobRecord, child)
+        row.configuration = {
+            **row.configuration,
+            "_replica_retry": {
+                **row.configuration["_replica_retry"],
+                "image_route": "yy",
+            },
+        }
+        db.commit()
     assert asyncio.run(runner.run(child)) == "partial"
     response = client.post(
         ROUTE + f"/sessions/{doc['id']}/jobs/{child}/retry",
@@ -232,8 +249,8 @@ def test_known_backup_rate_limit_manual_retry_keeps_same_route_and_reuses_output
     with runner.session_factory() as db:
         assert (
             db.get(JobRecord, final).configuration["_replica_retry"]["image_route"]
-            == "image-failover"
+            == "yy"
         )
     assert asyncio.run(runner.run(final)) == "completed"
-    assert seen.count(("F001", "image-failover")) == 2
+    assert seen.count(("F001", "yy")) == 2
     assert sum(k == "F002" for k, _ in seen) == 1

@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,46 @@ def word_times(
         }
         for token in tokens[first : last + 1]
     ]
+
+
+# 12-13: main subtitles carry no punctuation in any template. Number-internal
+# points, percent signs and hyphens inside words stay (same rule as
+# video_editing_caption_presentation.strip_caption_punctuation).
+_HIDDEN_PUNCTUATION = re.compile(
+    r"(?<![0-9０-９])[.．]|[.．](?![0-9０-９])|"
+    r"[，,。！!？?；;：:、“”\"‘’'「」『』（）()《》〈〉【】\[\]…—～~·]"
+)
+_BARE_KEYS = ("text", "first", "second", "headline", "emphasis", "secondEmphasis")
+
+
+def bare(text: str) -> str:
+    return _HIDDEN_PUNCTUATION.sub("", text).strip()
+
+
+def bare_cue(cue: dict[str, Any]) -> dict[str, Any]:
+    """The cue as drawn: subtitle words without punctuation."""
+    out = dict(cue)
+    for name in _BARE_KEYS:
+        if isinstance(out.get(name), str):
+            out[name] = bare(out[name])
+    for name in ("reveal", "secondReveal"):
+        if isinstance(out.get(name), list):
+            out[name] = [
+                {**word, "text": bare(word.get("text", ""))}
+                if isinstance(word, dict)
+                else word
+                for word in out[name]
+            ]
+    if isinstance(out.get("lines"), list):
+        out["lines"] = [
+            bare(line) if isinstance(line, str) else line for line in out["lines"]
+        ]
+    if isinstance(out.get("tags"), list):
+        out["tags"] = [
+            {**tag, "text": bare(tag.get("text", ""))} if isinstance(tag, dict) else tag
+            for tag in out["tags"]
+        ]
+    return out
 
 
 def relay_captions(
@@ -238,12 +279,23 @@ def compile_request(
     steps = [*resolved.get("points", []), *resolved.get("features", [])]
     closing = resolved.get("conclusion") or {}
     cues = []
+    shot, spoken = -1, None
     for row in split_long_captions(resolved["captions"], tokens, style):
         start, end = row["time"]
         if end > duration:
             end = min(end, duration)
         first, last = key(row)
-        cue: dict[str, Any] = {"text": row["text"], "start": start, "end": end}
+        # Pieces of one spoken sentence share a shot size; the next sentence
+        # cuts to the other size (render.picture_zoom).
+        sentence = tuple(row["sentence"]["time"] if "sentence" in row else row["time"])
+        if sentence != spoken:
+            shot, spoken = shot + 1, sentence
+        cue: dict[str, Any] = {
+            "text": row["text"],
+            "start": start,
+            "end": end,
+            "shot": shot,
+        }
         chapter = next(
             (entry for entry in reversed(chapters) if entry["time"] <= start + 0.02),
             None,
@@ -317,6 +369,7 @@ def compile_request(
             cues.append(cue)
     if style in (1, 2):
         cues = relay_captions(cues, intro)
+    cues = [cue for cue in map(bare_cue, cues) if cue["text"]]
     name = creative_options.get("name_card") or {}
     plan = {
         "start": 0,

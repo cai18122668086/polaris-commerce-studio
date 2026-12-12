@@ -492,6 +492,11 @@ def compile_episode(
             raise
         episode["typography"]["caption"]["size_px"] = original_caption_size
         layout_captions(episode, captions, settings)
+    # 12-13: no punctuation in main subtitles. Stripped after the library laid
+    # the lines out, so its line breaks still follow the clauses.
+    from .video_editing_bare_captions import bare_caption
+
+    episode["captions"] = [bare_caption(row) for row in episode["captions"]]
     episode["production"].update(beats=[], materials=[])
     tokens = transcript.tokens
     positions = {t.id: i for i, t in enumerate(tokens)}

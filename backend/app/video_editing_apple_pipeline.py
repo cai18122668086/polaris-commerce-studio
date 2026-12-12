@@ -713,6 +713,13 @@ def render_suite(
                     resolved,
                     bundle_fonts(template_id),
                 )
+            if not template_id.startswith("kaipai-"):
+                # 12-13: no punctuation in main subtitles. Open-shoot (kaipai)
+                # styles split long sentences at the marks first and strip
+                # them in their own adapter.
+                from .video_editing_bare_captions import bare_captions
+
+                resolved = {**resolved, "captions": bare_captions(resolved["captions"])}
             if translations is not None:
                 kwargs["creative_options"] = {
                     **kwargs["creative_options"],
@@ -737,6 +744,9 @@ def render_suite(
     if frozen.get("engine") == EDITORIAL_ENGINE:
 
         def editorial_compiler(resolved: dict, **options: Any) -> dict:
+            from .video_editing_bare_captions import bare_captions
+
+            resolved = {**resolved, "captions": bare_captions(resolved["captions"])}
             return {
                 "template_id": frozen["template_id"],
                 "resolved": resolved,
@@ -759,6 +769,14 @@ def render_suite(
         recipe_compiler=compiler,
     )
     session.rollback()
+    if frozen.get("engine", ENGINE) == ENGINE and isinstance(
+        config.get("captions"), list
+    ):
+        # 12-13: no punctuation in main subtitles (the apple bundle files stay
+        # as frozen; only the compiled render input changes).
+        from .video_editing_bare_captions import bare_captions
+
+        config["captions"] = bare_captions(config["captions"])
     if source_reframe is not None and isinstance(config.get("config"), dict):
         config["config"]["source_reframe"] = source_reframe
     if frozen.get("engine") == "bihuo-full-suite":

@@ -98,7 +98,7 @@ def execution() -> Iterator[FilterCache]:
         return cache.filter(original, self, selected)
 
     filter.__doc__ = original.__doc__
-    Image.Image.filter = filter  # type: ignore[method-assign]
+    Image.Image.filter = filter  # type: ignore[method-assign,assignment]
     try:
         yield cache
     finally:

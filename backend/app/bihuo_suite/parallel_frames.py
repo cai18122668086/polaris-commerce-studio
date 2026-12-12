@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import fcntl
 import importlib
+import io
 import math
 import os
 import pickle
@@ -78,9 +79,9 @@ class ParallelFramesError(RuntimeError):
 def cpu_quota() -> float:
     """CPUs this container may use (cgroup v2/v1 quota, else affinity)."""
     try:
-        quota, period = Path("/sys/fs/cgroup/cpu.max").read_text().split()[:2]
-        if quota != "max":
-            return int(quota) / int(period)
+        limit, window = Path("/sys/fs/cgroup/cpu.max").read_text().split()[:2]
+        if limit != "max":
+            return int(limit) / int(window)
     except (OSError, ValueError):
         pass
     try:
@@ -193,7 +194,7 @@ def _send(stream: BinaryIO, kind: bytes, value: Any) -> None:
     stream.flush()
 
 
-def _read(stream: BinaryIO, size: int) -> memoryview:
+def _read(stream: io.BufferedReader, size: int) -> memoryview:
     buffer = bytearray(size)
     view = memoryview(buffer)
     got = 0
@@ -262,7 +263,7 @@ def reused_reductions(pool: Pool) -> Iterator[None]:
         Image.Image.thumbnail = thumbnail  # type: ignore[method-assign]
 
 
-def _receive(stream: BinaryIO) -> tuple[bytes, Any]:
+def _receive(stream: io.BufferedReader) -> tuple[bytes, Any]:
     try:
         head = _read(stream, HEADER.size)
         kind, size = HEADER.unpack(head)
@@ -313,8 +314,10 @@ class Pool:
             )
             log.close()
             # Fewer, larger pipe transfers for full-canvas layers.
-            with suppress(AttributeError, OSError):
-                fcntl.fcntl(self.procs[-1].stdout, fcntl.F_SETPIPE_SZ, PIPE_BYTES)
+            stdout = self.procs[-1].stdout
+            if stdout is not None:
+                with suppress(AttributeError, OSError):
+                    fcntl.fcntl(stdout, fcntl.F_SETPIPE_SZ, PIPE_BYTES)
 
     def take(self, n: int) -> Any:
         """The result for frame ``n``; frames come strictly in order."""
@@ -380,7 +383,7 @@ def execution(
     name = entry_point(module)
     original = getattr(module, name) if name else None
     frames = frame_count(cfg)
-    if original is None or workers < 2 or frames is None:
+    if name is None or original is None or workers < 2 or frames is None:
         yield None
         return
     held = acquire_slots(workers, total)

@@ -11,7 +11,7 @@ import styles from "./video-shell.module.css";
  * 视频工作台外壳（2026-12-06，design/DESIGN.md「视频工作台」）：主站外壳（左侧图标栏 + 顶栏）里多一列视频二级导航。
  * 视频首页、电商视频、数字人口播、视频复刻、无限画布都用它，不再各自带顶栏和侧栏。
  */
-export type VideoNavKey = "home" | "desk" | "koubo" | "wear" | "dh" | "replica" | "free" | "canvas" | "works" | "avatars" | "voices" | "library";
+export type VideoNavKey = "home" | "desk" | "koubo" | "wear" | "dh" | "edit" | "replica" | "free" | "canvas" | "works" | "avatars" | "voices" | "library";
 
 type NavItem = { key: VideoNavKey; label: string; icon: string; href: string; badge?: string };
 export const VIDEO_NAV: { label?: string; items: NavItem[] }[] = [
@@ -23,6 +23,8 @@ export const VIDEO_NAV: { label?: string; items: NavItem[] }[] = [
   ] },
   { label: "更多创作", items: [
     { key: "dh", label: "数字人口播", icon: "robot", href: "/video-studio" },
+    // 2026-12-12：剪辑单独成一个入口（原来只能从数字人口播的第三步进），直接上传自己的视频来剪。
+    { key: "edit", label: "视频剪辑", icon: "clapper", href: "/video-studio/editing?from=nav" },
     { key: "replica", label: "视频复刻", icon: "redo", href: "/video/replica", badge: "新" },
     { key: "free", label: "自由创作", icon: "magic", href: "/ecom-video?f=free" },
     { key: "canvas", label: "无限画布", icon: "node", href: "/ecom-video/canvas" },
@@ -62,6 +64,7 @@ function fallbackActive(pathname: string): VideoNavKey | undefined {
   const screen = pathname.match(/^\/video-studio\/?([a-z]*)/)?.[1];
   if (screen === undefined) return undefined;
   if (screen === "works" || screen === "avatars" || screen === "voices" || screen === "library") return screen;
+  if (screen === "editing") return "edit";
   return "dh";
 }
 

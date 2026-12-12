@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Check } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
 import { unwrapApiResponse } from "@/lib/api/request";
@@ -29,6 +30,7 @@ export function ProjectStepBar({ flow, workspaceId, projectId, saved, screen, ha
   onGo: (screen: StepView["screen"]) => void;
 }) {
   const batch = flow?.batch ?? null;
+  const fromNav = useSearchParams()?.get("from") === "nav";
   const tasks = useQuery({
     queryKey: ["video-studio", "project-steps", workspaceId, projectId],
     enabled: !batch && saved && Boolean(projectId),
@@ -56,6 +58,11 @@ export function ProjectStepBar({ flow, workspaceId, projectId, saved, screen, ha
     ? batchSteps({ screen, items: items.data ?? [] })
     : projectSteps({ screen, hasScript, voice: voiceStage(jobs, projectId), editing: editingStage(tasks.data ?? []) });
   const context: FlowContext = { ...flow, project: flow?.project ?? (saved ? projectId : null) };
+  // 剪辑单独入口（侧边栏「视频剪辑」带 ?from=nav，2026-12-12）：从侧边栏打开、或整批都是上传视频的剪辑，
+  // 和口播项目无关，不显示「文案 → 口播 → 剪辑 → 成片」。占位保持右侧「任务」按钮的位置。
+  // （不能只看 ?project=：剪辑页会自动接上次打开的项目。）
+  const uploadOnly = batch ? Boolean(items.data?.length) && items.data!.every(item => item.drive_mode === "uploaded_video") : fromNav;
+  if (screen === "editing" && uploadOnly) return <span />;
   return <nav className={styles.projectSteps} aria-label={batch ? `本批 ${items.data?.length ?? ""} 条的进度` : "本项目进度"}><ol>{steps.map(step => {
     const inner = <>
       <span className={styles.stepIndex} aria-hidden="true">{step.state === "done" ? <Check size={12} strokeWidth={2.4} /> : step.index}</span>

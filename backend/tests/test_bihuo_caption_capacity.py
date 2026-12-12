@@ -114,3 +114,29 @@ def test_last_caption_with_far_apart_highlights_keeps_the_final_one():
     assert "营养" in tail["text"] and tail["text"].endswith("小红书。")
     spans = tail["lines"][0]["emphasis_spans"]
     assert [tail["text"][a:b] for a, b in spans] == ["营养"]
+
+
+def test_three_line_bundles_split_a_cue_the_renderer_would_refuse():
+    # prod 12-13: bihuo-33 refused a 39-character cue after 40 minutes.
+    from app.bihuo_suite.caption_capacity import THREE_LINES, _three_lines
+
+    for template_id, (size, width) in THREE_LINES.items():
+        selected = fonts(template_id)
+        fitted = fit_captions(template_id, runtime(template_id), _resolved(), selected)
+        path = next(
+            (
+                selected[k]
+                for k in ["body", "caption_bold", "main", "caption"]
+                if selected.get(k)
+            ),
+            None,
+        )
+        assert path, template_id
+        for row in fitted["captions"]:
+            assert _three_lines(row["text"], path, size, width), (
+                template_id,
+                row["text"],
+            )
+        assert "".join(row["text"] for row in fitted["captions"]) == "".join(
+            row["text"] for row in _resolved()["captions"]
+        )

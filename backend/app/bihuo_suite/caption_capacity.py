@@ -1,5 +1,7 @@
 """Native caption capacity for bundles that reject an over-long cue (12-12).
 
+12-13: also the six bundles that draw at most three wrapped lines (THREE_LINES).
+
 bihuo-34 (M-7 黄白口播) draws each cue in at most three 1000 px lines at 113 px
 and raises when a planned caption needs more, after paid planning (dev
 12-12: 核桃油 failed with ``M7 cue exceeds three native reading lines``).
@@ -15,9 +17,41 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-VERSION = "bihuo-caption-capacity/1"
+VERSION = "bihuo-caption-capacity/2"
 # Pieces of a caption that needs splitting: two native lines.
-PIECE_CHARS = {"bihuo-34-v1": 16}
+PIECE_CHARS = {
+    "bihuo-34-v1": 16,
+    "bihuo-11-v1": 20,
+    "bihuo-16-v1": 24,
+    "bihuo-19-v1": 28,
+    "bihuo-26-v1": 30,
+    "bihuo-33-v1": 24,
+    "bihuo-40-v1": 20,
+}
+# 12-13: bundles whose renderer wraps a cue character by character and raises
+# past three lines (prod 12-13: bihuo-33 failed after 40 minutes on a 39-char
+# cue). (largest glyph size, narrowest wrap width) as the renderer draws them.
+THREE_LINES = {
+    "bihuo-11-v1": (90, 1000),
+    "bihuo-16-v1": (76, 1000),
+    "bihuo-19-v1": (64, 1000),
+    "bihuo-26-v1": (62, 1000),
+    "bihuo-33-v1": (76, 940),
+    "bihuo-40-v1": (90, 1000),
+}
+
+
+def _three_lines(text: str, path: str, size: int, width: int) -> bool:
+    from PIL import ImageFont
+
+    face = ImageFont.truetype(path, size)
+    rows, current = 1, 0.0
+    for ch in text:
+        glyph = float(face.getlength(ch))
+        if current and current + glyph > width:
+            rows, current = rows + 1, 0.0
+        current += glyph
+    return rows <= 3
 
 
 def applies(template_id: str) -> bool:
@@ -54,6 +88,9 @@ def fit_captions(
     )
 
     def fits(text: str) -> bool:
+        if template_id in THREE_LINES:
+            size, width = THREE_LINES[template_id]
+            return _three_lines(text.strip(), path, size, width)
         try:
             module.wrapped(text.strip().rstrip("，。！？；：、,.!?;: "), path, 113)
         except ValueError:

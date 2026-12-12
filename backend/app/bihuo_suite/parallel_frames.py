@@ -22,6 +22,12 @@ the 7 GiB container out of memory). If a worker stops (killed, broken pipe),
 the renderer draws the remaining frames itself and keeps everything already
 delivered. Pixels never depend on the worker count.
 
+12-13 (``bihuo-parallel/4``): the six renderer bundles (bihuo-11/16/19/26/33/40)
+have no such entry point: their own ``encode`` loop decodes the source and
+calls ``render(raw, c, n)`` in the renderer module. That call is served the
+same way (``RAW_ENTRY``); each worker decodes the source itself with the
+loop's exact frame mapping, so every pixel is the same as in one process.
+
 Workers also shrink each RGBA role by the factors the frame policy and the
 layer timeline compare (``REDUCTIONS``); the renderer reuses those for the
 very same, unchanged image objects (12-12: 35% of the renderer's time).
@@ -48,7 +54,7 @@ from functools import wraps
 from pathlib import Path
 from typing import Any, BinaryIO
 
-VERSION = "bihuo-parallel/3"
+VERSION = "bihuo-parallel/4"
 MAX_WORKERS = 4  # stride <= 5 keeps media readers on their sequential path
 MIN_FRAMES = 200  # shorter renders are not worth the worker start-up
 # Measured 12-12: one worker holds about 0.7 GiB (bihuo-15, materials on);
@@ -123,7 +129,75 @@ def total_slots(quota: float | None = None, memory: int | None = None) -> int:
 
 
 def entry_point(module: Any) -> str | None:
-    return next((name for name in ENTRY_POINTS if hasattr(module, name)), None)
+    found = next((name for name in ENTRY_POINTS if hasattr(module, name)), None)
+    return found or (RAW_ENTRY if raw_namespace(module) is not None else None)
+
+
+RAW_ENTRY = "raw:render"
+RAW_ENCODE_SHA = "49ce017c"  # md5 prefix of the shared encode loop (LF)
+
+
+def raw_namespace(module: Any) -> dict[str, Any] | None:
+    """The renderer globals of bundles whose encoder calls render(raw, c, n)."""
+    import hashlib
+    import inspect
+
+    encode = getattr(module, "encode", None)
+    if encode is None:
+        return None
+    namespace = getattr(encode, "__globals__", None)
+    if not isinstance(namespace, dict):
+        return None
+    if not callable(namespace.get("render")) or not {"SIZE", "Image", "cv2"} <= set(
+        namespace
+    ):
+        return None
+    try:
+        params = list(inspect.signature(namespace["render"]).parameters)[:3]
+        source = inspect.getsource(encode)
+    except (TypeError, ValueError, OSError):
+        return None
+    # Only the exact loop this module replays (frame mapping, colour, size).
+    if params != ["raw", "c", "n"]:
+        return None
+    if hashlib.md5(source.replace("\r", "").encode()).hexdigest()[:8] != RAW_ENCODE_SHA:
+        return None
+    return namespace
+
+
+class RawFrames:
+    """The source picture the bundle's own encode loop passes for frame n."""
+
+    def __init__(self, cfg: dict[str, Any], namespace: dict[str, Any]) -> None:
+        self.cfg, self.ns = cfg, namespace
+        self.cap = namespace["cv2"].VideoCapture(cfg["source_path"])
+        self.idx = -1
+        self.raw: Any = None
+        self.raw_idx = -2
+
+    def at(self, n: int) -> Any:
+        c, cv2 = self.cfg, self.ns["cv2"]
+        target = min(
+            int(n * c["native_fps"] / 25),
+            round(c["frames"] * c["native_fps"] / 25) - 1,
+        )
+        if target < self.idx:
+            raise ParallelFramesError("raw frames requested out of order")
+        while self.idx < target:
+            if not self.cap.grab():
+                raise RuntimeError(f"Source decode ended at {self.idx + 1}")
+            self.idx += 1
+        if self.raw_idx != self.idx:
+            ok, bgr = self.cap.retrieve()
+            if not ok:
+                raise RuntimeError(f"Source decode ended at {self.idx}")
+            image = self.ns["Image"].fromarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
+            self.raw = image.resize(self.ns["SIZE"]).convert("RGBA")
+            self.raw_idx = self.idx
+        return self.raw
+
+    def close(self) -> None:
+        self.cap.release()
 
 
 def frame_count(cfg: Any) -> int | None:
@@ -381,7 +455,11 @@ def execution(
     """
     cfg = payload.get("config")
     name = entry_point(module)
-    original = getattr(module, name) if name else None
+    namespace: dict[str, Any] = (
+        (raw_namespace(module) or {}) if name == RAW_ENTRY else vars(module)
+    )
+    attribute = "render" if name == RAW_ENTRY else name
+    original = namespace.get(attribute) if attribute else None
     frames = frame_count(cfg)
     if name is None or original is None or workers < 2 or frames is None:
         yield None
@@ -432,7 +510,25 @@ def execution(
             pool.inline += 1
             return original(c, n)
 
-    setattr(module, name, parallel)
+    @wraps(original)
+    def parallel_raw(raw: Any, c: Any, n: int, *args: Any, **kwargs: Any) -> Any:
+        # The same rules as above, for render(raw, c, n) bundles.
+        if c is not cfg or args or kwargs or not 0 <= int(n) < frames:
+            pool.inline += 1
+            return original(raw, c, n, *args, **kwargs)
+        if int(n) < pool.next or pool.broken:
+            pool.inline += 1
+            return original(raw, c, n)
+        try:
+            return pool.take(int(n))
+        except ParallelFramesError as error:
+            pool.broken = str(error)[:300]
+            pool.close()
+            pool.inline += 1
+            return original(raw, c, n)
+
+    assert attribute is not None
+    namespace[attribute] = parallel_raw if name == RAW_ENTRY else parallel
     try:
         with reused_reductions(pool):
             yield pool
@@ -445,7 +541,7 @@ def execution(
         else:
             pool.finish()
     finally:
-        setattr(module, name, original)
+        namespace[attribute] = original
         pool.close()
         release_slots(held)
         spec.unlink(missing_ok=True)
@@ -508,7 +604,20 @@ def worker(spec: Path, index: int, workers: int, out: BinaryIO) -> None:
     stack, rasters, opening, filters = _hooks(module, payload)
     try:
         with stack:
-            render: Callable[..., Any] = getattr(module, data["entry"])
+            render: Callable[..., Any]
+            if data["entry"] == RAW_ENTRY:
+                found = raw_namespace(module)
+                if found is None:
+                    raise ParallelFramesError("renderer loop changed")
+                frames_in = RawFrames(cfg, found)
+                stack.callback(frames_in.close)
+
+                def render(c: Any, n: int) -> Any:
+                    # Looked up per call: the pure hooks wrap it in place.
+                    return found["render"](frames_in.at(n), c, n)
+
+            else:
+                render = getattr(module, data["entry"])
             factors = reductions()
             for n in range(index, frame_count(cfg) or 0, workers):
                 if failed:

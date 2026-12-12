@@ -4,6 +4,7 @@ This engine owns its bundle identity. It never registers fabricated groups in
 the preserved 132-group motion catalog and never makes per-frame model calls.
 """
 
+import copy
 import hashlib
 import json
 from collections.abc import Callable
@@ -684,11 +685,12 @@ def render_suite(
             )
             source_path = str(reframed)
         if definition(template_id).get("requires_foreground"):
-            from .bihuo_suite.foreground import prepare as prepare_foreground
+            # 12-13: the matte is made after a dry compile has shown which
+            # frames the template reads (often none), see foreground_fast.
+            from .video_editing_foreground_fast import FrameProbe
 
-            stage("preparing_foreground", engine=frozen["engine"])
-            creative_options["foreground_cache"] = prepare_foreground(
-                Path(source_path), transcript.duration_ms / 1000, settings, guard
+            creative_options["foreground_cache"] = FrameProbe(
+                Path(source_path), root / "foreground-probe"
             )
 
         def compiler(resolved: dict, **kwargs: Any) -> dict:
@@ -720,6 +722,39 @@ def render_suite(
                 from .video_editing_bare_captions import bare_captions
 
                 resolved = {**resolved, "captions": bare_captions(resolved["captions"])}
+            from .video_editing_foreground_fast import FrameProbe
+
+            probe = (kwargs.get("creative_options") or {}).get("foreground_cache")
+            if isinstance(probe, FrameProbe):
+                from .video_editing_foreground_fast import prepare as prepare_foreground
+
+                try:
+                    compile_media(
+                        template_id,
+                        copy.deepcopy(resolved),
+                        fitted_compiler(
+                            compile_request, lambda tid: definition(tid)["bundle"]
+                        ),
+                        root=root,
+                        settings=settings,
+                        guard=guard,
+                        **kwargs,
+                    )
+                    frames: set[int] | None = probe.asked
+                except Exception:  # noqa: BLE001 — unknown needs: make every frame
+                    frames = None
+                if frames is None or frames:
+                    stage("preparing_foreground", engine=frozen["engine"])
+                kwargs["creative_options"] = {
+                    **kwargs["creative_options"],
+                    "foreground_cache": prepare_foreground(
+                        probe.source,
+                        transcript.duration_ms / 1000,
+                        settings,
+                        guard,
+                        frames,
+                    ),
+                }
             if translations is not None:
                 kwargs["creative_options"] = {
                     **kwargs["creative_options"],

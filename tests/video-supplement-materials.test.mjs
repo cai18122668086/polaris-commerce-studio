@@ -94,6 +94,13 @@ test("unavailable sources and unsupported templates are explained, not hidden", 
   const noScript = items.map(item => ({ ...item, script_text: " " }));
   assert.match(m.sourceBlocker("ai_image", noScript, states), /需要口播稿/);
   assert.equal(m.sourceBlocker("mine", noScript, states), null);
+  // 12-13：上传视频识别口播期间可以先勾选（之前要灰着等约 1 分钟）。
+  const recognizing = items.map(item => ({ ...item, script_text: "", recognizing: true }));
+  assert.equal(m.sourceBlocker("stock", recognizing, states.map(row => ({ ...row, available: true }))), null);
+  assert.equal(m.sourceBlocker("ai_image", recognizing, states), null);
+  assert.match(m.sourceHint("ai_image", recognizing), /可以先勾选/);
+  assert.equal(m.sourceHint("mine", recognizing), null);
+  assert.equal(m.sourceHint("ai_image", items), null);
 });
 
 test("pending blocks generation and cost/licence copy is plain Chinese", () => {

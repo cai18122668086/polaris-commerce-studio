@@ -56,38 +56,41 @@ def _plan():
     return {"start": 0.0, "end": clock, "captions": captions}
 
 
-def test_kaipai_cuts_fall_in_pauses_outside_materials():
+def test_kaipai_segments_cover_every_frame_and_cue_outside_materials():
     from app.bihuo_suite.kaipai_segments import cuts, segment_plan
 
     plan = _plan()
     plan["materials"] = [{"kind": "image", "start_frame": 600, "end_frame": 900}]
     found = cuts(plan, 4, 25, 4)
-    assert 1 <= len(found) <= 3 and found == sorted(found)
     total = round(plan["end"] * 25)
-    for frame in found:
-        clock = frame / 25
-        assert not any(c["start"] < clock < c["end"] for c in plan["captions"])
-        assert not 600 < frame < 900
+    assert len(found) == 3 and found == sorted(found)
+    assert not any(600 < frame < 900 for frame in found)
     edges = [0, *found, total]
     parts = [
         segment_plan(plan, 4, 25, a, b, total)
         for a, b in zip(edges, edges[1:], strict=False)
     ]
-    assert sum(len(p["captions"]) for p in parts) == len(plan["captions"])
-    assert all(p["mute"] and p["_title_start"] == 0.0 for p in parts)
     assert sum(round((p["end"] - p["start"]) * 25) for p in parts) == total
+    assert all(p["mute"] and p["_title_start"] == 0.0 for p in parts)
     assert sum(len(p["materials"]) for p in parts) == 1
+    for part in parts:  # every cue on screen in the segment, own times kept
+        shown = {c["text"] for c in part["captions"]}
+        for cue in plan["captions"]:
+            if cue["start"] < part["end"] and cue["end"] > part["start"]:
+                assert cue["text"] in shown
+    assert {c["text"] for p in parts for c in p["captions"]} == {
+        c["text"] for c in plan["captions"]
+    }
 
 
-def test_no_pause_means_no_cut():
+def test_back_to_back_cues_still_cut():
     from app.bihuo_suite.kaipai_segments import cuts
 
     plan = {
         "start": 0.0,
         "end": 60.0,
         "captions": [
-            {"text": "x", "start": i * 2.0, "end": i * 2.0 + 2.0} for i in range(30)
+            {"text": "x", "start": i * 1.97, "end": (i + 1) * 1.97} for i in range(30)
         ],
     }
-    # Back-to-back cues: a frame on a shared boundary is still a clean cut.
-    assert all(f % 50 == 0 for f in cuts(plan, 4, 25, 3))
+    assert len(cuts(plan, 4, 30, 3)) == 2

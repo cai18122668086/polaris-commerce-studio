@@ -20,6 +20,7 @@ from .bihuo_suite import (
     conditional_layout,
     filter_cache,
     frame_policy,
+    kaipai_segments,
     layer_timeline,
     opening_card,
     parallel_frames,
@@ -92,6 +93,8 @@ def _render(
         # Inside the timeline so it records the layers actually shown.
         frame_policy.execution(module, payload) as framing,
         layer_timeline.recording(module) as timeline,
+        # 12-13: open-shoot styles render in time segments (one process each).
+        kaipai_segments.execution(module, payload) as segments,
     ):
         final = native_render(payload, output)
     timeline_receipt = timeline.write(output)
@@ -121,6 +124,7 @@ def _render(
         opening_card=_opening(opening, pool),
         window_crop=cropping,
         render_seconds=round(time.monotonic() - started, 3),
+        kaipai_segments=segments,
         raster_cache_hits=rasters.hits
         + sum(row["raster_hits"] for row in (pool.stats if pool else [])),
         raster_cache_misses=rasters.misses

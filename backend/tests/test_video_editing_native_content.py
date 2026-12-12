@@ -330,6 +330,106 @@ def test_paper_typewriter_uses_measured_words_for_every_glyph():
         paper_character_times(beat, native, transcript)
 
 
+def _paper_fixture(words, starts, ends, clock_end):
+    tokens = [
+        TranscriptToken(id=f"t{i}", text=w, start_ms=a, end_ms=b)
+        for i, (w, a, b) in enumerate(zip(words, starts, ends, strict=True))
+    ]
+    transcript = Transcript(
+        source_sha256="a" * 64,
+        audio_sha256="b" * 64,
+        duration_ms=clock_end,
+        provider="fixture",
+        model="fixture",
+        language="zh",
+        tokens=tokens,
+        utterances=[],
+    )
+    return tokens, transcript
+
+
+def test_paper_typewriter_compresses_a_row_that_runs_into_the_next():
+    # Production 12-12 (planning ae198a25): "不用盲目跟风，也不必一味追求高价，"
+    # 60 ms between 风 and 也: every paper plan failed with
+    # EDITING_PLAN_CONTRACT_INVALID. Row 0 now finishes typing 0.20 s before
+    # row 1 enters, in spoken order and never before its own entrance.
+    words = (
+        "不",
+        "用",
+        "盲",
+        "目",
+        "跟",
+        "风，",
+        "也",
+        "不",
+        "必",
+        "一",
+        "味",
+        "高价，",
+        "好",
+    )
+    starts = (0, 180, 239, 480, 540, 780, 840, 1200, 1320, 1379, 1559, 1620, 2160)
+    ends = (*starts[1:], 3000)
+    tokens, transcript = _paper_fixture(words, starts, ends, 3000)
+    paths = [f"/content/rows/{i}/{key}" for i in range(2) for key in ("label", "text")]
+    spans = ((0, 1), (2, 5), (6, 8), (9, 11))
+    beat = SemanticBeat(
+        id="paper",
+        group_id="Z-M11",
+        first_token_id="t0",
+        last_token_id="t12",
+        relation="parallel",
+        reason="并列两条",
+        relation_items=[
+            SemanticRelationItem(
+                id=f"row{i}",
+                first_token_id=f"t{spans[2 * i][0]}",
+                last_token_id=f"t{spans[2 * i + 1][1]}",
+                native_text_paths=paths[2 * i : 2 * i + 2],
+            )
+            for i in range(2)
+        ],
+    )
+    native = {
+        "clock": {"start_ms": 0, "end_ms": 3000},
+        "events": [
+            {
+                "path": "/timing/events/row0",
+                "value": 0.0,
+                "token_id": "t0",
+                "edge": "start",
+            },
+            {
+                "path": "/timing/events/row1",
+                "value": 0.84,
+                "token_id": "t6",
+                "edge": "start",
+            },
+        ],
+        "text": [
+            {
+                "path": path,
+                "text": "".join(tokens[j].text.rstrip("，") for j in range(a, b + 1)),
+                "token_ids": [f"t{j}" for j in range(a, b + 1)],
+                "punctuation_policy": "omit_sentence_punctuation",
+            }
+            for path, (a, b) in zip(paths, spans, strict=True)
+        ],
+    }
+    rows = paper_character_times(beat, native, transcript)
+    assert len(rows[0]) == 4 and len(rows[1]) == 4
+    assert rows[0][-1] == pytest.approx(0.64)
+    assert all(a <= b for a, b in zip(rows[0], rows[0][1:]))
+    assert rows[0][0] >= 0.0
+    # Row 1 had room: it keeps its measured word starts.
+    assert rows[1] == [1.379, 1.559, 1.62, 1.62]
+
+    # Rows entering together cannot be read: still rejected.
+    native["events"][1]["value"] = 0.1
+    with pytest.raises(ValueError):
+        paper_character_times(beat, native, transcript)
+
+
 def test_role_scene_chain_keeps_the_shared_original_clock():
     timing = "/timing/events/"
     scenes = [

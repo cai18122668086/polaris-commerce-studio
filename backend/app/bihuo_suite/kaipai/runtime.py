@@ -59,6 +59,129 @@ def relay_captions(
     return output
 
 
+# Longest body caption, in characters (punctuation included), each portrait
+# style shows on one line at its native size: (max_width x 540 - margins) / px
+# of the style's body caption in motion_v2.caption. The planner may hand over
+# a whole 20-40 character sentence; drawn as one cue it shrank to a cramped
+# small line (production 12-12, kaipai-03: all 19 captions 20-40 characters).
+CAPTION_CHARS = {1: 9, 2: 9, 3: 12, 4: 10, 5: 12, 6: 6, 7: 12, 8: 12}
+
+
+def split_long_captions(
+    rows: list[dict[str, Any]], tokens: list[dict[str, Any]], style: int
+) -> list[dict[str, Any]]:
+    """Consecutive on-screen pieces for a caption longer than one native line.
+
+    Cuts fall between recorded words, preferably after a clause mark, never
+    inside a word or an emphasised phrase. Each piece appears on its first
+    word and stays until the next piece; the sentence keeps its first start
+    and last end, so nothing else on the timeline moves. ``parent`` keeps the
+    sentence span for its verified translation; ``sentence`` its text and
+    time, so a scene chosen for the sentence (style 3's green window, style
+    8's punch-in) still lasts the whole sentence.
+    """
+    from ...video_editing_captioning import text_boundaries
+
+    limit = CAPTION_CHARS.get(style, 12)
+    positions = {word["id"]: i for i, word in enumerate(tokens)}
+    output: list[dict[str, Any]] = []
+    for row in rows:
+        text = row["text"]
+        first, last = (positions.get(value or "") for value in key(row))
+        words = (
+            tokens[first : last + 1] if first is not None and last is not None else []
+        )
+        if (
+            len(text) <= limit
+            or not words
+            or "".join(word["text"] for word in words) != text
+        ):
+            output.append(row)
+            continue
+        ends = [0]
+        for word in words:
+            ends.append(ends[-1] + len(word["text"]))
+        safe, preferred = text_boundaries(text)
+        protected = [
+            (at, at + len(phrase))
+            for phrase in row.get("emphasis", "").split()
+            for at in [text.find(phrase)]
+            if phrase and at >= 0
+        ]
+        pieces = None
+        for strict in (True, False):
+            pieces = _pieces(
+                len(words), ends, limit, safe if strict else None, preferred, protected
+            )
+            if pieces:
+                break
+        if not pieces or len(pieces) == 1:
+            output.append(row)
+            continue
+        start, end = row["time"]
+        for n, (lo, hi) in enumerate(pieces):
+            begin = start if n == 0 else max(start, words[lo]["start_ms"] / 1000)
+            finish = (
+                end
+                if n == len(pieces) - 1
+                else max(begin + 0.04, words[pieces[n + 1][0]]["start_ms"] / 1000)
+            )
+            output.append(
+                {
+                    **row,
+                    "text": text[ends[lo] : ends[hi]],
+                    "first_token_id": words[lo]["id"],
+                    "last_token_id": words[hi - 1]["id"],
+                    "time": [begin, min(end, finish)],
+                    "parent": list(key(row)),
+                    "sentence": {"text": text, "time": [start, end]},
+                }
+            )
+    return output
+
+
+def _pieces(
+    count: int,
+    ends: list[int],
+    limit: int,
+    safe: set[int] | None,
+    preferred: set[int],
+    protected: list[tuple[int, int]],
+) -> list[tuple[int, int]] | None:
+    """Fewest cuts off a clause mark (and clause marks left inside a piece),
+    then fewest pieces, then the most even lengths; None if no layout fits.
+    A clause read as one piece beats fewer, fuller screens that break
+    mid-phrase."""
+    best: dict[int, tuple[tuple[int, int, int], list[tuple[int, int]]]] = {
+        0: ((0, 0, 0), [])
+    }
+    for hi in range(1, count + 1):
+        cut = ends[hi]
+        if hi < count and (
+            (safe is not None and cut not in safe)
+            or any(a < cut < b for a, b in protected)
+        ):
+            continue
+        options = []
+        for lo, (cost, pieces) in best.items():
+            size = ends[hi] - ends[lo]
+            if lo >= hi or size > limit:
+                continue
+            # A cut off a clause mark, or a clause mark left inside the piece.
+            rough = (0 if hi == count or cut in preferred else 1) + sum(
+                ends[lo] < mark < cut for mark in preferred
+            )
+            options.append(
+                (
+                    (cost[0] + rough, cost[1] + 1, cost[2] + size * size),
+                    [*pieces, (lo, hi)],
+                )
+            )
+        if options:
+            best[hi] = min(options, key=lambda option: option[0])
+    return best[count][1] if count in best else None
+
+
 def material_slots(rows: list[dict[str, Any]], duration: float) -> list[dict[str, Any]]:
     slots = []
     frame_count = round(duration * FPS)
@@ -115,7 +238,7 @@ def compile_request(
     steps = [*resolved.get("points", []), *resolved.get("features", [])]
     closing = resolved.get("conclusion") or {}
     cues = []
-    for row in resolved["captions"]:
+    for row in split_long_captions(resolved["captions"], tokens, style):
         start, end = row["time"]
         if end > duration:
             end = min(end, duration)
@@ -130,14 +253,29 @@ def compile_request(
         start_index, end_index = positions.get(first), positions.get(last)
         if start_index is not None and end_index is not None:
             cue["reveal"] = word_times(tokens, start_index, end_index, start, end)
-        priority = next(
+        # The role (and so the scene) belongs to the spoken sentence; a piece
+        # of a split sentence shares it. Style 7 opens every step cue with its
+        # circle, so there each piece keeps its own role.
+        whole = row["sentence"] if "sentence" in row and style != 7 else row
+        whole_start, whole_end = whole["time"][0], min(whole["time"][1], duration)
+        whole_chapter = next(
+            (
+                entry
+                for entry in reversed(chapters)
+                if entry["time"] <= whole_start + 0.02
+            ),
+            None,
+        )
+        sentence_priority = next(
             (
                 part["text"]
                 for part in steps
-                if start <= part["start"] < end and part["text"] in row["text"]
+                if whole_start <= part["start"] < whole_end
+                and part["text"] in whole["text"]
             ),
             "",
         )
+        priority = sentence_priority if sentence_priority in row["text"] else ""
         emphasis = next(
             (
                 word
@@ -146,27 +284,33 @@ def compile_request(
             ),
             "",
         )
+        stressed = any(
+            word in whole["text"] for word in row.get("emphasis", "").split() if word
+        )
         phase = (
             "summary"
-            if closing and closing["first"]["start"] <= start + 0.05
+            if closing and closing["first"]["start"] <= whole_start + 0.05
             else "step"
-            if priority or chapter and abs(start - chapter["time"]) <= 0.22
+            if sentence_priority
+            or whole_chapter
+            and abs(whole_start - whole_chapter["time"]) <= 0.22
             else "accent"
-            if emphasis
+            if emphasis or stressed
             else "body"
         )
         if phase != "body":
             cue["role"] = phase
         if emphasis:
             cue.update(emphasis=emphasis, headline=emphasis)
-        elif phase != "body" and len(row["text"]) <= 14:
+        elif phase != "body" and len(row["text"]) <= 14 and "sentence" not in row:
             cue["headline"] = row["text"]
         if style in (1, 2):
-            if key(row) not in translations:
+            span = tuple(row["parent"]) if "parent" in row else key(row)
+            if span not in translations:
                 raise ValueError(
                     "Missing verified English subtitle for this source span"
                 )
-            cue["en"] = translations[key(row)]
+            cue["en"] = translations[span]
         if style == 7 and phase == "step" and end - start >= 1.05:
             cue["keepAfterCircle"] = True
         if start < end:

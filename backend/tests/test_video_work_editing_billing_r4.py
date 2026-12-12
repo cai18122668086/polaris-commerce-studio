@@ -582,3 +582,55 @@ def test_failures_saved_before_r4_read_with_todays_wording():
     assert "按次计费" not in editing._current_copy(old)
     kept = SimpleNamespace(error="口播识别没有完成，可以重试。", error_code=None)
     assert editing._current_copy(kept) == kept.error
+
+
+def test_a_render_refused_after_an_engine_upgrade_replans_without_a_second_fee(
+    video, tmp_path, monkeypatch, pricing
+):
+    """12-07 正式站 bihuo-02: a release changed the template engine after the
+    item was planned, so the render was refused (EDITING_APPLE_BUNDLE_CHANGED)
+    and 「免费重试」 re-ran the same stale plan into the same refusal forever.
+    The retry now plans afresh on today's engine; the planning paid once is
+    not charged again."""
+    from app.video_editing_task_models import EditingTaskRecord
+
+    client, ws, settings, factory, semantic, batch = prepare_world(
+        video, tmp_path, monkeypatch, count=1
+    )
+    fund(factory, ws)
+    submit(client, ws, batch)
+    drive_to_render(client, ws, batch, factory, settings, semantic)
+    first = current_generate(factory).id
+    with factory() as session:
+        run = session.scalars(select(VideoWorkEditingRunRecord)).first()
+        item_id = run.item_id
+        task = session.get(EditingTaskRecord, run.render_task_id)
+        task.status, task.error_code = "failed", "EDITING_APPLE_BUNDLE_CHANGED"
+        session.commit()
+    row = poll(client, ws, batch)["editing"][0]
+    assert row["phase"] == "failed" and row["can_retry"]
+    assert "按新版重新编排" in row["error"]
+    retried = client.post(base(ws) + f"/work-items/{item_id}/editing-retry")
+    assert retried.status_code == 200, retried.text
+    row = retried.json()["editing"][0]
+    # A new attempt from the check on (recognition reused), not the stale
+    # render again.
+    assert row["phase"] in {"transcribing", "preparing"} and row["attempt"] == 2
+    assert row["error"] is None
+    to_generate(client, ws, batch, factory, settings, semantic)
+    again = current_generate(factory)
+    assert again.id != first and again.checkpoint.get("billing") == "platform_retry"
+    run_planning(factory, settings, semantic, "generate")
+    poll(client, ws, batch)
+    finish_renders(factory)
+    assert phases(poll(client, ws, batch)) == ["done"]
+    balance, holds = ledger(factory, ws)
+    if pricing == "priced":
+        # One planning (the first) and one render: no second planning fee.
+        assert balance == (
+            1000 - PRICES["editing_planning"] - PRICES["editing_render"],
+            0,
+        )
+        assert [a for a, s in holds if s == "settled"].count("editing_planning") == 1
+    else:
+        assert balance == (1000, 0)

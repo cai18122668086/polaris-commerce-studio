@@ -70,3 +70,51 @@ def test_rows_without_matching_words_are_left_alone():
         "last_token_id": "nope",
     }
     assert split_long_captions([row], tokens, 3) == [row]
+
+
+def test_drawn_cues_carry_no_punctuation():
+    """12-13: main subtitles (and their word reveal) show no punctuation."""
+    from app.bihuo_suite.kaipai.runtime import bare, bare_cue
+
+    cue = {
+        "text": "看营养，还有加工工艺。",
+        "first": "看营养，",
+        "second": "还有加工工艺。",
+        "emphasis": "营养，",
+        "reveal": [{"text": "看", "start": 0}, {"text": "营养，", "start": 0.2}],
+        "start": 0,
+        "end": 1,
+    }
+    out = bare_cue(cue)
+    assert out["text"] == "看营养还有加工工艺" and out["first"] == "看营养"
+    assert out["emphasis"] == "营养" and out["reveal"][1]["text"] == "营养"
+    assert sum(len(w["text"]) for w in out["reveal"]) == len("看营养")
+    assert cue["text"].endswith("。")
+    assert bare("酸价≤0.5，") == "酸价≤0.5"
+
+
+def test_plain_sentences_get_shot_changes_and_a_subtitle_entrance():
+    from PIL import Image
+
+    from app.bihuo_suite.kaipai.render import (
+        ENTRANCE,
+        caption_entrance,
+        picture_zoom,
+    )
+
+    assert picture_zoom({}, 1.0) == 1.0
+    assert picture_zoom({"shot": 0, "start": 0}, 0.5) == 1.0
+    assert picture_zoom({"shot": 1, "start": 0}, 0.5) > 1.05  # jump cut
+    pushed = [
+        picture_zoom({"shot": 0, "start": 0, "role": "accent"}, t) for t in (0, 0.2, 1)
+    ]
+    assert pushed[0] == 1.0 < pushed[1] < pushed[2]
+    canvas = Image.new("RGBA", (200, 200), (0, 0, 0, 255))
+    layer = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+    layer.paste((255, 255, 255, 255), (80, 150, 120, 170))
+    early = canvas.copy()
+    caption_entrance(early, layer, 0.02)
+    done = canvas.copy()
+    caption_entrance(done, layer, ENTRANCE)
+    assert early.getpixel((100, 160))[0] < 200  # still fading in
+    assert done.getpixel((100, 160))[0] == 255 and done.getpixel((100, 140))[0] == 0

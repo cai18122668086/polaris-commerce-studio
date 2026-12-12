@@ -375,8 +375,8 @@ def compile_request(
         "start": 0,
         "end": duration,
         "introEnd": intro,
-        "title": [resolved["title"], resolved["subtitle"]],
-        "banner": resolved["title"],
+        "title": [bare(resolved["title"]), bare(resolved["subtitle"])],
+        "banner": bare(resolved["title"]),
         "captions": cues,
         "materials": material_slots(resolved.get("materials", []), duration),
     }

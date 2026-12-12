@@ -20,6 +20,10 @@ VERSION = "bihuo-caption-capacity/1"
 PIECE_CHARS = {"bihuo-34-v1": 16}
 
 
+def applies(template_id: str) -> bool:
+    return template_id in PIECE_CHARS
+
+
 def _emphasis(row: dict[str, Any]) -> list[tuple[int, int]]:
     """Highlighted ranges in the caption text, as the M7 bundle reads them."""
     text, ranges, cursor = row["text"], [], 0

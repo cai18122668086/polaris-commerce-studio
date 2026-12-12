@@ -152,12 +152,7 @@ def compile_request(template_id: str, resolved: dict, **kwargs: Any) -> dict:
         # written for crashed the render. Absent is their documented
         # "no closing" input; the bundles themselves stay byte-identical.
         resolved = {k: v for k, v in resolved.items() if k != "quote_start"}
-    # 12-12: captions longer than the bundle draws become consecutive cues.
-    from .caption_capacity import fit_captions
-
-    selected = fonts(template_id)
-    resolved = fit_captions(template_id, module, resolved, selected)
-    config = module.compile_request(resolved, fonts=selected, **kwargs)
+    config = module.compile_request(resolved, fonts=fonts(template_id), **kwargs)
     if not isinstance(config, dict):
         raise ValueError("Suite compiler must return executable JSON parameters")
     return {"template_id": template_id, "config": config}

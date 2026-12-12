@@ -699,6 +699,20 @@ def render_suite(
 
             kwargs.pop("fonts", None)
             kwargs.pop("music", None)
+            # 12-12: captions longer than the bundle draws become consecutive
+            # cues. Kept out of registry.py: that file is part of every suite
+            # bundle identity, which frozen tasks must still match on retry.
+            from .bihuo_suite.caption_capacity import applies, fit_captions
+            from .bihuo_suite.registry import fonts as bundle_fonts
+            from .bihuo_suite.registry import runtime as bundle_runtime
+
+            if applies(template_id):
+                resolved = fit_captions(
+                    template_id,
+                    bundle_runtime(template_id),
+                    resolved,
+                    bundle_fonts(template_id),
+                )
             if translations is not None:
                 kwargs["creative_options"] = {
                     **kwargs["creative_options"],

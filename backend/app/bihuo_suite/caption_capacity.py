@@ -75,15 +75,28 @@ def fit_captions(
             ends.append(ends[-1] + len(word["text"]))
         safe, preferred = text_boundaries(text)
         ranges = _emphasis(row)
-        protected = list(ranges)
+        # The header reads the last cue's final two highlights: keep both in
+        # the last piece if they fit, else the final one, else cut freely.
+        tails: list[list[tuple[int, int]]] = [[]]
         if index == len(captions) - 1 and ranges:
-            # The header reads the last cue's final two highlights.
-            protected.append((min(a for a, _ in ranges[-2:]), len(text)))
+            tails = [
+                [(min(a for a, _ in ranges[-2:]), len(text))],
+                [(ranges[-1][0], len(text))],
+                [],
+            ]
         pieces = None
-        for strict in (True, False):
-            pieces = _pieces(
-                len(words), ends, limit, safe if strict else None, preferred, protected
-            )
+        for tail in tails:
+            for strict in (True, False):
+                pieces = _pieces(
+                    len(words),
+                    ends,
+                    limit,
+                    safe if strict else None,
+                    preferred,
+                    [*ranges, *tail],
+                )
+                if pieces:
+                    break
             if pieces:
                 break
         if not pieces or len(pieces) == 1:

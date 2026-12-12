@@ -77,3 +77,40 @@ def test_long_m7_captions_split_and_keep_the_header_words_together():
 def test_other_templates_are_left_alone():
     resolved = _resolved()
     assert fit_captions("bihuo-02-v1", None, resolved, {}) is resolved
+
+
+def test_last_caption_with_far_apart_highlights_keeps_the_final_one():
+    """12-12 dev: 「适合…营养」 both highlighted, 35 characters apart."""
+    text = "适合自家宝宝才最重要。孩子成长只有一次入口的营养，千万不能马虎小红书。"
+    resolved = _resolved()
+    last = resolved["captions"][-1]
+    tokens = resolved["tokens"]
+    first = [t["id"] for t in tokens].index(last["first_token_id"])
+    clock = tokens[first]["start_ms"]
+    del tokens[first:]
+    for char in text:
+        tokens.append(
+            {
+                "id": f"t{len(tokens)}",
+                "text": char,
+                "start_ms": clock,
+                "end_ms": clock + 200,
+            }
+        )
+        clock += 200
+    at = text.index("营养")
+    resolved["captions"][-1] = {
+        **last,
+        "text": text,
+        "last_token_id": tokens[-1]["id"],
+        "time": [last["time"][0], clock / 1000],
+        "lines": [{"text": text, "emphasis_spans": [[0, 2], [at, at + 2]]}],
+    }
+    module = runtime("bihuo-34-v1")
+    rows = fit_captions("bihuo-34-v1", module, resolved, fonts("bihuo-34-v1"))[
+        "captions"
+    ]
+    tail = rows[-1]
+    assert "营养" in tail["text"] and tail["text"].endswith("小红书。")
+    spans = tail["lines"][0]["emphasis_spans"]
+    assert [tail["text"][a:b] for a, b in spans] == ["营养"]

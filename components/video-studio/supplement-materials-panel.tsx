@@ -48,7 +48,7 @@ import {
   stockThumbUrl,
   uploadMaterial,
 } from "@/features/video-studio/supplement-materials-api";
-import { isTemplateListed, templateDisplayName } from "@/features/video-studio/editing-presentation";
+import { isTemplateListed, templateDisplayName, uploadFailureMessage, videoTooLargeMessage } from "@/features/video-studio/editing-presentation";
 import styles from "./supplement-materials.module.css";
 
 type Upload = { id: string; name: string; percent: number; error?: string };
@@ -237,7 +237,9 @@ function MineSection({ workspaceId, item, value, update, report }: SectionProps)
     setError(bad.length ? `${bad.map(file => file.name).join("、")} 不是支持的格式（JPG、PNG、WebP、MP4、MOV、WebM）。` : "");
     for (const file of picked.filter(file => MEDIA.test(file.name))) {
       const id = crypto.randomUUID();
-      setUploads(current => [...current, { id, name: file.name, percent: 0 }]);
+      const tooLarge = file.type.startsWith("video/") || /\.(mp4|mov|webm)$/i.test(file.name) ? videoTooLargeMessage(file) : null;
+      setUploads(current => [...current, { id, name: file.name, percent: 0, ...(tooLarge ? { error: tooLarge } : {}) }]);
+      if (tooLarge) continue;
       uploadMaterial(workspaceId, item.project_id, file, "商家上传的补充素材，放在画面最贴合的句子", progress => {
         const percent = progress.total ? Math.round((progress.loaded / progress.total) * 100) : 0;
         setUploads(current => current.map(row => row.id === id ? { ...row, percent } : row));
@@ -246,7 +248,7 @@ function MineSection({ workspaceId, item, value, update, report }: SectionProps)
         update(current => setSourceMaterials(current, item.id, "mine", [...(current.items[item.id]?.by_source?.mine ?? []), row.id]));
         setUploads(current => current.filter(other => other.id !== id));
       }).catch(failure => {
-        setUploads(current => current.map(row => row.id === id ? { ...row, error: message(failure, "上传失败，请重试。") } : row));
+        setUploads(current => current.map(row => row.id === id ? { ...row, error: (failure as { status?: unknown })?.status === 413 ? uploadFailureMessage(failure, "") : message(failure, "上传失败，请重试。") } : row));
       });
     }
   };

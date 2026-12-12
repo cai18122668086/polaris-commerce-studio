@@ -424,7 +424,7 @@ function StockSection({ workspaceId, item, value, update, report, sources }: Sec
         。素材下载到我们自己的服务器再使用，每个都记录来源和授权。
       </p>
       {error && <p className={styles.error}>{error}</p>}
-      {!item.script_text.trim() && <p className={styles.empty}>这条视频没有口播稿，暂时无法按句找素材。</p>}
+      {!item.script_text.trim() && <p className={styles.empty}>{item.recognizing ? "正在识别这条视频的口播（约 1 分钟），识别好会自动按句找素材。" : "这条视频没有口播稿，暂时无法按句找素材。"}</p>}
       {result && (
         <ol className={styles.sentences}>
           {result.sentences.map(sentence => {
@@ -575,7 +575,7 @@ function AiSection({ workspaceId, item, value, update, report }: SectionProps) {
         <span className={styles.note}>{creditPhrase(credits, { per: "张", failureFree: true })}</span>
       </div>
       {error && <p className={styles.error}>{error}</p>}
-      {!item.script_text.trim() && <p className={styles.empty}>这条视频没有口播稿，暂时无法按句配图。</p>}
+      {!item.script_text.trim() && <p className={styles.empty}>{item.recognizing ? "正在识别这条视频的口播（约 1 分钟），识别好就能按句配图。" : "这条视频没有口播稿，暂时无法按句配图。"}</p>}
       {estimate && estimate.items.length === 0 && <p className={styles.empty}>这条稿子里没有适合画成配图的句子（态度句、口号不配图）。</p>}
       {plan.length > 0 && (
         <div className={styles.confirm}>

@@ -19,7 +19,7 @@ import {
   type EditingCandidate,
 } from "@/features/video-studio/editing-batch";
 import { DEFAULT_SUPPLEMENT, supplementForWorkItem, supplementSummary, type SupplementMaterialsValue, type SupplementWorkItem } from "@/features/video-studio/supplement-materials";
-import { fetchSources } from "@/features/video-studio/supplement-materials-api";
+import { fetchSources, recognizeUpload, type UploadRecognition } from "@/features/video-studio/supplement-materials-api";
 import { SupplementMaterialsPanel } from "./supplement-materials-panel";
 import { EditingTemplateGallery, type TemplateCard } from "./editing-template-gallery";
 import { EditingSegmentEffects } from "./editing-segment-effects";
@@ -268,16 +268,42 @@ export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, 
     return match?.key ?? candidateKey("talking", itemId);
   }, [itemsBatch, batch, selected]);
   const templateOf = useCallback((itemId: string) => templates.find(card => card.id === (perItem ? itemTemplates[keyOfItem(itemId)] : undefined)) ?? template, [templates, perItem, itemTemplates, keyOfItem, template]);
+  // 上传的视频没有口播稿，网上素材和 AI 配图无句可找：先识别口播（免费，约 1 分钟）。
+  // 识别出的文字只用来找素材，不写进口播稿；正式剪辑会直接复用这次识别。
+  const [recognized, setRecognized] = useState<Record<string, UploadRecognition>>({});
+  const unrecognized = useMemo(() => (itemsBatch?.items ?? [])
+    .filter(item => chosenIds.includes(item.id) && !item.script_text.trim() && item.source_video_ref?.kind === "upload")
+    .map(item => item.id), [itemsBatch, chosenIds]);
+  const pendingRecognition = unrecognized.filter(id => recognized[id]?.status !== "completed" && recognized[id]?.status !== "failed").join(",");
+  useEffect(() => {
+    if (!pendingRecognition) return;
+    let live = true;
+    const ids = pendingRecognition.split(",");
+    const tick = () => {
+      for (const id of ids) {
+        recognizeUpload(workspaceId, id)
+          .then(row => { if (live) setRecognized(current => ({ ...current, [id]: row })); })
+          .catch(failure => {
+            // 接口明确拒绝（不是网络波动）就不再等，面板按「没有口播稿」处理。
+            if (live && failure instanceof ApiError && (failure.status ?? 500) < 500) setRecognized(current => ({ ...current, [id]: { status: "failed", text: "" } }));
+          });
+      }
+    };
+    tick();
+    const timer = window.setInterval(tick, 5000);
+    return () => { live = false; window.clearInterval(timer); };
+  }, [pendingRecognition, workspaceId]);
   const workItems: SupplementWorkItem[] = useMemo(() => (itemsBatch?.items ?? []).filter(item => chosenIds.includes(item.id)).map(item => {
     const card = templateOf(item.id);
     const candidate = [...batchCandidates, ...selected].find(row => row.itemId === item.id || row.refId === item.source_video_ref?.id);
     return {
       id: item.id, project_id: candidate?.projectId ?? uploadProjectId, title: item.publish_title || candidate?.title || `视频 ${item.position + 1}`,
-      script_text: item.script_text, template_id: card?.id ?? null,
+      script_text: item.script_text || recognized[item.id]?.text || "", template_id: card?.id ?? null,
+      recognizing: unrecognized.includes(item.id) && !["completed", "failed"].includes(recognized[item.id]?.status ?? ""),
       supports_images: !!card && ((card.capabilities ?? []).includes("images") || card.material_mode === "images"),
       supports_mg: card?.engine === "bihuo-full-suite" || card?.engine === "apple-minimal-suite",
     };
-  }), [itemsBatch, chosenIds, templateOf, batchCandidates, selected, uploadProjectId]);
+  }), [itemsBatch, chosenIds, templateOf, batchCandidates, selected, uploadProjectId, recognized, unrecognized]);
 
   // C11：补充素材里点「换到支持动效的模板」，整批改用该模板（清掉逐条单独选的模板）。
   const switchTemplate = useCallback((id: string) => {

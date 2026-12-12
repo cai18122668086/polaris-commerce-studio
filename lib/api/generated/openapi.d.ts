@@ -5148,6 +5148,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/video-studio/workspaces/{workspace_id}/work-items/{item_id}/editing-transcript": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Item Transcript
+         * @description Recognise an uploaded video's speech before editing (local, free).
+         *
+         *     An upload has no script, so free stock and AI pictures had no sentences to
+         *     look for. The text only feeds those searches -- it is never written into
+         *     the item's script -- and editing later reuses this recognition. Repeated
+         *     calls return the same task's state.
+         */
+        post: operations["item_transcript_api_v1_video_studio_workspaces__workspace_id__work_items__item_id__editing_transcript_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/video-studio/workspaces/{workspace_id}/work-items/{item_id}/finish": {
         parameters: {
             query?: never;
@@ -10465,6 +10490,19 @@ export interface components {
             supplement?: components["schemas"]["EditingSupplementOptions"] | null;
             /** Template Id */
             template_id?: string | null;
+        };
+        /** EditingItemTranscript */
+        EditingItemTranscript: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "completed" | "failed";
+            /**
+             * Text
+             * @default
+             */
+            text: string;
         };
         /** EditingItemView */
         EditingItemView: {
@@ -26974,6 +27012,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EditingBatchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    item_transcript_api_v1_video_studio_workspaces__workspace_id__work_items__item_id__editing_transcript_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditingItemTranscript"];
                 };
             };
             /** @description Validation Error */

@@ -132,7 +132,23 @@ def normalize_result(
             )
             end = anchor_end
         if tokens and start < tokens[-1].end_ms:
-            raise EditingFailure("EDITING_ASR_TIMING_INVALID")
+            previous = tokens[-1]
+            # The model sometimes stretches a word over the following pause so
+            # its end runs past the next word's measured start (12-12 正式站:
+            # 「碳」 57629-58260 then 「它」 58150-58210). The next start is the
+            # better measurement: end the previous word there and record it.
+            # A word starting at or before the previous one is still refused.
+            if start <= previous.start_ms:
+                raise EditingFailure("EDITING_ASR_TIMING_INVALID")
+            adjustments.append(
+                {
+                    "token_id": previous.id,
+                    "native_end_ms": previous.end_ms,
+                    "end_ms": start,
+                    "reason": "trim_word_end_overlapping_next_word",
+                }
+            )
+            tokens[-1] = previous.model_copy(update={"end_ms": start})
         suffix = surface[
             match.end() : matches[i + 1].start() if i + 1 < len(matches) else None
         ]

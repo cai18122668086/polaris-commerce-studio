@@ -15,6 +15,8 @@ export interface SupplementWorkItem {
   template_id?: string | null;
   supports_images?: boolean;
   supports_mg?: boolean;
+  /** 上传的视频还在识别口播（识别好后 script_text 才有内容）。 */
+  recognizing?: boolean;
 }
 
 export interface SupplementItemSelection {
@@ -183,7 +185,7 @@ export function sourceBlocker(key: SupplementSourceKey, items: SupplementWorkIte
   }
   if (items.length && items.every(item => item.supports_images === false)) return "当前模板没有配图位置，换一个支持配图的模板后可用";
   if ((key === "stock" || key === "ai_image") && items.length && items.every(item => !item.script_text.trim())) {
-    return "需要口播稿才能按句匹配";
+    return items.some(item => item.recognizing) ? "正在识别视频里的口播（约 1 分钟），好了自动可选" : "需要口播稿才能按句匹配";
   }
   return null;
 }

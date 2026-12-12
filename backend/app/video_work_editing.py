@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import logging
 import math
+from datetime import datetime, timedelta
 from threading import Event, Thread
 from typing import Any, Literal
 from uuid import UUID, uuid5
@@ -92,6 +93,13 @@ FRESH_PLAN_CODES = frozenset(
 # time. Retrying plans afresh on today's engine; the planning fee already paid
 # is not charged again (billing=platform_retry; the render as usual).
 BUNDLE_CHANGED_CODES = frozenset({"EDITING_APPLE_BUNDLE_CHANGED"})
+# The planning service itself was down (no connection, or 5xx/408 to the
+# request): an immediate retry meets the same outage (12-07: both tries failed
+# within a minute). The platform's retry waits a little first.
+OUTAGE_CODES = frozenset(
+    {"VIDEO_ASSISTANCE_UNAVAILABLE", "VIDEO_ASSISTANCE_OUTCOME_UNKNOWN"}
+)
+OUTAGE_RETRY_DELAY = timedelta(minutes=2)
 # R4/E2 计费口径: a planning that finally failed for the provider's or our own
 # reason (after E1's in-task repair, feedback answer and fallback layout) is
 # never charged (its hold is released) and the platform retries it once on its
@@ -106,6 +114,9 @@ PLATFORM_RETRY_CODES = frozenset(
         "EDITING_PLANNING_INTERNAL_ERROR",
         "EDITING_PLAN_TIME_LIMIT_EXCEEDED",
         "EDITING_PLAN_LEASE_EXPIRED",
+        # The worker restarted (deploy, out of memory) after sending the
+        # request: its answer never comes; a new attempt asks again (12-12).
+        "EDITING_PLAN_ALREADY_SUBMITTED",
         "VIDEO_ASSISTANCE_FAILED",
         "VIDEO_ASSISTANCE_UNAVAILABLE",
         "VIDEO_ASSISTANCE_OUTCOME_UNKNOWN",
@@ -275,6 +286,11 @@ class EditingSourceView(StrictVideoModel):
 
 def _request_id(run: VideoWorkEditingRunRecord, step: str) -> UUID:
     return uuid5(NAMESPACE, f"{run.item_id}:{run.attempt}:{step}")
+
+
+def _pre_transcript_id(item: VideoWorkItemRecord) -> UUID:
+    """The recognition started before editing, to find materials for an upload."""
+    return uuid5(NAMESPACE, f"{item.id}:pre:transcript")
 
 
 def _own_batch(
@@ -512,6 +528,10 @@ def _platform_retry(
         "failed_planning_task_id": run.generate_task_id,
         "at": utc_now().isoformat(),
     }
+    if code in OUTAGE_CODES:
+        options["platform_retry"]["not_before"] = (
+            utc_now() + OUTAGE_RETRY_DELAY
+        ).isoformat()
     if options.get("free_redo_attempt") == run.attempt:
         options["free_redo_attempt"] = run.attempt + 1  # Still the free 换一版.
     run.options = options
@@ -563,12 +583,23 @@ def _start_transcript(
         else _by_request(session, EditingTaskRecord, run, request_id)
     )
     if row is None:
-        body = EditingTaskCreate(
-            request_id=request_id,
-            **_source_body(session, workspace, item),
-            options=EditingOptions(mode="transcript", source_subtitles="none"),
-        )
-        row, _ = persist_editing_task(body, settings, workspace, session)
+        source = _source_body(session, workspace, item)
+        # An upload recognised while its materials were chosen is not run twice.
+        early = _by_request(session, EditingTaskRecord, run, _pre_transcript_id(item))
+        if (
+            "source_id" in source
+            and early is not None
+            and early.status == "completed"
+            and early.source_id == str(source["source_id"])
+        ):
+            row = early
+        else:
+            body = EditingTaskCreate(
+                request_id=request_id,
+                **source,
+                options=EditingOptions(mode="transcript", source_subtitles="none"),
+            )
+            row, _ = persist_editing_task(body, settings, workspace, session)
     run.transcript_task_id, run.phase = row.id, "transcribing"
     session.commit()
     _mirror(session, run, item, stage="editing", status="running", error=None)
@@ -583,6 +614,13 @@ def _step(
 ) -> None:
     """Move one active run forward by at most one step (never pays twice)."""
     if run.phase == "transcribing":
+        retry = (run.options or {}).get("platform_retry") or {}
+        if (
+            retry.get("attempt") == run.attempt
+            and retry.get("not_before")
+            and utc_now() < datetime.fromisoformat(retry["not_before"])
+        ):
+            return  # waiting out a planning-service outage before retrying
         base = session.get(EditingTaskRecord, run.transcript_task_id)
         if base is None or base.status in {"failed", "cancelled"}:
             _fail(session, run, item, base.error_code if base else None, run.phase)
@@ -1231,6 +1269,71 @@ def editing_queue(
     """The shared worker's current queue, for an honest estimate before submit."""
     tasks, minutes = worker_queue(session)
     return EditingQueueView(tasks_ahead=tasks, minutes_ahead=minutes)
+
+
+class EditingItemTranscript(StrictVideoModel):
+    status: Literal["running", "completed", "failed"]
+    text: str = ""
+
+
+@router.post(
+    "/work-items/{item_id}/editing-transcript", response_model=EditingItemTranscript
+)
+def item_transcript(
+    item_id: str,
+    request: Request,
+    workspace: VideoWorkspace,
+    session: SessionDependency,
+) -> EditingItemTranscript:
+    """Recognise an uploaded video's speech before editing (local, free).
+
+    An upload has no script, so free stock and AI pictures had no sentences to
+    look for. The text only feeds those searches -- it is never written into
+    the item's script -- and editing later reuses this recognition. Repeated
+    calls return the same task's state.
+    """
+    require_workspace_write(workspace)
+    settings: Settings = request.app.state.settings
+    item = _own_item(session, workspace, item_id)
+    if (item.source_video_ref or {}).get("kind") != "upload":
+        raise ApiError(
+            409, "VIDEO_WORK_TRANSCRIPT_UNSUPPORTED", "只有上传的视频需要先识别口播。"
+        )
+    request_id = _pre_transcript_id(item)
+    row = session.scalar(
+        select(EditingTaskRecord).where(
+            EditingTaskRecord.workspace_id == workspace.workspace_id,
+            EditingTaskRecord.owner_user_id == workspace.principal.user_id,
+            EditingTaskRecord.request_id == str(request_id),
+        )
+    )
+    if row is None:
+        body = EditingTaskCreate(
+            request_id=request_id,
+            **_source_body(session, workspace, item),
+            options=EditingOptions(mode="transcript", source_subtitles="none"),
+        )
+        row, _ = persist_editing_task(body, settings, workspace, session)
+    if row.status in {"failed", "cancelled"}:
+        return EditingItemTranscript(status="failed")
+    if row.status != "completed":
+        return EditingItemTranscript(status="running")
+    from .video_editing_transcript_store import read_transcript_artifact
+
+    record = session.scalar(
+        select(EditingArtifactRecord).where(
+            EditingArtifactRecord.task_id == row.id,
+            EditingArtifactRecord.role == "transcript",
+        )
+    )
+    try:
+        transcript = read_transcript_artifact(
+            record, row, settings.video_editing_tasks_dir
+        )
+    except ApiError:
+        return EditingItemTranscript(status="failed")
+    text = "".join(t.text for t in transcript.tokens).strip()
+    return EditingItemTranscript(status="completed" if text else "failed", text=text)
 
 
 @router.post("/work-items/{item_id}/editing-retry", response_model=EditingBatchResponse)

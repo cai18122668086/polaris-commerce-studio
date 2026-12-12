@@ -1,6 +1,7 @@
 """R4/E2 计费口径: failed plannings are free and retried once by the platform;
 the first 换一版 of a finished item is free, later ones are charged."""
 
+from datetime import timedelta
 from uuid import uuid4
 
 import pytest
@@ -105,7 +106,12 @@ def to_generate(client, ws, batch, factory, settings, semantic):
 
 
 @pytest.mark.parametrize(
-    "code", ["EDITING_PLAN_CONTRACT_INVALID", "VIDEO_ASSISTANCE_FAILED"]
+    "code",
+    [
+        "EDITING_PLAN_CONTRACT_INVALID",
+        "VIDEO_ASSISTANCE_FAILED",
+        "EDITING_PLAN_ALREADY_SUBMITTED",
+    ],
 )
 def test_failed_planning_is_free_and_retried_once_by_the_platform(
     video, tmp_path, monkeypatch, pricing, code
@@ -268,6 +274,9 @@ def test_a_free_redo_stays_free_through_its_failure_and_the_users_retry(
     to_generate(client, ws, batch, factory, settings, semantic)
     fail_generate(factory, "VIDEO_ASSISTANCE_UNAVAILABLE")
     poll(client, ws, batch)
+    # The platform's retry of an outage waits a little first.
+    later = editing.utc_now() + timedelta(minutes=3)
+    monkeypatch.setattr(editing, "utc_now", lambda: later)
     to_generate(client, ws, batch, factory, settings, semantic)
     # The platform's retry of a free 换一版 waives the render as well.
     assert current_generate(factory).checkpoint.get("billing") == "free_redo"
@@ -634,3 +643,29 @@ def test_a_render_refused_after_an_engine_upgrade_replans_without_a_second_fee(
         assert [a for a, s in holds if s == "settled"].count("editing_planning") == 1
     else:
         assert balance == (1000, 0)
+
+
+def test_a_planning_service_outage_is_retried_after_a_pause(
+    video, tmp_path, monkeypatch
+):
+    """12-07: both tries hit the same minute-long outage. The platform's retry
+    of an outage waits two minutes; other failures still retry at once."""
+    client, ws, settings, factory, semantic, batch = prepare_world(
+        video, tmp_path, monkeypatch, count=1
+    )
+    submit(client, ws, batch)
+    to_generate(client, ws, batch, factory, settings, semantic)
+    first = fail_generate(factory, "VIDEO_ASSISTANCE_UNAVAILABLE")
+    row = poll(client, ws, batch)["editing"][0]
+    assert row["phase"] == "transcribing" and row["attempt"] == 2
+    assert row["platform_retried"] and row["error"] is None
+    for _ in range(3):
+        poll(client, ws, batch)
+    with factory() as session:
+        run = session.scalar(select(VideoWorkEditingRunRecord))
+        assert run.phase == "transcribing" and run.prepare_task_id is None
+    later = editing.utc_now() + timedelta(minutes=3)
+    monkeypatch.setattr(editing, "utc_now", lambda: later)
+    to_generate(client, ws, batch, factory, settings, semantic)
+    retry = current_generate(factory)
+    assert retry.id != first and retry.checkpoint.get("billing") == "platform_retry"

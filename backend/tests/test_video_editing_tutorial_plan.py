@@ -306,3 +306,33 @@ def test_single_recording_fallback_needs_an_opening(tmp_path):
     one = {**context, "recordings": context["recordings"][:1]}
     with pytest.raises(ValueError, match="Missing shared tutorial_steps"):
         accept_output({"materials": []}, one, transcript, tmp_path, {})
+
+
+def test_empty_steps_from_a_motion_plan_bind_one_recording_to_the_sentence_body(
+    tmp_path,
+):
+    """12-12 dev: a motion-library plan returned tutorial_steps [] for one clip."""
+    from app.video_editing_contracts import TranscriptUtterance
+
+    transcript, context, _ = inputs()
+    groups = [["w0", "w1"], ["w2", "w3", "w4"], ["w5", "w6", "w7", "w8", "w9"]]
+    groups.append(["w10", "w11"])
+    utterances = [
+        TranscriptUtterance(
+            id=f"u{n}",
+            text="".join(transcript.tokens[int(t[1:])].text for t in ids),
+            token_ids=ids,
+            start_ms=int(ids[0][1:]) * 1000,
+            end_ms=(int(ids[-1][1:]) + 1) * 1000,
+        )
+        for n, ids in enumerate(groups)
+    ]
+    transcript = transcript.model_copy(update={"utterances": utterances})
+    one = {**context, "recordings": context["recordings"][:1]}
+    raw = {"beats": [], "tutorial_steps": []}
+    native, shared = accept_output(raw, one, transcript, tmp_path, {"task": "t"})
+    assert "tutorial_steps" not in native
+    assert shared["intent"]["steps"] == [
+        {"asset_id": "reference", "first_token_id": "w2", "last_token_id": "w9"}
+    ]
+    assert shared["origin"]["fallback"] == "single_recording_whole_body"

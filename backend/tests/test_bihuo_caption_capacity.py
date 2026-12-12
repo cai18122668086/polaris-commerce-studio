@@ -140,3 +140,18 @@ def test_three_line_bundles_split_a_cue_the_renderer_would_refuse():
         assert "".join(row["text"] for row in fitted["captions"]) == "".join(
             row["text"] for row in _resolved()["captions"]
         )
+
+
+def test_milkblue_captions_fit_its_two_rows():
+    # dev 12-13: bihuo-16 refused a cue that fitted three native lines.
+    from app.bihuo_suite.adaptive_layout import fit
+
+    selected = fonts("bihuo-16-v1")
+    path = next(
+        selected[k]
+        for k in ["body", "caption_bold", "main", "caption"]
+        if selected.get(k)
+    )
+    fitted = fit_captions("bihuo-16-v1", runtime("bihuo-16-v1"), _resolved(), selected)
+    for row in fitted["captions"]:
+        fit(row["text"], path, 1000, (76, 72, 68, 64, 60), 2)  # never raises

@@ -22,7 +22,7 @@ VERSION = "bihuo-caption-capacity/2"
 PIECE_CHARS = {
     "bihuo-34-v1": 16,
     "bihuo-11-v1": 20,
-    "bihuo-16-v1": 24,
+    "bihuo-16-v1": 20,
     "bihuo-19-v1": 28,
     "bihuo-26-v1": 30,
     "bihuo-33-v1": 24,
@@ -39,6 +39,21 @@ THREE_LINES = {
     "bihuo-33-v1": (76, 940),
     "bihuo-40-v1": (90, 1000),
 }
+
+
+# 12-13 dev: bihuo-16's adaptive (milkblue) caption draws a long cue in at most
+# two 1000 px rows from 76 down to 60 px and refuses more (adaptive_layout).
+TWO_ROWS = {"bihuo-16-v1": (1000, (76, 72, 68, 64, 60))}
+
+
+def _two_rows(text: str, path: str, width: int, sizes: tuple[int, ...]) -> bool:
+    from .adaptive_layout import fit
+
+    try:
+        fit(text, path, width, sizes, 2)
+    except ValueError:
+        return False
+    return True
 
 
 def _three_lines(text: str, path: str, size: int, width: int) -> bool:
@@ -88,6 +103,10 @@ def fit_captions(
     )
 
     def fits(text: str) -> bool:
+        if template_id in TWO_ROWS:
+            wide, sizes = TWO_ROWS[template_id]
+            if not _two_rows(text.strip(), path, wide, sizes):
+                return False
         if template_id in THREE_LINES:
             size, width = THREE_LINES[template_id]
             return _three_lines(text.strip(), path, size, width)

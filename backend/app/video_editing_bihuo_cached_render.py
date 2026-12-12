@@ -10,20 +10,39 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 import time
+from contextlib import nullcontext
 from pathlib import Path
+from typing import Any
 
 from .bihuo_suite import (
     conditional_layout,
+    filter_cache,
     frame_policy,
     layer_timeline,
     opening_card,
+    parallel_frames,
     raster_cache,
     video_materials,
     window_crop,
 )
 from .bihuo_suite.registry import runtime
 from .bihuo_suite.render import render as native_render
+
+
+def _opening(record: Any, pool: Any) -> dict | None:
+    """The opening-card receipt; with workers, their counts are the real ones."""
+    if record is None:
+        return None
+    value = record.receipt()
+    for row in pool.stats if pool is not None else []:
+        other = row.get("opening") or {}
+        value["frames"] += other.get("frames", 0)
+        for key in ("title_y", "skipped"):
+            if value.get(key) is None and other.get(key) is not None:
+                value[key] = other[key]
+    return value
 
 
 def render(payload: dict, output: Path) -> Path:
@@ -35,12 +54,41 @@ def render(payload: dict, output: Path) -> Path:
     cv2.setNumThreads(1)
     module = runtime(payload["template_id"])
     started = time.monotonic()
+    frames = parallel_frames.frame_count(payload.get("config"))
+    workers = (
+        parallel_frames.planned_workers(frames)
+        if frames is not None and parallel_frames.entry_point(module)
+        else 0
+    )
+    try:
+        return _render(payload, output, module, workers, started, None)
+    except parallel_frames.ParallelFramesError as error:
+        # Never fail a render over the accelerator: draw it again in one process.
+        shutil.rmtree(output, ignore_errors=True)
+        reason = str(error)[:300]
+        return _render(payload, output, module, 0, started, reason)
+
+
+def _render(
+    payload: dict,
+    output: Path,
+    module: Any,
+    workers: int,
+    started: float,
+    fallback: str | None,
+) -> Path:
     with (
+        filter_cache.execution() as filters,
         raster_cache.native_raster_cache(module) as rasters,
         conditional_layout.execution(module, payload),
         video_materials.execution(module, payload),
         opening_card.execution(module, payload) as opening,
         window_crop.execution(module, payload) as cropping,
+        (
+            parallel_frames.execution(module, payload, output, workers)
+            if workers
+            else nullcontext()
+        ) as pool,
         # Inside the timeline so it records the layers actually shown.
         frame_policy.execution(module, payload) as framing,
         layer_timeline.recording(module) as timeline,
@@ -65,16 +113,39 @@ def render(payload: dict, output: Path) -> Path:
         layer_timeline=timeline_receipt,
         frame_policy=framing_receipt,
         source_reframe=payload["config"].get("source_reframe"),
-        opening_card=opening.receipt() if opening is not None else None,
+        opening_card=_opening(opening, pool),
         window_crop=cropping,
         render_seconds=round(time.monotonic() - started, 3),
-        raster_cache_hits=rasters.hits,
-        raster_cache_misses=rasters.misses,
+        raster_cache_hits=rasters.hits
+        + sum(row["raster_hits"] for row in (pool.stats if pool else [])),
+        raster_cache_misses=rasters.misses
+        + sum(row["raster_misses"] for row in (pool.stats if pool else [])),
+        filter_cache={
+            **filters.receipt(),
+            "hits": filters.hits
+            + sum(row.get("filter_hits", 0) for row in (pool.stats if pool else [])),
+            "misses": filters.misses
+            + sum(row.get("filter_misses", 0) for row in (pool.stats if pool else [])),
+        },
+        parallel_render={
+            "version": parallel_frames.VERSION,
+            "workers": pool.workers if pool is not None and pool.next else 0,
+            "inline_frames": pool.inline if pool is not None else 0,
+            "stopped": pool.broken if pool is not None else None,
+            "reused_reductions": pool.reduced if pool is not None else 0,
+            "fallback": fallback,
+        },
         execution_accelerator={
             "version": "native-glyph-cache/1",
             "runner_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
             "cache_sha256": hashlib.sha256(
                 Path(raster_cache.__file__).read_bytes()
+            ).hexdigest(),
+            "filter_sha256": hashlib.sha256(
+                Path(filter_cache.__file__).read_bytes()
+            ).hexdigest(),
+            "parallel_sha256": hashlib.sha256(
+                Path(parallel_frames.__file__).read_bytes()
             ).hexdigest(),
         },
     )

@@ -71,6 +71,27 @@ def test_balanced_or_too_wide_breaks_stay():
     assert planning._fit_capsule_captions(wide, transcript()) is wide
 
 
+def test_a_planned_break_with_a_too_wide_line_is_broken_again():
+    """12-12 dev (核桃油): a planned two-line caption whose second line was wider
+    than the capsule failed the whole render after paid planning."""
+    tokens = transcript().tokens
+    text = "".join(t.text for t in tokens[:20])
+    payload = caption_payload(
+        [
+            {"text": text[:5], "emphasis_spans": []},
+            {"text": text[5:], "emphasis_spans": []},
+        ]
+    )
+    cue = payload["config"]["captions"][0]
+    cue.update(first_token_id=tokens[0].id, last_token_id=tokens[19].id)
+    fitted = planning._fit_capsule_captions(payload, transcript())
+    (fixed,) = fitted["config"]["captions"]
+    assert "".join(line["text"] for line in fixed["lines"]) == text
+    assert len(fixed["lines"]) == 2 and fixed["lines"][0]["text"] != text[:5]
+    native = registry.runtime("bihuo-02-v1").capsule
+    native.caption(fitted["config"], 3.5)  # the native painter accepts it
+
+
 def ending_payload(title_at, exit_times=(10.774, 11.134), duration=11.134, frames=278):
     return {
         "template_id": "bihuo-02-v1",
@@ -102,3 +123,39 @@ def test_native_exit_stays_when_the_closing_card_starts_inside_the_clip():
     assert out["config"]["capsule_ending"]["held"] is False
     other = {**ending_payload(title_at=11.134), "template_id": "bihuo-03-v1"}
     assert planning._hold_capsule_card(copy.deepcopy(other)) == other
+
+
+def test_a_caption_longer_than_two_lines_becomes_consecutive_captions():
+    """12-12 dev (核桃油): 36-40 character captions fit no two-line capsule
+    layout; they are shown one after another instead of failing the render."""
+    tokens = transcript().tokens
+    text = "".join(t.text for t in tokens)
+    payload = caption_payload([{"text": text, "emphasis_spans": [[9, 11]]}])
+    cue = payload["config"]["captions"][0]
+    start, end = tokens[0].start_ms / 1000, tokens[-1].end_ms / 1000
+    cue.update(
+        first_token_id=tokens[0].id,
+        last_token_id=tokens[-1].id,
+        time=[start, end],
+        emphasis_token_spans=[
+            {"first_token_id": tokens[8].id, "last_token_id": tokens[9].id}
+        ],
+    )
+    fitted = planning._fit_capsule_captions(payload, transcript())
+    pieces = fitted["config"]["captions"]
+    assert len(pieces) > 1
+    assert "".join(row["text"] for row in pieces) == text
+    assert [line["text"] for row in pieces for line in row["lines"]] and all(
+        "".join(line["text"] for line in row["lines"]) == row["text"] for row in pieces
+    )
+    # Back to back over the original time, each from its own first word.
+    assert pieces[0]["time"][0] == start and pieces[-1]["time"][1] == end
+    for before, after in zip(pieces, pieces[1:], strict=False):
+        assert before["time"][1] == after["time"][0]
+        assert before["time"][0] < before["time"][1]
+    # Breaks fall on sentence punctuation where the capsule allows it.
+    assert all(row["text"][-1] in "，。？、" for row in pieces)
+    # The emphasis stays whole, in the piece that holds it.
+    marked = [row for row in pieces if row["emphasis_token_spans"]]
+    assert len(marked) == 1 and marked[0]["emphasis"] == "樱花"
+    assert fitted["config"]["caption_lines"]["split"] == [text]

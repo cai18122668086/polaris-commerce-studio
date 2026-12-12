@@ -9919,6 +9919,30 @@
         "title": "EditingItemChoice",
         "type": "object"
       },
+      "EditingItemTranscript": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              "running",
+              "completed",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "text": {
+            "default": "",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "EditingItemTranscript",
+        "type": "object"
+      },
       "EditingItemView": {
         "additionalProperties": false,
         "properties": {
@@ -45874,6 +45898,63 @@
           }
         ],
         "summary": "Retry Editing",
+        "tags": [
+          "video-work"
+        ]
+      }
+    },
+    "/api/v1/video-studio/workspaces/{workspace_id}/work-items/{item_id}/editing-transcript": {
+      "post": {
+        "description": "Recognise an uploaded video's speech before editing (local, free).\n\nAn upload has no script, so free stock and AI pictures had no sentences to\nlook for. The text only feeds those searches -- it is never written into\nthe item's script -- and editing later reuses this recognition. Repeated\ncalls return the same task's state.",
+        "operationId": "item_transcript_api_v1_video_studio_workspaces__workspace_id__work_items__item_id__editing_transcript_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditingItemTranscript"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "SuperTokensSession": []
+          }
+        ],
+        "summary": "Item Transcript",
         "tags": [
           "video-work"
         ]

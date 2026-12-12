@@ -205,8 +205,36 @@ def test_missing_or_inconsistent_funasr_anchors_are_never_estimated(variant):
     elif variant == "zero":
         row["timestamp"][0] = [100, 100]
     elif variant == "overlap":
-        row["timestamp"][1] = [200, 450]
+        # Starts with the previous word: not a stretched end, nothing to trust.
+        row["timestamp"][1] = [100, 450]
+        row["sentence_info"][0]["timestamp"][1] = [100, 450]
     else:
         row["timestamp"][-1] = [3000, 3200]
     with pytest.raises(EditingFailure):
         normalize_result(raw, PREPARED, "local-model", "c" * 64, "1.4.24")
+
+
+def test_a_word_end_stretched_over_the_next_word_is_trimmed_and_recorded():
+    """12-12 正式站: 「碳」 57629-58260 then 「它」 58150-58210 (inside it) failed
+    the whole upload with EDITING_ASR_TIMING_INVALID on every retry."""
+    raw = copy.deepcopy(fixture())
+    row = raw[0]
+    # 「是」 300-450 runs over 「贵」, which starts at 420 and ends inside it.
+    row["timestamp"][1] = [300, 460]
+    row["timestamp"][2] = [420, 450]
+    row["timestamp"][3] = [460, 650]
+    row["sentence_info"][0]["timestamp"] = row["timestamp"][:5]
+    result = normalize_result(raw, PREPARED, "local-model", "c" * 64, "1.4.24")
+    clocks = [[t.start_ms, t.end_ms] for t in result.tokens]
+    assert clocks[1:4] == [[300, 420], [420, 450], [460, 650]]
+    assert all(a[1] <= b[0] for a, b in zip(clocks, clocks[1:], strict=False))
+    assert result.timing_adjustments == [
+        {
+            "token_id": "t000001",
+            "native_end_ms": 460,
+            "end_ms": 420,
+            "reason": "trim_word_end_overlapping_next_word",
+        }
+    ]
+    assert result.utterances[0].token_ids == [f"t{i:06}" for i in range(5)]
+    assert raw[0]["timestamp"][1] == [300, 460]  # the raw evidence is untouched

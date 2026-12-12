@@ -40,7 +40,22 @@ VISION_SYSTEM = (
 )
 
 
-def model_look(settings: Settings) -> LookFn | None:
+# 12-13: AI pictures are drawn from a long scene description (「油瓶旁展示国家
+# 一级标准标识，对比更优标准」). The stock rule — the subject must be the main,
+# clearly visible content — rejected about half of them for labels or details
+# the image model cannot draw exactly. A generated picture only fails when its
+# main content is plainly something else.
+GENERATED_SYSTEM = (
+    "你是短视频配图审核员。用户给出一张 AI 按描述生成的配图和这段画面描述。"
+    "只判断画面的主要内容是否属于描述里的核心东西或场景（如核桃、油瓶、实验仪器、宝宝）。"
+    "描述里的文字、标识、数字、对比关系、细节画得不准或缺一两项，都不算不符；"
+    "只有主要内容明显是别的东西（无关物品、动物、人物）、空白或乱码画面才判不符。"
+    '只输出 JSON：{"match":true|false,"seen":"图里实际看到的主要东西，中文不超过20字",'
+    '"reason":"不超过30字"}'
+)
+
+
+def model_look(settings: Settings, system: str = VISION_SYSTEM) -> LookFn | None:
     from .video_assistance_provider import VideoAssistanceProvider, planner_configured
     from .video_planner_policy import json_planning_options
 
@@ -60,7 +75,7 @@ def model_look(settings: Settings) -> LookFn | None:
                 "max_tokens": 300,
                 "response_format": {"type": "json_object"},
                 "messages": [
-                    {"role": "system", "content": VISION_SYSTEM},
+                    {"role": "system", "content": system},
                     {
                         "role": "user",
                         "content": [
@@ -87,8 +102,8 @@ def model_look(settings: Settings) -> LookFn | None:
 def look_image(
     settings: Settings, image: bytes, subject: str, *, look: LookFn | None = None
 ) -> dict[str, Any] | None:
-    """One verdict for an image already in hand (AI results). None: no model."""
-    look = look or model_look(settings)
+    """One verdict for an AI picture already in hand. None: no model."""
+    look = look or model_look(settings, GENERATED_SYSTEM)
     if look is None or not subject:
         return None
     try:

@@ -217,6 +217,9 @@ def cached_material(
     return session.get(EditingMaterialRecord, previous.material_id)
 
 
+GENERATION_RETRIES = 1
+
+
 async def run_request(
     factory: sessionmaker[Session], settings: Settings, request_id: str
 ) -> None:
@@ -233,29 +236,47 @@ async def run_request(
         workspace = row.workspace_id
         subject = row.subject
     semaphore = _semaphores.setdefault(workspace, asyncio.Semaphore(3))
-    outcome: tuple[str, str | None, bytes | None] = ("failed", "AI_IMAGE_FAILED", None)
-    async with semaphore:
-        try:
-            payload = await asyncio.wait_for(
-                call_provider(settings, prompt, f"editing-image-{request_id}"), 180
-            )
-            outcome = ("succeeded", None, payload)
-        except ImageRefused:
-            outcome = ("failed", "AI_IMAGE_REFUSED", None)
-        except TimeoutError:
-            outcome = ("failed", "AI_IMAGE_TIMEOUT", None)
-        except Exception:  # noqa: BLE001
-            logger.warning("editing_image_failed id=%s", request_id, exc_info=True)
     vision = None
-    if outcome[2] is not None:
+    outcome: tuple[str, str | None, bytes | None] = ("failed", "AI_IMAGE_FAILED", None)
+    # 12-13: a picture the check calls off-subject is drawn once more before
+    # the request fails, so the user does not have to press「重新生成」.
+    for draw in range(1 + GENERATION_RETRIES):
+        outcome = ("failed", "AI_IMAGE_FAILED", None)
+        async with semaphore:
+            try:
+                payload = await asyncio.wait_for(
+                    call_provider(
+                        settings,
+                        prompt,
+                        f"editing-image-{request_id}" + (f"-r{draw}" if draw else ""),
+                    ),
+                    180,
+                )
+                outcome = ("succeeded", None, payload)
+            except ImageRefused:
+                outcome = ("failed", "AI_IMAGE_REFUSED", None)
+            except TimeoutError:
+                outcome = ("failed", "AI_IMAGE_TIMEOUT", None)
+            except Exception:  # noqa: BLE001
+                logger.warning("editing_image_failed id=%s", request_id, exc_info=True)
+        if outcome[2] is None:
+            break
         # 素材匹配规则 v1：生成的图也要先看一眼，画面主体对不上算失败（不扣费）。
         from .video_editing_stock_vision import look_image
 
         vision = await asyncio.to_thread(
             look_image, settings, _crop_jpeg(outcome[2])[0], subject
         )
-        if vision is not None and not vision["match"]:
-            outcome = ("failed", "AI_IMAGE_MISMATCH", None)
+        if vision is None or vision["match"]:
+            break
+        logger.info(
+            "editing_image_mismatch id=%s draw=%s seen=%s reason=%s",
+            request_id,
+            draw,
+            vision.get("seen"),
+            vision.get("reason"),
+        )
+        outcome = ("failed", "AI_IMAGE_MISMATCH", None)
     with factory() as session:
         row = session.get(EditingImageRequestRecord, request_id)
         if row is None:

@@ -141,3 +141,30 @@ def test_audio_check_detects_local_narration_mute_and_voice_stem_shift(tmp_path)
     paths, frames = samples(tmp_path, shift_voice)
     with pytest.raises(ValueError, match="voice stem differs"):
         compare_audio_samples(paths, frames, {"bgm", "fx"}, lambda: None)
+
+
+def test_a_bgm_stem_cut_short_by_the_master_reads_as_silence(tmp_path):
+    """12-12 dev: the native export stopped bgm.wav 6 896 samples early."""
+    cut = 2 * 6896
+
+    def short_tail(block):
+        block["bgm"] = block["bgm"][:-cut]
+        block["master"] = (
+            block["voice"] + block["fx"] + np.concatenate([block["bgm"], np.zeros(cut)])
+        )
+
+    paths, frames = samples(tmp_path, short_tail)
+    report = compare_audio_samples(paths, frames, {"bgm", "fx"}, lambda: None)
+    assert report["frames_compared"] == frames
+
+    def too_short(block):
+        block["bgm"] = block["bgm"][: -2 * RATE // 2]
+
+    paths, frames = samples(tmp_path, too_short)
+    with pytest.raises(ValueError, match="length differs"):
+        compare_audio_samples(paths, frames, {"bgm", "fx"}, lambda: None)
+    paths, frames = samples(
+        tmp_path, lambda block: block.update(voice=block["voice"][:-cut])
+    )
+    with pytest.raises(ValueError, match="length differs"):
+        compare_audio_samples(paths, frames, {"bgm", "fx"}, lambda: None)

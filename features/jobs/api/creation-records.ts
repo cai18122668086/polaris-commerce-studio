@@ -6,10 +6,13 @@ import { useJobs } from "./jobs";
 import { apiClient } from "@/lib/api/client";
 import { unwrapApiResponse } from "@/lib/api/request";
 import { mergeCreationRecords, type ReplicaCreationRecord } from "@/lib/jobs/creation-records";
-import type { JobStatus } from "@/lib/api/types";
+import type { Job, JobStatus } from "@/lib/api/types";
+import { useVideoRecords } from "./video-records";
 
-export function useCreationRecords(workspaceId: string | undefined, filters: { statuses?: JobStatus[]; limit?: number } = {}) {
+/** includeVideo：任务中心（抽屉和页面）同时列出视频任务（口播/剪辑/成片、电商视频、视频复刻）。 */
+export function useCreationRecords(workspaceId: string | undefined, filters: { statuses?: JobStatus[]; limit?: number; includeVideo?: boolean } = {}) {
   const jobs = useJobs(workspaceId, { limit: 100, allPages: true });
+  const video = useVideoRecords(filters.includeVideo ? workspaceId : undefined);
   const replicas = useQuery({
     queryKey: ["replica-creation-records", workspaceId],
     enabled: Boolean(workspaceId),
@@ -30,8 +33,12 @@ export function useCreationRecords(workspaceId: string | undefined, filters: { s
   useEffect(() => {
     if (missingJobIds) void refetch();
   }, [missingJobIds, refetch]);
-  const refetchRecords = useCallback(async () => { await Promise.all([refetch(), refetchReplicas()]); }, [refetch, refetchReplicas]);
-  const merged = mergeCreationRecords(jobs.data?.items ?? [], replicas.data ?? [], workspaceId ?? "");
+  const { refetch: refetchVideo } = video;
+  const refetchRecords = useCallback(async () => { await Promise.all([refetch(), refetchReplicas(), refetchVideo()]); }, [refetch, refetchReplicas, refetchVideo]);
+  const images = mergeCreationRecords(jobs.data?.items ?? [], replicas.data ?? [], workspaceId ?? "");
+  const merged: Job[] = filters.includeVideo
+    ? [...images, ...video.items].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))
+    : images;
   const filtered = filters.statuses ? merged.filter(job => filters.statuses!.includes(job.status)) : merged;
   return {
     ...jobs,

@@ -29,6 +29,7 @@ import { JobRecordCover } from "@/features/jobs/components/job-record-cover";
 import { jobWorkspaceHref } from "@/lib/jobs/workspace-link";
 import { TaskWorkspaceLink, openTaskWorkspace } from "@/components/task-workspace-link";
 import { useCreationRecords } from "@/features/jobs/api/creation-records";
+import { isVideoJob } from "@/lib/jobs/video-records";
 
 const tabFilters: Record<string, JobStatus[] | undefined> = {
   all: undefined,
@@ -46,7 +47,7 @@ export default function JobsPage() {
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"list" | "grid">("list");
   const { workspace, error: workspaceError } = useWorkspace();
-  const jobsQuery = useCreationRecords(workspace?.id);
+  const jobsQuery = useCreationRecords(workspace?.id, { includeVideo: true });
   const cancel = useCancelJob(workspace?.id);
   const retry = useRetryJob(workspace?.id);
   const confirmPlan = useConfirmPlan(workspace?.id);
@@ -61,7 +62,9 @@ export default function JobsPage() {
   const actionError = cancel.error ?? retry.error ?? confirmPlan.error;
   const activeJobId = requestedJobId;
   const openJob = (id: string) => {
-    if (id.startsWith("rep_")) openTaskWorkspace(`/style-replica?sessionId=${encodeURIComponent(id)}`);
+    const video = allJobs.find((job) => job.id === id);
+    if (video && isVideoJob(video)) router.push(video.video.href);
+    else if (id.startsWith("rep_")) openTaskWorkspace(`/style-replica?sessionId=${encodeURIComponent(id)}`);
     else router.push(`/jobs?jobId=${encodeURIComponent(id)}`, { scroll: false });
   };
 
@@ -166,7 +169,7 @@ export default function JobsPage() {
                 >
                   <JobRecordCover workspaceId={workspace?.id ?? ""} job={job} />
                   <div className="record-main">
-                    <div><StatusBadge status={job.status} jobType={job.type} /><small>{job.id}</small></div>
+                    <div><StatusBadge status={job.status} jobType={job.type} /><small>{isVideoJob(job) ? job.video.kindLabel : job.id}</small></div>
                     <h3><TaskWorkspaceLink href={jobWorkspaceHref(job)} onClick={(event) => event.stopPropagation()}>{jobTitle(job)}</TaskWorkspaceLink></h3><p>{jobNote(job)}</p>
                     {["queued", "planning", "processing", "cancelling"].includes(job.status) && <div className="record-progress"><i style={{ width: `${job.progress}%` }} /><span>{job.progress}%</span></div>}
                   </div>

@@ -1,4 +1,5 @@
 import type { Job, JobDetail, JobItemStatus, JobStatus } from "@/lib/api/types";
+import { isVideoJob } from "./video-records";
 
 const JOB_TYPE_LABELS: Record<Job["type"], string> = {
   product_replica: "旧版商品复刻",
@@ -115,7 +116,7 @@ const SINGLE_IMAGE_REVIEW_LABELS: Partial<Record<Job["type"], string>> = {
   creative_image: "待确认结果",
 };
 
-export function jobTypeLabel(type: Job["type"]): string { return JOB_TYPE_LABELS[type]; }
+export function jobTypeLabel(type: Job["type"]): string { return JOB_TYPE_LABELS[type] ?? (String(type) === "video" ? "视频任务" : "创作任务"); }
 export function jobStatusLabel(status: JobStatus, type?: Job["type"]): string {
   if (status === "awaiting_final_review" && type && SINGLE_IMAGE_REVIEW_LABELS[type]) return SINGLE_IMAGE_REVIEW_LABELS[type]!;
   return JOB_STATUS_LABELS[status];
@@ -144,9 +145,13 @@ export function jobItemLabel(itemKey: string, ordinal: number): string {
 export function jobItemStatusLabel(status: JobItemStatus): string { return JOB_ITEM_STATUS_LABELS[status]; }
 export function jobAssetRoleLabel(role: string): string { return JOB_ASSET_ROLE_LABELS[role] ?? "其他素材"; }
 export function jobTitle(job: Job | JobDetail): string { return job.display_name?.trim() || `${jobTypeLabel(job.type)} / ${job.id.slice(0, 8)}`; }
-export function jobCount(job: Job | JobDetail): string { return `${job.succeeded_item_count} / ${job.expected_item_count} 项`; }
+export function jobCount(job: Job | JobDetail): string {
+  if (isVideoJob(job)) return job.video.kindLabel;
+  return `${job.succeeded_item_count} / ${job.expected_item_count} 项`;
+}
 
 export function jobNote(job: Job | JobDetail): string {
+  if (isVideoJob(job)) return job.video.note;
   if (job.type === "detail_pack" && job.stage === "intake_confirmation_required") return "请先确认商品事实，随后审阅完整详情规划。";
   if (job.status === "failed" && "items" in job) {
     const failed = job.items.find((item) => item.status === "failed");

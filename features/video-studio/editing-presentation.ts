@@ -90,6 +90,22 @@ export function templateFallbackCollection(category: string): TemplateCollection
 
 const technicalText = /\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|\b[0-9a-f]{24,}\b|\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b|\b(?:[A-Z]{1,6}-[A-Z]?\d{1,3}|AZL\d+|LYO\d+|YYP\d+)\b|\/(?:content|media|timing|events|items|layout)\//i;
 
+/** 单个剪辑原片 / 视频素材的上限，与后端 editing-sources、editing-materials 的 500 MiB 一致。 */
+export const EDITING_VIDEO_MAX_BYTES = 500 * 1024 * 1024;
+const TOO_LARGE_TEXT = "超过单个 500MB 的上限。可以用剪映等工具导出 1080P 后再传，或剪短一些。";
+
+/** 上传前检查：太大的视频不发出去，直接说明原因（null = 可以上传）。 */
+export function videoTooLargeMessage(file: { size: number }): string | null {
+  if (file.size <= EDITING_VIDEO_MAX_BYTES) return null;
+  return `这个视频 ${Math.round(file.size / 1024 / 1024)}MB，${TOO_LARGE_TEXT}`;
+}
+
+/** 上传失败的文案：413（网关或后端拒收大文件）明确说是太大，其余同 editingMessage。 */
+export function uploadFailureMessage(value: unknown, fallback: string): string {
+  const status = typeof value === "object" && value !== null ? (value as { status?: unknown }).status : undefined;
+  return status === 413 ? `视频太大，${TOO_LARGE_TEXT}` : editingMessage(value, fallback);
+}
+
 export function editingMessage(value: unknown, fallback: string): string {
   const message = value instanceof Error ? value.message : typeof value === "string" ? value : "";
   return message && !technicalText.test(message) && /[\u3400-\u9fff]/.test(message) ? message : fallback;

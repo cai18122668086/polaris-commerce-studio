@@ -81,8 +81,17 @@ EDITING_PARALLEL = 2
 # A saved answer that is empty or broke the template contract would fail the same
 # way again: retrying these plans afresh (a new planning, not a re-check).
 FRESH_PLAN_CODES = frozenset(
-    {"EDITING_PLAN_EMPTY_RESPONSE", "EDITING_PLAN_CONTRACT_INVALID"}
+    {
+        "EDITING_PLAN_EMPTY_RESPONSE",
+        "EDITING_PLAN_CONTRACT_INVALID",
+        "EDITING_APPLE_BUNDLE_CHANGED",
+    }
 )
+# The template engine was upgraded (a release) after this item was planned: the
+# saved plan is bound to the old engine and its check/render refuses it every
+# time. Retrying plans afresh on today's engine; the planning fee already paid
+# is not charged again (billing=platform_retry; the render as usual).
+BUNDLE_CHANGED_CODES = frozenset({"EDITING_APPLE_BUNDLE_CHANGED"})
 # R4/E2 计费口径: a planning that finally failed for the provider's or our own
 # reason (after E1's in-task repair, feedback answer and fallback layout) is
 # never charged (its hold is released) and the platform retries it once on its
@@ -101,6 +110,7 @@ PLATFORM_RETRY_CODES = frozenset(
         "VIDEO_ASSISTANCE_UNAVAILABLE",
         "VIDEO_ASSISTANCE_OUTCOME_UNKNOWN",
         "VIDEO_ASSISTANCE_REJECTED",
+        "EDITING_APPLE_BUNDLE_CHANGED",
     }
 )
 # One item through recognition, planning, render and export on the shared
@@ -139,6 +149,9 @@ FAILURE_COPY = {
     ),
     "BUDGET_LIMIT_EXCEEDED": "积分不足，充值后点重试。",
     "EDITING_PLANNING_DISABLED": "自动剪辑暂未开放，请稍后再试。",
+    "EDITING_APPLE_BUNDLE_CHANGED": (
+        "模板刚升级过，点重试会按新版重新编排，不会重复扣编排费。"
+    ),
 }
 # Said after the automatic retry failed too (failed plannings are never charged).
 RETRIED_COPY = "平台已自动重试过一次，这两次编排都没有扣积分。"
@@ -1252,7 +1265,10 @@ def retry_editing(
         if run.generate_task_id
         else None
     )
-    if render is not None and render.status in {"failed", "cancelled"}:
+    stale = run.error_code in BUNDLE_CHANGED_CODES or (
+        render is not None and render.error_code in BUNDLE_CHANGED_CODES
+    )
+    if render is not None and render.status in {"failed", "cancelled"} and not stale:
         retry_render(UUID(render.id), request, workspace, session)
         run.phase = "rendering"
     elif (
@@ -1274,6 +1290,18 @@ def retry_editing(
         if options.get("free_redo_attempt") == run.attempt:
             # Retrying a free 换一版 that failed: still free.
             options["free_redo_attempt"] = run.attempt + 1
+            run.options = options
+        elif stale:
+            # Planned on an engine a release replaced: the planning was paid
+            # once already, so the platform pays the new one.
+            options["platform_retry"] = {
+                "attempt": run.attempt + 1,
+                "after_attempt": run.attempt,
+                "failed_code": run.error_code,
+                "failed_planning_task_id": run.generate_task_id,
+                "at": utc_now().isoformat(),
+                "reason": "bundle_changed",
+            }
             run.options = options
         else:
             check_batch_credits(session, settings, workspace.workspace_id, 1)

@@ -638,7 +638,9 @@ def render_suite(
         from .bihuo_suite.kaipai import planning as kaipai_planning
         from .bihuo_suite.planning import compile_render_input as bihuo_compile
         from .bihuo_suite.registry import compile_request, definition, fonts
-        from .bihuo_suite.source import prepare as prepare_suite_source
+
+        # 12-13: the same preparation, encoded ultrafast (see the module).
+        from .video_editing_suite_source_fast import prepare as prepare_suite_source
 
         template_id = frozen["template_id"]
         compile_render_input = partial(

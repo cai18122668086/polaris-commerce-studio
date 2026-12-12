@@ -12,7 +12,7 @@ import type { components } from "@/lib/api/generated/openapi";
 import type { GenerationJob } from "@/features/video-studio/library";
 import { FREE_TRIAL_TEXT, isPriced, redoBatchNote, redoNote, whenPriced, type CostNote } from "@/features/video-studio/credit-notes";
 import { editingHref, finishHref } from "@/features/video-studio/flow-params";
-import { editingMessage, isTemplateListed } from "@/features/video-studio/editing-presentation";
+import { editingMessage, isTemplateListed, uploadFailureMessage, videoTooLargeMessage } from "@/features/video-studio/editing-presentation";
 import { templateAppearance } from "@/features/video-studio/template-appearance";
 import {
   PROGRESS_LABELS, SOURCE_LABEL, batchFinished, batchPlan, candidateKey, durationLabel, finishAction, generationSummary, itemStatus, shortCaptionHint, templateNeeds,
@@ -204,6 +204,8 @@ export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, 
     setUploads(current => [...current, ...list.map(file => ({ name: file.name, percent: 0 }))]);
     for (const file of list) {
       const update = (patch: Partial<Upload>) => setUploads(current => current.map(row => row.name === file.name && !row.key ? { ...row, ...patch } : row));
+      const tooLarge = videoTooLargeMessage(file);
+      if (tooLarge) { update({ error: tooLarge }); continue; }
       try {
         const form = new FormData();
         form.append("project_id", projectId);
@@ -217,7 +219,7 @@ export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, 
         update({ percent: 100, key: row.key });
         setSelected(current => current.some(item => item.key === row.key) ? current : [...current, row]);
       } catch (caught) {
-        update({ error: editingMessage(caught, "上传没有成功，请检查文件后重试。") });
+        update({ error: uploadFailureMessage(caught, "上传没有成功，请检查文件后重试。") });
       }
     }
     void apiClient.GET(`${root}/editing-sources`, { params: { path: { workspace_id: workspaceId }, query: { limit: 50 } } })
@@ -397,7 +399,7 @@ export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, 
           const done = row.items.filter(item => item.status === "succeeded" || item.stage !== "talking").length;
           return <li key={row.id}><a href={editingHref(row.id)}><b>{row.items[0]?.publish_title || row.items[0]?.script_text.slice(0, 16) || "口播批次"}{row.items.length > 1 ? ` 等 ${row.items.length} 条` : ""}</b><small>{new Date(row.created_at).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })} · 已生成 {done}/{row.items.length}</small></a></li>;
         })}</ul> : <p className={styles.empty}>还没有口播批次。在口播页生成后点「去剪辑」，这一批会自动带过来。</p>)}
-        {tab === "upload" && <label className={styles.drop}><Upload size={20} /><b>选择视频文件</b><small>可以一次选多个；建议竖屏 9:16 的口播视频，MP4 / MOV</small>
+        {tab === "upload" && <label className={styles.drop}><Upload size={20} /><b>选择视频文件</b><small>可以一次选多个；建议竖屏 9:16 的口播视频，MP4 / MOV，单个不超过 500MB</small>
           <input type="file" multiple accept="video/mp4,video/quicktime,video/webm" aria-label="上传视频" disabled={busy} onChange={event => { const files = [...(event.target.files ?? [])]; event.target.value = ""; void uploadFiles(files); }} /></label>}
         {tab === "upload" && uploads.length > 0 && <ul className={styles.uploads}>{uploads.map((row, index) => <li key={`${row.name}-${index}`}>
           <span>{row.name}</span>{row.error ? <em>{row.error}</em> : <><progress max={100} value={row.percent} aria-label={`${row.name} 上传进度`} /><small>{row.percent >= 100 ? "已上传" : `${row.percent}%`}</small></>}

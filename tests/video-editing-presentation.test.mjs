@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { editingMessage, editingTemplateName, editingFieldName, editingEffectName, editingMusicName, editingPlanningAction } from "../features/video-studio/editing-presentation.ts";
+import { editingMessage, editingTemplateName, editingFieldName, editingEffectName, editingMusicName, editingPlanningAction, videoTooLargeMessage, uploadFailureMessage } from "../features/video-studio/editing-presentation.ts";
 
 test("system diagnostics never replace the user-facing recovery message", () => {
   for (const message of ["EDITING_PLAN_CONTRACT_INVALID", "参数 /content/title 超限", "CX-G04 素材不满足", "任务 ca9230a8-3516-4520-9293-f6deec4d415b 未完成", "字节 869825b413ba62338d4f2b4690bf71d39ab6536be74333d5632c492fc7e3298f 已变化"]) {
@@ -36,4 +36,16 @@ test("editing controls describe the task while retaining native IDs as values", 
   assert.equal(editingEffectName("AH-S09 · 标题与说明", 0), "标题与说明");
   assert.equal(editingMusicName("bgm-b5035a43098ee293.wav", 2), "配乐 3");
   assert.equal(editingMusicName("Moonlit Road.mp3"), "Moonlit Road");
+});
+
+test("oversized videos are refused before upload and a 413 says the file is too large", () => {
+  // 12-12 正式站：271/371/739MB 的原片被网关 413，页面只说「请求未能完成」。
+  assert.equal(videoTooLargeMessage({ size: 500 * 1024 * 1024 }), null);
+  assert.equal(videoTooLargeMessage({ size: 120 * 1024 * 1024 }), null);
+  const big = videoTooLargeMessage({ size: 739454131 });
+  assert.match(big, /705MB/);
+  assert.match(big, /500MB/);
+  assert.match(uploadFailureMessage(Object.assign(new Error("请求未能完成。"), { status: 413 }), "上传没有成功"), /视频太大.*500MB/);
+  assert.equal(uploadFailureMessage(Object.assign(new Error("请求未能完成。"), { status: 500 }), "上传没有成功"), "请求未能完成。");
+  assert.equal(uploadFailureMessage(new Error("EDITING_SOURCE_TYPE"), "上传没有成功"), "上传没有成功");
 });

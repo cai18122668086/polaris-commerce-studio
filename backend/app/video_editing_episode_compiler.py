@@ -1235,6 +1235,13 @@ def compile_episode(
             )
         except (ValueError, KeyError, IndexError, TypeError, OSError):
             issues.append({"code": "EDITING_SOUND_INPUTS_REQUIRED"})
+        else:
+            # 12-12: a source normalised to 0 dBFS overloads the encoded mix.
+            from .video_editing_native_sound import voice_headroom
+
+            sound_plan = voice_headroom(
+                episode, sound_plan, settings.video_editing_ffmpeg
+            )
     if readable and not issues:
         bridges = bridge_scene_gaps(episode, bindings)
         # Re-layout the display pages after deduplication, rather than keeping

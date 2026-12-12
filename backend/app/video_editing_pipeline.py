@@ -115,6 +115,8 @@ def environment(settings: Settings) -> dict[str, str]:
         "PATH",
         "PLAYWRIGHT_BROWSERS_PATH",
         "POLARIS_KAIPAI_FONTS_DIR",
+        # Kill switch for parallel suite frames (bihuo_suite.parallel_frames).
+        "POLARIS_BIHUO_PARALLEL",
     }
     env = {k: v for k, v in os.environ.items() if k.upper() in keep}
     tool_dirs = [

@@ -34,6 +34,156 @@ def _merged_line(lines: list[dict]) -> dict:
     }
 
 
+def _fit_long_capsule_cue(
+    cue: dict,
+    line: dict,
+    transcript: Transcript,
+    positions: dict[str, int],
+    width: Any,
+    limit: float,
+) -> tuple[list[dict], bool]:
+    """One caption too wide for one capsule line: its best two-line layout, or
+    consecutive captions when it needs more than two lines (True)."""
+    text = line["text"]
+    if not cue.get("first_token_id") or not cue.get("last_token_id"):
+        raise ValueError(
+            "Capsule caption exceeds native capacity without recorded token bounds"
+        )
+    first, last = positions[cue["first_token_id"]], positions[cue["last_token_id"]]
+    words = transcript.tokens[first : last + 1]
+    if "".join(word.text for word in words) != text:
+        raise ValueError("Capsule caption text differs from its recorded tokens")
+    safe, preferred = text_boundaries(text)
+    emphasis = line.get("emphasis_spans", [])
+    original_emphasis = [
+        (positions[row["first_token_id"]], positions[row["last_token_id"]])
+        for row in cue.get("emphasis_token_spans", [])
+    ]
+    ends = [0]
+    for word in words:
+        ends.append(ends[-1] + len(word.text))
+
+    def cuttable(stop: int) -> bool:
+        cut = ends[stop]
+        return (
+            cut in safe
+            and not any(a < cut < b for a, b in emphasis)
+            and not any(a < first + stop <= b for a, b in original_emphasis)
+        )
+
+    def piece(begin: int, end: int) -> dict:
+        return {
+            "text": text[begin:end],
+            "emphasis_spans": [
+                [a - begin, b - begin] for a, b in emphasis if begin <= a < b <= end
+            ],
+        }
+
+    def layout(lo: int, hi: int) -> list[dict] | None:
+        """The best one- or two-line layout of words[lo:hi] that fits."""
+        begin, end = ends[lo], ends[hi]
+        whole = piece(begin, end)
+        if width(whole) <= limit:
+            return [whole]
+        candidates = []
+        for stop in range(lo + 1, hi):
+            if not cuttable(stop):
+                continue
+            cut = ends[stop]
+            parts = [piece(begin, cut), piece(cut, end)]
+            if not all(re.search(r"\w", part["text"]) for part in parts):
+                continue
+            widths = [width(part) for part in parts]
+            if max(widths) <= limit:
+                candidates.append(
+                    (
+                        (
+                            cut not in preferred,
+                            max(widths),
+                            abs(widths[0] - widths[1]),
+                            cut,
+                        ),
+                        parts,
+                    )
+                )
+        return min(candidates, key=lambda row: row[0])[1] if candidates else None
+
+    best = layout(0, len(words))
+    if best is not None:
+        return [{**cue, "lines": best}], False
+    # Longer than two capsule lines (12-12 dev: 36-40 character captions):
+    # show it as consecutive captions, cut at allowed breaks, timed by the
+    # word clock. Every spoken word stays on screen in order.
+    pieces = _caption_pieces(len(words), cuttable, layout, ends, preferred)
+    if pieces is None:
+        raise ValueError("Capsule caption has no safe two-line native-capacity layout")
+    a, b = cue["time"]
+    result = []
+    for index, (lo, hi) in enumerate(pieces):
+        begin, end = ends[lo], ends[hi]
+        start = a if index == 0 else min(b, max(a, words[lo].start_ms / 1000))
+        stop = (
+            b if index == len(pieces) - 1 else min(b, max(a, words[hi].start_ms / 1000))
+        )
+        if not start < stop:
+            raise ValueError("Capsule caption piece has no time of its own")
+        result.append(
+            {
+                **cue,
+                "first_token_id": words[lo].id,
+                "last_token_id": words[hi - 1].id,
+                "time": [round(start, 3), round(stop, 3)],
+                "text": text[begin:end],
+                "lines": layout(lo, hi),
+                "emphasis": "".join(
+                    text[x:y] for x, y in emphasis if begin <= x < y <= end
+                ),
+                "emphasis_token_spans": [
+                    row
+                    for row in cue.get("emphasis_token_spans", [])
+                    if first + lo <= positions[row["first_token_id"]]
+                    and positions[row["last_token_id"]] < first + hi
+                ],
+            }
+        )
+    return result, True
+
+
+def _caption_pieces(
+    count: int,
+    cuttable: Any,
+    layout: Any,
+    ends: list[int],
+    preferred: set[int],
+) -> list[tuple[int, int]] | None:
+    """Consecutive word ranges that each fit the capsule; None if impossible.
+
+    Fewest pieces first, then the fewest cuts away from a sentence or phrase
+    break, then the most even lengths.
+    """
+    best: dict[int, tuple[tuple[int, int, int], list[tuple[int, int]]]] = {
+        0: ((0, 0, 0), [])
+    }
+    for hi in range(1, count + 1):
+        if hi < count and not cuttable(hi):
+            continue
+        options = []
+        for lo, (cost, pieces) in best.items():
+            if lo >= hi or layout(lo, hi) is None:
+                continue
+            rough = 0 if hi == count or ends[hi] in preferred else 1
+            size = ends[hi] - ends[lo]
+            options.append(
+                (
+                    (cost[0] + 1, cost[1] + rough, cost[2] + size * size),
+                    [*pieces, (lo, hi)],
+                )
+            )
+        if options:
+            best[hi] = min(options, key=lambda row: row[0])
+    return best[count][1] if count in best else None
+
+
 def _hold_capsule_card(payload: dict) -> dict:
     """Keep bihuo-02's information card up to the last frame when nothing follows.
 
@@ -109,6 +259,7 @@ def _fit_capsule_captions(payload: dict, transcript: Transcript) -> dict:
 
     changed = []
     merged = []
+    split = []
     for cue in cfg["captions"]:
         lines = cue.get("lines", [{"text": cue["text"], "emphasis_spans": []}])
         if len(lines) == 2:
@@ -121,74 +272,29 @@ def _fit_capsule_captions(payload: dict, transcript: Transcript) -> dict:
         if all(width(line) <= limit for line in lines):
             changed.append(cue)
             continue
+        if len(lines) == 2:
+            # The plan's own break leaves a line wider than the capsule (12-12
+            # dev, 核桃油): choose the break here instead, as for one long line.
+            lines = [_merged_line(lines)]
         if len(lines) != 1:
             raise ValueError(
                 "Capsule caption exceeds native capacity after explicit break"
             )
-        line = lines[0]
-        text = line["text"]
-        if not cue.get("first_token_id") or not cue.get("last_token_id"):
-            raise ValueError(
-                "Capsule caption exceeds native capacity without recorded token bounds"
-            )
-        first, last = positions[cue["first_token_id"]], positions[cue["last_token_id"]]
-        words = transcript.tokens[first : last + 1]
-        if "".join(word.text for word in words) != text:
-            raise ValueError("Capsule caption text differs from its recorded tokens")
-        safe, preferred = text_boundaries(text)
-        emphasis = line.get("emphasis_spans", [])
-        original_emphasis = [
-            (positions[row["first_token_id"]], positions[row["last_token_id"]])
-            for row in cue.get("emphasis_token_spans", [])
-        ]
-        candidates = []
-        for stop in range(1, len(words)):
-            cut = len("".join(word.text for word in words[:stop]))
-            if cut not in safe or any(a < cut < b for a, b in emphasis):
-                continue
-            if any(a < first + stop <= b for a, b in original_emphasis):
-                continue
-            parts = []
-            for begin, end in ((0, cut), (cut, len(text))):
-                fragment = text[begin:end]
-                if not re.search(r"\w", fragment):
-                    break
-                parts.append(
-                    {
-                        "text": fragment,
-                        "emphasis_spans": [
-                            [a - begin, b - begin]
-                            for a, b in emphasis
-                            if begin <= a < b <= end
-                        ],
-                    }
-                )
-            if len(parts) != 2:
-                continue
-            widths = [width(part) for part in parts]
-            if max(widths) <= limit:
-                candidates.append(
-                    (
-                        (
-                            cut not in preferred,
-                            max(widths),
-                            abs(widths[0] - widths[1]),
-                            cut,
-                        ),
-                        parts,
-                    )
-                )
-        if not candidates:
-            raise ValueError(
-                "Capsule caption has no safe two-line native-capacity layout"
-            )
-        changed.append({**cue, "lines": min(candidates, key=lambda row: row[0])[1]})
-    if any(a is not b for a, b in zip(changed, cfg["captions"], strict=True)):
+        fitted, was_split = _fit_long_capsule_cue(
+            cue, lines[0], transcript, positions, width, limit
+        )
+        changed.extend(fitted)
+        if was_split:
+            split.append(lines[0]["text"])
+    if len(changed) != len(cfg["captions"]) or any(
+        a is not b for a, b in zip(changed, cfg["captions"], strict=True)
+    ):
         payload = {**payload, "config": {**cfg, "captions": changed}}
-    if merged:
+    if merged or split:
         payload["config"]["caption_lines"] = {
             "version": CAPTION_LINES,
             "merged": merged,
+            **({"split": split} if split else {}),
         }
     # Exercise the actual native painter now; do not defer capacity errors to
     # the subprocess after source preparation and a long video render.

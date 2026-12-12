@@ -18,6 +18,18 @@ const ws = (workspace_id: string) => ({ params: { path: { workspace_id } } });
 export const stockThumbUrl = (workspaceId: string, token: string) =>
   `/api/v1/video-studio/workspaces/${encodeURIComponent(workspaceId)}/editing-supplement/stock/thumb/${token}`;
 
+export interface UploadRecognition {
+  status: "running" | "completed" | "failed";
+  text: string;
+}
+
+/** 上传的视频没有口播稿：先识别（免费），文字只用来按句找素材、配图，正式剪辑直接复用这次识别。 */
+export async function recognizeUpload(workspaceId: string, itemId: string): Promise<UploadRecognition> {
+  return unwrapApiResponse(await apiClient.POST("/api/v1/video-studio/workspaces/{workspace_id}/work-items/{item_id}/editing-transcript", {
+    params: { path: { workspace_id: workspaceId, item_id: itemId } }, signal: AbortSignal.timeout(60000),
+  })) as UploadRecognition;
+}
+
 export async function fetchSources(workspaceId: string): Promise<SourcesResponse> {
   return unwrapApiResponse(await apiClient.GET(`${root}/sources`, ws(workspaceId))) as unknown as SourcesResponse;
 }

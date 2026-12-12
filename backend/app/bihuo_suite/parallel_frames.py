@@ -1,0 +1,543 @@
+"""Render a suite's frames in parallel worker processes (``bihuo-parallel/1``).
+
+The installed runtime's ``render_frame(cfg, n)`` (or, in runtimes that
+composite in their own loop, ``render_layers(cfg, n)``) is a pure function of
+the compiled config and the frame number (previews already call it for single,
+non-sequential frames). That part is about 85% of a full render. Here it runs
+in ``workers`` fresh processes, frame ``n`` in worker ``n % workers``, while
+everything that depends on earlier frames -- the frame policy (face safety,
+dissolves), the layer timeline and the template's own encoder loop -- still
+runs in the renderer process, in frame order, on exactly the same results.
+
+Workers are spawned, not forked: they share no open decoders or file offsets
+with the renderer. Each one re-enters the same pure render hooks (glyph
+cache, conditional layout, video materials, opening card) on the renderer's
+already adjusted config. A stride of at most five frames keeps every video
+reader on its sequential ``grab`` path, so decoded pictures are the same as in
+one process.
+
+Renders in one container share a fixed number of worker slots, sized from
+its CPU and memory limits (12-12 dev: two renders with four workers each ran
+the 7 GiB container out of memory). If a worker stops (killed, broken pipe),
+the renderer draws the remaining frames itself and keeps everything already
+delivered. Pixels never depend on the worker count.
+
+Workers also shrink each RGBA role by the factors the frame policy and the
+layer timeline compare (``REDUCTIONS``); the renderer reuses those for the
+very same, unchanged image objects (12-12: 35% of the renderer's time).
+"""
+
+from __future__ import annotations
+
+import fcntl
+import importlib
+import math
+import os
+import pickle
+import queue
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import traceback
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, suppress
+from functools import wraps
+from pathlib import Path
+from typing import Any, BinaryIO
+
+VERSION = "bihuo-parallel/3"
+MAX_WORKERS = 4  # stride <= 5 keeps media readers on their sequential path
+MIN_FRAMES = 200  # shorter renders are not worth the worker start-up
+# Measured 12-12: one worker holds about 0.7 GiB (bihuo-15, materials on);
+# renderer processes, the encoder and Celery keep about 2.5 GiB of the limit.
+WORKER_BYTES = 900 * 1024 * 1024
+RESERVED_BYTES = 2560 * 1024 * 1024
+REDUCED = "_polaris_reduced"  # instance attribute on a delivered role
+PIPE_BYTES = 1 << 20
+
+
+def reductions() -> tuple[int, ...]:
+    from . import frame_policy, layer_timeline
+
+    return tuple(sorted({frame_policy.GRID, layer_timeline.CELL}))
+
+
+HEADER = struct.Struct("<cQ")  # kind (F frame, E error, S stats), length
+# Pure per-frame entry points, in order of preference, and the config keys the
+# runtimes use for their frame count.
+ENTRY_POINTS = ("render_frame", "render_layers")
+COUNT_KEYS = ("frame_count", "frames", "total_frames")
+
+
+class ParallelFramesError(RuntimeError):
+    """The parallel path could not deliver a frame; render in one process."""
+
+
+def cpu_quota() -> float:
+    """CPUs this container may use (cgroup v2/v1 quota, else affinity)."""
+    try:
+        quota, period = Path("/sys/fs/cgroup/cpu.max").read_text().split()[:2]
+        if quota != "max":
+            return int(quota) / int(period)
+    except (OSError, ValueError):
+        pass
+    try:
+        quota = int(Path("/sys/fs/cgroup/cpu/cpu.cfs_quota_us").read_text())
+        period = int(Path("/sys/fs/cgroup/cpu/cpu.cfs_period_us").read_text())
+        if quota > 0 and period > 0:
+            return quota / period
+    except (OSError, ValueError):
+        pass
+    return float(len(os.sched_getaffinity(0)))
+
+
+def memory_limit() -> int:
+    """Bytes this container may use (cgroup v2/v1 limit, else host memory)."""
+    for path in (
+        "/sys/fs/cgroup/memory.max",
+        "/sys/fs/cgroup/memory/memory.limit_in_bytes",
+    ):
+        try:
+            value = Path(path).read_text().strip()
+            if value != "max" and int(value) < 1 << 50:
+                return int(value)
+        except (OSError, ValueError):
+            pass
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemTotal:"):
+                return int(line.split()[1]) * 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    return 0
+
+
+def total_slots(quota: float | None = None, memory: int | None = None) -> int:
+    """Worker processes all renders of this container may run at once."""
+    cpus = int((cpu_quota() if quota is None else quota) - 1)
+    room = (memory_limit() if memory is None else memory) - RESERVED_BYTES
+    return max(0, min(cpus, room // WORKER_BYTES))
+
+
+def entry_point(module: Any) -> str | None:
+    return next((name for name in ENTRY_POINTS if hasattr(module, name)), None)
+
+
+def frame_count(cfg: Any) -> int | None:
+    if not isinstance(cfg, dict):
+        return None
+    for key in COUNT_KEYS:
+        value = cfg.get(key)
+        if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+            return value
+    return None
+
+
+def planned_workers(
+    frames: int, quota: float | None = None, memory: int | None = None
+) -> int:
+    """Most workers one render asks for; 0 = render in one process.
+
+    At most half the container's slots (rounded up), so a second render that
+    starts meanwhile still gets workers of its own.
+    """
+    if os.environ.get("POLARIS_BIHUO_PARALLEL") == "off" or frames < MIN_FRAMES:
+        return 0
+    count = min(MAX_WORKERS, math.ceil(total_slots(quota, memory) / 2))
+    return count if count >= 2 else 0
+
+
+def slot_dir() -> Path:
+    return Path(
+        os.environ.get("POLARIS_BIHUO_SLOT_DIR")
+        or Path(tempfile.gettempdir()) / "polaris-bihuo-slots"
+    )
+
+
+def acquire_slots(wanted: int, total: int | None = None) -> list[int]:
+    """Lock up to ``wanted`` free slots; the kernel frees them with the process."""
+    folder = slot_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    held: list[int] = []
+    for index in range(total_slots() if total is None else total):
+        if len(held) >= wanted:
+            break
+        fd = os.open(folder / f"slot-{index}", os.O_RDWR | os.O_CREAT, 0o666)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            os.close(fd)
+            continue
+        held.append(fd)
+    return held
+
+
+def release_slots(held: list[int]) -> None:
+    for fd in held:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+    held.clear()
+
+
+# ----------------------------------------------------------------- transport
+
+
+def _send(stream: BinaryIO, kind: bytes, value: Any) -> None:
+    data = pickle.dumps(value, protocol=pickle.HIGHEST_PROTOCOL)
+    stream.write(HEADER.pack(kind, len(data)))
+    stream.write(data)
+    stream.flush()
+
+
+def _read(stream: BinaryIO, size: int) -> memoryview:
+    buffer = bytearray(size)
+    view = memoryview(buffer)
+    got = 0
+    while got < size:
+        chunk = stream.readinto(view[got:])
+        if not chunk:
+            raise ParallelFramesError("render worker stopped early")
+        got += chunk
+    return view
+
+
+def _roles(result: Any) -> dict[str, Any]:
+    if isinstance(result, tuple) and len(result) >= 2 and isinstance(result[1], dict):
+        return result[1]
+    return {}
+
+
+def _shrink(result: Any, factors: tuple[int, ...]) -> dict[str, dict[int, Any]]:
+    from PIL import Image
+
+    return {
+        name: {factor: image.reduce(factor) for factor in factors}
+        for name, image in _roles(result).items()
+        if isinstance(image, Image.Image) and image.mode == "RGBA"
+    }
+
+
+@contextmanager
+def reused_reductions(pool: Pool) -> Iterator[None]:
+    """Serve ``reduce`` of a delivered, unchanged role from its worker's copy."""
+    from PIL import Image
+
+    reduce, mutable, thumbnail = (
+        Image.Image.reduce,
+        Image.Image._ensure_mutable,
+        Image.Image.thumbnail,
+    )
+
+    def reused(self: Image.Image, factor: Any, box: Any = None) -> Image.Image:
+        ready = self.__dict__.get(REDUCED)
+        if ready is not None and box is None and type(factor) is int:
+            small = ready.get(factor)
+            if small is not None:
+                pool.reduced += 1
+                return small.copy()
+        return reduce(self, factor, box)
+
+    # Every in-place change goes through _ensure_mutable (paste, putalpha,
+    # ImageDraw, alpha_composite); thumbnail replaces the pixels directly.
+    def changing(self: Image.Image) -> None:
+        self.__dict__.pop(REDUCED, None)
+        mutable(self)
+
+    def shrinking(self: Image.Image, *args: Any, **kwargs: Any) -> Any:
+        self.__dict__.pop(REDUCED, None)
+        return thumbnail(self, *args, **kwargs)
+
+    Image.Image.reduce = reused  # type: ignore[method-assign]
+    Image.Image._ensure_mutable = changing  # type: ignore[method-assign]
+    Image.Image.thumbnail = shrinking  # type: ignore[method-assign]
+    try:
+        yield
+    finally:
+        Image.Image.reduce = reduce  # type: ignore[method-assign]
+        Image.Image._ensure_mutable = mutable  # type: ignore[method-assign]
+        Image.Image.thumbnail = thumbnail  # type: ignore[method-assign]
+
+
+def _receive(stream: BinaryIO) -> tuple[bytes, Any]:
+    try:
+        head = _read(stream, HEADER.size)
+        kind, size = HEADER.unpack(head)
+        return kind, pickle.loads(_read(stream, size))
+    except ParallelFramesError:
+        raise
+    except Exception as error:  # a broken stream is the accelerator's problem
+        raise ParallelFramesError(f"{type(error).__name__}: {error}"[:300]) from error
+
+
+# -------------------------------------------------------------------- pool
+
+
+class Pool:
+    def __init__(self, spec: Path, workers: int, frames: int, log_dir: Path) -> None:
+        self.workers = workers
+        self.frames = frames
+        self.next = 0
+        self.stats: list[dict[str, Any]] = []
+        self.inline = 0
+        self.closed = False
+        self.broken: str | None = None
+        self.reduced = 0
+        env = dict(os.environ)
+        env["POLARIS_BIHUO_WORKER"] = "1"
+        env["PYTHONPATH"] = str(Path(__file__).resolve().parents[2])
+        self.procs = []
+        for index in range(workers):
+            log = (log_dir / f"parallel-worker-{index}.log").open("wb")
+            self.procs.append(
+                subprocess.Popen(
+                    [
+                        sys.executable,
+                        "-B",
+                        "-X",
+                        "utf8",
+                        "-m",
+                        __name__,
+                        str(spec),
+                        str(index),
+                        str(workers),
+                    ],
+                    stdout=subprocess.PIPE,
+                    stderr=log,
+                    stdin=subprocess.DEVNULL,
+                    env=env,
+                )
+            )
+            log.close()
+            # Fewer, larger pipe transfers for full-canvas layers.
+            with suppress(AttributeError, OSError):
+                fcntl.fcntl(self.procs[-1].stdout, fcntl.F_SETPIPE_SZ, PIPE_BYTES)
+
+    def take(self, n: int) -> Any:
+        """The result for frame ``n``; frames come strictly in order."""
+        if self.closed:
+            raise ParallelFramesError("pool closed")
+        while self.next <= n:
+            proc = self.procs[self.next % self.workers]
+            assert proc.stdout is not None
+            kind, value = _receive(proc.stdout)  # type: ignore[arg-type]
+            if kind == b"E":
+                raise ParallelFramesError(f"worker failed: {value}"[:2000])
+            if kind != b"F" or value[0] != self.next:
+                raise ParallelFramesError("worker sent frames out of order")
+            current = self.next
+            self.next += 1
+            if current == n:
+                roles = _roles(value[1])
+                for name, small in value[2].items():
+                    if name in roles:
+                        roles[name].__dict__[REDUCED] = small
+                return value[1]
+        raise ParallelFramesError(f"frame {n} was already delivered")
+
+    def finish(self) -> None:
+        """Collect each worker's counters after the last frame."""
+        for proc in self.procs:
+            assert proc.stdout is not None
+            kind, value = _receive(proc.stdout)  # type: ignore[arg-type]
+            if kind == b"E":
+                raise ParallelFramesError(f"worker failed: {value}"[:2000])
+            if kind != b"S":
+                raise ParallelFramesError("worker sent extra frames")
+            self.stats.append(value)
+            if proc.wait(timeout=60) != 0:
+                raise ParallelFramesError("render worker exited with an error")
+        self.closed = True
+
+    def close(self) -> None:
+        self.closed = True
+        for proc in self.procs:
+            if proc.poll() is None:
+                proc.kill()
+            if proc.stdout is not None:
+                proc.stdout.close()
+            proc.wait()
+
+
+@contextmanager
+def execution(
+    module: Any,
+    payload: dict[str, Any],
+    output: Path,
+    workers: int,
+    module_name: str | None = None,
+    total: int | None = None,
+) -> Iterator[Pool | None]:
+    """Serve ``module.render_frame(cfg, n)`` from worker processes.
+
+    Enter it after every hook that changes the config or the runtime's pure
+    drawing, and before the ordered ones (frame policy, layer timeline).
+    """
+    cfg = payload.get("config")
+    name = entry_point(module)
+    original = getattr(module, name) if name else None
+    frames = frame_count(cfg)
+    if original is None or workers < 2 or frames is None:
+        yield None
+        return
+    held = acquire_slots(workers, total)
+    if len(held) < 2:  # other renders hold the slots: draw in this process
+        release_slots(held)
+        yield None
+        return
+    workers = len(held)
+    # The renderer requires a new output directory; keep ours beside it.
+    work = output.with_name(output.name + "-parallel")
+    work.mkdir(parents=True, exist_ok=True)
+    spec = work / "input.pickle"
+    with spec.open("wb") as stream:
+        pickle.dump(
+            {
+                "template_id": payload["template_id"],
+                "payload": payload,
+                "entry": name,
+                "module": module_name,
+            },
+            stream,
+            protocol=pickle.HIGHEST_PROTOCOL,
+        )
+    try:
+        pool = Pool(spec, workers, frames, work)
+    except BaseException:
+        release_slots(held)
+        raise
+
+    @wraps(original)
+    def parallel(c: Any, n: int, *args: Any, **kwargs: Any) -> Any:
+        # Only the encoder loop's own calls, in order, come from workers.
+        if c is not cfg or args or kwargs or not 0 <= int(n) < frames:
+            pool.inline += 1
+            return original(c, n, *args, **kwargs)
+        if int(n) < pool.next or pool.broken:
+            pool.inline += 1
+            return original(c, n)
+        try:
+            return pool.take(int(n))
+        except ParallelFramesError as error:
+            # Keep every frame already delivered; draw the rest here. A frame
+            # the template itself refuses fails here exactly as in one process.
+            pool.broken = str(error)[:300]
+            pool.close()
+            pool.inline += 1
+            return original(c, n)
+
+    setattr(module, name, parallel)
+    try:
+        with reused_reductions(pool):
+            yield pool
+        if pool.next == 0 or pool.broken:
+            pass  # unused, or stopped: the renderer drew the rest itself
+        elif pool.next != frames:
+            raise ParallelFramesError(
+                f"renderer used {pool.next} of {frames} parallel frames"
+            )
+        else:
+            pool.finish()
+    finally:
+        setattr(module, name, original)
+        pool.close()
+        release_slots(held)
+        spec.unlink(missing_ok=True)
+
+
+# ------------------------------------------------------------------ worker
+
+
+def _hooks(module: Any, payload: dict[str, Any]) -> Any:
+    """The pure render hooks, in the renderer's order (frame-independent)."""
+    from contextlib import ExitStack
+
+    from . import (
+        conditional_layout,
+        filter_cache,
+        opening_card,
+        raster_cache,
+        video_materials,
+    )
+
+    stack = ExitStack()
+    filters = stack.enter_context(filter_cache.execution())
+    rasters = stack.enter_context(raster_cache.native_raster_cache(module))
+    stack.enter_context(conditional_layout.execution(module, payload))
+    stack.enter_context(video_materials.execution(module, payload))
+    opening = stack.enter_context(opening_card.execution(module, payload))
+    return stack, rasters, opening, filters
+
+
+def worker(spec: Path, index: int, workers: int, out: BinaryIO) -> None:
+    for key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+        os.environ.setdefault(key, "1")
+    import cv2
+
+    cv2.setNumThreads(1)
+    from .registry import runtime
+
+    with spec.open("rb") as stream:
+        data = pickle.load(stream)
+    payload = data["payload"]
+    cfg = payload["config"]
+    # Tests name a plain module; renders always load the installed runtime.
+    module = (
+        importlib.import_module(data["module"])
+        if data.get("module")
+        else runtime(data["template_id"])
+    )
+    sent: queue.Queue[tuple[bytes, Any] | None] = queue.Queue(maxsize=1)
+    failed: list[BaseException] = []
+
+    def sender() -> None:
+        try:
+            while (item := sent.get()) is not None:
+                _send(out, *item)
+        except BaseException as error:  # parent went away
+            failed.append(error)
+
+    thread = threading.Thread(target=sender, daemon=True)
+    thread.start()
+    stack, rasters, opening, filters = _hooks(module, payload)
+    try:
+        with stack:
+            render: Callable[..., Any] = getattr(module, data["entry"])
+            factors = reductions()
+            for n in range(index, frame_count(cfg) or 0, workers):
+                if failed:
+                    raise failed[0]
+                result = render(cfg, n)
+                sent.put((b"F", (n, result, _shrink(result, factors))))
+            stats = {
+                "worker": index,
+                "raster_hits": rasters.hits,
+                "raster_misses": rasters.misses,
+                "filter_hits": filters.hits,
+                "filter_misses": filters.misses,
+                "opening": opening.receipt() if opening is not None else None,
+            }
+        sent.put((b"S", stats))
+    except BaseException:
+        if not failed:
+            sent.put((b"E", traceback.format_exc()[-4000:]))
+    if not failed:
+        sent.put(None)
+        thread.join()
+    if failed:
+        raise SystemExit(1)
+
+
+def main() -> None:
+    spec, index, workers = Path(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
+    out = sys.stdout.buffer
+    # Nothing else may write to the frame stream.
+    sys.stdout = sys.stderr
+    worker(spec, index, workers, out)
+
+
+if __name__ == "__main__":
+    main()

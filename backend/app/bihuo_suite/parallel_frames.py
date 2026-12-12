@@ -22,7 +22,7 @@ the 7 GiB container out of memory). If a worker stops (killed, broken pipe),
 the renderer draws the remaining frames itself and keeps everything already
 delivered. Pixels never depend on the worker count.
 
-12-13 (``bihuo-parallel/4``): the six renderer bundles (bihuo-11/16/19/26/33/40)
+12-13 (``bihuo-parallel/4``): the seven renderer bundles (bihuo-11/16/19/26/33/34/40)
 have no such entry point: their own ``encode`` loop decodes the source and
 calls ``render(raw, c, n)`` in the renderer module. That call is served the
 same way (``RAW_ENTRY``); each worker decodes the source itself with the

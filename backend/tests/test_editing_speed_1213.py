@@ -39,9 +39,55 @@ def test_renderer_bundles_get_parallel_frames():
         "bihuo-19-v1",
         "bihuo-26-v1",
         "bihuo-33-v1",
+        "bihuo-34-v1",
         "bihuo-40-v1",
     ]:
         module = runtime(template_id)
         assert parallel_frames.entry_point(module) == parallel_frames.RAW_ENTRY
         assert parallel_frames.raw_namespace(module) is not None
     assert parallel_frames.entry_point(runtime("bihuo-15-v1")) == "render_frame"
+
+
+def _plan():
+    captions, clock = [], 0.0
+    for i in range(30):
+        captions.append({"text": f"第{i}句", "start": clock, "end": clock + 2.9})
+        clock += 3.0  # 0.1 s pauses
+    return {"start": 0.0, "end": clock, "captions": captions}
+
+
+def test_kaipai_cuts_fall_in_pauses_outside_materials():
+    from app.bihuo_suite.kaipai_segments import cuts, segment_plan
+
+    plan = _plan()
+    plan["materials"] = [{"kind": "image", "start_frame": 600, "end_frame": 900}]
+    found = cuts(plan, 4, 25, 4)
+    assert 1 <= len(found) <= 3 and found == sorted(found)
+    total = round(plan["end"] * 25)
+    for frame in found:
+        clock = frame / 25
+        assert not any(c["start"] < clock < c["end"] for c in plan["captions"])
+        assert not 600 < frame < 900
+    edges = [0, *found, total]
+    parts = [
+        segment_plan(plan, 4, 25, a, b, total)
+        for a, b in zip(edges, edges[1:], strict=False)
+    ]
+    assert sum(len(p["captions"]) for p in parts) == len(plan["captions"])
+    assert all(p["mute"] and p["_title_start"] == 0.0 for p in parts)
+    assert sum(round((p["end"] - p["start"]) * 25) for p in parts) == total
+    assert sum(len(p["materials"]) for p in parts) == 1
+
+
+def test_no_pause_means_no_cut():
+    from app.bihuo_suite.kaipai_segments import cuts
+
+    plan = {
+        "start": 0.0,
+        "end": 60.0,
+        "captions": [
+            {"text": "x", "start": i * 2.0, "end": i * 2.0 + 2.0} for i in range(30)
+        ],
+    }
+    # Back-to-back cues: a frame on a shared boundary is still a clean cut.
+    assert all(f % 50 == 0 for f in cuts(plan, 4, 25, 3))

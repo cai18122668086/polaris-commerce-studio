@@ -155,17 +155,24 @@ def prepare(
     frames: Iterable[int] | None = None,
 ) -> dict[str, Any]:
     """The foreground cache with at least ``frames`` (default: every frame)."""
+    import logging
+
     from .bihuo_suite import foreground
 
-    try:
-        return _prepare(source, duration, settings, guard, frames)
-    except Exception:  # noqa: BLE001 — the exact path still produces a cache
-        import logging
-
-        logging.getLogger(__name__).warning(
-            "foreground_fast_failed source=%s", source.name, exc_info=True
-        )
-        return foreground.prepare(source, duration, settings, guard)
+    log = logging.getLogger(__name__)
+    # 12-13 dev: a matte process killed for memory sent the whole matte to the
+    # exact one-process path (40 minutes). Try once more in one process first.
+    for single in (False, True):
+        try:
+            return _prepare(source, duration, settings, guard, frames, single)
+        except Exception:  # noqa: BLE001 — the exact path still produces a cache
+            log.warning(
+                "foreground_fast_failed source=%s single=%s",
+                source.name,
+                single,
+                exc_info=True,
+            )
+    return foreground.prepare(source, duration, settings, guard)
 
 
 def _prepare(
@@ -174,6 +181,7 @@ def _prepare(
     settings: Any,
     guard: Callable[..., None],
     frames: Iterable[int] | None,
+    single: bool = False,
 ) -> dict[str, Any]:
     from .bihuo_suite.foreground import MODEL_SHA, PREPROCESS
     from .motion_library import atomic_json, read_json
@@ -220,7 +228,7 @@ def _prepare(
         ]
         if needed:
             started = time.monotonic()
-            results = _run(source, model, root, needed, count, settings, guard)
+            results = _run(source, model, root, needed, count, settings, guard, single)
             interpolated = set(cache.get("interpolated_frames", []))
             for row in results:
                 have[str(row["n"])] = {"path": row["path"], "sha256": row["sha256"]}
@@ -249,8 +257,15 @@ def _run(
     count: int,
     settings: Any,
     guard: Callable[..., None],
+    single: bool = False,
 ) -> list[dict[str, Any]]:
-    chunks = plan_chunks(needed, count, _workers())
+    from .bihuo_suite import parallel_frames
+
+    # The same worker slots as parallel renders (12-13 dev: five matte
+    # processes beside a render took the 7 GiB worker to 6 GiB). This task's
+    # own share always runs one.
+    held = [] if single else parallel_frames.acquire_slots(max(0, _workers() - 1))
+    chunks = plan_chunks(needed, count, len(held) + 1)
     work = root / f".work-{os.getpid()}-{time.monotonic_ns()}"
     work.mkdir()
     procs = []
@@ -299,6 +314,7 @@ def _run(
             raise RuntimeError("foreground workers missed frames")
         return results
     finally:
+        parallel_frames.release_slots(held)
         for p in procs:
             if p.poll() is None:
                 p.kill()
@@ -318,6 +334,7 @@ def _worker(spec_path: str) -> None:
     options = ort.SessionOptions()
     options.intra_op_num_threads = 1
     options.inter_op_num_threads = 1
+    options.enable_cpu_mem_arena = False
     session = ort.InferenceSession(
         spec["model"], options, providers=["CPUExecutionProvider"]
     )

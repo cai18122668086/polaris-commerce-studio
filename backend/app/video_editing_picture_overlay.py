@@ -508,7 +508,7 @@ def native_request(
     """
     from .video_editing_template_styles import STYLES
 
-    template_id = (native_plan.get("recipes") or {}).get("overlay_template_id")
+    template_id = str((native_plan.get("recipes") or {}).get("overlay_template_id"))
     if (STYLES.get(template_id) or {}).get("material_mode") != "speech":
         return None
     used: set[str] = set()

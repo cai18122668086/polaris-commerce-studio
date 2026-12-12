@@ -26,7 +26,8 @@ def applies(template_id: str) -> bool:
 
 def _emphasis(row: dict[str, Any]) -> list[tuple[int, int]]:
     """Highlighted ranges in the caption text, as the M7 bundle reads them."""
-    text, ranges, cursor = row["text"], [], 0
+    text, cursor = row["text"], 0
+    ranges: list[tuple[int, int]] = []
     for line in row.get("lines") or []:
         pos = text.find(line.get("text", ""), cursor)
         if pos >= 0:

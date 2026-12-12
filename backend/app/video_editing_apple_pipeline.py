@@ -155,9 +155,9 @@ def suite_card(settings: Settings, workspace_id: str) -> dict | None:
             "reference_script",
             "music",
             # The apple body relays named pictures and recordings (人物小窗与
-            # 素材接力); the editor greyed material out without these.
+            # 素材接力); the editor greyed material out without this. The
+            # catalog adds video_materials itself.
             "images",
-            "video_materials",
         ],
     }
 

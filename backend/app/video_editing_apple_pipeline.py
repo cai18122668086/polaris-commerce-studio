@@ -154,6 +154,10 @@ def suite_card(settings: Settings, workspace_id: str) -> dict | None:
             "cover",
             "reference_script",
             "music",
+            # The apple body relays named pictures and recordings (人物小窗与
+            # 素材接力); the editor greyed material out without these.
+            "images",
+            "video_materials",
         ],
     }
 
@@ -743,6 +747,15 @@ def render_suite(
     session.rollback()
     if source_reframe is not None and isinstance(config.get("config"), dict):
         config["config"]["source_reframe"] = source_reframe
+    if frozen.get("engine") == "bihuo-full-suite":
+        # 12-12: a suite without its own picture slot shows the selected
+        # materials as picture-in-picture cards after the template render.
+        from .video_editing_picture_overlay import suite_request
+
+        if pictures := suite_request(
+            frozen["template_id"], transcript, assets, settings
+        ):
+            config["supplement_pictures"] = pictures
     if frozen.get("engine") in ("bihuo-full-suite", ENGINE) and (
         frozen.get("supplement") or {}
     ).get("mg"):

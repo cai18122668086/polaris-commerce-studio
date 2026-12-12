@@ -183,7 +183,6 @@ export function sourceBlocker(key: SupplementSourceKey, items: SupplementWorkIte
     }
     return null;
   }
-  if (items.length && items.every(item => item.supports_images === false)) return "当前模板没有配图位置，换一个支持配图的模板后可用";
   if ((key === "stock" || key === "ai_image") && items.length && items.every(item => !item.script_text.trim())) {
     return items.some(item => item.recognizing) ? "正在识别视频里的口播（约 1 分钟），好了自动可选" : "需要口播稿才能按句匹配";
   }

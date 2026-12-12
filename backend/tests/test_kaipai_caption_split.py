@@ -35,7 +35,7 @@ def test_long_sentence_becomes_consecutive_short_screens():
     # Back to back, from the sentence's first start to its last end.
     assert pieces[0]["time"][0] == 0.0
     assert pieces[-1]["time"][1] == row["time"][1]
-    for left, right in zip(pieces, pieces[1:]):
+    for left, right in zip(pieces, pieces[1:], strict=False):
         assert left["time"][1] == right["time"][0]
     assert all(
         piece["parent"] == [tokens[0]["id"], tokens[-1]["id"]] for piece in pieces

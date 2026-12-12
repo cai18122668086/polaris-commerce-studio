@@ -88,7 +88,9 @@ test("unavailable sources and unsupported templates are explained, not hidden", 
   assert.equal(m.mgWindowed({ ...items[0], template_id: "bihuo-04-v1" }, ["bihuo-04-v1"]), true);
   assert.equal(m.mgWindowed({ ...items[0], template_id: "bihuo-36-v1" }, ["bihuo-04-v1"]), false);
   assert.equal(m.mgWindowed(items[0], undefined), false);
-  assert.match(m.sourceBlocker("mine", apple, states), /没有配图位置/);
+  // 12-12：所有模板都能加素材（没有配图位的以画中画出现），不再因模板置灰。
+  assert.equal(m.sourceBlocker("mine", apple, states), null);
+  assert.equal(m.sourceBlocker("ai_image", apple, states), null);
   const noScript = items.map(item => ({ ...item, script_text: " " }));
   assert.match(m.sourceBlocker("ai_image", noScript, states), /需要口播稿/);
   assert.equal(m.sourceBlocker("mine", noScript, states), null);

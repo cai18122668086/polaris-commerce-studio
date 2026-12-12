@@ -95,9 +95,14 @@ def _render(
     ):
         final = native_render(payload, output)
     timeline_receipt = timeline.write(output)
-    # W4 MG: post-process only when this task froze supplement MG (else None).
+    # 12-12: supplement pictures for suites without a picture slot (else None),
+    # then W4 MG (only when frozen), kept clear of the pictures' time.
     from .mg.overlay import apply_supplement_mg
+    from .video_editing_picture_overlay import apply_supplement_pictures, busy_windows
 
+    supplement_pictures = apply_supplement_pictures(payload, output, final)
+    if windows := busy_windows(supplement_pictures):
+        payload = {**payload, "supplement_pictures_busy": windows}
     supplement_mg = apply_supplement_mg(payload, output, final)
     framing_receipt = (
         framing.write(output)
@@ -149,6 +154,10 @@ def _render(
             ).hexdigest(),
         },
     )
+    if supplement_pictures is not None:
+        value["supplement_pictures"] = supplement_pictures
+        if supplement_pictures.get("status") == "applied":
+            value["final_sha256"] = supplement_pictures["final_sha256"]
     if supplement_mg is not None:
         value["supplement_mg"] = supplement_mg
         if supplement_mg.get("status") == "applied":

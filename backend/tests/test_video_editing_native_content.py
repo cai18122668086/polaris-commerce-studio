@@ -419,7 +419,7 @@ def test_paper_typewriter_compresses_a_row_that_runs_into_the_next():
     rows = paper_character_times(beat, native, transcript)
     assert len(rows[0]) == 4 and len(rows[1]) == 4
     assert rows[0][-1] == pytest.approx(0.64)
-    assert all(a <= b for a, b in zip(rows[0], rows[0][1:]))
+    assert all(a <= b for a, b in zip(rows[0], rows[0][1:], strict=False))
     assert rows[0][0] >= 0.0
     # Row 1 had room: it keeps its measured word starts.
     assert rows[1] == [1.379, 1.559, 1.62, 1.62]

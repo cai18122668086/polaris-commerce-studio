@@ -35,7 +35,15 @@ _HIDDEN_PUNCTUATION = re.compile(
     r"(?<![0-9０-９])[.．]|[.．](?![0-9０-９])|"
     r"[，,。！!？?；;：:、“”\"‘’'「」『』（）()《》〈〉【】\[\]…—～~·]"
 )
-_BARE_KEYS = ("text", "first", "second", "headline", "emphasis", "secondEmphasis")
+_BARE_KEYS = (
+    "text",
+    "first",
+    "second",
+    "headline",
+    "emphasis",
+    "secondEmphasis",
+    "chapter",
+)
 
 
 def bare(text: str) -> str:

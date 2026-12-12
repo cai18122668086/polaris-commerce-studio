@@ -1268,6 +1268,9 @@ def compile_episode(
             )
         display = copy.deepcopy(episode["captions"])
         layout_captions(episode, display, settings)
+        # The display pages are rebuilt from the readable rows above: strip
+        # their punctuation again (12-13), after the library line layout.
+        episode["captions"] = [bare_caption(row) for row in episode["captions"]]
         reserve_caption_lane(episode, removed, bridges)
         register_caption_backings(episode, selection)
         for index in azl_shots:

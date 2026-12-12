@@ -81,6 +81,7 @@ def test_drawn_cues_carry_no_punctuation():
         "first": "看营养，",
         "second": "还有加工工艺。",
         "emphasis": "营养，",
+        "chapter": "关键品质指标，",
         "reveal": [{"text": "看", "start": 0}, {"text": "营养，", "start": 0.2}],
         "start": 0,
         "end": 1,
@@ -88,6 +89,7 @@ def test_drawn_cues_carry_no_punctuation():
     out = bare_cue(cue)
     assert out["text"] == "看营养还有加工工艺" and out["first"] == "看营养"
     assert out["emphasis"] == "营养" and out["reveal"][1]["text"] == "营养"
+    assert out["chapter"] == "关键品质指标"
     assert sum(len(w["text"]) for w in out["reveal"]) == len("看营养")
     assert cue["text"].endswith("。")
     assert bare("酸价≤0.5，") == "酸价≤0.5"

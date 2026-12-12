@@ -482,8 +482,14 @@ def compile_episode(
             "semantic_review": "unreviewed",
         }
     )
+    # 12-13: no punctuation in main subtitles. Stripped before the library
+    # lays the lines out: its layout report is what the native render must
+    # reproduce (EDITING_CAPTION_LAYOUT_MISMATCH otherwise).
+    from .video_editing_bare_captions import bare_captions
+
+    drawn = bare_captions(captions)
     try:
-        layout_captions(episode, captions, settings)
+        layout_captions(episode, drawn, settings)
     except EditingFailure as error:
         if (
             original_caption_size is None
@@ -491,12 +497,7 @@ def compile_episode(
         ):
             raise
         episode["typography"]["caption"]["size_px"] = original_caption_size
-        layout_captions(episode, captions, settings)
-    # 12-13: no punctuation in main subtitles. Stripped after the library laid
-    # the lines out, so its line breaks still follow the clauses.
-    from .video_editing_bare_captions import bare_caption
-
-    episode["captions"] = [bare_caption(row) for row in episode["captions"]]
+        layout_captions(episode, drawn, settings)
     episode["production"].update(beats=[], materials=[])
     tokens = transcript.tokens
     positions = {t.id: i for i, t in enumerate(tokens)}
@@ -1266,11 +1267,10 @@ def compile_episode(
                 asset_files,
                 authoring.overlay_template_id,
             )
-        display = copy.deepcopy(episode["captions"])
-        layout_captions(episode, display, settings)
         # The display pages are rebuilt from the readable rows above: strip
-        # their punctuation again (12-13), after the library line layout.
-        episode["captions"] = [bare_caption(row) for row in episode["captions"]]
+        # their punctuation again (12-13), before the library line layout.
+        display = bare_captions(copy.deepcopy(episode["captions"]))
+        layout_captions(episode, display, settings)
         reserve_caption_lane(episode, removed, bridges)
         register_caption_backings(episode, selection)
         for index in azl_shots:

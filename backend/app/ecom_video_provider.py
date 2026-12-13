@@ -870,6 +870,8 @@ def main_body(
                 f"{entry.label} 不支持首帧图，请去掉图片或换一个模型。",
             )
         body[entry.frame_wire] = [first] if entry.frame_wire == "images" else first
+        if entry.frame_mention:
+            body["prompt"] = entry.frame_mention + body["prompt"]
     if refs:
         field = entry.wire.get("reference_image")
         if not field or len(refs) > entry.caps.max_ref_images:

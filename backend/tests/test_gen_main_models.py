@@ -35,6 +35,7 @@ def test_default_list_is_every_verified_main_channel_model():
         "muse-video",
         "minimax-h3",
         *SEEDANCE,
+        *gen_catalog.MAIN_JM_VIDEO,  # 12-13 jm 直连系列
     ) == gen_catalog.DEFAULT_ENABLED_VIDEO
     # 无夜通道的型号（Muse 15 / 30 / 60 秒）这次没有验收，默认不启用
     assert all(

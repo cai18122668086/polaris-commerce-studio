@@ -748,6 +748,11 @@ def render_suite(
                 from .video_editing_bare_captions import bare_captions
 
                 resolved = {**resolved, "captions": bare_captions(resolved["captions"])}
+            # 12-13: three bundles draw at most four matched pictures and raise
+            # past that, while the planner may place ten.
+            from .bihuo_suite.material_capacity import cap_materials
+
+            resolved = cap_materials(template_id, resolved)
             from .video_editing_foreground_fast import FrameProbe
 
             probe = (kwargs.get("creative_options") or {}).get("foreground_cache")

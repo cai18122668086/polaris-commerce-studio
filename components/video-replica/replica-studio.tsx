@@ -311,7 +311,7 @@ function BatchPage({ api, workspaceId, projects, reload }: {
       <label>参考视频（1–10 条）<input type="file" name="videos" multiple required accept={acceptVideo} /></label>
       <label>人物照片（1–10 张）<input type="file" name="people" multiple required accept={acceptImage} /></label>
       <label>制作要求<textarea name="requirement" required maxLength={5000} placeholder="例如，保留原片机位和转身节奏。" /></label>
-      <label>声音<select name="audio"><option value="clips">成片片段原声</option><option value="source">保留原片声音</option><option value="mute">静音</option></select></label>
+      <label>声音<select name="audio"><option value="voiceover">AI 配音口播</option><option value="clips">成片片段原声</option><option value="source">保留原片声音</option><option value="mute">静音</option></select></label>
       <label className={styles.consent}><input type="checkbox" name="consent" value="true" required />
         我确认有权使用这批原片和人物素材
       </label>

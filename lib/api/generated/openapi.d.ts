@@ -7457,7 +7457,7 @@ export interface components {
              * @default clips
              * @enum {string}
              */
-            audio: "clips" | "source" | "mute";
+            audio: "voiceover" | "clips" | "source" | "mute";
             /**
              * Consent
              * @default false
@@ -9198,7 +9198,7 @@ export interface components {
              * @default clips
              * @enum {string}
              */
-            audio: "clips" | "source" | "mute";
+            audio: "voiceover" | "clips" | "source" | "mute";
             /** Requirement */
             requirement: string;
             /** Revision */
@@ -12996,7 +12996,7 @@ export interface components {
              * @default clips
              * @enum {string}
              */
-            audio: "clips" | "source" | "mute";
+            audio: "voiceover" | "clips" | "source" | "mute";
             /**
              * Message
              * @default
@@ -13898,7 +13898,7 @@ export interface components {
              * Audio
              * @enum {string}
              */
-            audio: "clips" | "source" | "mute";
+            audio: "voiceover" | "clips" | "source" | "mute";
             /** Batch Id */
             batch_id: string | null;
             /** Batch Name */

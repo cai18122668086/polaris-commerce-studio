@@ -1000,6 +1000,9 @@ def clip_prompt(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -> s
         return (
             f"{shot.video_prompt}\n从给定首帧开始，根据本镜的动作和运镜说明延续画面。"
             "保持已确认的人物、物体和场景细节。"
+            # 12-13: 视频模型画的中文字是乱码；口播由配音念，画面里的人不说话
+            "画面里不出现任何字幕、花字或文字，人物不说话、不对口型；"
+            "只出现首帧里的这件商品，不出现别的商品或包装。"
         )
     style = str((project.analysis or {}).get("style") or "")
     scenario = (

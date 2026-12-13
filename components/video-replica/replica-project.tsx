@@ -224,7 +224,7 @@ function ProjectBody({ api, project, workspaceId, version, selectVersion, apply,
               readOnly={historical} onChange={event => changeField("title", event.target.value)} /></label>
             <label className={styles.field}>声音<select value={historical ? project.audio : draft.audio} disabled={historical}
               onChange={event => changeField("audio", event.target.value as Audio)}>
-              <option value="clips">成片片段原声</option><option value="source">保留原片声音</option><option value="mute">静音</option>
+              <option value="voiceover">AI 配音口播</option><option value="clips">成片片段原声</option><option value="source">保留原片声音</option><option value="mute">静音</option>
             </select></label>
           </details>
           <div className={styles.endActions}>

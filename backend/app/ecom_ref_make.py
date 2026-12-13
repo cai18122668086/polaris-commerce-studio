@@ -18,6 +18,7 @@ import math
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
@@ -50,6 +51,11 @@ REMAKE_KINDS: dict[str, tuple[str, tuple[str, ...]]] = {
 }
 SLOT_LABELS = {"person": "人物", "product": "商品", "scene": "场景"}
 AUDIO_CHOICES = ("clips", "original_music", "mute")
+# 12-13: ``voiceover`` (video_replica) speaks each segment's planned line with the
+# site voice instead of keeping the clips' own invented sound.
+VOICEOVER = "voiceover"
+# A spoken line longer than its segment is sped up at most this much.
+VOICE_MAX_TEMPO = 1.3
 
 
 def _remake_slots(ref: dict[str, Any]) -> tuple[str, ...]:
@@ -197,6 +203,10 @@ def _fail_plan(factory: sessionmaker[Session], project_id: str, message: str) ->
             session.commit()
 
 
+# 这些错误时少带图再问一次：模型拒图，或上游扛不住大请求（502 / 超时）
+FEWER_PICTURES_ON = frozenset({"ECOM_VIDEO_LLM_REJECTED", "ECOM_VIDEO_LLM_UNAVAILABLE"})
+
+
 def chat_with_fewer_pictures(
     settings: Settings, system: str, attempts: list[tuple[str, list[Path]]]
 ) -> str:
@@ -206,16 +216,19 @@ def chat_with_fewer_pictures(
     The provider's image check can refuse a harmless reference frame (prod 12-13:
     the same two frames refused in analysis and in both plan attempts). The
     shot listing already describes every segment in words, so a plan without the
-    refused pictures is still a plan.
+    refused pictures is still a plan. An upstream that fails or times out on the
+    large request (ooapi 502 / read timeout on 10+ pictures, dev 12-13) gets the
+    same smaller request.
     """
     for position, (text, images) in enumerate(attempts):
         try:
             return provider.chat(settings, system, text, images)
         except EcomVideoError as exc:
-            if exc.code != "ECOM_VIDEO_LLM_REJECTED" or position == len(attempts) - 1:
+            if exc.code not in FEWER_PICTURES_ON or position == len(attempts) - 1:
                 raise
             logger.warning(
-                "ecom ref plan refused with %s pictures; asking with %s",
+                "ecom ref plan %s with %s pictures; asking with %s",
+                exc.code,
                 len(images),
                 len(attempts[position + 1][1]),
             )
@@ -491,6 +504,32 @@ def run_replicate_plan(
 
 # ------------------------------------------------------------------ 参考同款重拍
 
+# 12-13: the video_replica planner. Its first version dropped the remake rules,
+# so plans asked the image and video models to draw Chinese captions (garbled),
+# packed several cuts into one clip (the model drifted back to the original
+# product) and wrote no voice-over (the clips' own invented sound was used).
+REPLICA_SYSTEM = (
+    "你是极光的视频改编助手：把一条原片逐段换成用户的素材重拍，镜头作用、构图、节奏"
+    "照旧。用户给你：每段的拆解（段落时长、景别、动作）、素材角色、改编要求和卖点、"
+    "参考图片。按段落顺序逐段写三样东西，只输出一个 JSON 对象。\n"
+    "edit：给生图模型的首帧改图说明（中文 40–150 字）。图1 是这一段的原画面，写清把"
+    "图1 里的哪个东西换成哪张参考图，换完后的位置、大小、手的动作与原画面一致。原片"
+    "里所有别的商品、包装盒、软管、瓶罐和品牌标识都要换成用户的商品或直接移除，画面里"
+    "只能出现用户的那一件商品；原画面的字幕、花字、贴纸、水印、角标和提示文字全部去掉，"
+    "不添加任何文字。\n"
+    "motion：给视频模型的动作说明（中文 40–110 字）。从首帧出发只写一个连贯动作和"
+    "运镜，结尾停在哪；不切换场景、不跳到别的画面，不写字幕、花字和任何文字，人物不说"
+    "话、不对口型。\n"
+    "line：这一段的口播台词，由配音念出并配字幕。按改编要求里的卖点写，只用用户给的"
+    "事实，不编造功效、认证、数据和价格；口语、自然、连贯，整片像一个人在讲。配音要"
+    "基本铺满这一段：字数约为「段落秒数 × 4.5」，不少于「段落秒数 × 4」，不超过"
+    "「段落秒数 × 5」（例如 10 秒的段写 40–50 个字，2 秒的段写 8–10 个字）；段落"
+    "不到 1 秒可以留空。\n"
+    "不写人物长相，不出现原片的品牌名和商品名。\n"
+    'JSON：{"summary":"给创作者的方案摘要（60 字内）",'
+    '"shots":[{"edit":"","motion":"","line":""}]}，shots 与输入段落一一对应。'
+)
+
 REMAKE_SYSTEM = (
     "你在做「参考同款重拍」：把一条参考视频的每个镜头，换成用户提供的{targets}重新拍，"
     "场景、构图、动作和节奏照旧。用户给你：每段的拆解（首帧按顺序附在最后）、要换的"
@@ -563,15 +602,7 @@ def build_remake(
     materials: list[tuple[str, Path]] = []
     roles = ""
     if workbench:
-        system = (
-            "你是极光的视频改编助手。根据原片逐段观察、素材角色和用户的改编要求，"
-            "为人物、动作、教程、商品或场景设计可执行的分镜方案。明确保留与调整项。"
-            "参考图片只承担各自的角色，保持镜头和时间约束。"
-            "每段的动作说明写清动作顺序、节奏与运镜，仅描述可直接执行的画面。"
-            '只返回 JSON {"summary":"给创作者的方案摘要",'
-            '"shots":[{"edit":"首帧如何改","motion":"主体及镜头如何运动"}]}。'
-            "shots 按输入段落顺序一一对应。"
-        )
+        system = REPLICA_SYSTEM
         materials = [
             (slot, directory / project.files[f"{slot}_image"]) for slot in slots
         ]
@@ -611,17 +642,110 @@ def build_remake(
             f"{first.get('action') or '主体保持动作'}，"
             f"{first.get('camera') or '固定机位'}。"
         )
-        rows.append(
-            {
-                "segment": segment,
-                "role": str(first.get("role") or "")[:40],
-                "image_prompt": str(item.get("edit") or "").strip()[:1500],
-                "video_prompt": motion[:1500],
-                "note": _shot_note(first),
-                "first_frame": segment["first_frame"],
-            }
-        )
+        row = {
+            "segment": segment,
+            "role": str(first.get("role") or "")[:40],
+            "image_prompt": str(item.get("edit") or "").strip()[:1500],
+            "video_prompt": motion[:1500],
+            "note": _shot_note(first),
+            "first_frame": segment["first_frame"],
+        }
+        if workbench:
+            row["line"] = voice_line(item.get("line"), segment["target"])
+        rows.append(row)
+    if workbench:
+        fill_lines(settings, rows, text)
     return {"rows": rows, "summary": str(plan.get("summary") or "").strip()[:1000]}
+
+
+# 配音口播一秒最多念几个字。提示词要每秒约 4.5 字；配音按 1.0 倍语速每秒约
+# 念 5.3 字（12-13 dev 实测：1.2 倍时约 6.4 字/秒，每段结尾空 4–5 秒），
+# 超出一点由配音小幅加快放进去。
+LINE_CHARS_PER_SECOND = 5.2
+# 复刻配音的语速档：比口播带货的默认 1.2 慢，让台词铺满原片的镜头时长
+VOICE_SPEED = 1.0
+
+
+LINE_FILL = 4.5  # 台词目标：每秒约几个字
+LINE_SHORT = 0.8  # 不到目标字数的这个比例算偏短，单独扩写一次
+
+LINE_FILL_SYSTEM = (
+    "你是短视频口播改写助手。下面几段口播台词偏短，配音念完后画面会空着。按给定的字数"
+    "范围逐段扩写：保留原意和语气，只用卖点资料里的事实补充，不编造功效、认证、数据"
+    "和价格，不出现原片品牌名；口语、自然，和前后段连贯。只输出 JSON："
+    '{"lines":[{"index":段号,"line":"扩写后的台词"}]}'
+)
+
+
+def fill_lines(settings: Settings, rows: list[dict[str, Any]], brief: str) -> None:
+    """Rewrite lines well short of their segment once, at a stated length.
+
+    The planner writes about 3.5 characters a second when asked for 4.5 (dev
+    12-13), leaving seconds of silence at each segment end. A failed rewrite
+    keeps the planned lines.
+    """
+    wanted = []
+    for index, row in enumerate(rows):
+        seconds = float(row["segment"]["target"])
+        line = str(row.get("line") or "")
+        goal = math.floor(seconds * LINE_FILL)
+        if seconds >= 2.5 and line and len(line) < goal * LINE_SHORT:
+            top = math.floor(seconds * LINE_CHARS_PER_SECOND)
+            wanted.append((index, line, max(len(line) + 1, goal - 3), top))
+    if not wanted:
+        return
+    listing = "\n".join(
+        f"第{index + 1}段：现在 {len(line)} 字，扩写到 {low}–{high} 字。原句：{line}"
+        for index, line, low, high in wanted
+    )
+    whole = "\n".join(
+        f"第{i + 1}段：{row.get('line') or '（空）'}" for i, row in enumerate(rows)
+    )
+    try:
+        answer = provider.parse_json(
+            provider.chat(
+                settings,
+                LINE_FILL_SYSTEM,
+                f"卖点资料与改编要求：\n{brief[:3000]}\n\n整片台词：\n{whole}\n\n"
+                f"要扩写的段：\n{listing}",
+                timeout=120,
+            )
+        )
+    except Exception as exc:  # noqa: BLE001 - keep the planned lines
+        logger.warning(
+            "ecom replica line fill skipped: %s",
+            getattr(exc, "code", type(exc).__name__),
+        )
+        return
+    for item in answer.get("lines") or []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            index = int(item.get("index") or 0) - 1
+        except (TypeError, ValueError):
+            continue
+        if not 0 <= index < len(rows):
+            continue
+        line = voice_line(item.get("line"), rows[index]["segment"]["target"])
+        if len(line) > len(str(rows[index].get("line") or "")):
+            rows[index]["line"] = line
+
+
+def voice_line(raw: Any, seconds: float) -> str:
+    """The planned voice-over line of one segment, cut to what fits its time.
+
+    Too long a line is cut at the last clause mark that fits (else at the
+    limit): the voice must end inside its segment or it runs into the next.
+    """
+    text = re.sub(r"\s+", "", str(raw or ""))
+    limit = max(0, math.floor(seconds * LINE_CHARS_PER_SECOND))
+    if limit < 2:
+        return ""
+    if len(text) <= limit:
+        return text
+    head = text[:limit]
+    cut = max(head.rfind(mark) for mark in "，。！？；、,.!?;")
+    return (head[:cut] if cut >= limit // 2 else head).rstrip("，、,;；")
 
 
 def run_remake_plan(
@@ -774,6 +898,7 @@ def remake_frame(
                 prompt = (
                     f"图1是原片首帧。{roles}。{shot.image_prompt}"
                     "按本镜要求改动，保留要求中指定的构图、人物动作和镜头关系。"
+                    + FRAME_RULES
                 )
                 if anchor is not None:
                     prompt += "最后一张图用于保持改编后人物的一致性。"
@@ -791,6 +916,34 @@ def remake_frame(
         )
         name = f"{prefix}-{shot_id[:8]}-{uuid4().hex[:6]}.jpg"
         pipeline.fit_frame(raw, aspect).save(directory / name, "JPEG", quality=92)
+        if workbench and original is not None:
+            product = (
+                directory / files["product_image"]
+                if "product" in slots and files.get("product_image")
+                else None
+            )
+            problem = frame_problem(settings, directory / name, product)
+            if problem:
+                logger.warning(
+                    "ecom replica frame redo shot=%s problem=%s", shot_id, problem
+                )
+                try:
+                    again, again_hosted = provider.storyboard_image(
+                        settings,
+                        prompt + f"\n上一版的问题：{problem}。这次必须改掉。",
+                        references,
+                        aspect,
+                        model,
+                    )
+                except EcomVideoError as exc:  # 重画没成：留第一版，不让这一镜失败
+                    logger.warning("ecom replica frame redo failed: %s", exc.code)
+                else:
+                    (directory / name).unlink(missing_ok=True)
+                    name = f"{prefix}-{shot_id[:8]}-{uuid4().hex[:6]}.jpg"
+                    pipeline.fit_frame(again, aspect).save(
+                        directory / name, "JPEG", quality=92
+                    )
+                    hosted = again_hosted
     except EcomVideoError as exc:
         error = exc.message
     except Exception:
@@ -820,6 +973,136 @@ def remake_frame(
             project_billing.after_change(session, settings, shot.project_id, [shot.id])
         session.commit()
         return True
+
+
+FRAME_RULES = (
+    "画面里只能出现用户的那一件商品：原片里其他的商品、包装盒、软管、瓶罐和品牌标识"
+    "全部换成用户的商品或直接移除。去掉原画面上的字幕、花字、贴纸、水印、角标和提示"
+    "文字，不添加任何文字。写实摄影质感。"
+)
+
+FRAME_CHECK_SYSTEM = (
+    "你检查一张改好的视频首帧。图1 是改好的首帧；有图2 时，图2 是用户的商品。只看两"
+    "件事：1. 图1 里除了图2 这件商品（同款出现几支都算它），还有没有别的商品：别的护"
+    "肤品、化妆品、包装盒、瓶罐、软管，或者带品牌字样的东西（没有图2 时跳过这一项）。"
+    "花瓶、杂志、画、餐具、家具、绿植这类摆设不算商品。2. 图1 上有没有后期叠加的字幕、"
+    "花字、水印或标签贴纸（商品包装本身印的字、杂志上印的画面不算）。只输出 JSON："
+    '{"other_products":false,"overlay_text":false,"what":"有问题时用一句话说清是什么、在哪"}'
+)
+
+
+def frame_problem(settings: Settings, frame: Path, product: Path | None) -> str:
+    """What is wrong with an edited frame, or "" (also when the check fails).
+
+    A check that cannot run never blocks the frame: the frame was already paid
+    for, and the user can still redo it by hand.
+    """
+    try:
+        answer = provider.parse_json(
+            provider.chat(
+                settings,
+                FRAME_CHECK_SYSTEM,
+                "检查这张首帧。",
+                [frame] + ([product] if product is not None else []),
+                timeout=120,
+            )
+        )
+    except Exception as exc:  # noqa: BLE001 - a check never blocks the frame
+        logger.warning(
+            "ecom replica frame check skipped: %s",
+            getattr(exc, "code", type(exc).__name__),
+        )
+        return ""
+    bad = []
+    if product is not None and answer.get("other_products") is True:
+        bad.append("画面里还有别的商品或包装")
+    if answer.get("overlay_text") is True:
+        bad.append("画面上有字幕或叠加文字")
+    if not bad:
+        return ""
+    what = str(answer.get("what") or "").strip()[:120]
+    return "；".join(bad) + (f"（{what}）" if what else "")
+
+
+CLIP_CHECK_SYSTEM = (
+    "你检查一段商品视频里抽出的几帧。最后一张是用户的商品，前面几张是视频画面。只看两"
+    "件事：1. 视频画面里除了这件商品（同款出现几支都算它），有没有别的商品：别的护肤"
+    "品、化妆品、包装盒、瓶罐、软管，或者带别的品牌字样的东西。花瓶、杂志、画、餐具、"
+    "家具、绿植这类摆设不算商品。2. 画面上有没有后期叠加的字幕、花字、水印（商品包装"
+    "本身印的字、杂志上印的画面不算）。只输出 JSON："
+    '{"other_products":false,"overlay_text":false,"what":"有问题时用一句话说清是什么、在第几张"}'
+)
+
+
+def noref_mark(directory: Path, shot_id: str) -> Path:
+    """A replica shot whose clip brought the original back (12-13 dev: the
+    original tube and magazine from frame 0, though the first frame showed the
+    user's product): its redo leaves out the original clip as reference video.
+    The file holds the reason."""
+    return directory / f"replica-noref-{shot_id[:8]}.txt"
+
+
+def replica_clip_problem(
+    settings: Settings,
+    project: EcomVideoProjectRecord,
+    shot_id: str,
+    clip: Path,
+) -> str:
+    """What is wrong with a replica clip, or "" (also when the check fails).
+
+    Looks at the head, middle and end of the part the film uses. Only projects
+    with a product picture are checked; a check that cannot run passes.
+    """
+    if settings.ecom_video_mock:
+        return ""
+    ref = (project.settings or {}).get("ref") or {}
+    files = project.files or {}
+    directory = pipeline.project_dir(settings, project.id)
+    if "product" not in _remake_slots(ref) or not files.get("product_image"):
+        return ""
+    product = directory / files["product_image"]
+    if not product.is_file():
+        return ""
+    mapping: dict[str, Any] = next(
+        (
+            item
+            for item in (project.analysis or {}).get("ref_map", [])
+            if item.get("shot_id") == shot_id
+        ),
+        {},
+    )
+    seconds = float(mapping.get("target") or 0) or 5.0
+    from . import ecom_talk_flow  # noqa: PLC0415 - talk flow imports the pipeline
+
+    with tempfile.TemporaryDirectory(prefix="replica-clip-") as folder:
+        frames = ecom_talk_flow.clip_frames(settings, clip, seconds, Path(folder))
+        if not frames:
+            return ""
+        try:
+            answer = provider.parse_json(
+                provider.chat(
+                    settings,
+                    CLIP_CHECK_SYSTEM,
+                    "检查这段视频的画面。",
+                    [*frames, product],
+                    timeout=120,
+                )
+            )
+        except Exception as exc:  # noqa: BLE001 - a check never blocks the clip
+            logger.warning(
+                "ecom replica clip check skipped: %s",
+                getattr(exc, "code", type(exc).__name__),
+            )
+            return ""
+    bad = []
+    if answer.get("other_products") is True:
+        bad.append("视频里出现了别的商品或包装")
+    if answer.get("overlay_text") is True:
+        bad.append("视频画面上有字幕或叠加文字")
+    if not bad:
+        return ""
+    what = str(answer.get("what") or "").strip()[:120]
+    return "；".join(bad) + (f"（{what}）" if what else "")
 
 
 def run_remake_frames(
@@ -986,6 +1269,7 @@ def compose_args(
     *,
     audio: str = "clips",
     music: Path | None = None,
+    voices: list[tuple[float, Path]] | None = None,
 ) -> list[str]:
     """Trim each clip to its play time, concatenate, burn captions, set the sound.
 
@@ -1047,6 +1331,22 @@ def compose_args(
             f"apad=whole_dur={total:.3f}[amusic]"
         )
         audio_label = "amusic"
+    elif audio == VOICEOVER and voices:
+        first = count + len(captions)
+        for number, (start, file) in enumerate(voices):
+            args += ["-i", str(file)]
+            delay = max(0, round(start * 1000))
+            filters.append(
+                f"[{first + number}:a]aresample=44100,"
+                "aformat=sample_fmts=fltp:channel_layouts=stereo,"
+                f"adelay={delay}|{delay}[vo{number}]"
+            )
+        filters.append(
+            "".join(f"[vo{i}]" for i in range(len(voices)))
+            + f"amix=inputs={len(voices)}:normalize=0,"
+            f"apad=whole_dur={total:.3f},atrim=0:{total:.3f}[avoice]"
+        )
+        audio_label = "avoice"
     elif audio != "clips":
         filters.append(
             f"anullsrc=r=44100:cl=stereo,atrim=duration={total:.3f},"
@@ -1077,6 +1377,74 @@ def compose_args(
         "+faststart",
         str(target),
     ]
+
+
+def replica_voice(
+    factory: sessionmaker[Session],
+    settings: Settings,
+    project_id: str,
+    ref: dict[str, Any],
+) -> str:
+    """The voice the speech channel knows for the chosen site voice (default:
+    the talk default). A site voice key is not a channel voice id."""
+    from . import ecom_talk_voices as talk_voices
+    from .ecom_talk_flow import default_voice
+    from .errors import ApiError
+
+    key = str(ref.get("voice") or default_voice())
+    with factory() as session:
+        project = session.get(EcomVideoProjectRecord, project_id)
+        if project is None:
+            raise EcomVideoError("ECOM_VIDEO_NOT_FOUND", "项目不存在。")
+        try:
+            return talk_voices.channel(
+                settings, session, project.workspace_id, project.owner_user_id, key
+            )
+        except ApiError as exc:
+            raise EcomVideoError("ECOM_REPLICA_VOICE_FAILED", exc.message) from None
+
+
+def speak_segments(
+    settings: Settings,
+    directory: Path,
+    lines: list[tuple[float, float, str]],
+    voice: str,
+) -> tuple[list[tuple[float, Path]], list[tuple[float, float, str]]]:
+    """Speak each segment's line; ``(start, file)`` per line and the caption
+    lines timed to the voice.
+
+    A line longer than its segment is sped up (at most ``VOICE_MAX_TEMPO``) and
+    then cut at the segment end. Files are named by voice and text, so a
+    recompose does not pay again.
+    """
+    import hashlib
+
+    from . import gen_voice
+
+    speed = VOICE_SPEED
+    mock = bool(settings.ecom_video_mock)
+    folder = directory / "voiceover"
+    folder.mkdir(parents=True, exist_ok=True)
+    voices: list[tuple[float, Path]] = []
+    timed: list[tuple[float, float, str]] = []
+    for start, end, text in lines:
+        mark = hashlib.sha1(f"{voice}\n{speed}\n{text}".encode()).hexdigest()[:10]
+        spoken = folder / f"vo-{mark}.{'wav' if mock else 'mp3'}"
+        if not spoken.is_file():
+            gen_voice._speak(settings, voice, speed, text, spoken, mock)
+        length = gen_voice.media_seconds(settings, spoken)
+        room = max(0.3, end - start - 0.1)
+        if length > room:
+            factor = min(VOICE_MAX_TEMPO, length / room)
+            quick = spoken.with_name(
+                f"{spoken.stem}-t{round(factor * 100)}{spoken.suffix}"
+            )
+            if not quick.is_file():
+                gen_voice._tempo(settings, spoken, quick, factor, mock)
+            spoken, length = quick, gen_voice.media_seconds(settings, quick)
+        voices.append((start, spoken))
+        timed.append((start, min(end, start + length + 0.2), text))
+    return voices, timed
 
 
 def run_ref_compose(
@@ -1118,6 +1486,10 @@ def run_ref_compose(
             if item.get("line"):
                 lines.append((cursor, cursor + play, str(item["line"])))
             cursor += play
+        voices: list[tuple[float, Path]] = []
+        if str(ref.get("audio") or "") == VOICEOVER and lines:
+            voice = replica_voice(factory, settings, project_id, ref)
+            voices, lines = speak_segments(settings, directory, lines, voice)
         captions: list[tuple[float, float, Path, int, int]] = []
         if ref.get("subtitles", True) and lines:
             work.mkdir(exist_ok=True)
@@ -1135,8 +1507,17 @@ def run_ref_compose(
             or not analyze.probe(settings, music)["has_audio"]
         ):
             audio = "mute"
+        if audio == VOICEOVER and not voices:
+            audio = "mute"  # 没有台词可念：不留生成片段自带的杂音
         args = compose_args(
-            settings, clips, size, captions, directory / name, audio=audio, music=music
+            settings,
+            clips,
+            size,
+            captions,
+            directory / name,
+            audio=audio,
+            music=music,
+            voices=voices,
         )
         result = subprocess.run(
             args, capture_output=True, text=True, timeout=1200, check=False

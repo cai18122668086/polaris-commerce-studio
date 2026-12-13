@@ -1,5 +1,7 @@
 """12-13: a plan the model refuses because of its pictures is asked again with fewer."""
 
+from pathlib import Path
+
 import pytest
 
 from app import ecom_ref_make as make
@@ -95,3 +97,20 @@ def test_remake_plan_falls_back_to_words(ref, monkeypatch):  # noqa: F811
     body = ref["client"].get(ref["root"] + f"/projects/{pid}").json()
     assert body["project"]["plan_status"] == "planned"
     assert seen[0] > 0 and seen[-1] == 0
+
+
+def test_an_upstream_that_fails_on_many_pictures_is_asked_with_fewer(monkeypatch):
+    seen = []
+
+    def chat(settings, system, text, images=None, **kwargs):
+        seen.append(len(images or []))
+        if len(images or []) > 1:
+            raise provider.EcomVideoError("ECOM_VIDEO_LLM_UNAVAILABLE", "busy")
+        return "{}"
+
+    monkeypatch.setattr(provider, "chat", chat)
+    pictures = [Path("a.jpg"), Path("b.jpg"), Path("c.jpg")]
+    answer = make.chat_with_fewer_pictures(
+        None, "s", [("full", pictures), ("less", pictures[:1]), ("none", [])]
+    )
+    assert answer == "{}" and seen == [3, 1]

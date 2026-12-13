@@ -17,7 +17,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-VERSION = "bihuo-caption-capacity/2"
+VERSION = "bihuo-caption-capacity/3"
 # Pieces of a caption that needs splitting: two native lines.
 PIECE_CHARS = {
     "bihuo-34-v1": 16,
@@ -27,6 +27,8 @@ PIECE_CHARS = {
     "bihuo-26-v1": 30,
     "bihuo-33-v1": 24,
     "bihuo-40-v1": 20,
+    # 13 glyphs at 74 px stay one line under 970 px: no in-bundle wrap at all.
+    "bihuo-10-v1": 13,
 }
 # 12-13: bundles whose renderer wraps a cue character by character and raises
 # past three lines (prod 12-13: bihuo-33 failed after 40 minutes on a 39-char
@@ -44,6 +46,37 @@ THREE_LINES = {
 # 12-13 dev: bihuo-16's adaptive (milkblue) caption draws a long cue in at most
 # two 1000 px rows from 76 down to 60 px and refuses more (adaptive_layout).
 TWO_ROWS = {"bihuo-16-v1": (1000, (76, 72, 68, 64, 60))}
+
+# 12-13 production: bihuo-10 (paper) cuts each planned line wider than 970 px
+# at 74 px once (at the highlight end nearest the middle, else the middle),
+# refuses past three lines at compile and draws no line wider than 970 px.
+PAPER_LINES = {"bihuo-10-v1": (74, 970)}
+
+
+def _paper_fits(row: dict[str, Any], path: str, size: int, width: int) -> bool:
+    from PIL import ImageFont
+
+    face = ImageFont.truetype(path, size)
+    text = row.get("text", "")
+    lines = row.get("lines") or [{"text": text, "emphasis_spans": []}]
+    wrapped: list[str] = []
+    for line in lines:
+        if not isinstance(line, dict):
+            return False
+        value = line.get("text", "")
+        if face.getlength(value) <= width:
+            wrapped.append(value)
+            continue
+        ends = [
+            int(b) for a, b in line.get("emphasis_spans", []) if 1 < b < len(value) - 1
+        ]
+        cut = (
+            min(ends, key=lambda x: abs(x - len(value) / 2))
+            if ends
+            else len(value) // 2
+        )
+        wrapped += [value[:cut], value[cut:]]
+    return len(wrapped) <= 3 and all(face.getlength(v) <= width for v in wrapped)
 
 
 def _two_rows(text: str, path: str, width: int, sizes: tuple[int, ...]) -> bool:
@@ -102,7 +135,10 @@ def fit_captions(
         str(Path(module.__file__).parent / "fonts/body.otf"),
     )
 
-    def fits(text: str) -> bool:
+    def fits(text: str, row: dict[str, Any]) -> bool:
+        if template_id in PAPER_LINES:
+            size, width = PAPER_LINES[template_id]
+            return _paper_fits(row, path, size, width)
         if template_id in TWO_ROWS:
             wide, sizes = TWO_ROWS[template_id]
             if not _two_rows(text.strip(), path, wide, sizes):
@@ -124,7 +160,7 @@ def fit_captions(
         words = (
             tokens[first : last + 1] if first is not None and last is not None else []
         )
-        if fits(text) or not words or "".join(w["text"] for w in words) != text:
+        if fits(text, row) or not words or "".join(w["text"] for w in words) != text:
             output.append(row)
             continue
         ends = [0]

@@ -723,6 +723,7 @@ def render_suite(
             mg_resolved[:] = [resolved]
             from .bihuo_suite.title_fit import fitted_compiler
             from .bihuo_suite.video_materials import compile_request as compile_media
+            from .video_editing_caption_retry import shortening
 
             kwargs.pop("fonts", None)
             kwargs.pop("music", None)
@@ -757,8 +758,10 @@ def render_suite(
                     compile_media(
                         template_id,
                         copy.deepcopy(resolved),
-                        fitted_compiler(
-                            compile_request, lambda tid: definition(tid)["bundle"]
+                        shortening(
+                            fitted_compiler(
+                                compile_request, lambda tid: definition(tid)["bundle"]
+                            )
                         ),
                         root=root,
                         settings=settings,
@@ -790,7 +793,11 @@ def render_suite(
                 resolved,
                 # Fit the planned title to this suite's width before compiling;
                 # rendering must never fail on title width after paid planning.
-                fitted_compiler(compile_request, lambda tid: definition(tid)["bundle"]),
+                shortening(
+                    fitted_compiler(
+                        compile_request, lambda tid: definition(tid)["bundle"]
+                    )
+                ),
                 root=root,
                 settings=settings,
                 guard=guard,

@@ -39,7 +39,7 @@ JM = gen_catalog.MAIN_JM_VIDEO
 
 def test_every_jm_model_is_registered_and_enabled_by_default():
     assert set(JM) == set(COST_YUAN) | set(PER_ITEM_YUAN)
-    assert (*MAIN_OPEN, *JM) == gen_catalog.DEFAULT_ENABLED_VIDEO
+    assert (*MAIN_OPEN, "veo-3.1-lite", *JM) == gen_catalog.DEFAULT_ENABLED_VIDEO
     for model_id in JM:
         spec = gen_catalog.MODEL_IDS[model_id]
         assert spec.kind == "video" and spec.channel == "main"
@@ -84,7 +84,7 @@ def test_features_without_a_model_choice_still_pick_muse():
     picked = gen_catalog.pick_for()
     assert picked is not None and picked.id == "muse-video"
     assert gen_catalog.pick_for(first_frame=False).id == "muse-video"
-    assert all(not gen_catalog.MODEL_IDS[i].auto_pick for i in JM)
+    assert all(not gen_catalog.MODEL_IDS[i].auto_pick for i in (*JM, "veo-3.1-lite"))
 
 
 @pytest.mark.parametrize("model_id", JM)

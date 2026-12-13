@@ -262,7 +262,8 @@ def test_disabled_video_models_are_refused_everywhere(ecom):  # noqa: F811
     assert {s["video_model"] for s in plain["shots"]} == {"muse-video"}
 
     path = root + f"/projects/{plain['id']}"
-    response = client.patch(path, json={"video_model": "firefly-veo31-lite"})
+    # 12-13 起 Veo 已开放，用仍未开放的 Omni Flash
+    response = client.patch(path, json={"video_model": "firefly-omniflash"})
     assert response.status_code == 400
     shot = plain["shots"][0]
     response = client.patch(

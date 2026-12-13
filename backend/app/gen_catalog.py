@@ -209,6 +209,7 @@ DEFAULT_ENABLED_VIDEO = (
     "seedance-2.0",
     "seedance-2.5-flash",
     "seedance-2.5",
+    "veo-3.1-lite",  # 12-13 复测出片，随 jm 系列一起上架
     *MAIN_JM_VIDEO,
 )
 
@@ -429,9 +430,13 @@ MODELS: tuple[ModelSpec, ...] = (
         reference="url",  # 实测 data URI 报 invalid_request，只收公网图片地址
         checks=(
             "尾帧、参考图：登记为不支持",
-            "12-03 实测：带公网首帧提交成功后 50 多分钟一直 in_progress、进度 0，"
-            "没出片；不稳定，不进默认启用清单。价格接口按次 ¥0.3，这里的积分没按它改",
+            "12-03 实测：带公网首帧提交成功后 50 多分钟一直 in_progress、"
+            "进度 0，没出片",
+            "12-13 复测：首帧（公网地址放 input_reference）4 秒 720×1280 带声音出片，"
+            "首帧跟图；按这一条放进默认启用清单，稳定性还要看线上",
+            "价格接口按次 ¥0.3（和时长无关），积分按每秒 4 收，最短 4 秒也有 3 倍以上",
         ),
+        auto_pick=False,  # 比 Muse 便宜，但电商三功能默认仍用 Muse
     ),
     ModelSpec(
         "omni-flash",

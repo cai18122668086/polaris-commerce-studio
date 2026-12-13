@@ -197,6 +197,31 @@ def _fail_plan(factory: sessionmaker[Session], project_id: str, message: str) ->
             session.commit()
 
 
+def chat_with_fewer_pictures(
+    settings: Settings, system: str, attempts: list[tuple[str, list[Path]]]
+) -> str:
+    """Ask with the first (text, pictures); when the model refuses the request,
+    ask again with the next one, which carries fewer pictures (12-13).
+
+    The provider's image check can refuse a harmless reference frame (prod 12-13:
+    the same two frames refused in analysis and in both plan attempts). The
+    shot listing already describes every segment in words, so a plan without the
+    refused pictures is still a plan.
+    """
+    for position, (text, images) in enumerate(attempts):
+        try:
+            return provider.chat(settings, system, text, images)
+        except EcomVideoError as exc:
+            if exc.code != "ECOM_VIDEO_LLM_REJECTED" or position == len(attempts) - 1:
+                raise
+            logger.warning(
+                "ecom ref plan refused with %s pictures; asking with %s",
+                len(images),
+                len(attempts[position + 1][1]),
+            )
+    raise EcomVideoError("ECOM_VIDEO_LLM_REJECTED", "AI 没有接受这次请求。")
+
+
 def _shot_note(shot: dict[str, Any]) -> str:
     bits = [
         f"{shot['start']:.1f}–{shot['end']:.1f} 秒",
@@ -317,7 +342,18 @@ def build_replicate(
     ][:3]
     source = analyze.ref_dir(settings, str(ref.get("analysis_id")))
     frames = [source / shots[s["sources"][0]]["frame"] for s in segments][:12]
-    answer = provider.chat(settings, MAP_SYSTEM, text, product_images + frames)
+    answer = chat_with_fewer_pictures(
+        settings,
+        MAP_SYSTEM,
+        [
+            (text, product_images + frames),
+            (
+                text + "\n\n（这次只附商品图，对标各段看上面的文字拆解。）",
+                product_images,
+            ),
+            (text + "\n\n（这次没有附图，按上面的文字拆解和创作需求写。）", []),
+        ],
+    )
     plan = provider.parse_json(answer)
     raw = [s for s in plan.get("shots") or [] if isinstance(s, dict)]
     if not raw:
@@ -524,6 +560,8 @@ def build_remake(
     )
     system = REMAKE_SYSTEM.format(targets=targets)
     images = firsts[:12]
+    materials: list[tuple[str, Path]] = []
+    roles = ""
     if workbench:
         system = (
             "你是极光的视频改编助手。根据原片逐段观察、素材角色和用户的改编要求，"
@@ -544,7 +582,24 @@ def build_remake(
                 for i, (slot, _) in enumerate(materials, 1)
             )
             text += f"\n{roles}。之后的图片按时间顺序展示原片各段首帧。"
-    plan = provider.parse_json(provider.chat(settings, system, text, images))
+    frames_note = "之后的图片按时间顺序展示原片各段首帧。"
+    attempts = [(text, images)]
+    if materials:
+        attempts.append(
+            (
+                text.replace(frames_note, "")
+                + "\n（这次只附素材图，原片各段看上面的文字拆解。）",
+                [path for _, path in materials],
+            )
+        )
+    attempts.append(
+        (
+            text.replace(f"\n{roles}。{frames_note}", "")
+            + "\n（这次没有附图，按上面的文字拆解和改编要求写。）",
+            [],
+        )
+    )
+    plan = provider.parse_json(chat_with_fewer_pictures(settings, system, attempts))
     raw = [s for s in plan.get("shots") or [] if isinstance(s, dict)]
     if not raw or (workbench and len(raw) != len(segments)):
         raise EcomVideoError("ECOM_VIDEO_LLM_INVALID", "AI 没有给出重拍说明，请重试。")

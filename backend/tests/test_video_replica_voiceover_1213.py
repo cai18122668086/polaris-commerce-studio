@@ -3,6 +3,7 @@
 import json
 from datetime import timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -170,3 +171,32 @@ def test_replica_plans_lines_speaks_them_and_redoes_a_bad_frame(voiced, monkeypa
     assert analyze.probe(settings, film)["has_audio"]
     folders = list(Path(voiced["tmp"]).rglob("voiceover"))
     assert folders and any(folder.glob("vo-*.wav") for folder in folders)
+
+
+def test_compose_caps_ffmpeg_threads(tmp_path):
+    """Prod video-api allows 256 threads; ffmpeg's per-input default (CPU count)
+    with dozens of caption pictures went over it (12-13)."""
+    settings = SimpleNamespace(video_editing_ffmpeg="ffmpeg")
+    clips = [(tmp_path / f"c{i}.mp4", 5.0, True) for i in range(4)]
+    captions = [
+        (i * 0.5, i * 0.5 + 0.5, tmp_path / f"t{i}.png", 100, 40) for i in range(40)
+    ]
+    voices = [(i * 5.0, tmp_path / f"v{i}.mp3") for i in range(4)]
+    args = make.compose_args(
+        settings,
+        clips,
+        (720, 1280),
+        captions,
+        tmp_path / "out.mp4",
+        audio=make.VOICEOVER,
+        voices=voices,
+    )
+    inputs = [i for i, arg in enumerate(args) if arg == "-i"]
+    assert len(inputs) == 48
+    assert all(args[i - 2] == "-threads" for i in inputs)
+    assert all(int(args[i - 1]) <= make.COMPOSE_CLIP_THREADS for i in inputs)
+    assert args[args.index("-filter_complex_threads") + 1] == "2"
+    assert args[args.index("libx264") + 1 : args.index("libx264") + 3] == [
+        "-threads",
+        "4",
+    ]

@@ -506,7 +506,8 @@ TEMPLATE_SYSTEM = (
     "image_prompt 写静态首帧（主体、场景、构图、景别、光线），60–140 字，写明"
     "「商品与参考图完全一致，包装原有图文保持原样」，不额外添加文字、字幕、水印。\n"
     "video_prompt 按「起点 → 一个动作 → 相机运动与光线 → 结束停稳」写，40–110 字。\n"
-    '只输出 JSON：{"image_prompt":"","video_prompt":""}'
+    "按下面的格式输出一个 JSON 对象，不要输出别的文字："
+    '{"image_prompt":"","video_prompt":""}'
 )
 
 

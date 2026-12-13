@@ -241,7 +241,8 @@ ANALYSIS_SYSTEM = (
     "态度句、过渡句、口号、纯情绪=false），"
     "subject（paintable 时用一句中文描述画面，≤30 字，"
     "不出现文字、logo、品牌名、真人名），purpose（scene|usage|texture|concept|comparison）。"
-    '只输出 JSON：{"sentences":[{"index":0,"type":"","queries":[],"paintable":false,'
+    "按下面的格式输出一个 JSON 对象，不要输出别的文字："
+    '{"sentences":[{"index":0,"type":"","queries":[],"paintable":false,'
     '"subject":"","purpose":"scene","object":"","stock":true}]}'
 )
 
@@ -407,7 +408,7 @@ def mg_system(catalog: dict[str, Any]) -> str:
         "2) 最多 8 条，相邻两条至少隔一句，开场标题最多 1 条；"
         "3) 没有合适的句子就少给，不要硬凑。可用组件：\n"
         + "\n".join(lines)
-        + "\n只输出 JSON："
+        + "\n按下面的格式输出一个 JSON 对象，不要输出别的文字："
         + '{"cues":[{"component":"","utterance_ids":["u1"],"params":{}}]}'
     )
 

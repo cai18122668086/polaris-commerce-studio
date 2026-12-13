@@ -672,7 +672,8 @@ LINE_SHORT = 0.8  # 不到目标字数的这个比例算偏短，单独扩写一
 LINE_FILL_SYSTEM = (
     "你是短视频口播改写助手。下面几段口播台词偏短，配音念完后画面会空着。按给定的字数"
     "范围逐段扩写：保留原意和语气，只用卖点资料里的事实补充，不编造功效、认证、数据"
-    "和价格，不出现原片品牌名；口语、自然，和前后段连贯。只输出 JSON："
+    "和价格，不出现原片品牌名；口语、自然，和前后段连贯。"
+    "按下面的格式输出一个 JSON 对象，不要输出别的文字："
     '{"lines":[{"index":段号,"line":"扩写后的台词"}]}'
 )
 
@@ -985,8 +986,12 @@ FRAME_CHECK_SYSTEM = (
     "你检查一张改好的视频首帧。图1 是改好的首帧；有图2 时，图2 是用户的商品。只看两"
     "件事：1. 图1 里除了图2 这件商品（同款出现几支都算它），还有没有别的商品：别的护"
     "肤品、化妆品、包装盒、瓶罐、软管，或者带品牌字样的东西（没有图2 时跳过这一项）。"
-    "花瓶、杂志、画、餐具、家具、绿植这类摆设不算商品。2. 图1 上有没有后期叠加的字幕、"
-    "花字、水印或标签贴纸（商品包装本身印的字、杂志上印的画面不算）。只输出 JSON："
+    "花瓶、杂志、画、餐具、家具、绿植这类摆设不算商品；"
+    "人物身上穿戴的衣服、鞋、帽子、首饰、发饰、包不算商品，"
+    "除非它和用户商品是同一类（比如用户卖马甲，画面里另有一件别的马甲）。"
+    "2. 图1 上有没有后期叠加的字幕、"
+    "花字、水印或标签贴纸（商品包装本身印的字、杂志上印的画面不算）。"
+    "按下面的格式输出一个 JSON 对象，不要输出别的文字："
     '{"other_products":false,"overlay_text":false,"what":"有问题时用一句话说清是什么、在哪"}'
 )
 
@@ -1028,8 +1033,12 @@ CLIP_CHECK_SYSTEM = (
     "你检查一段商品视频里抽出的几帧。最后一张是用户的商品，前面几张是视频画面。只看两"
     "件事：1. 视频画面里除了这件商品（同款出现几支都算它），有没有别的商品：别的护肤"
     "品、化妆品、包装盒、瓶罐、软管，或者带别的品牌字样的东西。花瓶、杂志、画、餐具、"
-    "家具、绿植这类摆设不算商品。2. 画面上有没有后期叠加的字幕、花字、水印（商品包装"
-    "本身印的字、杂志上印的画面不算）。只输出 JSON："
+    "家具、绿植这类摆设不算商品；"
+    "人物身上穿戴的衣服、鞋、帽子、首饰、发饰、包不算商品，"
+    "除非它和用户商品是同一类（比如用户卖马甲，画面里另有一件别的马甲）。"
+    "2. 画面上有没有后期叠加的字幕、花字、水印（商品包装"
+    "本身印的字、杂志上印的画面不算）。"
+    "按下面的格式输出一个 JSON 对象，不要输出别的文字："
     '{"other_products":false,"overlay_text":false,"what":"有问题时用一句话说清是什么、在第几张"}'
 )
 
@@ -1260,6 +1269,12 @@ def render_caption(text: str, width: int, target: Path) -> tuple[int, int]:
     return w, h
 
 
+# 合成时 ffmpeg 的线程上限（见 compose_args）
+COMPOSE_CLIP_THREADS = 2
+COMPOSE_FILTER_THREADS = 2
+COMPOSE_ENCODE_THREADS = 4
+
+
 def compose_args(
     settings: Settings,
     clips: list[tuple[Path, float, bool]],
@@ -1278,10 +1293,19 @@ def compose_args(
     film (only offered when the reference has no speech), ``mute`` is silent.
     """
     width, height = size
-    args = [settings.video_editing_ffmpeg, "-hide_banner", "-y"]
+    # 线程数要设上限：正式站 video-api 容器最多 256 个进程/线程，ffmpeg 默认给每个
+    # 输入按 CPU 数开解码线程，配音口播一条片有几十张字幕图，12-13 正式站合成就
+    # 因此失败（Resource temporarily unavailable）。
+    args = [
+        settings.video_editing_ffmpeg,
+        "-hide_banner",
+        "-y",
+        "-filter_complex_threads",
+        str(COMPOSE_FILTER_THREADS),
+    ]
     filters: list[str] = []
     for index, (clip, seconds, has_audio) in enumerate(clips):
-        args += ["-i", str(clip)]
+        args += ["-threads", str(COMPOSE_CLIP_THREADS), "-i", str(clip)]
         filters.append(
             f"[{index}:v]trim=0:{seconds:.3f},setpts=PTS-STARTPTS,"
             f"scale={width}:{height}:force_original_aspect_ratio=increase,"
@@ -1313,7 +1337,7 @@ def compose_args(
         )
     last = "base"
     for number, (start, end, image, w, h) in enumerate(captions):
-        args += ["-i", str(image)]
+        args += ["-threads", "1", "-i", str(image)]
         x = f"({width}-{w})/2"
         y = f"{round(height * 0.80)}-{h}/2"
         filters.append(
@@ -1323,7 +1347,7 @@ def compose_args(
         last = f"c{number}"
     audio_label = "abase"
     if audio in {"original_music", "source"} and music is not None:
-        args += ["-i", str(music)]
+        args += ["-threads", "1", "-i", str(music)]
         index = count + len(captions)
         filters.append(
             f"[{index}:a]atrim=0:{total:.3f},asetpts=PTS-STARTPTS,aresample=44100,"
@@ -1334,7 +1358,7 @@ def compose_args(
     elif audio == VOICEOVER and voices:
         first = count + len(captions)
         for number, (start, file) in enumerate(voices):
-            args += ["-i", str(file)]
+            args += ["-threads", "1", "-i", str(file)]
             delay = max(0, round(start * 1000))
             filters.append(
                 f"[{first + number}:a]aresample=44100,"
@@ -1365,6 +1389,8 @@ def compose_args(
         f"{total:.3f}",
         "-c:v",
         "libx264",
+        "-threads",
+        str(COMPOSE_ENCODE_THREADS),
         "-preset",
         "veryfast",
         "-crf",

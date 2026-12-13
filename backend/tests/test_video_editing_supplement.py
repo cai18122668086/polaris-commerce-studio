@@ -605,7 +605,7 @@ def test_mg_plan_falls_back_to_rules_with_one_call_budget(tmp_path, video):
 
     def ask(system, payload, max_tokens):
         calls.append(1)
-        assert "只输出 JSON" in system and len(payload["utterances"]) == 2
+        assert "JSON 对象" in system and len(payload["utterances"]) == 2
         return {
             "cues": [
                 {

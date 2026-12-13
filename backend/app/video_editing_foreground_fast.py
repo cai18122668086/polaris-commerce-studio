@@ -16,10 +16,18 @@ source-bound cache (same directory, file names and ``cache.json``):
   thread per process: two threads only saved 10% a frame).
 
 Any failure falls back to the exact one-process preparation.
+
+``foreground-fast/2`` (12-13, owner-approved "降低精度" for the five-minute
+target): key frames every ``KEY_STEP`` = 8 frames (0.32 s). Where the two
+mattes around a gap differ in more than ``REFINE_SHARE`` of their pixels
+(the presenter moved), the frame halfway (``REFINE_STEP``) runs the model too,
+so moving stretches keep the former 4-frame spacing. Matte processes wait for
+free worker slots rather than running alone.
 """
 
 from __future__ import annotations
 
+import bisect
 import contextlib
 import fcntl
 import hashlib
@@ -33,8 +41,14 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
-VERSION = "foreground-fast/1"
-KEY_STEP = 4
+VERSION = "foreground-fast/2"
+KEY_STEP = 8
+REFINE_STEP = 4
+REFINE_DELTA = 0.25  # a pixel "moved" when its matte changes by more than this
+# Refine a gap when more than this share of pixels moved. 12-13 eval on 800
+# frames against every-frame mattes: the top ~10% of gaps; 113 instead of 201
+# model runs, mean error 4.6 instead of 3.6 of 255 (worst frame the same).
+REFINE_SHARE = 0.08
 MAX_WORKERS = 5
 SIZE = (1080, 1920)
 INPUT = 320
@@ -240,6 +254,7 @@ def _prepare(
             cache["fast"] = {
                 "version": VERSION,
                 "key_step": KEY_STEP,
+                "refine_step": REFINE_STEP,
                 "frames_made": len(results),
                 "seconds": round(time.monotonic() - started, 1),
             }
@@ -264,7 +279,13 @@ def _run(
     # The same worker slots as parallel renders (12-13 dev: five matte
     # processes beside a render took the 7 GiB worker to 6 GiB). This task's
     # own share always runs one.
-    held = [] if single else parallel_frames.acquire_slots(max(0, _workers() - 1))
+    held = (
+        []
+        if single
+        else parallel_frames.wait_for_slots(
+            max(0, _workers() - 1), 1, tick=lambda: guard("preparing_foreground")
+        )
+    )
     chunks = plan_chunks(needed, count, len(held) + 1)
     work = root / f".work-{os.getpid()}-{time.monotonic_ns()}"
     work.mkdir()
@@ -324,9 +345,11 @@ def _run(
 
 
 def _worker(spec_path: str) -> None:
+    import cv2
     import numpy as np
     import onnxruntime as ort
-    from PIL import Image
+
+    cv2.setNumThreads(1)
 
     spec = json.loads(Path(spec_path).read_text())
     keys: list[int] = spec["keys"]
@@ -364,44 +387,76 @@ def _worker(spec_path: str) -> None:
     )
     assert decoder.stdout is not None
     raw: dict[int, Any] = {}
+    held: dict[int, bytes] = {}  # refine candidates between key frames
     mean = np.array([0.485, 0.456, 0.406], np.float32)
     std = np.array([0.229, 0.224, 0.225], np.float32)
     frame_bytes = INPUT * INPUT * 3
+
+    def infer(data: bytes) -> Any:
+        rgb = np.frombuffer(data, np.uint8).reshape(INPUT, INPUT, 3).astype(np.float32)
+        rgb /= max(float(rgb.max()), 1)
+        rgb = (rgb - mean) / std
+        out = session.run(None, {name: rgb.transpose(2, 0, 1)[None]})[0][0, 0]
+        return (out - out.min()) / max(float(out.max() - out.min()), 1e-8)
+
     n = lo
     while n <= hi:
         data = decoder.stdout.read(frame_bytes)
         if len(data) < frame_bytes:
             break
         if n in wanted:
-            rgb = (
-                np.frombuffer(data, np.uint8)
-                .reshape(INPUT, INPUT, 3)
-                .astype(np.float32)
-            )
-            rgb /= max(float(rgb.max()), 1)
-            rgb = (rgb - mean) / std
-            out = session.run(None, {name: rgb.transpose(2, 0, 1)[None]})[0][0, 0]
-            raw[n] = (out - out.min()) / max(float(out.max() - out.min()), 1e-8)
+            raw[n] = infer(data)
+        elif n % REFINE_STEP == 0 and n - n % KEY_STEP in wanted:
+            held[n] = data
         n += 1
     decoder.stdout.close()
     decoder.wait()
     if set(raw) != wanted:
         raise SystemExit(f"decoded {len(raw)} of {len(wanted)} key frames")
+    refined = 0
+    for a, b in zip(keys, keys[1:], strict=False):
+        if not REFINE_STEP < b - a <= KEY_STEP:
+            continue  # adjacent key frames only
+        moved = float((np.abs(raw[a] - raw[b]) > REFINE_DELTA).mean())
+        if moved <= REFINE_SHARE:
+            continue
+        for m in range(a + REFINE_STEP, b, REFINE_STEP):
+            if m in held:
+                raw[m] = infer(held[m])
+                refined += 1
+    held.clear()
+    known = sorted(raw)
     results = []
     for n in spec["frames"]:
-        a = n - n % KEY_STEP
         if n in raw:
             matte, interpolated = raw[n], False
         else:
-            b = min(a + KEY_STEP, spec["count"] - 1)
+            i = bisect.bisect_left(known, n)
+            a, b = known[i - 1], known[i]
             t = (n - a) / max(1, b - a)
             matte, interpolated = raw[a] * (1 - t) + raw[b] * t, True
-        image = Image.fromarray(
-            np.asarray(np.clip(matte, 0, 1) * 255, dtype=np.uint8)
-        ).resize(SIZE, Image.Resampling.LANCZOS)
+        # 12-13: bilinear upscale + OpenCV RLE PNG (65 instead of 95 ms a
+        # frame; the matte is a soft 320 px mask either way).
+        image = cv2.resize(
+            np.asarray(np.clip(matte, 0, 1) * 255, dtype=np.uint8),
+            SIZE,
+            interpolation=cv2.INTER_LINEAR,
+        )
         target = root / f"f{n:06d}.png"
         temporary = root / f"f{n:06d}.{os.getpid()}.pending.png"
-        image.save(temporary, compress_level=1)
+        ok, encoded = cv2.imencode(
+            ".png",
+            image,
+            [
+                cv2.IMWRITE_PNG_COMPRESSION,
+                1,
+                cv2.IMWRITE_PNG_STRATEGY,
+                cv2.IMWRITE_PNG_STRATEGY_RLE,
+            ],
+        )
+        if not ok:
+            raise SystemExit(f"could not encode matte {n}")
+        temporary.write_bytes(encoded.tobytes())
         temporary.replace(target)
         results.append(
             {
@@ -411,6 +466,7 @@ def _worker(spec_path: str) -> None:
                 "interpolated": interpolated,
             }
         )
+    print(f"refined {refined} frames", file=sys.stderr)
     Path(spec["out"]).write_text(json.dumps(results))
 
 

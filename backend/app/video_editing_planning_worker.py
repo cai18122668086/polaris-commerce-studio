@@ -427,6 +427,21 @@ def process(
                 raise ApiError(
                     409, "EDITING_PLAN_SOURCE_CHANGED", "转录不属于已选原片。"
                 )
+            if snapshot.get("engine") == "bihuo-full-suite":
+                # 12-13: prepare the render's source while the model plans.
+                try:
+                    from .video_editing_suite_prewarm import start as prewarm
+
+                    prewarm(
+                        media_path,
+                        snapshot["source_sha256"],
+                        transcript.duration_ms / 1000,
+                        settings,
+                    )
+                except Exception:  # noqa: BLE001 — the render prepares it then
+                    logging.getLogger(__name__).warning(
+                        "suite_prewarm_start_failed task=%s", task_id, exc_info=True
+                    )
             verified_materials = {}
             if not (root / "provider/semantic-submit-intent.json").exists():
                 if base.options.get("mode") == "transcript":

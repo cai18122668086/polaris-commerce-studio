@@ -31,6 +31,18 @@ loop's exact frame mapping, so every pixel is the same as in one process.
 Workers also shrink each RGBA role by the factors the frame policy and the
 layer timeline compare (``REDUCTIONS``); the renderer reuses those for the
 very same, unchanged image objects (12-12: 35% of the renderer's time).
+
+12-13 (``bihuo-parallel/5``, the five-minute target): one render takes every
+free slot instead of half of them, and a render that finds fewer than two free
+waits for them (up to ``WAIT_SECONDS``) instead of drawing 2000+ frames alone
+-- the render ahead of it finishes sooner than one process would. Workers and
+the renderer also paint through ``fast_paint``: compositing skips the fully
+transparent part of a layer (no pixel changes) and full-frame affine warps use
+bilinear instead of bicubic sampling (owner-approved 12-13 "降低精度": mean 0.05,
+max 10 of 255 on bihuo-33; 24% less time a frame together). The renderer
+bundles' own x264 encode runs ``ENCODER_PRESET`` instead of veryfast: 31% less
+encoder CPU (a whole core of six at 25 frames/s) at the same SSIM (0.9952 vs
+0.9950, crf 18 kept), for a 64% larger master.
 """
 
 from __future__ import annotations
@@ -38,7 +50,6 @@ from __future__ import annotations
 import fcntl
 import importlib
 import io
-import math
 import os
 import pickle
 import queue
@@ -54,8 +65,12 @@ from functools import wraps
 from pathlib import Path
 from typing import Any, BinaryIO
 
-VERSION = "bihuo-parallel/4"
-MAX_WORKERS = 4  # stride <= 5 keeps media readers on their sequential path
+VERSION = "bihuo-parallel/5"
+MAX_WORKERS = 5  # stride <= 5 keeps media readers on their sequential path
+WAIT_SECONDS = 300.0  # longest wait for free slots before drawing alone
+WAIT_STEP = 2.0
+WARP_LINEAR_PIXELS = 1_000_000  # bicubic -> bilinear only for full frames
+ENCODER_PRESET = "superfast"
 MIN_FRAMES = 200  # shorter renders are not worth the worker start-up
 # Measured 12-12: one worker holds about 0.7 GiB (bihuo-15, materials on);
 # renderer processes, the encoder and Celery keep about 2.5 GiB of the limit.
@@ -215,12 +230,12 @@ def planned_workers(
 ) -> int:
     """Most workers one render asks for; 0 = render in one process.
 
-    At most half the container's slots (rounded up), so a second render that
-    starts meanwhile still gets workers of its own.
+    Every slot of the container: a render that starts meanwhile waits for
+    them (``wait_for_slots``) and is still done sooner than one alone.
     """
     if os.environ.get("POLARIS_BIHUO_PARALLEL") == "off" or frames < MIN_FRAMES:
         return 0
-    count = min(MAX_WORKERS, math.ceil(total_slots(quota, memory) / 2))
+    count = min(MAX_WORKERS, total_slots(quota, memory))
     return count if count >= 2 else 0
 
 
@@ -247,6 +262,105 @@ def acquire_slots(wanted: int, total: int | None = None) -> list[int]:
             continue
         held.append(fd)
     return held
+
+
+def wait_for_slots(
+    wanted: int,
+    minimum: int = 2,
+    total: int | None = None,
+    patience: float | None = None,
+    tick: Callable[[], None] | None = None,
+) -> list[int]:
+    """``acquire_slots``; waits while fewer than ``minimum`` slots are free.
+
+    Waits at most ``patience`` seconds (default ``WAIT_SECONDS``).
+
+    Returns whatever it holds at the end (maybe fewer than ``minimum``).
+    """
+    import random
+    import time
+
+    limit = WAIT_SECONDS if patience is None else patience
+    deadline = time.monotonic() + limit
+    while True:
+        held = acquire_slots(wanted, total)
+        if len(held) >= min(minimum, wanted) or time.monotonic() >= deadline:
+            return held
+        # Give everything back while waiting: two waiters never split the slots.
+        release_slots(held)
+        if tick is not None:
+            tick()
+        time.sleep(WAIT_STEP + random.random())
+
+
+@contextmanager
+def fast_paint() -> Iterator[None]:
+    """Paint faster in this process (see the module notes)."""
+    import cv2
+    from PIL import Image
+
+    composite = Image.Image.alpha_composite
+    warp = cv2.warpAffine
+
+    def alpha_composite(
+        self: Any, im: Any, dest: Any = (0, 0), source: Any = (0, 0)
+    ) -> Any:
+        if (
+            tuple(dest) == (0, 0)
+            and tuple(source) == (0, 0)
+            and getattr(im, "mode", None) == "RGBA"
+            and getattr(self, "mode", None) == "RGBA"
+            and im.size == self.size
+        ):
+            box = im.getbbox()
+            if box is None:
+                return None  # fully transparent: compositing changes nothing
+            if box != (0, 0, *im.size):
+                return composite(self, im.crop(box), dest=box[:2])
+        return composite(self, im, dest, source)
+
+    def warp_affine(src: Any, *args: Any, **kwargs: Any) -> Any:
+        shape = getattr(src, "shape", (0, 0))
+        if (
+            kwargs.get("flags") == cv2.INTER_CUBIC
+            and len(shape) >= 2
+            and shape[0] * shape[1] >= WARP_LINEAR_PIXELS
+        ):
+            kwargs["flags"] = cv2.INTER_LINEAR
+        return warp(src, *args, **kwargs)
+
+    if os.environ.get("POLARIS_BIHUO_FAST_PAINT") == "off":
+        yield
+        return
+    Image.Image.alpha_composite = alpha_composite  # type: ignore[method-assign]
+    cv2.warpAffine = warp_affine
+    try:
+        yield
+    finally:
+        Image.Image.alpha_composite = composite  # type: ignore[method-assign]
+        cv2.warpAffine = warp
+
+
+class _FasterEncoder:
+    """A renderer's ``subprocess``; its x264 pipe encode uses ``ENCODER_PRESET``."""
+
+    def __init__(self, real: Any) -> None:
+        self._real = real
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._real, name)
+
+    def Popen(self, cmd: Any, *args: Any, **kwargs: Any) -> Any:  # noqa: N802
+        if (
+            isinstance(cmd, list)
+            and "libx264" in cmd
+            and "pipe:0" in cmd
+            and "-preset" in cmd
+            and cmd.index("-preset") + 1 < len(cmd)
+        ):
+            cmd = list(cmd)
+            cmd[cmd.index("-preset") + 1] = ENCODER_PRESET
+        return self._real.Popen(cmd, *args, **kwargs)
 
 
 def release_slots(held: list[int]) -> None:
@@ -464,8 +578,8 @@ def execution(
     if name is None or original is None or workers < 2 or frames is None:
         yield None
         return
-    held = acquire_slots(workers, total)
-    if len(held) < 2:  # other renders hold the slots: draw in this process
+    held = wait_for_slots(workers, 2, total)
+    if len(held) < 2:  # other renders still hold the slots: draw in this process
         release_slots(held)
         yield None
         return
@@ -529,8 +643,12 @@ def execution(
 
     assert attribute is not None
     namespace[attribute] = parallel_raw if name == RAW_ENTRY else parallel
+    encoder = namespace.get("subprocess") if name == RAW_ENTRY else None
+    if encoder is not None and os.environ.get("POLARIS_BIHUO_FAST_PAINT") != "off":
+        namespace["subprocess"] = _FasterEncoder(encoder)
     try:
-        with reused_reductions(pool):
+        # Frames the renderer draws itself (a stopped worker) look the same.
+        with reused_reductions(pool), fast_paint():
             yield pool
         if pool.next == 0 or pool.broken:
             pass  # unused, or stopped: the renderer drew the rest itself
@@ -542,6 +660,8 @@ def execution(
             pool.finish()
     finally:
         namespace[attribute] = original
+        if encoder is not None:
+            namespace["subprocess"] = encoder
         pool.close()
         release_slots(held)
         spec.unlink(missing_ok=True)
@@ -603,7 +723,7 @@ def worker(spec: Path, index: int, workers: int, out: BinaryIO) -> None:
     thread.start()
     stack, rasters, opening, filters = _hooks(module, payload)
     try:
-        with stack:
+        with stack, fast_paint():
             render: Callable[..., Any]
             if data["entry"] == RAW_ENTRY:
                 found = raw_namespace(module)

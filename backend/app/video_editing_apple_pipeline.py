@@ -665,20 +665,43 @@ def render_suite(
                 read_json(response), plan
             )
         stage("preparing_source", engine=frozen["engine"])
-        source_path = str(
-            prepare_suite_source(
-                Path(source_path), transcript.duration_ms / 1000, root, settings, guard
-            )
-        )
-        from .video_editing_suite_source_hold import hold_tail
+        from .video_editing_suite_prewarm import adopt as adopt_prepared
 
-        # A lipsync video may end a frame or two before its audio.
-        source_path = str(
-            hold_tail(
-                Path(source_path), transcript.duration_ms / 1000, root, settings, guard
-            )
+        # 12-13: the same chain usually ran already while the plan was written.
+        prewarmed = adopt_prepared(
+            Path(source_path),
+            source_sha,
+            transcript.duration_ms / 1000,
+            root,
+            settings,
+            guard,
         )
-        if settings.video_editing_frame_policy != "off":
+        if prewarmed is not None:
+            prepared_path, source_reframe = prewarmed
+            source_path = str(prepared_path)
+        else:
+            source_path = str(
+                prepare_suite_source(
+                    Path(source_path),
+                    transcript.duration_ms / 1000,
+                    root,
+                    settings,
+                    guard,
+                )
+            )
+            from .video_editing_suite_source_hold import hold_tail
+
+            # A lipsync video may end a frame or two before its audio.
+            source_path = str(
+                hold_tail(
+                    Path(source_path),
+                    transcript.duration_ms / 1000,
+                    root,
+                    settings,
+                    guard,
+                )
+            )
+        if prewarmed is None and settings.video_editing_frame_policy != "off":
             from .bihuo_suite.reframe import prepare as reframe_source
 
             # Static face framing for windowed templates (bihuo-reframe/1).

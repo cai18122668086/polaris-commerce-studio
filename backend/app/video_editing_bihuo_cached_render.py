@@ -23,6 +23,7 @@ from .bihuo_suite import (
     kaipai_segments,
     layer_timeline,
     opening_card,
+    paper_fast,
     parallel_frames,
     raster_cache,
     video_materials,
@@ -84,6 +85,7 @@ def _render(
         conditional_layout.execution(module, payload),
         video_materials.execution(module, payload),
         opening_card.execution(module, payload) as opening,
+        paper_fast.execution(module, payload) as paper,
         window_crop.execution(module, payload) as cropping,
         (
             parallel_frames.execution(module, payload, output, workers)
@@ -142,6 +144,11 @@ def _render(
             "inline_frames": pool.inline if pool is not None else 0,
             "stopped": pool.broken if pool is not None else None,
             "reused_reductions": pool.reduced if pool is not None else 0,
+            "worker_composited": pool.composed if pool is not None else 0,
+            "paper_fast": [
+                row.get("paper_fast") for row in (pool.stats if pool else [])
+            ]
+            + [paper.receipt() if paper is not None else None],
             "fallback": fallback,
         },
         execution_accelerator={

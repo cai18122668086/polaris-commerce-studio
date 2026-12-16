@@ -605,7 +605,7 @@ def test_mg_plan_falls_back_to_rules_with_one_call_budget(tmp_path, video):
 
     def ask(system, payload, max_tokens):
         calls.append(1)
-        assert "只输出 JSON" in system and len(payload["utterances"]) == 2
+        assert "JSON 对象" in system and len(payload["utterances"]) == 2
         return {
             "cues": [
                 {
@@ -887,6 +887,79 @@ def test_ai_images_settle_on_success_release_on_failure_cache_is_free(api, monke
         url, json={"project_id": project, "work_item_ref": "wi-1", "items": many}
     )
     assert capped.status_code == 422 and "最多生成 2 张" in capped.text
+
+
+def test_an_off_subject_ai_picture_is_redrawn_once_before_failing(api, monkeypatch):
+    """12-13: about half the first draws were rejected and needed a manual retry."""
+    from app import video_editing_stock_vision as vision
+    from app import video_editing_supplement_images as images
+    from app import video_editing_supplement_routes as routes
+
+    client, ws, settings, project = api
+    settings.video_supplement_ai_image_enabled = True
+    settings.image_api_key = type(settings.image_api_key)("k-test")
+    spawned: list[str] = []
+    monkeypatch.setattr(routes, "_spawn", lambda request, s, ids: spawned.extend(ids))
+    keys: list[str] = []
+
+    async def fake_provider(settings, prompt, key, client=None):
+        keys.append(key)
+        return _png()
+
+    verdicts = {"油瓶旁的标准标识": [False, True], "核桃对比": [False, False]}
+    looked: list[str] = []
+
+    def fake_look(settings, image, subject, *, look=None):
+        looked.append(subject)
+        return {"match": verdicts[subject].pop(0), "seen": "猫", "reason": "不符"}
+
+    monkeypatch.setattr(images, "call_provider", fake_provider)
+    monkeypatch.setattr(vision, "look_image", fake_look)
+    url = base(ws) + "/editing-supplement/ai-images"
+    items = [
+        {
+            "request_id": str(uuid4()),
+            "sentence_index": index,
+            "sentence": "句子",
+            "subject": subject,
+        }
+        for index, subject in ((2, "油瓶旁的标准标识"), (4, "核桃对比"))
+    ]
+    created = client.post(
+        url, json={"project_id": project, "work_item_ref": "wi-1", "items": items}
+    )
+    assert created.status_code == 201, created.text
+    ids = [row["id"] for row in created.json()["items"]]
+    factory = client.app.state.session_factory
+    for request_id in spawned:
+        asyncio.run(images.run_request(factory, settings, request_id))
+    status = client.get(url, params={"project_id": project, "ids": ids}).json()["items"]
+    by_sentence = {row["sentence_index"]: row for row in status}
+    assert by_sentence[2]["status"] == "succeeded"
+    assert (
+        by_sentence[4]["status"] == "failed" and "未扣积分" in by_sentence[4]["error"]
+    )
+    assert len(keys) == 4 and len(set(keys)) == 4  # each redraw is a new call
+    assert looked.count("核桃对比") == 2
+    assert _holds(client, ids) == [
+        ("editing_auto_image", "released", 0),
+        ("editing_auto_image", "settled", 7),
+    ]
+
+
+def test_generated_pictures_use_the_lenient_check(monkeypatch):
+    from app import video_editing_stock_vision as vision
+
+    seen: list[str] = []
+
+    def fake_model_look(settings, system=vision.VISION_SYSTEM):
+        seen.append(system)
+        return lambda image, subject: {"match": True}
+
+    monkeypatch.setattr(vision, "model_look", fake_model_look)
+    assert vision.look_image(object(), b"x", "核桃")["match"] is True
+    assert seen == [vision.GENERATED_SYSTEM]
+    assert "不算不符" in vision.GENERATED_SYSTEM
 
 
 def test_stale_ai_request_is_released_by_sweep(api, monkeypatch):

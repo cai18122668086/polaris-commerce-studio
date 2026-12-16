@@ -100,12 +100,12 @@ def test_renders_share_the_container_slots(tmp_path):
     ("quota", "memory", "frames", "expected"),
     [
         (2.0, 64 * GiB, 2000, 0),
-        (3.0, 64 * GiB, 2000, 0),
-        (4.0, 64 * GiB, 2000, 2),
-        (6.0, 64 * GiB, 2000, 3),
-        (16, 64 * GiB, 2000, 4),
+        (3.0, 64 * GiB, 2000, 2),
+        (4.0, 64 * GiB, 2000, 3),
+        (6.0, 64 * GiB, 2000, 5),
+        (16, 64 * GiB, 2000, 5),
         (6.0, 64 * GiB, 100, 0),
-        (6.0, 7 * GiB, 2000, 3),  # five slots: 3 + 2 for two renders
+        (6.0, 7 * GiB, 2000, 5),  # 12-13: one render takes every slot
         (6.0, 4 * GiB, 2000, 0),  # one slot only
     ],
 )

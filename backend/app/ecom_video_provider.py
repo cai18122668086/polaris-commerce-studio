@@ -360,6 +360,14 @@ def chat(
             time.sleep(2 * (attempt + 1))
             continue
         if response.status_code >= 400:
+            # 12-13: keep the provider's reason (its error object, not our input)
+            # so a refusal can be told from a key or model problem afterwards.
+            logger.warning(
+                "ecom llm rejected status=%s pictures=%s body=%s",
+                response.status_code,
+                len(images or []),
+                response.text[:300].replace("\n", " "),
+            )
             raise EcomVideoError("ECOM_VIDEO_LLM_REJECTED", "AI 没有接受这次请求。")
         try:
             answer = response.json()["choices"][0]["message"]["content"]
@@ -862,6 +870,8 @@ def main_body(
                 f"{entry.label} 不支持首帧图，请去掉图片或换一个模型。",
             )
         body[entry.frame_wire] = [first] if entry.frame_wire == "images" else first
+        if entry.frame_mention:
+            body["prompt"] = entry.frame_mention + body["prompt"]
     if refs:
         field = entry.wire.get("reference_image")
         if not field or len(refs) > entry.caps.max_ref_images:

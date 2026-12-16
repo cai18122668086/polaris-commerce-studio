@@ -21,15 +21,29 @@ _WINDOW = RATE // 4
 _VOICE_TOLERANCE = 2e-5
 _MIX_ERROR_DB = -22
 _WINDOW_ERROR_DB = -12
-_WINDOW_ERROR_FLOOR = 0.001
+# Absolute floor (about -50 dBFS RMS) for quiet windows: AAC coding error on a
+# pause with faint music reached 0.0019 against 0.0056 (12-12 dev, 核桃油
+# 91.0 s); a missing or shifted stem errs at the stem's own level.
+_WINDOW_ERROR_FLOOR = 0.003
 _AAC_FRAME_SAMPLES = 1024
+# The motion-library export writes its background-music stem through the same
+# ffmpeg run as the master; the master's -t stops that stem up to a few audio
+# frames early (12-12 dev: 6 896 samples short of 93.467 s). The missing tail
+# reads as silence, so music audible there still fails the local mix check.
+_BGM_TAIL_SAMPLES = RATE // 4
 _MIN_PLANNED_STEM_RMS = 10 ** (-90 / 20)
 
 
-def _read(stream: BinaryIO, frames: int) -> npt.NDArray[np.float64]:
+def _read(
+    stream: BinaryIO, frames: int, *, silent_tail: bool = False
+) -> npt.NDArray[np.float64]:
+    """``frames`` samples; with ``silent_tail`` a stem that already ended
+    (checked against ``_BGM_TAIL_SAMPLES`` up front) reads as silence."""
     import numpy as np
 
     values = np.frombuffer(stream.read(frames * _SAMPLE_BYTES), dtype="<f4")
+    if silent_tail and len(values) < frames * CHANNELS:
+        values = np.pad(values, (0, frames * CHANNELS - len(values)))
     if len(values) != frames * CHANNELS or not np.isfinite(values).all():
         raise ValueError("Decoded audio is truncated or nonfinite")
     return values.astype(np.float64)
@@ -70,8 +84,13 @@ def compare_audio_samples(
         # Some AAC muxers expose final encoder padding. The requested sample
         # interval and both container clocks are checked independently.
         padding = _AAC_FRAME_SAMPLES if name == "master" else 0
+        short = _BGM_TAIL_SAMPLES if name == "bgm" else 0
         unaligned_source = name == "source" and source_offset_samples
-        valid = length > 0 if unaligned_source else frames <= length <= frames + padding
+        valid = (
+            length > 0
+            if unaligned_source
+            else frames - short <= length <= frames + padding
+        )
         if tail or not valid:
             raise ValueError("Decoded audio length differs from the episode clock")
         lengths[name] = length
@@ -90,7 +109,7 @@ def compare_audio_samples(
             guard()
             width = min(_WINDOW, frames - start)
             block = {
-                name: _read(stream, width)
+                name: _read(stream, width, silent_tail=name == "bgm")
                 for name, stream in streams.items()
                 if name != "source"
             }

@@ -20,8 +20,10 @@ from .bihuo_suite import (
     conditional_layout,
     filter_cache,
     frame_policy,
+    kaipai_segments,
     layer_timeline,
     opening_card,
+    paper_fast,
     parallel_frames,
     raster_cache,
     video_materials,
@@ -83,6 +85,7 @@ def _render(
         conditional_layout.execution(module, payload),
         video_materials.execution(module, payload),
         opening_card.execution(module, payload) as opening,
+        paper_fast.execution(module, payload) as paper,
         window_crop.execution(module, payload) as cropping,
         (
             parallel_frames.execution(module, payload, output, workers)
@@ -92,12 +95,19 @@ def _render(
         # Inside the timeline so it records the layers actually shown.
         frame_policy.execution(module, payload) as framing,
         layer_timeline.recording(module) as timeline,
+        # 12-13: open-shoot styles render in time segments (one process each).
+        kaipai_segments.execution(module, payload) as segments,
     ):
         final = native_render(payload, output)
     timeline_receipt = timeline.write(output)
-    # W4 MG: post-process only when this task froze supplement MG (else None).
+    # 12-12: supplement pictures for suites without a picture slot (else None),
+    # then W4 MG (only when frozen), kept clear of the pictures' time.
     from .mg.overlay import apply_supplement_mg
+    from .video_editing_picture_overlay import apply_supplement_pictures, busy_windows
 
+    supplement_pictures = apply_supplement_pictures(payload, output, final)
+    if windows := busy_windows(supplement_pictures):
+        payload = {**payload, "supplement_pictures_busy": windows}
     supplement_mg = apply_supplement_mg(payload, output, final)
     framing_receipt = (
         framing.write(output)
@@ -116,6 +126,7 @@ def _render(
         opening_card=_opening(opening, pool),
         window_crop=cropping,
         render_seconds=round(time.monotonic() - started, 3),
+        kaipai_segments=segments,
         raster_cache_hits=rasters.hits
         + sum(row["raster_hits"] for row in (pool.stats if pool else [])),
         raster_cache_misses=rasters.misses
@@ -133,6 +144,11 @@ def _render(
             "inline_frames": pool.inline if pool is not None else 0,
             "stopped": pool.broken if pool is not None else None,
             "reused_reductions": pool.reduced if pool is not None else 0,
+            "worker_composited": pool.composed if pool is not None else 0,
+            "paper_fast": [
+                row.get("paper_fast") for row in (pool.stats if pool else [])
+            ]
+            + [paper.receipt() if paper is not None else None],
             "fallback": fallback,
         },
         execution_accelerator={
@@ -149,6 +165,10 @@ def _render(
             ).hexdigest(),
         },
     )
+    if supplement_pictures is not None:
+        value["supplement_pictures"] = supplement_pictures
+        if supplement_pictures.get("status") == "applied":
+            value["final_sha256"] = supplement_pictures["final_sha256"]
     if supplement_mg is not None:
         value["supplement_mg"] = supplement_mg
         if supplement_mg.get("status") == "applied":

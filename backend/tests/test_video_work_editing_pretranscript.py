@@ -91,3 +91,21 @@ def test_a_running_recognition_reports_running_and_other_sources_are_refused(
     refused = client.post(base(ws) + f"/work-items/{item}/editing-transcript")
     assert refused.status_code == 409
     assert refused.json()["error"]["code"] == "VIDEO_WORK_TRANSCRIPT_UNSUPPORTED"
+
+
+def test_an_upload_picked_from_the_library_is_recognised_too(
+    video, tmp_path, monkeypatch
+):
+    # 12-13 production: both videos came from 素材库 (kind "library", an
+    # uploaded editing source) and every picture source stayed grey.
+    client, ws, settings, factory, _, batch = prepare_world(
+        video, tmp_path, monkeypatch, count=1
+    )
+    item = batch["items"][0]["id"]
+    with factory() as session:
+        row = session.get(editing.VideoWorkItemRecord, item)
+        row.source_video_ref = {**row.source_video_ref, "kind": "library"}
+        session.commit()
+    response = client.post(base(ws) + f"/work-items/{item}/editing-transcript")
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] in {"running", "completed"}

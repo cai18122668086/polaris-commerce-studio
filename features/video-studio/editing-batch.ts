@@ -196,7 +196,8 @@ export function templateNeeds(
   const images = caps.includes("images") || card.material_mode === "images";
   const parts = ["需要人物口播视频（竖屏 9:16）"];
   if (card.required_images) parts.push(`需要至少 ${card.required_images} 张产品图，在第 3 步添加`);
-  else parts.push(images ? "支持配图，可在第 3 步添加" : "以口播和文字呈现，不需要配图");
+  // 12-12：所有模板都能加素材；没有配图位的模板以画中画卡片在对应那句出现。
+  else parts.push(images ? "支持配图，可在第 3 步添加" : "可在第 3 步加图片或视频，对应那句以画中画出现");
   const suite = card.engine === "bihuo-full-suite" || card.engine === "apple-minimal-suite";
   if (suite && card.id && mgTemplates?.includes(card.id)) parts.push("支持 MG 动效");
   return parts.join(" · ");

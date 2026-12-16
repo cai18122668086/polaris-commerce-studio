@@ -516,6 +516,8 @@ def ref(tmp_path, monkeypatch):
                     ],
                 }
             )
+        if system == make.FRAME_CHECK_SYSTEM:
+            return json.dumps({"other_products": False, "overlay_text": False})
         if system.startswith("你在做「参考同款重拍」"):
             return json.dumps(
                 {

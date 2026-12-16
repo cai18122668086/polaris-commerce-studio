@@ -482,8 +482,14 @@ def compile_episode(
             "semantic_review": "unreviewed",
         }
     )
+    # 12-13: no punctuation in main subtitles. Stripped before the library
+    # lays the lines out: its layout report is what the native render must
+    # reproduce (EDITING_CAPTION_LAYOUT_MISMATCH otherwise).
+    from .video_editing_bare_captions import bare_captions
+
+    drawn = bare_captions(captions)
     try:
-        layout_captions(episode, captions, settings)
+        layout_captions(episode, drawn, settings)
     except EditingFailure as error:
         if (
             original_caption_size is None
@@ -491,7 +497,7 @@ def compile_episode(
         ):
             raise
         episode["typography"]["caption"]["size_px"] = original_caption_size
-        layout_captions(episode, captions, settings)
+        layout_captions(episode, drawn, settings)
     episode["production"].update(beats=[], materials=[])
     tokens = transcript.tokens
     positions = {t.id: i for i, t in enumerate(tokens)}
@@ -1235,6 +1241,13 @@ def compile_episode(
             )
         except (ValueError, KeyError, IndexError, TypeError, OSError):
             issues.append({"code": "EDITING_SOUND_INPUTS_REQUIRED"})
+        else:
+            # 12-12: a source normalised to 0 dBFS overloads the encoded mix.
+            from .video_editing_native_sound import voice_headroom
+
+            sound_plan = voice_headroom(
+                episode, sound_plan, settings.video_editing_ffmpeg
+            )
     if readable and not issues:
         bridges = bridge_scene_gaps(episode, bindings)
         # Re-layout the display pages after deduplication, rather than keeping
@@ -1254,7 +1267,9 @@ def compile_episode(
                 asset_files,
                 authoring.overlay_template_id,
             )
-        display = copy.deepcopy(episode["captions"])
+        # The display pages are rebuilt from the readable rows above: strip
+        # their punctuation again (12-13), before the library line layout.
+        display = bare_captions(copy.deepcopy(episode["captions"]))
         layout_captions(episode, display, settings)
         reserve_caption_lane(episode, removed, bridges)
         register_caption_backings(episode, selection)

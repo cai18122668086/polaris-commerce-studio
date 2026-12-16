@@ -1295,7 +1295,13 @@ def item_transcript(
     require_workspace_write(workspace)
     settings: Settings = request.app.state.settings
     item = _own_item(session, workspace, item_id)
-    if (item.source_video_ref or {}).get("kind") != "upload":
+    # 12-13: an upload picked again from the library (kind "library", an
+    # editing source) has no script either; generated videos keep theirs.
+    kind = (item.source_video_ref or {}).get("kind")
+    source = (
+        _source_body(session, workspace, item) if kind in {"upload", "library"} else {}
+    )
+    if "source_id" not in source:
         raise ApiError(
             409, "VIDEO_WORK_TRANSCRIPT_UNSUPPORTED", "只有上传的视频需要先识别口播。"
         )
@@ -1310,7 +1316,7 @@ def item_transcript(
     if row is None:
         body = EditingTaskCreate(
             request_id=request_id,
-            **_source_body(session, workspace, item),
+            **source,
             options=EditingOptions(mode="transcript", source_subtitles="none"),
         )
         row, _ = persist_editing_task(body, settings, workspace, session)

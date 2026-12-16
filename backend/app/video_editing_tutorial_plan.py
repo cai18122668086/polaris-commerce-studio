@@ -165,7 +165,9 @@ def single_recording_intent(
     positions = {token.id: i for i, token in enumerate(transcript.tokens)}
     intro = (raw.get("opening") or {}).get("intro_last_token_id")
     if intro not in positions:
-        return None
+        # Plans without a suite opening (motion-library styles): the body is
+        # every spoken sentence after the first and before the last.
+        return _sentence_body_intent(transcript, context)
     first = positions[intro] + 1
     ends = [
         positions[token] - 1
@@ -184,6 +186,22 @@ def single_recording_intent(
         "last_token_id": transcript.tokens[last].id,
     }
     return validate_intent({"steps": [step]}, transcript, context)
+
+
+def _sentence_body_intent(transcript: Transcript, context: dict) -> dict | None:
+    utterances = [row for row in transcript.utterances if row.token_ids]
+    if not utterances:
+        return None
+    body = utterances[1:-1] if len(utterances) >= 3 else utterances
+    step = {
+        "asset_id": context["recordings"][0]["id"],
+        "first_token_id": body[0].token_ids[0],
+        "last_token_id": body[-1].token_ids[-1],
+    }
+    try:
+        return validate_intent({"steps": [step]}, transcript, context)
+    except ValueError:
+        return None
 
 
 def save_plan(
@@ -244,6 +262,10 @@ def accept_output(
 ) -> tuple[dict, dict | None]:
     native = dict(raw)
     submitted = native.pop("tutorial_steps", None)
+    if submitted == []:
+        # 12-12 dev: a motion-library plan returned an empty list for one
+        # selected recording; treat it as omitted so the fallbacks apply.
+        submitted = None
     if context is None:
         if submitted is not None:
             raise ValueError("Tutorial steps require selected recordings")

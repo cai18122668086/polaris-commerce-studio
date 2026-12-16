@@ -117,6 +117,10 @@ export function EditingWorkspace({ workspaceId, projectId, saved, jobs, compact 
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [previewFailures, setPreviewFailures] = useState<string[]>([]);
+  const [hdFilms, setHdFilms] = useState<string[]>([]);
+  const [slowFilms, setSlowFilms] = useState<string[]>([]);
+  const slowTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const resumeAt = useRef<Record<string, number>>({});
   const focusedTaskId = useSyncExternalStore(subscribeToHash, readTaskHash, () => undefined);
   const [taskLinkError, setTaskLinkError] = useState<TaskLinkError>();
   const revealedTaskId = useRef<string | undefined>(undefined);
@@ -337,6 +341,21 @@ export function EditingWorkspace({ workspaceId, projectId, saved, jobs, compact 
     }
     setError("高清已生成，但没能同步到这一批的作品里，请回到批次结果刷新。");
   };
+  useEffect(() => () => { Object.values(slowTimers.current).forEach(clearTimeout); }, []);
+  const filmWaiting = (id: string) => {
+    clearTimeout(slowTimers.current[id]);
+    slowTimers.current[id] = setTimeout(() => setSlowFilms(ids => ids.includes(id) ? ids : [...ids, id]), 5000);
+  };
+  const filmPlaying = (id: string) => {
+    clearTimeout(slowTimers.current[id]);
+    setSlowFilms(ids => ids.filter(x => x !== id));
+  };
+  const switchFilm = (id: string, hd: boolean) => {
+    const player = document.getElementById(`editing-film-${id}`);
+    if (player instanceof HTMLMediaElement && player.currentTime > 0) resumeAt.current[id] = player.currentTime;
+    filmPlaying(id);
+    setHdFilms(ids => hd ? (ids.includes(id) ? ids : [...ids, id]) : ids.filter(x => x !== id));
+  };
   const markPreviewFailure = (id: string) => setPreviewFailures(ids => ids.includes(id) ? ids : [...ids, id]);
   const previewAction = async (task: EditingTask, preview: components["schemas"]["EditingArtifactResponse"], action: "confirm" | "repair") => {
     setBusy(true); setError("");
@@ -549,7 +568,9 @@ export function EditingWorkspace({ workspaceId, projectId, saved, jobs, compact 
       return <details key={task.id} className={flow.taskCard} open={task.id === (focusedTaskId || tasks[0]?.id) || task.id === planTask?.id || ["queued", "running", "awaiting_review"].includes(task.status)}><summary><b>{taskTemplateName(task) && `${taskTemplateName(task)} · `}{progress.label}</b><time>{new Date(task.created_at).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</time></summary><article id={`editing-task-${task.id}`} tabIndex={-1}><div className={styles.taskHeading}><b>{progress.label}</b><time>{new Date(task.created_at).toLocaleString("zh-CN")}</time></div>
         {task.status !== "completed" && task.status !== "cancelled" && <EditingProgressSteps progress={progress} />}
         {task.planning_origin === "operator_candidate" && <p className={styles.note}>人工调整版</p>}
-        {final ? <video id={`editing-film-${task.id}`} controls playsInline preload="metadata" src={mediaUrl((preview ?? final).url)} poster={mediaUrl(poster?.url)} aria-label="剪辑成片预览" /> : task.status === "awaiting_review" && preview && <video key={preview.id} id={`editing-preview-${task.id}`} controls playsInline preload="metadata" src={mediaUrl(preview.url)} poster={mediaUrl(poster?.url)} aria-label="剪辑视频预览" onError={() => markPreviewFailure(preview.id)} />}
+        {final ? <video key={`${task.id}:${hdFilms.includes(task.id) ? "hd" : "smooth"}`} id={`editing-film-${task.id}`} controls playsInline preload="metadata" src={mediaUrl((hdFilms.includes(task.id) || !preview ? final : preview).url)} poster={mediaUrl(poster?.url)} aria-label="剪辑成片预览" onWaiting={() => filmWaiting(task.id)} onPlaying={() => filmPlaying(task.id)} onCanPlay={() => filmPlaying(task.id)} onLoadedMetadata={event => { const at = resumeAt.current[task.id]; if (at) { event.currentTarget.currentTime = at; delete resumeAt.current[task.id]; void event.currentTarget.play().catch(() => undefined); } }} /> : task.status === "awaiting_review" && preview && <video key={preview.id} id={`editing-preview-${task.id}`} controls playsInline preload="metadata" src={mediaUrl(preview.url)} poster={mediaUrl(poster?.url)} aria-label="剪辑视频预览" onError={() => markPreviewFailure(preview.id)} />}
+        {final && preview && <p className={styles.note}>播放画质：<button type="button" aria-pressed={!hdFilms.includes(task.id)} onClick={() => switchFilm(task.id, false)}>流畅</button> <button type="button" aria-pressed={hdFilms.includes(task.id)} onClick={() => switchFilm(task.id, true)}>高清</button></p>}
+        {final && slowFilms.includes(task.id) && <p className={styles.note} role="status">网络较慢，正在缓冲。{preview && hdFilms.includes(task.id) ? "可以切到「流畅」播放，" : ""}也可以直接下载高清视频，下载后观看。</p>}
         {final && <a href={mediaUrl(final.url)} download>下载高清视频</a>}
         {task.status === "awaiting_review" && preview && <><p className={styles.note}>先看预览，不满意可调整，确认后下载高清。</p><button type="button" disabled={busy} onClick={() => void previewAction(task, preview, "confirm")}>确认效果，获取高清</button></>}
         {preview && (task.status === "awaiting_review" || task.status === "completed") && planId && <button type="button" disabled={busy} onClick={() => revise({

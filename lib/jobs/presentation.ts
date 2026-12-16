@@ -1,5 +1,10 @@
 import type { Job, JobDetail, JobItemStatus, JobStatus } from "@/lib/api/types";
-import { isVideoJob } from "./video-records";
+import type { VideoJob } from "./video-records";
+
+// 与 video-records.ts 的 isVideoJob 相同；这里不做运行时导入，Node 直接跑 .ts 测试时解析不了无扩展名的相对路径
+function isVideoJob(job: Job): job is VideoJob {
+  return "video" in job && Boolean((job as VideoJob).video);
+}
 
 const JOB_TYPE_LABELS: Record<Job["type"], string> = {
   product_replica: "旧版商品复刻",

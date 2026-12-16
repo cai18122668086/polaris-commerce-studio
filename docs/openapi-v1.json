@@ -2260,8 +2260,9 @@
       "Body_create_batch_api_v1_ecom_video_workspaces__workspace_id__replica_batches_post": {
         "properties": {
           "audio": {
-            "default": "clips",
+            "default": "voiceover",
             "enum": [
+              "voiceover",
               "clips",
               "source",
               "mute"
@@ -6631,8 +6632,9 @@
         "additionalProperties": false,
         "properties": {
           "audio": {
-            "default": "clips",
+            "default": "voiceover",
             "enum": [
+              "voiceover",
               "clips",
               "source",
               "mute"
@@ -17127,8 +17129,9 @@
         "additionalProperties": false,
         "properties": {
           "audio": {
-            "default": "clips",
+            "default": "voiceover",
             "enum": [
+              "voiceover",
               "clips",
               "source",
               "mute"
@@ -19283,6 +19286,7 @@
           },
           "audio": {
             "enum": [
+              "voiceover",
               "clips",
               "source",
               "mute"

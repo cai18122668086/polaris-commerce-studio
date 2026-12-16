@@ -7454,7 +7454,7 @@ export interface components {
         Body_create_batch_api_v1_ecom_video_workspaces__workspace_id__replica_batches_post: {
             /**
              * Audio
-             * @default clips
+             * @default voiceover
              * @enum {string}
              */
             audio: "voiceover" | "clips" | "source" | "mute";
@@ -9195,7 +9195,7 @@ export interface components {
         DraftChange: {
             /**
              * Audio
-             * @default clips
+             * @default voiceover
              * @enum {string}
              */
             audio: "voiceover" | "clips" | "source" | "mute";
@@ -12993,7 +12993,7 @@ export interface components {
         PlanRequest: {
             /**
              * Audio
-             * @default clips
+             * @default voiceover
              * @enum {string}
              */
             audio: "voiceover" | "clips" | "source" | "mute";

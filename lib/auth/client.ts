@@ -9,6 +9,7 @@ import { getAuthRuntimeConfig } from "./config";
 import { boundedAuthRequest } from "./request-timeout";
 import { configureAuthDiagnosticTransport, observeAuthResponse } from "./diagnostics";
 import { observeAuthFetch } from "./fetch-observer";
+import { installMediaSessionKeeper } from "./media-session";
 
 let authClientInitialized = false;
 
@@ -55,6 +56,7 @@ export function initializeAuthClient(): void {
       }),
     ],
   });
+  installMediaSessionKeeper(document, Session);
   authClientInitialized = true;
 }
 

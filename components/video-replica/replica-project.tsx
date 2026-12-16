@@ -360,6 +360,7 @@ function shotLabel(shot: Shot) {
   if (shot.video_status === "reconciliation") return "待核对";
   if (shot.video_status === "ready") return "镜头已生成";
   if (shot.video_status === "running") return "正在生成镜头";
+  if (shot.video_status === "waiting") return "等上一段完成后接着生成";
   if (shot.image_status === "running") return "正在准备首帧";
   if (shot.error) return "需要处理";
   return "待制作";

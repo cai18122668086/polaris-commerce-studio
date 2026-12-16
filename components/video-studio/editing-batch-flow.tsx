@@ -272,7 +272,8 @@ export function EditingBatchFlow({ workspaceId, batchId, jobs, uploadProjectId, 
   // 识别出的文字只用来找素材，不写进口播稿；正式剪辑会直接复用这次识别。
   const [recognized, setRecognized] = useState<Record<string, UploadRecognition>>({});
   const unrecognized = useMemo(() => (itemsBatch?.items ?? [])
-    .filter(item => chosenIds.includes(item.id) && !item.script_text.trim() && item.source_video_ref?.kind === "upload")
+    // 12-13：从素材库再选的上传视频（kind library）同样没有口播稿；数字人成片接口会拒绝，按「没有口播稿」处理。
+    .filter(item => chosenIds.includes(item.id) && !item.script_text.trim() && ["upload", "library"].includes(item.source_video_ref?.kind ?? ""))
     .map(item => item.id), [itemsBatch, chosenIds]);
   const pendingRecognition = unrecognized.filter(id => recognized[id]?.status !== "completed" && recognized[id]?.status !== "failed").join(",");
   useEffect(() => {

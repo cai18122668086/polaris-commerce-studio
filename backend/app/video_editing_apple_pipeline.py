@@ -4,6 +4,7 @@ This engine owns its bundle identity. It never registers fabricated groups in
 the preserved 132-group motion catalog and never makes per-frame model calls.
 """
 
+import copy
 import hashlib
 import json
 from collections.abc import Callable
@@ -154,6 +155,10 @@ def suite_card(settings: Settings, workspace_id: str) -> dict | None:
             "cover",
             "reference_script",
             "music",
+            # The apple body relays named pictures and recordings (人物小窗与
+            # 素材接力); the editor greyed material out without this. The
+            # catalog adds video_materials itself.
+            "images",
         ],
     }
 
@@ -633,7 +638,9 @@ def render_suite(
         from .bihuo_suite.kaipai import planning as kaipai_planning
         from .bihuo_suite.planning import compile_render_input as bihuo_compile
         from .bihuo_suite.registry import compile_request, definition, fonts
-        from .bihuo_suite.source import prepare as prepare_suite_source
+
+        # 12-13: the same preparation, encoded ultrafast (see the module).
+        from .video_editing_suite_source_fast import prepare as prepare_suite_source
 
         template_id = frozen["template_id"]
         compile_render_input = partial(
@@ -658,20 +665,43 @@ def render_suite(
                 read_json(response), plan
             )
         stage("preparing_source", engine=frozen["engine"])
-        source_path = str(
-            prepare_suite_source(
-                Path(source_path), transcript.duration_ms / 1000, root, settings, guard
-            )
-        )
-        from .video_editing_suite_source_hold import hold_tail
+        from .video_editing_suite_prewarm import adopt as adopt_prepared
 
-        # A lipsync video may end a frame or two before its audio.
-        source_path = str(
-            hold_tail(
-                Path(source_path), transcript.duration_ms / 1000, root, settings, guard
-            )
+        # 12-13: the same chain usually ran already while the plan was written.
+        prewarmed = adopt_prepared(
+            Path(source_path),
+            source_sha,
+            transcript.duration_ms / 1000,
+            root,
+            settings,
+            guard,
         )
-        if settings.video_editing_frame_policy != "off":
+        if prewarmed is not None:
+            prepared_path, source_reframe = prewarmed
+            source_path = str(prepared_path)
+        else:
+            source_path = str(
+                prepare_suite_source(
+                    Path(source_path),
+                    transcript.duration_ms / 1000,
+                    root,
+                    settings,
+                    guard,
+                )
+            )
+            from .video_editing_suite_source_hold import hold_tail
+
+            # A lipsync video may end a frame or two before its audio.
+            source_path = str(
+                hold_tail(
+                    Path(source_path),
+                    transcript.duration_ms / 1000,
+                    root,
+                    settings,
+                    guard,
+                )
+            )
+        if prewarmed is None and settings.video_editing_frame_policy != "off":
             from .bihuo_suite.reframe import prepare as reframe_source
 
             # Static face framing for windowed templates (bihuo-reframe/1).
@@ -680,11 +710,12 @@ def render_suite(
             )
             source_path = str(reframed)
         if definition(template_id).get("requires_foreground"):
-            from .bihuo_suite.foreground import prepare as prepare_foreground
+            # 12-13: the matte is made after a dry compile has shown which
+            # frames the template reads (often none), see foreground_fast.
+            from .video_editing_foreground_fast import FrameProbe
 
-            stage("preparing_foreground", engine=frozen["engine"])
-            creative_options["foreground_cache"] = prepare_foreground(
-                Path(source_path), transcript.duration_ms / 1000, settings, guard
+            creative_options["foreground_cache"] = FrameProbe(
+                Path(source_path), root / "foreground-probe"
             )
 
         def compiler(resolved: dict, **kwargs: Any) -> dict:
@@ -692,9 +723,71 @@ def render_suite(
             mg_resolved[:] = [resolved]
             from .bihuo_suite.title_fit import fitted_compiler
             from .bihuo_suite.video_materials import compile_request as compile_media
+            from .video_editing_caption_retry import shortening
 
             kwargs.pop("fonts", None)
             kwargs.pop("music", None)
+            # 12-12: captions longer than the bundle draws become consecutive
+            # cues. Kept out of registry.py: that file is part of every suite
+            # bundle identity, which frozen tasks must still match on retry.
+            from .bihuo_suite.caption_capacity import applies, fit_captions
+            from .bihuo_suite.registry import fonts as bundle_fonts
+            from .bihuo_suite.registry import runtime as bundle_runtime
+
+            if applies(template_id):
+                resolved = fit_captions(
+                    template_id,
+                    bundle_runtime(template_id),
+                    resolved,
+                    bundle_fonts(template_id),
+                )
+            if not template_id.startswith("kaipai-"):
+                # 12-13: no punctuation in main subtitles. Open-shoot (kaipai)
+                # styles split long sentences at the marks first and strip
+                # them in their own adapter.
+                from .video_editing_bare_captions import bare_captions
+
+                resolved = {**resolved, "captions": bare_captions(resolved["captions"])}
+            # 12-13: three bundles draw at most four matched pictures and raise
+            # past that, while the planner may place ten.
+            from .bihuo_suite.material_capacity import cap_materials
+
+            resolved = cap_materials(template_id, resolved)
+            from .video_editing_foreground_fast import FrameProbe
+
+            probe = (kwargs.get("creative_options") or {}).get("foreground_cache")
+            if isinstance(probe, FrameProbe):
+                from .video_editing_foreground_fast import prepare as prepare_foreground
+
+                try:
+                    compile_media(
+                        template_id,
+                        copy.deepcopy(resolved),
+                        shortening(
+                            fitted_compiler(
+                                compile_request, lambda tid: definition(tid)["bundle"]
+                            )
+                        ),
+                        root=root,
+                        settings=settings,
+                        guard=guard,
+                        **kwargs,
+                    )
+                    frames: set[int] | None = probe.asked
+                except Exception:  # noqa: BLE001 — unknown needs: make every frame
+                    frames = None
+                if frames is None or frames:
+                    stage("preparing_foreground", engine=frozen["engine"])
+                kwargs["creative_options"] = {
+                    **kwargs["creative_options"],
+                    "foreground_cache": prepare_foreground(
+                        probe.source,
+                        transcript.duration_ms / 1000,
+                        settings,
+                        guard,
+                        frames,
+                    ),
+                }
             if translations is not None:
                 kwargs["creative_options"] = {
                     **kwargs["creative_options"],
@@ -705,7 +798,11 @@ def render_suite(
                 resolved,
                 # Fit the planned title to this suite's width before compiling;
                 # rendering must never fail on title width after paid planning.
-                fitted_compiler(compile_request, lambda tid: definition(tid)["bundle"]),
+                shortening(
+                    fitted_compiler(
+                        compile_request, lambda tid: definition(tid)["bundle"]
+                    )
+                ),
                 root=root,
                 settings=settings,
                 guard=guard,
@@ -719,6 +816,9 @@ def render_suite(
     if frozen.get("engine") == EDITORIAL_ENGINE:
 
         def editorial_compiler(resolved: dict, **options: Any) -> dict:
+            from .video_editing_bare_captions import bare_captions
+
+            resolved = {**resolved, "captions": bare_captions(resolved["captions"])}
             return {
                 "template_id": frozen["template_id"],
                 "resolved": resolved,
@@ -741,8 +841,25 @@ def render_suite(
         recipe_compiler=compiler,
     )
     session.rollback()
+    if frozen.get("engine", ENGINE) == ENGINE and isinstance(
+        config.get("captions"), list
+    ):
+        # 12-13: no punctuation in main subtitles (the apple bundle files stay
+        # as frozen; only the compiled render input changes).
+        from .video_editing_bare_captions import bare_captions
+
+        config["captions"] = bare_captions(config["captions"])
     if source_reframe is not None and isinstance(config.get("config"), dict):
         config["config"]["source_reframe"] = source_reframe
+    if frozen.get("engine") == "bihuo-full-suite":
+        # 12-12: a suite without its own picture slot shows the selected
+        # materials as picture-in-picture cards after the template render.
+        from .video_editing_picture_overlay import suite_request
+
+        if pictures := suite_request(
+            frozen["template_id"], transcript, assets, settings
+        ):
+            config["supplement_pictures"] = pictures
     if frozen.get("engine") in ("bihuo-full-suite", ENGINE) and (
         frozen.get("supplement") or {}
     ).get("mg"):

@@ -10,7 +10,7 @@ from . import ecom_ref_analyze as analyze
 from . import ecom_video_provider as provider
 from . import video_replica_delivery as delivery
 from .config import Settings
-from .ecom_ref_make import SLOT_LABELS
+from .ecom_ref_make import SLOT_LABELS, noref_mark
 from .ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
 from .gen_catalog import for_upstream
 from .video_replica_models import REPLICA_VIDEO_MODEL
@@ -131,7 +131,10 @@ def prepare_inputs(
     start, end = float(mapping["start"]), float(mapping["end"])
     source = analyze.ref_dir(settings, ref["analysis_id"]) / ref["video_file"]
     clip = directory / f"wuye-reference-{shot.id}.mp4"
-    reference_clip(settings, source, clip, start, end - start)
+    # 上一版照着原片把原商品带回来了：这次不给原片参考视频，只按首帧和动作说明拍
+    no_reference = noref_mark(directory, shot.id).is_file()
+    if not no_reference:
+        reference_clip(settings, source, clip, start, end - start)
 
     def reference(path: Path) -> provider.Ref:
         return path, None if settings.ecom_video_mock else delivery.publish(
@@ -153,14 +156,21 @@ def prepare_inputs(
         roles.append(f"@图{len(images) + 1} 是{label}参考。")
     target_seconds = min(float(mapping.get("target") or end - start), SPEC.seconds[-1])
     motion = (
-        f"以@图1开始，参考@视频1的机位、动作轨迹和节奏，"
-        f"将本段动作安排在前 {target_seconds:.2f} 秒，剩余时长延续最后的画面。"
+        (
+            f"以@图1开始，按上面的动作说明拍，画面里只出现@图1里的这件商品，"
+            f"将本段动作安排在前 {target_seconds:.2f} 秒，剩余时长延续最后的画面。"
+        )
+        if no_reference
+        else (
+            f"以@图1开始，参考@视频1的机位、动作轨迹和节奏，"
+            f"将本段动作安排在前 {target_seconds:.2f} 秒，剩余时长延续最后的画面。"
+        )
     )
     return (
         prompt + "\n" + motion + "".join(roles),
         reference(first_frame)[1],
         {
             "reference_image": images,
-            "reference_video": [reference(clip)],
+            "reference_video": [] if no_reference else [reference(clip)],
         },
     )

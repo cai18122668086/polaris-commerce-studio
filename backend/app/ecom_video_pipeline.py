@@ -506,7 +506,8 @@ TEMPLATE_SYSTEM = (
     "image_prompt 写静态首帧（主体、场景、构图、景别、光线），60–140 字，写明"
     "「商品与参考图完全一致，包装原有图文保持原样」，不额外添加文字、字幕、水印。\n"
     "video_prompt 按「起点 → 一个动作 → 相机运动与光线 → 结束停稳」写，40–110 字。\n"
-    '只输出 JSON：{"image_prompt":"","video_prompt":""}'
+    "按下面的格式输出一个 JSON 对象，不要输出别的文字："
+    '{"image_prompt":"","video_prompt":""}'
 )
 
 
@@ -1000,6 +1001,9 @@ def clip_prompt(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -> s
         return (
             f"{shot.video_prompt}\n从给定首帧开始，根据本镜的动作和运镜说明延续画面。"
             "保持已确认的人物、物体和场景细节。"
+            # 12-13: 视频模型画的中文字是乱码；口播由配音念，画面里的人不说话
+            "画面里不出现任何字幕、花字或文字，人物不说话、不对口型；"
+            "只出现首帧里的这件商品，不出现别的商品或包装。"
         )
     style = str((project.analysis or {}).get("style") or "")
     scenario = (

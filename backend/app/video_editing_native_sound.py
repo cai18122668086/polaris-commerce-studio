@@ -727,6 +727,73 @@ def compile_sound(
     }
 
 
+VOICE_PEAK_CEILING_DBFS = -2.0
+
+
+def source_peak_dbfs(ffmpeg: str, source: Path) -> float | None:
+    """Sample peak of the source soundtrack (dBFS), or None if unreadable."""
+    import re
+    import subprocess
+
+    try:
+        result = subprocess.run(
+            [
+                ffmpeg,
+                "-v",
+                "info",
+                "-nostats",
+                "-i",
+                str(source),
+                "-vn",
+                "-af",
+                "volumedetect",
+                "-f",
+                "null",
+                "-",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=300,
+            check=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    found = re.findall(r"max_volume:\s*(-?[\d.]+|-inf) dB", result.stderr)
+    if not found or found[-1] == "-inf":
+        return None
+    value = float(found[-1])
+    return value if math.isfinite(value) else None
+
+
+def voice_headroom(episode: dict, sound_plan: dict, ffmpeg: str) -> dict:
+    """Lower the voice just enough that the encoded mix cannot overload.
+
+    Phone and WeChat exports are often normalised to 0 dBFS; with the planned
+    voice gain at 0 dB the AAC master then exceeds full scale and the native
+    export refuses it after the whole render (12-12 dev: 核桃油, unified paper
+    typewriter and knowledge talk, ``Encoded mix overload/nonfinite``). The
+    planned gain is kept when the source already has headroom.
+    """
+    mix = episode.get("mix") or {}
+    planned = float(mix.get("voice_gain_db", 0))
+    source = episode.get("source", {}).get("path")
+    peak = source_peak_dbfs(ffmpeg, Path(source)) if source else None
+    if peak is None or peak + planned <= VOICE_PEAK_CEILING_DBFS:
+        return sound_plan
+    gain = max(-18.0, min(planned, round(VOICE_PEAK_CEILING_DBFS - peak, 1)))
+    episode["mix"] = {**mix, "voice_gain_db": gain}
+    return {
+        **sound_plan,
+        "voice_gain_db": gain,
+        "voice_headroom": {
+            "source_peak_dbfs": peak,
+            "planned_gain_db": planned,
+            "gain_db": gain,
+            "ceiling_dbfs": VOICE_PEAK_CEILING_DBFS,
+        },
+    }
+
+
 def verify_rendered_sound(
     root: Path, native: dict, plan: dict, package: Path | None = None
 ) -> dict:

@@ -22,9 +22,27 @@ the 7 GiB container out of memory). If a worker stops (killed, broken pipe),
 the renderer draws the remaining frames itself and keeps everything already
 delivered. Pixels never depend on the worker count.
 
+12-13 (``bihuo-parallel/4``): the seven renderer bundles (bihuo-11/16/19/26/33/34/40)
+have no such entry point: their own ``encode`` loop decodes the source and
+calls ``render(raw, c, n)`` in the renderer module. That call is served the
+same way (``RAW_ENTRY``); each worker decodes the source itself with the
+loop's exact frame mapping, so every pixel is the same as in one process.
+
 Workers also shrink each RGBA role by the factors the frame policy and the
 layer timeline compare (``REDUCTIONS``); the renderer reuses those for the
 very same, unchanged image objects (12-12: 35% of the renderer's time).
+
+12-13 (``bihuo-parallel/5``, the five-minute target): one render takes every
+free slot instead of half of them, and a render that finds fewer than two free
+waits for them (up to ``WAIT_SECONDS``) instead of drawing 2000+ frames alone
+-- the render ahead of it finishes sooner than one process would. Workers and
+the renderer also paint through ``fast_paint``: compositing skips the fully
+transparent part of a layer (no pixel changes) and full-frame affine warps use
+bilinear instead of bicubic sampling (owner-approved 12-13 "降低精度": mean 0.05,
+max 10 of 255 on bihuo-33; 24% less time a frame together). The renderer
+bundles' own x264 encode runs ``ENCODER_PRESET`` instead of veryfast: 31% less
+encoder CPU (a whole core of six at 25 frames/s) at the same SSIM (0.9952 vs
+0.9950, crf 18 kept), for a 64% larger master.
 """
 
 from __future__ import annotations
@@ -32,10 +50,10 @@ from __future__ import annotations
 import fcntl
 import importlib
 import io
-import math
 import os
 import pickle
 import queue
+import re
 import struct
 import subprocess
 import sys
@@ -48,8 +66,12 @@ from functools import wraps
 from pathlib import Path
 from typing import Any, BinaryIO
 
-VERSION = "bihuo-parallel/3"
-MAX_WORKERS = 4  # stride <= 5 keeps media readers on their sequential path
+VERSION = "bihuo-parallel/6"
+MAX_WORKERS = 5  # stride <= 5 keeps media readers on their sequential path
+WAIT_SECONDS = 300.0  # longest wait for free slots before drawing alone
+WAIT_STEP = 2.0
+WARP_LINEAR_PIXELS = 1_000_000  # bicubic -> bilinear only for full frames
+ENCODER_PRESET = "superfast"
 MIN_FRAMES = 200  # shorter renders are not worth the worker start-up
 # Measured 12-12: one worker holds about 0.7 GiB (bihuo-15, materials on);
 # renderer processes, the encoder and Celery keep about 2.5 GiB of the limit.
@@ -123,7 +145,75 @@ def total_slots(quota: float | None = None, memory: int | None = None) -> int:
 
 
 def entry_point(module: Any) -> str | None:
-    return next((name for name in ENTRY_POINTS if hasattr(module, name)), None)
+    found = next((name for name in ENTRY_POINTS if hasattr(module, name)), None)
+    return found or (RAW_ENTRY if raw_namespace(module) is not None else None)
+
+
+RAW_ENTRY = "raw:render"
+RAW_ENCODE_SHA = "49ce017c"  # md5 prefix of the shared encode loop (LF)
+
+
+def raw_namespace(module: Any) -> dict[str, Any] | None:
+    """The renderer globals of bundles whose encoder calls render(raw, c, n)."""
+    import hashlib
+    import inspect
+
+    encode = getattr(module, "encode", None)
+    if encode is None:
+        return None
+    namespace = getattr(encode, "__globals__", None)
+    if not isinstance(namespace, dict):
+        return None
+    if not callable(namespace.get("render")) or not {"SIZE", "Image", "cv2"} <= set(
+        namespace
+    ):
+        return None
+    try:
+        params = list(inspect.signature(namespace["render"]).parameters)[:3]
+        source = inspect.getsource(encode)
+    except (TypeError, ValueError, OSError):
+        return None
+    # Only the exact loop this module replays (frame mapping, colour, size).
+    if params != ["raw", "c", "n"]:
+        return None
+    if hashlib.md5(source.replace("\r", "").encode()).hexdigest()[:8] != RAW_ENCODE_SHA:
+        return None
+    return namespace
+
+
+class RawFrames:
+    """The source picture the bundle's own encode loop passes for frame n."""
+
+    def __init__(self, cfg: dict[str, Any], namespace: dict[str, Any]) -> None:
+        self.cfg, self.ns = cfg, namespace
+        self.cap = namespace["cv2"].VideoCapture(cfg["source_path"])
+        self.idx = -1
+        self.raw: Any = None
+        self.raw_idx = -2
+
+    def at(self, n: int) -> Any:
+        c, cv2 = self.cfg, self.ns["cv2"]
+        target = min(
+            int(n * c["native_fps"] / 25),
+            round(c["frames"] * c["native_fps"] / 25) - 1,
+        )
+        if target < self.idx:
+            raise ParallelFramesError("raw frames requested out of order")
+        while self.idx < target:
+            if not self.cap.grab():
+                raise RuntimeError(f"Source decode ended at {self.idx + 1}")
+            self.idx += 1
+        if self.raw_idx != self.idx:
+            ok, bgr = self.cap.retrieve()
+            if not ok:
+                raise RuntimeError(f"Source decode ended at {self.idx}")
+            image = self.ns["Image"].fromarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
+            self.raw = image.resize(self.ns["SIZE"]).convert("RGBA")
+            self.raw_idx = self.idx
+        return self.raw
+
+    def close(self) -> None:
+        self.cap.release()
 
 
 def frame_count(cfg: Any) -> int | None:
@@ -141,12 +231,12 @@ def planned_workers(
 ) -> int:
     """Most workers one render asks for; 0 = render in one process.
 
-    At most half the container's slots (rounded up), so a second render that
-    starts meanwhile still gets workers of its own.
+    Every slot of the container: a render that starts meanwhile waits for
+    them (``wait_for_slots``) and is still done sooner than one alone.
     """
     if os.environ.get("POLARIS_BIHUO_PARALLEL") == "off" or frames < MIN_FRAMES:
         return 0
-    count = min(MAX_WORKERS, math.ceil(total_slots(quota, memory) / 2))
+    count = min(MAX_WORKERS, total_slots(quota, memory))
     return count if count >= 2 else 0
 
 
@@ -173,6 +263,105 @@ def acquire_slots(wanted: int, total: int | None = None) -> list[int]:
             continue
         held.append(fd)
     return held
+
+
+def wait_for_slots(
+    wanted: int,
+    minimum: int = 2,
+    total: int | None = None,
+    patience: float | None = None,
+    tick: Callable[[], None] | None = None,
+) -> list[int]:
+    """``acquire_slots``; waits while fewer than ``minimum`` slots are free.
+
+    Waits at most ``patience`` seconds (default ``WAIT_SECONDS``).
+
+    Returns whatever it holds at the end (maybe fewer than ``minimum``).
+    """
+    import random
+    import time
+
+    limit = WAIT_SECONDS if patience is None else patience
+    deadline = time.monotonic() + limit
+    while True:
+        held = acquire_slots(wanted, total)
+        if len(held) >= min(minimum, wanted) or time.monotonic() >= deadline:
+            return held
+        # Give everything back while waiting: two waiters never split the slots.
+        release_slots(held)
+        if tick is not None:
+            tick()
+        time.sleep(WAIT_STEP + random.random())
+
+
+@contextmanager
+def fast_paint() -> Iterator[None]:
+    """Paint faster in this process (see the module notes)."""
+    import cv2
+    from PIL import Image
+
+    composite = Image.Image.alpha_composite
+    warp = cv2.warpAffine
+
+    def alpha_composite(
+        self: Any, im: Any, dest: Any = (0, 0), source: Any = (0, 0)
+    ) -> Any:
+        if (
+            tuple(dest) == (0, 0)
+            and tuple(source) == (0, 0)
+            and getattr(im, "mode", None) == "RGBA"
+            and getattr(self, "mode", None) == "RGBA"
+            and im.size == self.size
+        ):
+            box = im.getbbox()
+            if box is None:
+                return None  # fully transparent: compositing changes nothing
+            if box != (0, 0, *im.size):
+                return composite(self, im.crop(box), dest=box[:2])
+        return composite(self, im, dest, source)
+
+    def warp_affine(src: Any, *args: Any, **kwargs: Any) -> Any:
+        shape = getattr(src, "shape", (0, 0))
+        if (
+            kwargs.get("flags") == cv2.INTER_CUBIC
+            and len(shape) >= 2
+            and shape[0] * shape[1] >= WARP_LINEAR_PIXELS
+        ):
+            kwargs["flags"] = cv2.INTER_LINEAR
+        return warp(src, *args, **kwargs)
+
+    if os.environ.get("POLARIS_BIHUO_FAST_PAINT") == "off":
+        yield
+        return
+    Image.Image.alpha_composite = alpha_composite  # type: ignore[method-assign]
+    cv2.warpAffine = warp_affine
+    try:
+        yield
+    finally:
+        Image.Image.alpha_composite = composite  # type: ignore[method-assign]
+        cv2.warpAffine = warp
+
+
+class _FasterEncoder:
+    """A renderer's ``subprocess``; its x264 pipe encode uses ``ENCODER_PRESET``."""
+
+    def __init__(self, real: Any) -> None:
+        self._real = real
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._real, name)
+
+    def Popen(self, cmd: Any, *args: Any, **kwargs: Any) -> Any:  # noqa: N802
+        if (
+            isinstance(cmd, list)
+            and "libx264" in cmd
+            and "pipe:0" in cmd
+            and "-preset" in cmd
+            and cmd.index("-preset") + 1 < len(cmd)
+        ):
+            cmd = list(cmd)
+            cmd[cmd.index("-preset") + 1] = ENCODER_PRESET
+        return self._real.Popen(cmd, *args, **kwargs)
 
 
 def release_slots(held: list[int]) -> None:
@@ -204,6 +393,57 @@ def _read(stream: io.BufferedReader, size: int) -> memoryview:
             raise ParallelFramesError("render worker stopped early")
         got += chunk
     return view
+
+
+class Composited(dict):
+    """A frame a worker already composited: one opaque layer, ``frame``.
+
+    12-13: ``render_layers`` suites drew ~17 full-frame RGBA layers per frame
+    in the workers and sent all of them (about 140 MB) to the parent, which
+    then stacked them alone: the parent was the bottleneck (one core busy,
+    five workers at 40%). Now the worker runs the suite's own compositor and
+    sends one opaque frame; the parent's compositor hands it back unchanged.
+    A plain alpha-stack compositor gives the same pixels from it anyway.
+    """
+
+
+def compositor(module: Any) -> tuple[Any, list[dict[str, Any]]] | None:
+    """The function the encode loop stacks ``render_layers`` roles with.
+
+    Returns it and the namespaces that will hand it to the loop (the runtime,
+    and its ``core`` when the loop lives there), or None when unclear.
+    """
+    import inspect
+
+    runtime_ns = vars(module)
+    core = runtime_ns.get("core")
+    spaces = [runtime_ns] + ([vars(core)] if core is not None else [])
+    try:
+        source = inspect.getsource(module)
+    except (OSError, TypeError):
+        return None
+    found = re.search(r"core\.composite\s*=\s*(\w+)", source)
+    if found is not None:
+        fn = runtime_ns.get(found.group(1))
+    elif core is not None and callable(getattr(core, "composite", None)):
+        fn = core.composite
+    else:
+        fn = runtime_ns.get("composite")
+    if not callable(fn) or "composite(roles)" not in _loop_source(module):
+        return None
+    return fn, spaces
+
+
+def _loop_source(module: Any) -> str:
+    import inspect
+
+    parts = []
+    for owner in (module, vars(module).get("core")):
+        fn = getattr(owner, "render_mp4", None) if owner is not None else None
+        if fn is not None:
+            with suppress(OSError, TypeError):
+                parts.append(inspect.getsource(fn))
+    return "".join(parts).replace(" ", "")
 
 
 def _roles(result: Any) -> dict[str, Any]:
@@ -319,6 +559,8 @@ class Pool:
                 with suppress(AttributeError, OSError):
                     fcntl.fcntl(stdout, fcntl.F_SETPIPE_SZ, PIPE_BYTES)
 
+    composed = 0  # frames the workers composited (render_layers suites)
+
     def take(self, n: int) -> Any:
         """The result for frame ``n``; frames come strictly in order."""
         if self.closed:
@@ -334,6 +576,8 @@ class Pool:
             current = self.next
             self.next += 1
             if current == n:
+                if isinstance(value[1], tuple) and isinstance(value[1][0], Composited):
+                    self.composed += 1
                 roles = _roles(value[1])
                 for name, small in value[2].items():
                     if name in roles:
@@ -381,13 +625,17 @@ def execution(
     """
     cfg = payload.get("config")
     name = entry_point(module)
-    original = getattr(module, name) if name else None
+    namespace: dict[str, Any] = (
+        (raw_namespace(module) or {}) if name == RAW_ENTRY else vars(module)
+    )
+    attribute = "render" if name == RAW_ENTRY else name
+    original = namespace.get(attribute) if attribute else None
     frames = frame_count(cfg)
     if name is None or original is None or workers < 2 or frames is None:
         yield None
         return
-    held = acquire_slots(workers, total)
-    if len(held) < 2:  # other renders hold the slots: draw in this process
+    held = wait_for_slots(workers, 2, total)
+    if len(held) < 2:  # other renders still hold the slots: draw in this process
         release_slots(held)
         yield None
         return
@@ -432,9 +680,47 @@ def execution(
             pool.inline += 1
             return original(c, n)
 
-    setattr(module, name, parallel)
+    @wraps(original)
+    def parallel_raw(raw: Any, c: Any, n: int, *args: Any, **kwargs: Any) -> Any:
+        # The same rules as above, for render(raw, c, n) bundles.
+        if c is not cfg or args or kwargs or not 0 <= int(n) < frames:
+            pool.inline += 1
+            return original(raw, c, n, *args, **kwargs)
+        if int(n) < pool.next or pool.broken:
+            pool.inline += 1
+            return original(raw, c, n)
+        try:
+            return pool.take(int(n))
+        except ParallelFramesError as error:
+            pool.broken = str(error)[:300]
+            pool.close()
+            pool.inline += 1
+            return original(raw, c, n)
+
+    assert attribute is not None
+    namespace[attribute] = parallel_raw if name == RAW_ENTRY else parallel
+    stacked = compositor(module) if name == "render_layers" else None
+    restore: list[tuple[dict[str, Any], str, Any]] = []
+    if stacked is not None:
+        real, spaces = stacked
+
+        @wraps(real)
+        def passing(roles: Any, *args: Any, **kwargs: Any) -> Any:
+            if isinstance(roles, Composited) and not args and not kwargs:
+                return roles["frame"].convert("RGB")
+            return real(roles, *args, **kwargs)
+
+        for space in spaces:
+            for key, value in list(space.items()):
+                if value is real:
+                    restore.append((space, key, value))
+                    space[key] = passing
+    encoder = namespace.get("subprocess") if name == RAW_ENTRY else None
+    if encoder is not None and os.environ.get("POLARIS_BIHUO_FAST_PAINT") != "off":
+        namespace["subprocess"] = _FasterEncoder(encoder)
     try:
-        with reused_reductions(pool):
+        # Frames the renderer draws itself (a stopped worker) look the same.
+        with reused_reductions(pool), fast_paint():
             yield pool
         if pool.next == 0 or pool.broken:
             pass  # unused, or stopped: the renderer drew the rest itself
@@ -445,7 +731,11 @@ def execution(
         else:
             pool.finish()
     finally:
-        setattr(module, name, original)
+        namespace[attribute] = original
+        for space, key, value in restore:
+            space[key] = value
+        if encoder is not None:
+            namespace["subprocess"] = encoder
         pool.close()
         release_slots(held)
         spec.unlink(missing_ok=True)
@@ -462,6 +752,7 @@ def _hooks(module: Any, payload: dict[str, Any]) -> Any:
         conditional_layout,
         filter_cache,
         opening_card,
+        paper_fast,
         raster_cache,
         video_materials,
     )
@@ -472,7 +763,8 @@ def _hooks(module: Any, payload: dict[str, Any]) -> Any:
     stack.enter_context(conditional_layout.execution(module, payload))
     stack.enter_context(video_materials.execution(module, payload))
     opening = stack.enter_context(opening_card.execution(module, payload))
-    return stack, rasters, opening, filters
+    paper = stack.enter_context(paper_fast.execution(module, payload))
+    return stack, rasters, opening, filters, paper
 
 
 def worker(spec: Path, index: int, workers: int, out: BinaryIO) -> None:
@@ -505,15 +797,44 @@ def worker(spec: Path, index: int, workers: int, out: BinaryIO) -> None:
 
     thread = threading.Thread(target=sender, daemon=True)
     thread.start()
-    stack, rasters, opening, filters = _hooks(module, payload)
+    stack, rasters, opening, filters, paper = _hooks(module, payload)
     try:
-        with stack:
-            render: Callable[..., Any] = getattr(module, data["entry"])
+        with stack, fast_paint():
+            render: Callable[..., Any]
+            if data["entry"] == RAW_ENTRY:
+                found = raw_namespace(module)
+                if found is None:
+                    raise ParallelFramesError("renderer loop changed")
+                frames_in = RawFrames(cfg, found)
+                stack.callback(frames_in.close)
+
+                def render(c: Any, n: int) -> Any:
+                    # Looked up per call: the pure hooks wrap it in place.
+                    return found["render"](frames_in.at(n), c, n)
+
+            else:
+                render = getattr(module, data["entry"])
+            stacked = (
+                compositor(module)
+                if data["entry"] == "render_layers"
+                and os.environ.get("POLARIS_BIHUO_WORKER_COMPOSITE") != "off"
+                else None
+            )
             factors = reductions()
             for n in range(index, frame_count(cfg) or 0, workers):
                 if failed:
                     raise failed[0]
                 result = render(cfg, n)
+                if (
+                    stacked is not None
+                    and isinstance(result, tuple)
+                    and len(result) >= 2
+                    and isinstance(result[0], dict)
+                ):
+                    frame = stacked[0](result[0]).convert("RGBA")
+                    result = (Composited(frame=frame), *result[1:])
+                    sent.put((b"F", (n, result, {})))
+                    continue
                 sent.put((b"F", (n, result, _shrink(result, factors))))
             stats = {
                 "worker": index,
@@ -522,6 +843,7 @@ def worker(spec: Path, index: int, workers: int, out: BinaryIO) -> None:
                 "filter_hits": filters.hits,
                 "filter_misses": filters.misses,
                 "opening": opening.receipt() if opening is not None else None,
+                "paper_fast": paper.receipt() if paper is not None else None,
             }
         sent.put((b"S", stats))
     except BaseException:
@@ -539,7 +861,11 @@ def main() -> None:
     out = sys.stdout.buffer
     # Nothing else may write to the frame stream.
     sys.stdout = sys.stderr
-    worker(spec, index, workers, out)
+    # Run under the package name: classes the worker pickles (Composited)
+    # must load in the parent as app.bihuo_suite.parallel_frames, not __main__.
+    name = __spec__.name if __spec__ is not None else __name__
+    module = importlib.import_module(name) if __name__ == "__main__" else None
+    (module.worker if module is not None else worker)(spec, index, workers, out)
 
 
 if __name__ == "__main__":

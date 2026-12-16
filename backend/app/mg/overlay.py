@@ -121,6 +121,24 @@ def _apple_timeline(output: Path) -> list[dict[str, Any]]:
         return []
 
 
+def _without(
+    slots: list[tuple[int, int]], busy: list[list[int]], gap: int = 300
+) -> list[tuple[int, int]]:
+    """Free time (ms) minus windows already showing supplement pictures."""
+    for start, end in busy:
+        kept = []
+        for a, b in slots:
+            if b <= start - gap or a >= end + gap:
+                kept.append((a, b))
+                continue
+            if a < start - gap:
+                kept.append((a, start - gap))
+            if b > end + gap:
+                kept.append((end + gap, b))
+        slots = kept
+    return slots
+
+
 def overlaps(a: Box, b: Box, margin: int = 0) -> bool:
     return (
         a[0] < b[2] + margin
@@ -494,7 +512,10 @@ def apply_supplement_mg(
             load_timeline(output),
             final,
             ffmpeg,
-            slots=[(start, end) for start, end in times["slots"]],
+            slots=_without(
+                [(start, end) for start, end in times["slots"]],
+                payload.get("supplement_pictures_busy") or [],
+            ),
             limit=times["budget"],
         )
         receipt["warnings"] += warnings

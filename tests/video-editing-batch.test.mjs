@@ -64,7 +64,7 @@ test("summary and template needs in plain words", () => {
   assert.doesNotMatch(templateNeeds({ id: "rotation-cards-v1", capabilities: ["images"], engine: "motion-original" }, ["apple-minimal-v1"]), /MG/);
   assert.doesNotMatch(templateNeeds({ id: "bihuo-14-v1", capabilities: ["images"], engine: "bihuo-full-suite" }, ["bihuo-36-v1"]), /MG/);
   assert.doesNotMatch(templateNeeds({ id: "bihuo-36-v1", capabilities: ["images"], engine: "bihuo-full-suite" }), /MG/);
-  assert.match(templateNeeds({ capabilities: ["music"], material_mode: "speech" }), /不需要配图/);
+  assert.match(templateNeeds({ capabilities: ["music"], material_mode: "speech" }), /画中画/);
 });
 
 // C3：黑底黄字适合短句；长句口播稿选它时给一句轻提示，其它模板和短句稿不提示。
@@ -114,5 +114,5 @@ test("R4: a template short of product images reads as 需要补图, not a failur
   assert.match(short.detail, /至少 3 张产品图/);
   assert.equal(itemStatus({ item_id: "a", position: 0, phase: "failed", error: "x" }).tone, "bad");
   assert.match(templateNeeds({ id: "product-explainer-v1", material_mode: "images", required_images: 3 }), /需要至少 3 张产品图/);
-  assert.match(templateNeeds({ id: "knowledge-talk-v1", material_mode: "speech" }), /不需要配图/);
+  assert.match(templateNeeds({ id: "knowledge-talk-v1", material_mode: "speech" }), /可在第 3 步加图片或视频/);
 });

@@ -55,7 +55,7 @@ router = APIRouter(
     tags=["video-replica"],
 )
 
-Audio = Literal["clips", "source", "mute"]
+Audio = Literal["voiceover", "clips", "source", "mute"]
 Slot = Literal["person", "product", "scene"]
 ReplicaStatus = Literal[
     "draft",
@@ -84,7 +84,7 @@ class DraftChange(StrictVideoModel):
     revision: int = Field(ge=0)
     title: str = Field(min_length=1, max_length=120, pattern=r"\S")
     requirement: str = Field(max_length=5000)
-    audio: Audio = "clips"
+    audio: Audio = "voiceover"
 
 
 class PlanRequest(DraftChange):
@@ -384,7 +384,7 @@ def _new_row(workspace: WorkspaceContext, id: str, title: str) -> VideoReplicaRe
         title=(" ".join(title.split()) or "未命名视频复刻")[:120],
         materials={},
         requirement="",
-        audio="clips",
+        audio="voiceover",
         revision=0,
         version=0,
     )
@@ -887,7 +887,7 @@ async def create_batch(
     request_id: Annotated[UUID, Form()],
     title: Annotated[str, Form(max_length=120)],
     requirement: Annotated[str, Form(min_length=1, max_length=5000)],
-    audio: Annotated[Audio, Form()] = "clips",
+    audio: Annotated[Audio, Form()] = "voiceover",
     consent: Annotated[bool, Form()] = False,
 ) -> list[ReplicaSummary]:
     settings = _settings(request)

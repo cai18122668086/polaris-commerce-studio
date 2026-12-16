@@ -7,8 +7,34 @@ import { usePreviewVisibility } from "@/features/assets/hooks/use-preview-visibi
 import { useAssetAccessUrl } from "@/features/assets/api/assets";
 import type { Job } from "@/lib/api/types";
 import { jobTypeLabel } from "@/lib/jobs/presentation";
+import { isVideoJob, type VideoJob } from "@/lib/jobs/video-records";
+import { AuroraIcon } from "@/components/aurora/aurora-icon";
 
 export function JobRecordCover({ workspaceId, job }: { workspaceId: string; job: Job }) {
+  if (isVideoJob(job)) return <VideoRecordCover job={job} />;
+  return <ImageRecordCover workspaceId={workspaceId} job={job} />;
+}
+
+function VideoRecordCover({ job }: { job: VideoJob }) {
+  const [failed, setFailed] = useState(false);
+  const title = job.display_name?.trim() || job.video.kindLabel;
+  const processing = ["queued", "planning", "processing"].includes(job.status);
+  return (
+    <div className="record-cover api-job-cover" aria-label={`${title}视频预览`}>
+      {job.video.cover && !failed ? (
+        <img loading="lazy" decoding="async" src={job.video.cover} alt={`${title}封面`} onError={() => setFailed(true)} />
+      ) : processing ? (
+        <LoaderCircle className="spin" size={20} aria-label="正在处理" />
+      ) : job.status === "failed" ? (
+        <span className="record-cover__empty record-cover__empty--failed"><AlertTriangle size={15} />{job.video.kindLabel}失败</span>
+      ) : (
+        <span className="record-cover__empty"><AuroraIcon name="video" size={18} />{job.video.kindLabel}</span>
+      )}
+    </div>
+  );
+}
+
+function ImageRecordCover({ workspaceId, job }: { workspaceId: string; job: Job }) {
   const { ref, visible } = usePreviewVisibility<HTMLDivElement>();
   const access = useAssetAccessUrl(workspaceId, visible ? job.primary_output_asset_id ?? undefined : undefined, "thumbnail");
   const [failedUrl, setFailedUrl] = useState<string>();

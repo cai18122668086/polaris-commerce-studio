@@ -70,6 +70,7 @@ RESOLUTIONS: dict[str, dict[str, Any]] = {
     "768p": {"label": "768P"},
     "1080p": {"label": "1080P"},
     "2K": {"label": "2K"},
+    "4K": {"label": "4K"},
 }
 # 每种任务接受的 params 字段（其余字段带了就 400）
 KIND_PARAMS: dict[str, frozenset[str]] = {
@@ -147,6 +148,12 @@ class ModelSpec:
     frame_wire: str = "input_reference"
     # 主通道上是否总带 resolution（否则只有多档清晰度的型号才带）
     send_resolution: bool = False
+    # 带首帧时提示词开头要补的引用（jm 直连系列：图片必须在提示词里用 @image1 点名，
+    # 不写会被拒）；空 = 不补
+    frame_mention: str = ""
+    # 不让用户选模型的功能（手持讲解等，pick_for）能不能自动选到它。False = 只在用户
+    # 自己选模型的地方出现（12-13 的 jm 直连系列：电商三功能默认仍用 Muse）
+    auto_pick: bool = True
     # 禁用：用户明确不让用。配置里写了也不启用，任何可选清单里都不出现
     banned: bool = False
     # 同一个模型在别的通道上的登记 id（通道轮换的备用线路，按时长从短到长）。
@@ -169,6 +176,31 @@ IMAGE_ASPECTS = ("9:16", "16:9", "1:1", "3:4", "4:3")
 # 电商视频三个功能的规则都是在它上面验证的）+ 主通道上 12-03 实测能稳定出片的全部型号。
 # 无夜通道的型号（Muse-15秒 / 30秒 / 60秒 等）都不默认启用：这次上线没有验收它们，
 # 正式环境也不配无夜的密钥。要用时在 POLARIS_GEN_ENABLED_VIDEO_MODELS 里显式写上。
+# 12-13 接入的主通道 jm 直连系列（Seedance 2.0 / 2.5 分辨率线路 + HappyWan），用户要求
+# 主通道视频模型全部上架
+MAIN_JM_VIDEO = (
+    "sd2.0-gw-jm-mini-480p-lj-sc",
+    "sd2.0-gw-jm-mini-720p-lj-sc",
+    "sd2.0-gw-jm-fast-480p-lj-sc",
+    "sd2.0-gw-jm-fast-720p-lj-sc",
+    "sd2.0-gw-jm-480p-lj-sc",
+    "sd2.0-gw-jm-720p-lj-sc",
+    "sd2.5-gw-jm-flash-480p-lj-sc",
+    "sd2.5-gw-jm-flash-720p-lj-sc",
+    "sd2.5-gw-jm-flash-720p-call-lj-sc",
+    "sd2.5-gw-jm-480p-lj-sc",
+    "sd2.5-gw-jm-720p-lj-sc",
+    "sd2.5-gw-jm-1080p-lj-sc",
+    "sd2.5-gw-jm-4k-lj-sc",
+    "sd2.5-gw-jm-full-480p-lj-sc",
+    "sd2.5-gw-jm-full-720p-lj-sc",
+    "happywan-480-nv-sc",
+    "happywan-720-nv-sc",
+    "happywan-1080-nv-sc",
+    "happywan-480-sc",
+    "happywan-720-sc",
+    "happywan-1080-sc",
+)
 DEFAULT_ENABLED_VIDEO = (
     "muse-video",
     "minimax-h3",
@@ -177,6 +209,8 @@ DEFAULT_ENABLED_VIDEO = (
     "seedance-2.0",
     "seedance-2.5-flash",
     "seedance-2.5",
+    "veo-3.1-lite",  # 12-13 复测出片，随 jm 系列一起上架
+    *MAIN_JM_VIDEO,
 )
 
 MODELS: tuple[ModelSpec, ...] = (
@@ -396,9 +430,13 @@ MODELS: tuple[ModelSpec, ...] = (
         reference="url",  # 实测 data URI 报 invalid_request，只收公网图片地址
         checks=(
             "尾帧、参考图：登记为不支持",
-            "12-03 实测：带公网首帧提交成功后 50 多分钟一直 in_progress、进度 0，"
-            "没出片；不稳定，不进默认启用清单。价格接口按次 ¥0.3，这里的积分没按它改",
+            "12-03 实测：带公网首帧提交成功后 50 多分钟一直 in_progress、"
+            "进度 0，没出片",
+            "12-13 复测：首帧（公网地址放 input_reference）4 秒 720×1280 带声音出片，"
+            "首帧跟图；按这一条放进默认启用清单，稳定性还要看线上",
+            "价格接口按次 ¥0.3（和时长无关），积分按每秒 4 收，最短 4 秒也有 3 倍以上",
         ),
+        auto_pick=False,  # 比 Muse 便宜，但电商三功能默认仍用 Muse
     ),
     ModelSpec(
         "omni-flash",
@@ -420,6 +458,269 @@ MODELS: tuple[ModelSpec, ...] = (
             "首帧传 data URI 是否可行（登记为只收地址）",
             "12-03 实测：通道返回「无可用渠道」（503），用不了，不进启用清单",
         ),
+    ),
+    # ---- 主通道 jm 直连系列（12-13 接入，按秒计费）：Seedance 2.0 / 2.5 按分辨率拆开的
+    # 线路（sd2.x-gw-jm-*）和 HappyWan。一个上游型号一条登记（价格按分辨率不同）。
+    # 12-13 实测（sd2.0 mini 480p 两条、校验类请求若干）：请求体 model / prompt /
+    # seconds（字符串整数）/ aspect_ratio（顶层，支持 16:9 9:16 1:1 4:3 3:4）/
+    # resolution（必须和型号一致）/ images（公网图片地址数组）；带图时提示词必须写
+    # @image1，否则直接被拒（不扣费）。size / seed / watermark / negative_prompt /
+    # generate_audio 一律被拒。480p 竖屏出片 496×864，带音轨，约 4 分钟。
+    # 成本 = 价格接口 model_price（元/秒；flash-720p-call 是元/条），实扣核对过
+    # mini 480p（4 秒 ¥0.312）。积分 = ceil(成本 × 2.5 ÷ 0.06)，即按 1 积分 ¥0.06
+    # 不低于成本 2.5 倍（定价 v2 主通道 Seedance 的最低倍数约 2.4），是占位价，
+    # 上线前由用户确认。
+    *(
+        ModelSpec(
+            model_id,
+            label,
+            "video",
+            note,
+            False,
+            Caps(text_only=True, first_frame=True, audio_out=True),
+            credits,
+            seconds=seconds,
+            default_seconds=5,
+            typical_seconds=typical,
+            aspects=("9:16", "16:9", "1:1", "3:4", "4:3"),
+            resolutions=(resolution,),
+            channel="main",
+            upstream=model_id,
+            reference="url",
+            aspect_wire="aspect_ratio",
+            frame_wire="images",
+            send_resolution=True,
+            frame_mention="以 @image1 作为视频首帧。",
+            auto_pick=False,
+            checks=(
+                "首帧只收公网图片地址（images 数组），提示词开头自动补 @image1",
+                "通道写明可带多张参考图、参考视频、参考音频（@image2 / @video1 /"
+                " @audio1），网站这次没接，登记为不支持",
+                "实测只跑过 9:16；其余画幅按通道说明登记",
+                *extra_checks,
+            ),
+        )
+        for (
+            model_id,
+            label,
+            note,
+            credits,
+            seconds,
+            resolution,
+            typical,
+            extra_checks,
+        ) in (
+            (
+                "sd2.0-gw-jm-mini-480p-lj-sc",
+                "Seedance 2.0 Mini 直连 480P",
+                "直连线路里单价最低，带声音",
+                Credits(per_second=4),  # ¥0.078/秒（实扣核对）
+                (4, 5, 6, 8, 10, 12, 15),
+                "480p",
+                300,
+                (),
+            ),
+            (
+                "sd2.0-gw-jm-mini-720p-lj-sc",
+                "Seedance 2.0 Mini 直连 720P",
+                "Mini 高清档，带声音",
+                Credits(per_second=6),  # ¥0.13/秒
+                (4, 5, 6, 8, 10, 12, 15),
+                "720p",
+                None,
+                ("没实测出片",),
+            ),
+            (
+                "sd2.0-gw-jm-fast-480p-lj-sc",
+                "Seedance 2.0 Fast 直连 480P",
+                "快速档，带声音",
+                Credits(per_second=5),  # ¥0.104/秒
+                (4, 5, 6, 8, 10, 12, 15),
+                "480p",
+                None,
+                ("没实测出片",),
+            ),
+            (
+                "sd2.0-gw-jm-fast-720p-lj-sc",
+                "Seedance 2.0 Fast 直连 720P",
+                "快速档高清，带声音",
+                Credits(per_second=8),  # ¥0.182/秒
+                (4, 5, 6, 8, 10, 12, 15),
+                "720p",
+                None,
+                ("没实测出片",),
+            ),
+            (
+                "sd2.0-gw-jm-480p-lj-sc",
+                "Seedance 2.0 直连 480P",
+                "标准档，带声音",
+                Credits(per_second=8),  # ¥0.182/秒
+                (4, 5, 6, 8, 10, 12, 15),
+                "480p",
+                None,
+                ("没实测出片",),
+            ),
+            (
+                "sd2.0-gw-jm-720p-lj-sc",
+                "Seedance 2.0 直连 720P",
+                "标准档高清，带声音",
+                Credits(per_second=14),  # ¥0.325/秒
+                (4, 5, 6, 8, 10, 12, 15),
+                "720p",
+                None,
+                ("没实测出片",),
+            ),
+            (
+                "sd2.5-gw-jm-flash-480p-lj-sc",
+                "Seedance 2.5 Flash 直连 480P",
+                "新一代快速档，带声音",
+                Credits(per_second=8),  # ¥0.182/秒
+                (4, 5, 6, 8, 10, 12, 15, 20, 25, 30),
+                "480p",
+                None,
+                ("没实测出片（12-13 提交时因提示词没写 @image1 被拒，已补）",),
+            ),
+            (
+                "sd2.5-gw-jm-flash-720p-lj-sc",
+                "Seedance 2.5 Flash 直连 720P",
+                "新一代快速档高清，带声音",
+                Credits(per_second=14),  # ¥0.325/秒
+                (4, 5, 6, 8, 10, 12, 15, 20, 25, 30),
+                "720p",
+                None,
+                ("没实测出片",),
+            ),
+            (
+                "sd2.5-gw-jm-flash-720p-call-lj-sc",
+                "Seedance 2.5 Flash 直连 720P 按条",
+                "按条计价、不论时长，长镜头划算，带声音",
+                Credits(per_item=217),  # ¥5.2/条
+                (4, 5, 6, 8, 10, 12, 15, 20, 25, 30),
+                "720p",
+                None,
+                ("没实测出片；按条计费，和时长无关",),
+            ),
+            (
+                "sd2.5-gw-jm-480p-lj-sc",
+                "Seedance 2.5 直连 480P",
+                "新一代标准档，带声音",
+                Credits(per_second=12),  # ¥0.286/秒
+                (4, 5, 6, 8, 10, 12, 15, 20, 25, 30),
+                "480p",
+                None,
+                ("没实测出片",),
+            ),
+            (
+                "sd2.5-gw-jm-720p-lj-sc",
+                "Seedance 2.5 直连 720P",
+                "新一代标准档高清，带声音",
+                Credits(per_second=19),  # ¥0.455/秒
+                (4, 5, 6, 8, 10, 12, 15, 20, 25, 30),
+                "720p",
+                None,
+                ("没实测出片",),
+            ),
+            (
+                "sd2.5-gw-jm-1080p-lj-sc",
+                "Seedance 2.5 直连 1080P",
+                "新一代标准档全高清，带声音",
+                Credits(per_second=65),  # ¥1.56/秒
+                (4, 5, 6, 8, 10, 12, 15, 20, 25, 30),
+                "1080p",
+                None,
+                ("没实测出片",),
+            ),
+            (
+                "sd2.5-gw-jm-4k-lj-sc",
+                "Seedance 2.5 直连 4K",
+                "新一代标准档 4K，单价最高，带声音",
+                Credits(per_second=95),  # ¥2.275/秒
+                (4, 5, 6, 8, 10, 12, 15, 20, 25, 30),
+                "4K",
+                None,
+                ("没实测出片",),
+            ),
+            (
+                "sd2.5-gw-jm-full-480p-lj-sc",
+                "Seedance 2.5 满参 直连 480P",
+                "满参线路（可带参考视频，网站暂未接），带声音",
+                Credits(per_second=17),  # ¥0.39/秒
+                (4, 5, 6, 8, 10, 12, 15, 20, 25, 30),
+                "480p",
+                None,
+                ("没实测出片",),
+            ),
+            (
+                "sd2.5-gw-jm-full-720p-lj-sc",
+                "Seedance 2.5 满参 直连 720P",
+                "满参线路高清（可带参考视频，网站暂未接），带声音",
+                Credits(per_second=28),  # ¥0.65/秒
+                (4, 5, 6, 8, 10, 12, 15, 20, 25, 30),
+                "720p",
+                None,
+                ("没实测出片",),
+            ),
+            (
+                "happywan-480-nv-sc",
+                "HappyWan 480P",
+                "带声音",
+                Credits(per_second=10),  # ¥0.234/秒
+                (4, 5, 6, 8, 10, 12, 15, 20, 30, 45),
+                "480p",
+                None,
+                ("没实测出片（12-13 提交时因提示词没写 @image1 被拒，已补）",),
+            ),
+            (
+                "happywan-720-nv-sc",
+                "HappyWan 720P",
+                "带声音",
+                Credits(per_second=18),  # ¥0.429/秒
+                (4, 5, 6, 8, 10, 12, 15, 20, 30, 45),
+                "720p",
+                None,
+                ("没实测出片",),
+            ),
+            (
+                "happywan-1080-nv-sc",
+                "HappyWan 1080P",
+                "带声音",
+                Credits(per_second=36),  # ¥0.858/秒
+                (4, 5, 6, 8, 10, 12, 15, 20, 30, 45),
+                "1080p",
+                None,
+                ("没实测出片",),
+            ),
+            (
+                "happywan-480-sc",
+                "HappyWan 满参 480P",
+                "满参线路（可带参考视频，网站暂未接），带声音",
+                Credits(per_second=13),  # ¥0.299/秒
+                (4, 5, 6, 8, 10, 12, 15, 20, 30, 45),
+                "480p",
+                None,
+                ("没实测出片",),
+            ),
+            (
+                "happywan-720-sc",
+                "HappyWan 满参 720P",
+                "满参线路高清（可带参考视频，网站暂未接），带声音",
+                Credits(per_second=24),  # ¥0.559/秒
+                (4, 5, 6, 8, 10, 12, 15, 20, 30, 45),
+                "720p",
+                None,
+                ("没实测出片",),
+            ),
+            (
+                "happywan-1080-sc",
+                "HappyWan 满参 1080P",
+                "满参线路全高清（可带参考视频，网站暂未接），带声音",
+                Credits(per_second=48),  # ¥1.144/秒
+                (4, 5, 6, 8, 10, 12, 15, 20, 30, 45),
+                "1080p",
+                None,
+                ("没实测出片",),
+            ),
+        )
     ),
     # ---- MiniMax H3（无夜）。来源：无夜公开文档 https://www.wuyeai.cn/docs/ 模型表
     # 与更新记录（12-02 读取）。无夜按次计费、与时长无关；参考图上限含首帧和尾帧
@@ -706,6 +1007,9 @@ DEFAULT_COMING_SOON: frozenset[str] = frozenset(
         "seedance-2.0",
         "seedance-2.5-flash",
         "seedance-2.5",
+        # 12-15 艺源那边这一型号「无可用渠道」（同系列其他型号正常）；恢复后用
+        # model_status.json 放开，不用发版
+        "sd2.0-gw-jm-mini-480p-lj-sc",
     }
 )
 # 覆盖文件最多隔这么久看一次修改时间（秒）；修改时间没变就不重读
@@ -1109,6 +1413,7 @@ def pick_for(
         MODEL_IDS[model_id]
         for model_id in _enabled_video
         if is_available(MODEL_IDS[model_id])
+        and MODEL_IDS[model_id].auto_pick
         and (MODEL_IDS[model_id].caps.first_frame or not first_frame)
         and all(length in MODEL_IDS[model_id].seconds for length in seconds)
     ]

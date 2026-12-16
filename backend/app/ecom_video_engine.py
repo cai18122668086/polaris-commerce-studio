@@ -36,7 +36,7 @@ from . import gen_project_billing as project_billing
 from . import video_replica_upscale as upscale
 from . import video_replica_wuye as wuye
 from .config import Settings
-from .ecom_ref_make import run_ref_compose
+from .ecom_ref_make import noref_mark, replica_clip_problem, run_ref_compose
 from .ecom_video_models import EcomVideoProjectRecord, EcomVideoShotRecord
 from .ecom_video_provider import EcomVideoError
 from .gen_models import GenJobRecord
@@ -430,6 +430,10 @@ class EcomVideoEngine:
                 raise
             if options.get("audio") is False:
                 pipeline.strip_audio(self.settings, directory / name)
+            if use_wuye:
+                if self._replica_redo(project_id, shot_id, task_id, directory, name):
+                    return
+                _drop_kept(directory, shot_id, keep=name)
             if talk and usage_dir is not None:
                 # 桌拍 / 口播稳定性 full：抽首 / 中 / 末三帧和标准图比，商品大变就
                 # 原样重提 1 次（同一笔预扣，不另收积分；整条片重出秒数有上限，
@@ -545,6 +549,48 @@ class EcomVideoEngine:
                 return False
             talk_usage.note(usage_dir, "clip_redo", shot=shot_id, seconds=seconds)
             return True
+
+    def _replica_redo(
+        self,
+        project_id: str,
+        shot_id: str,
+        task_id: str | None,
+        directory: Path,
+        name: str,
+    ) -> bool:
+        """A replica clip that shows another product or overlaid text: submit the
+        shot once more without the original clip as reference (12-13). The first
+        clip is kept and used if that redo fails; the redo is not checked again.
+        It costs one more upstream task; the user is not charged again."""
+        mark = noref_mark(directory, shot_id)
+        if mark.is_file():
+            return False
+        with self.factory() as session:
+            project = session.get(EcomVideoProjectRecord, project_id)
+            if project is None:
+                return False
+            problem = replica_clip_problem(
+                self.settings, project, shot_id, directory / name
+            )
+        if not problem:
+            return False
+        mark.write_text(problem, encoding="utf-8")
+        (directory / f"{name}.drift").write_text(problem, encoding="utf-8")
+        _kept(directory, shot_id).write_text(name, encoding="utf-8")
+        logger.warning(
+            "ecom replica clip redo without reference shot=%s problem=%s",
+            shot_id,
+            problem[:160],
+        )
+        self._write(
+            shot_id,
+            task_id,
+            video_task_id=None,
+            video_error=None,
+            video_started_at=_now(),
+            video_lease_until=_now(),
+        )
+        return True
 
     def _fall_back(
         self, shot_id: str, task_id: str | None, directory: Path, why: str

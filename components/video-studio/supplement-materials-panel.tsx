@@ -19,6 +19,7 @@ import {
   setPlacement,
   setSourceMaterials,
   sourceBlocker,
+  sourceHint,
   splitSentences,
   SOURCE_COPY,
   SOURCE_ORDER,
@@ -145,7 +146,7 @@ export function SupplementMaterialsPanel({ workspaceId, value, onChange, workIte
                   <span className={styles.cardBody}>
                     <b>{SOURCE_COPY[key].title}</b>
                     <span>{SOURCE_COPY[key].line}</span>
-                    <small>{blocked ?? price}</small>
+                    <small>{blocked ?? sourceHint(key, workItems) ?? price}</small>
                   </span>
                   <span className={styles.tick} aria-hidden>{checked && <Check size={13} strokeWidth={2.4} />}</span>
                 </label>
@@ -415,7 +416,7 @@ function StockSection({ workspaceId, item, value, update, report, sources }: Sec
     <section className={styles.section} aria-label="网上免费素材">
       <div className={styles.sectionHead}>
         <h4>网上免费素材</h4>
-        <button type="button" className={styles.textButton} onClick={() => void search()} disabled={searching}>
+        <button type="button" className={styles.textButton} onClick={() => void search()} disabled={searching || !item.script_text.trim()}>
           <RefreshCw size={13} />{searching ? "正在按口播稿找…" : "重新找一遍"}
         </button>
       </div>

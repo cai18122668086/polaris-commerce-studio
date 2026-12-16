@@ -71,7 +71,7 @@ export function TaskDrawer({
   const { workspace, error: workspaceError } = useWorkspace();
   const pathname = usePathname();
   const signedOut = isSignedOutError(workspaceError);
-  const jobs = useCreationRecords(open ? workspace?.id : undefined);
+  const jobs = useCreationRecords(open ? workspace?.id : undefined, { includeVideo: true });
   const runtime = useRuntimeStatus();
   const cancel = useCancelJob(workspace?.id);
   const retry = useRetryJob(workspace?.id);

@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from app import ecom_ref_analyze as analyze
 from app import ecom_video_engine as scheduler
+from app import ecom_video_pipeline as pipeline
 from app import ecom_video_provider as provider
 from app import gen_catalog, gen_provider
 from app import video_replica_wuye as wuye
@@ -356,6 +357,82 @@ def test_replica_913_submits_the_frozen_video_and_materials_to_wuye(
     assert finished["source_duration"] == review["source_duration"]
     assert settings.ecom_video_mock
     assert settings.ecom_video_wuye_api_key.get_secret_value() == "ecom-test-token"
+
+
+def test_replica_clip_with_the_original_product_is_redone_without_reference(
+    replica, monkeypatch
+):
+    """12-13 dev: Minimax followed the original clip from frame 0 and brought the
+    original product back. A clip that fails the check is submitted once more
+    without the reference video; the redo is not checked again."""
+    client, root, app = replica["client"], replica["root"], replica["app"]
+    set_balance(app, replica["ledger"], 1000)
+    draft = upload(replica).json()
+    path = f"{root}/projects/{draft['id']}"
+    draft = update_material(client, path, draft, "person", _png("blue"))
+    review = plan(client, path, draft)
+    version = review["version"]["id"]
+    shot_id = review["shots"][0]["id"]
+    route = f"{path}/versions/{version}/produce"
+    request = {"revision": review["revision"], "credits": review["credits"]}
+    assert client.post(route, json=request).status_code == 200
+
+    settings = replica["settings"].model_copy(
+        update={"video_replica_wuye_api_key": SecretStr("replica-test-token")}
+    )
+    returned = _make_video(
+        replica["tmp"] / "supplier-output.mp4", [("blue", 15.0)], True
+    ).read_bytes()
+    bodies = []
+    checked = []
+
+    def publish(_settings, path):
+        return f"https://media.example.test/{path.name}"
+
+    def post(url, *, headers, json, timeout):
+        bodies.append(json)
+        return httpx.Response(
+            201, json={"id": f"task_{len(bodies)}", "status": "queued"}
+        )
+
+    def get(url, *, headers, timeout):
+        task = url.rsplit("/", 1)[-1]
+        return httpx.Response(200, json={"id": task, "status": "completed"})
+
+    def download(url, headers, partial: Path):
+        partial.write_bytes(returned)
+
+    def check(settings, project, shot, clip):
+        checked.append(clip.name)
+        return "视频里出现了别的商品或包装（第一张左侧银色软管）"
+
+    monkeypatch.setattr(wuye.delivery, "publish", publish)
+    monkeypatch.setattr(gen_provider.httpx, "post", post)
+    monkeypatch.setattr(gen_provider.httpx, "get", get)
+    monkeypatch.setattr(provider, "stream_to_file", download)
+    monkeypatch.setattr(scheduler, "replica_clip_problem", check)
+    engine = scheduler.EcomVideoEngine(app.state.session_factory, settings)
+    monkeypatch.setattr(engine, "submit_job", app.state.ecom_video_engine.submit_job)
+    try:
+        for _ in range(4):
+            engine.step(shot_id)
+    finally:
+        engine.stop()
+
+    assert len(bodies) == 2 and len(checked) == 1
+    first, redo = bodies
+    assert len(first["referenceVideos"]) == 1 and "@视频1" in first["prompt"]
+    assert "referenceVideos" not in redo and "@视频1" not in redo["prompt"]
+    assert "只出现@图1里的这件商品" in redo["prompt"]
+    assert redo["referenceImages"] == first["referenceImages"]
+    finished = client.get(path).json()
+    assert finished["shots"][0]["video_status"] == "ready", finished
+    directory = pipeline.project_dir(settings, review["version"]["id"])
+    clips = sorted(directory.glob("clip-*.mp4"))
+    assert len(clips) == 1 and clips[0].name != checked[0]  # the first clip is gone
+    assert not list(directory.glob("drift-*.keep"))
+    # only one charge: the redo is ours
+    assert sum(1 for action, _, _ in holds(app) if action == "gen_video") == 1
 
 
 def test_replica_requires_replanning_old_model_before_charging(replica):

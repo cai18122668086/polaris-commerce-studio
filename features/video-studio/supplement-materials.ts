@@ -183,9 +183,18 @@ export function sourceBlocker(key: SupplementSourceKey, items: SupplementWorkIte
     }
     return null;
   }
-  if (items.length && items.every(item => item.supports_images === false)) return "当前模板没有配图位置，换一个支持配图的模板后可用";
-  if ((key === "stock" || key === "ai_image") && items.length && items.every(item => !item.script_text.trim())) {
-    return items.some(item => item.recognizing) ? "正在识别视频里的口播（约 1 分钟），好了自动可选" : "需要口播稿才能按句匹配";
+  // 12-13: while an uploaded video is still being recognised the source can be
+  // ticked already; its section waits and matches by sentence once the text is in.
+  if ((key === "stock" || key === "ai_image") && items.length && items.every(item => !item.script_text.trim() && !item.recognizing)) {
+    return "需要口播稿才能按句匹配";
+  }
+  return null;
+}
+
+/** Shown on a source card that can be ticked but is still waiting for something. */
+export function sourceHint(key: SupplementSourceKey, items: SupplementWorkItem[]): string | null {
+  if ((key === "stock" || key === "ai_image") && items.some(item => item.recognizing && !item.script_text.trim())) {
+    return "正在识别口播（约 1 分钟），可以先勾选，识别好自动按句匹配";
   }
   return null;
 }

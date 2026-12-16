@@ -42,6 +42,55 @@ def font(path: str, size: int) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype(path, size)
 
 
+# 12-13: motion for the plain sentences, which had none (only planned step /
+# accent / summary cues had scene changes). Adapted from the commercial
+# talking-head library on the server: 商业口播_动效总库 Z-M00 (adjacent shot
+# sizes jump-cut per sentence; push in on the presenter for a stressed line)
+# and 字幕动效_可编辑库 AH-S01 (subtitle rolls in with a small overshoot).
+ENTRANCE = 0.24
+JUMP_ZOOM = 0.07
+PUSH_ZOOM = 0.05
+PUSH_SECONDS = 0.45
+STRESSED = frozenset({"step", "accent", "summary"})
+
+
+def picture_zoom(cue: dict[str, Any], clock: float) -> float:
+    """Shot size of a full-frame presenter shot at ``clock``."""
+    if not cue:
+        return 1.0
+    zoom = 1.0 + JUMP_ZOOM * (cue.get("shot", 0) % 2)
+    if cue.get("role") in STRESSED:
+        zoom += PUSH_ZOOM * motion_v2.out((clock - cue["start"]) / PUSH_SECONDS)
+    return zoom
+
+
+def caption_entrance(img: Image.Image, layer: Image.Image, life: float) -> None:
+    """Composite a freshly drawn subtitle layer with its entry move."""
+    box = layer.getbbox()
+    if box is None:
+        return
+    scale = motion_v2.keys(
+        life, ((0, 0.82), (0.10, 1.05), (0.17, 0.99), (ENTRANCE, 1.0))
+    )
+    opacity = motion_v2.clamp(life / 0.10)
+    rise = (1 - motion_v2.out(life / ENTRANCE)) * 22 * img.width / 1080
+    piece = layer.crop(box)
+    if abs(scale - 1) > 1e-3:
+        piece = piece.resize(
+            (max(1, round(piece.width * scale)), max(1, round(piece.height * scale))),
+            RESAMPLE,
+        )
+    if opacity < 1:
+        piece.putalpha(piece.getchannel("A").point(lambda a: round(a * opacity)))
+    x = round((box[0] + box[2]) / 2 - piece.width / 2)
+    y = round((box[1] + box[3]) / 2 + rise - piece.height / 2)
+    left, top = max(0, -x), max(0, -y)
+    right = min(piece.width, img.width - x)
+    bottom = min(piece.height, img.height - y)
+    if right > left and bottom > top:
+        img.alpha_composite(piece.crop((left, top, right, bottom)), (x + left, y + top))
+
+
 class Layers:
     def __init__(self, width: int, height: int, fonts: dict[str, str]) -> None:
         self.w = width
@@ -713,7 +762,11 @@ def render(
                         else None
                     )
                     if media_image is None:
-                        base = portrait.apply(frame, visual, focus)
+                        base = (
+                            crop(frame, width, height, picture_zoom(cue, clock))
+                            if visual == "full"
+                            else portrait.apply(frame, visual, focus)
+                        )
                         img = Image.fromarray(cv2.cvtColor(base, cv2.COLOR_BGR2RGBA))
                     else:
                         img = media_image
@@ -723,7 +776,13 @@ def render(
                         visual = material_scene.layout.get("caption_view", visual)
                         if cue.get("rays"):
                             cue = {**cue, "rays": False}
-                    motion_v2.caption(img, paint, style, cue, clock, visual)
+                    life = clock - cue["start"] if cue else ENTRANCE
+                    if cue and cue.get("role") is None and life < ENTRANCE:
+                        layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+                        motion_v2.caption(layer, paint, style, cue, clock, visual)
+                        caption_entrance(img, layer, life)
+                    else:
+                        motion_v2.caption(img, paint, style, cue, clock, visual)
                     paint.offset_y = 0
                     output_pipe.write(img.tobytes())
                 if material_scene is not None:

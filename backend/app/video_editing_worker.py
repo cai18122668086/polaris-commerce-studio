@@ -1172,6 +1172,19 @@ def process(task_id: str, settings: Settings, factory: sessionmaker[Session]) ->
                 except (ValueError, KeyError, OSError) as error:
                     raise EditingFailure("EDITING_OWN_SOUND_MIX_FAILED") from error
                 atomic_json(root / "validation.json", validation)
+            if native_plan and snapshot["options"].get("mode") == "native_plan":
+                # 12-12: a speech-only style shows the selected materials as
+                # picture-in-picture cards (scenes that place one keep it).
+                from .video_editing_picture_overlay import (
+                    apply_to_delivery,
+                    native_request,
+                )
+
+                if pictures := native_request(native_plan, transcript, settings):
+                    final, validation = apply_to_delivery(
+                        final, root, validation, pictures
+                    )
+                    atomic_json(root / "validation.json", validation)
             if validation.get("native_mix_validation") == "passed":
                 receipts["audio_receipt"] = "audio-validation.json"
             if (root / "layout/adapter-review.json").is_file():

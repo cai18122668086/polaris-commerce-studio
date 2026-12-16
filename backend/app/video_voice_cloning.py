@@ -30,6 +30,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from . import video_credit_billing as video_credits
 from .auth import SessionDependency, WorkspaceContext, require_workspace_write
+from .database import release_connection
 from .config import Settings
 from .errors import ApiError
 from .models import utc_now
@@ -607,6 +608,7 @@ def clone_preview(
     )
     if row.preview_status != "ready" or not path.is_file():
         raise ApiError(404, "VIDEO_VOICE_PREVIEW_PENDING", "请先生成一次试听。")
+    release_connection(session)
     return FileResponse(
         path, media_type="audio/mpeg", headers={"Cache-Control": "private, no-store"}
     )

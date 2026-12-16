@@ -67,6 +67,19 @@ def get_session(request: HTTPConnection) -> Iterator[Session]:
         yield session
 
 
+def release_connection(session: Session) -> None:
+    """Hand the request's pooled connection back before a long response body.
+
+    A yield dependency closes only after the response has been sent, so a
+    FileResponse streaming a video to a slow viewer held one pooled connection
+    for the whole download, and a page of ~20 clips ran the pool dry (12-16
+    ``database_pool_busy``). Loaded scalar fields stay readable; touching the
+    session again simply checks a connection out anew.
+    """
+    session.expunge_all()
+    session.rollback()
+
+
 def read_snapshot[**P, R](
     session: Session,
     operation: Callable[P, R],

@@ -32,6 +32,7 @@ from .video_editing_models import VideoEditingHandoffRecord
 from .video_generation import own_job
 from .video_generation_models import VideoGenerationRecord
 from .video_studio_access import require_video_studio_access
+from .database import release_connection
 from .video_studio_routes import VideoWorkspace
 from .video_studio_schemas import StrictVideoModel
 
@@ -288,6 +289,7 @@ def service_asset(
         if kind == "video"
         else job.details["audio_local_path"]
     )
+    release_connection(session)
     return FileResponse(
         path,
         media_type="video/mp4"

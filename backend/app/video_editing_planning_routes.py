@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from . import video_credit_billing as video_credits
 from .auth import SessionDependency, WorkspaceContext, require_workspace_write
+from .database import release_connection
 from .config import Settings
 from .errors import ApiError
 from .motion_library import sha256
@@ -451,6 +452,7 @@ def get_artifact(
     )
     if not artifact:
         raise ApiError(404, "EDITING_PLANNING_ARTIFACT_NOT_FOUND", "未找到规划产物。")
+    release_connection(session)
     path = Path(artifact["path"]).resolve()
     if (
         not path.is_relative_to(planning_root(settings, row.id))

@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
 from .auth import SessionDependency, require_workspace_write
+from .database import release_connection
 from .config import Settings
 from .domain import (
     AssetLifecycleStatus,
@@ -509,6 +510,7 @@ def original(
     )
     if not row:
         raise ApiError(404, "EDITING_MATERIAL_NOT_FOUND", "未找到本项目的补充素材。")
+    release_connection(session)
     return FileResponse(
         verify_material_file(settings, row),
         media_type=row.mime,

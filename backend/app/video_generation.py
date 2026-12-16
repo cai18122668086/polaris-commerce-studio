@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from . import video_credit_billing as video_credits
 from .auth import SessionDependency, WorkspaceContext, require_workspace_write
+from .database import release_connection
 from .config import Settings
 from .errors import ApiError
 from .models import utc_now
@@ -855,8 +856,12 @@ def voice_options(workspace: VideoWorkspace) -> dict[str, Any]:
 
 @router.get("/voices/{voice_id}/preview")
 def voice_preview(
-    voice_id: str, request: Request, workspace: VideoWorkspace
+    voice_id: str,
+    request: Request,
+    workspace: VideoWorkspace,
+    session: SessionDependency,
 ) -> FileResponse:
+    release_connection(session)
     if voice_id not in VOICES:
         raise ApiError(404, "VIDEO_VOICE_INVALID", "未找到音色。")
     path = preview_path(request.app.state.settings, voice_id)
@@ -894,6 +899,7 @@ def avatar_media(
     if not row or not row.active:
         raise ApiError(404, "VIDEO_AVATAR_NOT_FOUND", "未找到形象。")
     if kind == "cover" and row.cover_path:
+        release_connection(session)
         return FileResponse(
             row.cover_path,
             media_type="image/png",
@@ -913,6 +919,7 @@ def avatar_media(
         )
         if not job:
             raise ApiError(404, "VIDEO_TEMPLATE_NOT_READY", "动作模板尚未生成。")
+        release_connection(session)
         return FileResponse(job.details["result_path"], media_type="video/mp4")
     url = safe_media_url(row.video_url or "")
     session.commit()
@@ -1318,6 +1325,7 @@ def stored_audio(
         or row.owner_user_id != workspace.principal.user_id
     ):
         raise ApiError(404, "VIDEO_AUDIO_NOT_FOUND", "未找到音频。")
+    release_connection(session)
     return FileResponse(row.path, media_type=row.mime)
 
 
@@ -1538,6 +1546,7 @@ def result_media(
     session: SessionDependency,
 ) -> FileResponse:
     row = own_job(session, workspace, job_id)
+    release_connection(session)
     if kind == "video":
         if row.status not in {"completed", "awaiting_review"}:
             raise ApiError(404, "VIDEO_NOT_READY", "视频尚未完成。")

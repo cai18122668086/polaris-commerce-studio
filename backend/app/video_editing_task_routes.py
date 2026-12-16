@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from . import video_credit_billing as video_credits
 from .auth import SessionDependency, WorkspaceContext, require_workspace_write
+from .database import release_connection
 from .config import Settings
 from .errors import ApiError
 from .motion_browser_originals import original_startup_assets
@@ -505,6 +506,7 @@ def source_video(
     ):
         raise ApiError(404, "EDITING_SOURCE_NOT_FOUND", "未找到此原片。")
     own_project(session, workspace, row.project_id)
+    release_connection(session)
     path = Path(row.media_path)
     if not path.is_file() or sha256(path) != row.media_sha256:
         raise ApiError(409, "EDITING_SOURCE_CHANGED", "原片已变化，请重新选择视频。")
@@ -627,7 +629,9 @@ def preview_audio(
     asset_id: str,
     request: Request,
     workspace: VideoWorkspace,
+    session: SessionDependency,
 ) -> FileResponse:
+    release_connection(session)
     settings = enabled(request)
     try:
         if asset := template_tracks(settings.video_editing_tasks_dir).get(asset_id):
@@ -1366,6 +1370,7 @@ def artifact(
     record = session.get(EditingArtifactRecord, str(artifact_id))
     if not record or record.task_id != row.id or not artifact_visible(row, record):
         raise ApiError(404, "EDITING_ARTIFACT_NOT_FOUND", "未找到已校验的剪辑产物。")
+    release_connection(session)
     task_root = (request.app.state.settings.video_editing_tasks_dir / row.id).resolve()
     if not verified_delivery_file(record, task_root):
         raise ApiError(409, "EDITING_ARTIFACT_MISSING", "剪辑产物暂不可用。")

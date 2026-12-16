@@ -555,6 +555,8 @@ def build_remake(
     ref = options.get("ref") or {}
     slots = _remake_slots(ref)
     workbench = project.mode == VIDEO_REPLICA_MODE
+    audio = replica_audio(ref)
+    sentences = source_sentences(result)
     shots = result.get("shots") or []
     if not shots:
         raise EcomVideoError("ECOM_REF_EMPTY", "参考视频没有拆出镜头。")
@@ -651,9 +653,16 @@ def build_remake(
             "first_frame": segment["first_frame"],
         }
         if workbench:
-            row["line"] = voice_line(item.get("line"), segment["target"])
+            if audio == SOURCE_AUDIO:
+                row["line"] = segment_speech(
+                    sentences, float(segment["start"]), float(segment["end"])
+                )
+            elif audio == CLIPS_AUDIO:
+                row["line"] = ""
+            else:
+                row["line"] = voice_line(item.get("line"), segment["target"])
         rows.append(row)
-    if workbench:
+    if workbench and audio not in {SOURCE_AUDIO, CLIPS_AUDIO}:
         fill_lines(settings, rows, text)
     return {"rows": rows, "summary": str(plan.get("summary") or "").strip()[:1000]}
 
@@ -730,6 +739,58 @@ def fill_lines(settings: Settings, rows: list[dict[str, Any]], brief: str) -> No
         line = voice_line(item.get("line"), rows[index]["segment"]["target"])
         if len(line) > len(str(rows[index].get("line") or "")):
             rows[index]["line"] = line
+
+
+# 12-16：复刻成片里听到的话、字幕和方案里的台词必须是同一套。「保留原片声音」
+# 听到的是原片原话，字幕和台词也用原话（按原片时间）；「成片片段原声」是视频模型
+# 自己出的声，没有可信的字，不配字幕；「AI 配音口播」念的就是台词。
+SOURCE_AUDIO = "source"
+CLIPS_AUDIO = "clips"
+
+
+def replica_audio(ref: dict[str, Any]) -> str:
+    """The sound a video_replica version was planned with (old drafts: voice-over)."""
+    return str(ref.get("audio") or VOICEOVER)
+
+
+def source_sentences(result: dict[str, Any] | None) -> list[tuple[float, float, str]]:
+    """The original video's timed sentences, from its reference analysis."""
+    rows: list[tuple[float, float, str]] = []
+    for item in (result or {}).get("sentences") or []:
+        if not isinstance(item, dict):
+            continue
+        text = str(item.get("text") or "").strip()
+        try:
+            start, end = float(item["start"]), float(item["end"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if text and end > start:
+            rows.append((start, end, text))
+    return rows
+
+
+def segment_speech(
+    sentences: list[tuple[float, float, str]], start: float, end: float
+) -> str:
+    """What the original says inside one segment (a sentence goes where its middle is)."""
+    return "".join(
+        text for a, b, text in sentences if start <= (a + b) / 2 < end
+    )[:300]
+
+
+def heard_lines(
+    audio: str,
+    lines: list[tuple[float, float, str]],
+    sentences: list[tuple[float, float, str]],
+    total: float,
+) -> list[tuple[float, float, str]]:
+    """The caption lines of a replica film: exactly the words that are heard."""
+    if audio == SOURCE_AUDIO:
+        # 原片声音从成片 0 秒铺起，字幕就按原片每句的时间
+        return [(a, min(b, total), text) for a, b, text in sentences if a < total]
+    if audio == CLIPS_AUDIO:
+        return []
+    return lines
 
 
 def voice_line(raw: Any, seconds: float) -> str:
@@ -964,16 +1025,30 @@ def remake_frame(
             return False
         shot.image_file, shot.image_status, shot.image_error = name, "ready", None
         shot.image_url = hosted
+        waiting = False
         if shot.video_status != "running":
             shot.video_status, shot.video_file = "idle", None
             if start_video and shot.video_prompt.strip():
-                shot.video_status, shot.video_error = "running", None
+                owner = session.get(EcomVideoProjectRecord, shot.project_id)
+                if (
+                    workbench
+                    and owner is not None
+                    and shot.id in pipeline.chained(owner)
+                ):
+                    # 接上一段：等上一段出片，由 release_chain 取它的尾帧再排队
+                    shot.video_status, shot.video_error = "waiting", None
+                    waiting = True
+                else:
+                    shot.video_status, shot.video_error = "running", None
+                    shot.video_started_at = analyze.now()
                 shot.video_task_id, shot.video_lease_until = None, None
-                shot.video_started_at = analyze.now()
         if workbench:
             project_billing.after_change(session, settings, shot.project_id, [shot.id])
+        project_id = shot.project_id
         session.commit()
-        return True
+    if waiting:  # 上一段可能已经出好了
+        pipeline.release_chain(factory, settings, project_id)
+    return True
 
 
 FRAME_RULES = (
@@ -1494,6 +1569,11 @@ def run_ref_compose(
         size = provider.ASPECTS.get(options.get("aspect", "9:16"), (720, 1280))
         analysis_id = str(ref.get("analysis_id") or "")
         video_file = str(ref.get("video_file") or "")
+        replica = project.mode == VIDEO_REPLICA_MODE
+        sentences: list[tuple[float, float, str]] = []
+        if replica and replica_audio(ref) == SOURCE_AUDIO:
+            record = session.get(EcomRefAnalysisRecord, analysis_id)
+            sentences = source_sentences(record.result if record else None)
     name = f"final-{uuid4().hex[:8]}.mp4"
     error: str | None = None
     work = directory / f"captions-{uuid4().hex[:6]}"
@@ -1512,6 +1592,8 @@ def run_ref_compose(
             if item.get("line"):
                 lines.append((cursor, cursor + play, str(item["line"])))
             cursor += play
+        if replica:
+            lines = heard_lines(replica_audio(ref), lines, sentences, cursor)
         voices: list[tuple[float, Path]] = []
         if str(ref.get("audio") or "") == VOICEOVER and lines:
             voice = replica_voice(factory, settings, project_id, ref)

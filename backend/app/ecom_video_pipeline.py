@@ -768,6 +768,12 @@ CHAIN_GUARD = (
 )
 
 
+REPLICA_CHAIN_GUARD = (
+    "首帧是上一段的结尾画面：人物长相、发型、服装和商品与首帧完全一致，"
+    "动作从首帧顺势接着做，不重新开始。"
+)
+
+
 def closeup(shot: EcomVideoShotRecord) -> bool:
     """A product close-up / detail shot (judged from its role and image prompt)."""
     return bool(
@@ -801,8 +807,36 @@ def _ordered_shots(session: Session, project_id: str) -> list[EcomVideoShotRecor
     )
 
 
+def replica_chain(project: EcomVideoProjectRecord) -> set[str]:
+    """视频复刻：一个原镜头拆成几段时，后面每段都接上一段的尾帧（12-16 用户要求）.
+
+    Parts of one original shot are consecutive in ``ref_map``; a new original shot
+    (a real cut) keeps its own edited first frame.
+    """
+    return {
+        str(item["shot_id"])
+        for item in (project.analysis or {}).get("ref_map") or []
+        if isinstance(item, dict)
+        and item.get("shot_id")
+        and int(item.get("part") or 1) > 1
+    }
+
+
+def replica_tail_at(project: EcomVideoProjectRecord, shot_id: str) -> float | None:
+    """Where the film cuts a replica clip: its tail is the next part's first frame."""
+    for item in (project.analysis or {}).get("ref_map") or []:
+        if isinstance(item, dict) and item.get("shot_id") == shot_id:
+            try:
+                return max(0.0, float(item["target"]) - 0.05)
+            except (KeyError, TypeError, ValueError):
+                return None
+    return None
+
+
 def chained(project: EcomVideoProjectRecord) -> set[str]:
     """Shots that take the previous clip's tail as first frame (rules applied)."""
+    if project.mode == VIDEO_REPLICA_MODE:
+        return replica_chain(project)
     wanted = {str(item) for item in (project.settings or {}).get("chain") or []}
     session = object_session(project)
     if not wanted or session is None:
@@ -833,28 +867,34 @@ def chain_block(
     return None
 
 
-def tail_frame(settings: Settings, clip: Path, target: Path, aspect: str) -> None:
-    """The clip's last frame as a JPEG at the project's clip size."""
+def tail_frame(
+    settings: Settings, clip: Path, target: Path, aspect: str, at: float | None = None
+) -> None:
+    """The clip's last frame (or the frame at ``at`` seconds, where the film cuts
+    it) as a JPEG at the project's clip size."""
     raw = target.with_suffix(".png")
-    _run(
-        [
-            settings.video_editing_ffmpeg,
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-y",
-            "-sseof",
-            "-0.25",
-            "-i",
-            str(clip),
-            "-update",
-            "1",
-            "-frames:v",
-            "1",
-            str(raw),
-        ],
-        120,
-    )
+    seeks = ([["-ss", f"{at:.3f}"]] if at is not None else []) + [["-sseof", "-0.25"]]
+    for seek in seeks:  # 指定时刻取不到（片段比预期短）就退回取最后一帧
+        _run(
+            [
+                settings.video_editing_ffmpeg,
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                *seek,
+                "-i",
+                str(clip),
+                "-update",
+                "1",
+                "-frames:v",
+                "1",
+                str(raw),
+            ],
+            120,
+        )
+        if raw.is_file() and raw.stat().st_size > 0:
+            break
     if not raw.is_file():
         raise EcomVideoError(
             "ECOM_VIDEO_TAIL_FRAME_FAILED", "没取到上一镜的最后一帧，请重新生成上一镜。"
@@ -915,7 +955,13 @@ def release_chain(
             name = f"tail-{shot.id[:8]}-{uuid4().hex[:6]}.jpg"
             try:
                 tail_frame(
-                    settings, directory / previous.video_file, directory / name, aspect
+                    settings,
+                    directory / previous.video_file,
+                    directory / name,
+                    aspect,
+                    replica_tail_at(project, previous.id)
+                    if project.mode == VIDEO_REPLICA_MODE
+                    else None,
                 )
             except EcomVideoError as exc:
                 shot.video_status, shot.video_error = "failed", exc.message
@@ -998,12 +1044,21 @@ def clip_prompt(project: EcomVideoProjectRecord, shot: EcomVideoShotRecord) -> s
     if project.mode == "single":
         return free_clip_prompt(project, shot)
     if project.mode == VIDEO_REPLICA_MODE:
+        audio = str(((project.settings or {}).get("ref") or {}).get("audio") or "")
+        # 12-13: 视频模型画的中文字是乱码；口播由配音念，画面里的人不说话。
+        # 12-16: 保留原片声音时成片放的是原话，人物口型跟着参考视频走
+        talk = (
+            "人物的口型和说话节奏跟随参考视频；"
+            if audio == "source"
+            else "人物不说话、不对口型；"
+        )
         return (
             f"{shot.video_prompt}\n从给定首帧开始，根据本镜的动作和运镜说明延续画面。"
             "保持已确认的人物、物体和场景细节。"
-            # 12-13: 视频模型画的中文字是乱码；口播由配音念，画面里的人不说话
-            "画面里不出现任何字幕、花字或文字，人物不说话、不对口型；"
-            "只出现首帧里的这件商品，不出现别的商品或包装。"
+            "画面里不出现任何字幕、花字或文字，"
+            + talk
+            + "只出现首帧里的这件商品，不出现别的商品或包装。"
+            + (REPLICA_CHAIN_GUARD if shot.id in replica_chain(project) else "")
         )
     style = str((project.analysis or {}).get("style") or "")
     scenario = (

@@ -430,6 +430,9 @@ class EcomVideoEngine:
                 raise
             if options.get("audio") is False:
                 pipeline.strip_audio(self.settings, directory / name)
+            elif replica and (options.get("ref") or {}).get("audio") != "clips":
+                # 12-16：成片放配音或原片声音；视频模型自己编的话不留（镜头预览也听不到）
+                pipeline.strip_audio(self.settings, directory / name)
             if use_wuye:
                 if self._replica_redo(project_id, shot_id, task_id, directory, name):
                     return

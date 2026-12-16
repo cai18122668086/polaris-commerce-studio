@@ -250,7 +250,11 @@ def _status(
         return "composing" if _output_pending(output) else "ready"
     if version.final_status == "running":
         return "composing"
-    if any("running" in (shot.image_status, shot.video_status) for shot in shots):
+    if any(
+        "running" in (shot.image_status, shot.video_status)
+        or shot.video_status == "waiting"  # 接上一段尾帧，等上一段出片
+        for shot in shots
+    ):
         return "producing"
     if any(shot.video_status == "reconciliation" for shot in shots):
         return "reconciliation"
@@ -1110,10 +1114,15 @@ def _prepare(
     billing.hold(session, version, images=images, videos=videos)
     version.final_status, version.final_error = "idle", None
     image_ids = {shot.id for shot in images}
+    chain = pipeline.chained(version)
     for shot in videos:
         if shot.id in image_ids:
             shot.image_status, shot.image_error = "running", None
             shot.image_started_at = datetime.now(UTC)
+        elif shot.id in chain:
+            # 接上一段尾帧：上一段出片后再排队（release_chain）
+            shot.video_status, shot.video_error = "waiting", None
+            shot.video_task_id, shot.video_lease_until = None, None
         else:
             video._start_video(shot)
     return [shot.id for shot in images]
@@ -1168,6 +1177,8 @@ def produce(
     session.commit()
     engine = get_engine(request.app)
     factory = request.app.state.session_factory
+    if any(shot.video_status == "waiting" for shot in shots):
+        engine.submit_job(pipeline.release_chain, factory, settings, version.id)
     if image_ids:
         engine.submit_job(
             reference._frames_job, factory, settings, version.id, image_ids, True

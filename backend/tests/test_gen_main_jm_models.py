@@ -35,6 +35,7 @@ COST_YUAN = {
 }
 PER_ITEM_YUAN = {"sd2.5-gw-jm-flash-720p-call-lj-sc": 5.2}
 JM = gen_catalog.MAIN_JM_VIDEO
+NO_CHANNEL = "sd2.0-gw-jm-mini-480p-lj-sc"
 
 
 def test_every_jm_model_is_registered_and_enabled_by_default():
@@ -50,7 +51,8 @@ def test_every_jm_model_is_registered_and_enabled_by_default():
         assert spec.resolutions[0] in gen_catalog.RESOLUTIONS
         assert "9:16" in spec.aspects
         assert min(spec.seconds) == 4
-        assert gen_catalog.is_available(spec)  # 不是「即将上线」
+        # 12-15 艺源 mini 480p 无可用渠道，先挂「即将上线」；其余都能直接选
+        assert gen_catalog.is_available(spec) == (model_id != NO_CHANNEL)
 
 
 def test_seconds_follow_the_channel_limits():

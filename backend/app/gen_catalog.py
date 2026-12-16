@@ -1007,6 +1007,9 @@ DEFAULT_COMING_SOON: frozenset[str] = frozenset(
         "seedance-2.0",
         "seedance-2.5-flash",
         "seedance-2.5",
+        # 12-15 艺源那边这一型号「无可用渠道」（同系列其他型号正常）；恢复后用
+        # model_status.json 放开，不用发版
+        "sd2.0-gw-jm-mini-480p-lj-sc",
     }
 )
 # 覆盖文件最多隔这么久看一次修改时间（秒）；修改时间没变就不重读
